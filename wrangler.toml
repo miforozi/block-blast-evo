@@ -1,0 +1,24 @@
+# ブロックブラスト 超絶進化版 — Cloudflare Workers 設定
+# 無料プランでそのまま動きます（有料機能は使っていません）。
+
+name = "block-blast-evo"
+main = "src/index.js"
+compatibility_date = "2025-01-01"
+
+# 静的ファイル（public/ 以下）を配信する。
+# /api/* だけ Worker（src/index.js）が処理し、それ以外はアセット配信に任せる。
+[assets]
+directory = "./public"
+binding = "ASSETS"
+
+# データベース（D1）。
+# 手順:
+#   1. npm run db:create を実行する
+#      （= wrangler d1 create block-blast-evo-db）
+#   2. コマンドの出力に出てくる database_id の値をコピーする
+#   3. 下の "54cef5ad-c482-4abc-a110-c1bd9d90776d" をその値に置き換える
+#   4. npm run db:init でテーブルを作成する
+[[d1_databases]]
+binding = "DB"
+database_name = "block-blast-evo-db"
+database_id = "54cef5ad-c482-4abc-a110-c1bd9d90776d"

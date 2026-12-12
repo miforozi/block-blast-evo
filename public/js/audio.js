@@ -1,0 +1,765 @@
+/*
+ * audio.js — ブロックブラスト 超絶進化版 / WebAudio合成SFX・BGM
+ *
+ * window.BB_AUDIO を公開する。外部音声ファイルは一切使わない。
+ *
+ * 使い方:
+ *   - 最初のユーザー操作（タップ等）で BB_AUDIO.init() を呼ぶ。
+ *     それ以前に playBgm(scene) を呼んでおくと、init 後にその場面で開始する。
+ *   - BGM はデフォルトON。setBgmEnabled(false) で停止、true で直前の場面を再開。
+ *   - SFX方向性: 単発の重い銃声のみ。連射音・耳障りな持続ノイズ（サー音）は出さない。
+ *     配置=ピストル〜ショットガン、消去=重い一発、掴む=スライドラック、
+ *     新トレイ=リロード、置けない=空撃ちクリック。
+ *   - パック（setSfxPack / setBgmPack）: data.js の SFXS / BGMS の id をそのまま渡す。
+ *     id の文字列から音色・テンポの変化を決定的に導くので、未知の id でも壊れない。
+ *     キーワード（cute/pop/retro/laser/bell/gun 等）を含む id はそれらしい音色になる。
+ *   - previewSfx(id) / previewBgm(id) は選択を変更せずに試聴する。
+ *     previewBgm は次の playBgm / setBgmPack / stopBgm まで試聴パックで鳴る。
+ */
+(function (global) {
+  'use strict';
+
+  /* ------------------------------------------------------------------ */
+  /* 状態                                                                */
+  /* ------------------------------------------------------------------ */
+
+  var ctx = null;
+  var masterGain = null;
+  var sfxGain = null;
+  var bgmGain = null;
+  var noiseBuffer = null;
+
+  var volume = 0.9;          // 0..1
+  var bgmEnabled = true;     // デフォルトON
+  var sfxEnabled = true;
+  var vibrationEnabled = true;
+  var sfxPack = 'default';
+  var bgmPack = 'default';
+  var previewBgmPack = null; // 試聴中のみ有効
+
+  var currentScene = null;   // playBgm で指定された場面（init前でも保持）
+  var bgmTimer = null;
+  var bgmStep = 0;
+  var bgmNextTime = 0;
+  var pendingScene = null;   // 小節頭で切り替える場面
+
+  /* ------------------------------------------------------------------ */
+  /* 初期化                                                              */
+  /* ------------------------------------------------------------------ */
+
+  function init() {
+    if (ctx) {
+      if (ctx.state === 'suspended' && ctx.resume) ctx.resume();
+      return ctx;
+    }
+    var AC = global.AudioContext || global.webkitAudioContext;
+    if (!AC) return null;
+    ctx = new AC();
+
+    // マスター: コンプレッサーで銃声のピークを抑えてから出力
+    var comp = ctx.createDynamicsCompressor();
+    comp.threshold.value = -14;
+    comp.knee.value = 22;
+    comp.ratio.value = 10;
+    comp.attack.value = 0.002;
+    comp.release.value = 0.16;
+    masterGain = ctx.createGain();
+    masterGain.gain.value = volume;
+    masterGain.connect(comp);
+    comp.connect(ctx.destination);
+
+    sfxGain = ctx.createGain();
+    sfxGain.gain.value = 1.0;
+    sfxGain.connect(masterGain);
+
+    bgmGain = ctx.createGain();
+    bgmGain.gain.value = 0.5;
+    bgmGain.connect(masterGain);
+
+    // ノイズバッファ（1秒）を1回だけ作って使い回す
+    var len = ctx.sampleRate;
+    noiseBuffer = ctx.createBuffer(1, len, ctx.sampleRate);
+    var data = noiseBuffer.getChannelData(0);
+    for (var i = 0; i < len; i++) data[i] = Math.random() * 2 - 1;
+
+    if (ctx.state === 'suspended' && ctx.resume) ctx.resume();
+    if (bgmEnabled && currentScene) startSequencer();
+    return ctx;
+  }
+
+  function ensure() {
+    if (!ctx) return null;
+    if (ctx.state === 'suspended' && ctx.resume) ctx.resume();
+    return ctx;
+  }
+
+  function now() { return ctx ? ctx.currentTime : 0; }
+
+  /* ------------------------------------------------------------------ */
+  /* 設定                                                                */
+  /* ------------------------------------------------------------------ */
+
+  function setVolume(v) {
+    if (typeof v !== 'number' || isNaN(v)) return;
+    if (v > 1 && v <= 100) v = v / 100; // パーセント指定も受ける
+    volume = Math.max(0, Math.min(1, v));
+    if (masterGain) {
+      masterGain.gain.setTargetAtTime(volume, now(), 0.02);
+    }
+  }
+
+  function getVolume() { return volume; }
+
+  function setSfxEnabled(on) { sfxEnabled = !!on; }
+
+  function setBgmEnabled(on) {
+    bgmEnabled = !!on;
+    if (!bgmEnabled) {
+      stopSequencer();
+    } else if (ctx && currentScene) {
+      startSequencer();
+    }
+  }
+
+  function isBgmEnabled() { return bgmEnabled; }
+
+  function setSfxPack(id) { sfxPack = id || 'default'; }
+  function getSfxPack() { return sfxPack; }
+
+  function setBgmPack(id) {
+    bgmPack = id || 'default';
+    previewBgmPack = null;
+  }
+  function getBgmPack() { return bgmPack; }
+
+  function setVibrationEnabled(on) { vibrationEnabled = !!on; }
+
+  function vibrate(pattern) {
+    if (!vibrationEnabled) return false;
+    try {
+      if (global.navigator && typeof global.navigator.vibrate === 'function') {
+        return !!global.navigator.vibrate(pattern);
+      }
+    } catch (e) { /* 対応していない環境では無視 */ }
+    return false;
+  }
+
+  /* ------------------------------------------------------------------ */
+  /* パックによる音色変化                                                */
+  /* ------------------------------------------------------------------ */
+
+  function hashId(id) {
+    var s = String(id || 'default');
+    var h = 2166136261;
+    for (var i = 0; i < s.length; i++) {
+      h ^= s.charCodeAt(i);
+      h = Math.imul(h, 16777619);
+    }
+    return (h >>> 0) / 4294967296; // 0..1
+  }
+
+  // SFXパックの性格: pitch（高さ倍率）, bright（ノイズの明るさ）, decay（長さ倍率）, wave
+  function sfxCharacter(id) {
+    var s = String(id || 'default').toLowerCase();
+    var h = hashId(s);
+    var ch = {
+      pitch: 0.85 + h * 0.4,
+      bright: 0.8 + ((h * 7) % 1) * 0.6,
+      decay: 0.85 + ((h * 13) % 1) * 0.4,
+      wave: 'sine',
+      soft: false
+    };
+    if (/cute|kawaii|pop|bubble|poyon|ぷに|ぽよん|かわいい/.test(s)) {
+      ch.pitch = 1.35; ch.bright = 0.7; ch.decay = 0.75; ch.soft = true;
+    } else if (/retro|8bit|chip|game|レトロ/.test(s)) {
+      ch.pitch = 1.15; ch.wave = 'square'; ch.decay = 0.8;
+    } else if (/laser|beam|sf|future|robot|space|レーザー/.test(s)) {
+      ch.pitch = 1.5; ch.wave = 'sawtooth'; ch.bright = 1.3;
+    } else if (/bell|chime|crystal|magic|piano|gacha_god|ベル|鈴/.test(s)) {
+      ch.pitch = 1.2; ch.decay = 1.5; ch.soft = true;
+    } else if (/gun|shot|heavy|boom|explosion|銃|重|爆発/.test(s)) {
+      ch.pitch = 0.75; ch.bright = 0.85; ch.decay = 1.25;
+    } else if (/wood|taiko|daiko|drum|和|太鼓/.test(s)) {
+      ch.pitch = 0.8; ch.bright = 0.55; ch.decay = 0.9; ch.soft = true;
+    } else if (/coin|コイン/.test(s)) {
+      ch.pitch = 1.3; ch.bright = 1.25; ch.decay = 0.9;
+    } else if (/default|normal|standard|通常/.test(s)) {
+      ch.pitch = 1; ch.bright = 1; ch.decay = 1;
+    }
+    return ch;
+  }
+
+  // BGMパックの性格: tempo倍率, transpose（半音）, wave, bassWave
+  function bgmCharacter(id) {
+    var s = String(id || 'default').toLowerCase();
+    var h = hashId(s);
+    var waves = ['triangle', 'square', 'sine', 'sawtooth'];
+    var ch = {
+      tempo: 0.92 + h * 0.2,
+      transpose: Math.floor(((h * 11) % 1) * 5) - 2,
+      wave: waves[Math.floor(((h * 17) % 1) * waves.length)],
+      bassWave: 'triangle'
+    };
+    if (/cute|kawaii|pop|festival|かわいい|祭/.test(s)) {
+      ch.tempo = 1.08; ch.transpose = 3; ch.wave = 'square';
+    } else if (/retro|8bit|chip|レトロ/.test(s)) {
+      ch.wave = 'square'; ch.bassWave = 'square'; ch.tempo = 1.05;
+    } else if (/dark|boss|heavy|ダーク/.test(s)) {
+      ch.tempo = 0.9; ch.transpose = -3; ch.wave = 'sawtooth'; ch.bassWave = 'sawtooth';
+    } else if (/chill|lofi|calm|cafe|jazz|piano|ゆったり/.test(s)) {
+      ch.tempo = 0.85; ch.wave = 'sine'; ch.transpose = -2;
+    } else if (/rock|dance|synth/.test(s)) {
+      ch.tempo = 1.12; ch.wave = 'sawtooth'; ch.transpose = 1;
+    } else if (/japanese|orchestra|gacha|和/.test(s)) {
+      ch.tempo = 1.0; ch.wave = 'triangle'; ch.transpose = 2;
+    } else if (/default|normal|standard|通常/.test(s)) {
+      ch.tempo = 1; ch.transpose = 0; ch.wave = 'triangle';
+    }
+    return ch;
+  }
+
+  /* ------------------------------------------------------------------ */
+  /* 合成プリミティブ                                                    */
+  /* ------------------------------------------------------------------ */
+
+  // 短いノイズバースト（フィルタ＋指数減衰）。持続ノイズにはならない。
+  function noiseBurst(t, opts) {
+    var src = ctx.createBufferSource();
+    src.buffer = noiseBuffer;
+    src.loop = true;
+    src.playbackRate.value = opts.rate || 1;
+    var filter = ctx.createBiquadFilter();
+    filter.type = opts.filterType || 'lowpass';
+    filter.frequency.setValueAtTime(opts.freq || 1200, t);
+    if (opts.freqEnd) {
+      filter.frequency.exponentialRampToValueAtTime(
+        Math.max(40, opts.freqEnd), t + opts.dur);
+    }
+    filter.Q.value = opts.q || 0.7;
+    var g = ctx.createGain();
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.exponentialRampToValueAtTime(Math.max(0.0002, opts.gain), t + (opts.attack || 0.002));
+    g.gain.exponentialRampToValueAtTime(0.0001, t + opts.dur);
+    src.connect(filter);
+    filter.connect(g);
+    g.connect(sfxGain);
+    src.start(t, Math.random() * 0.5);
+    src.stop(t + opts.dur + 0.05);
+  }
+
+  // 音程が落ちる低音のうなり（銃声の腹・爆発の芯）
+  function thump(t, opts) {
+    var osc = ctx.createOscillator();
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(opts.from || 150, t);
+    osc.frequency.exponentialRampToValueAtTime(opts.to || 42, t + opts.dur);
+    var g = ctx.createGain();
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.exponentialRampToValueAtTime(opts.gain, t + 0.004);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + opts.dur);
+    osc.connect(g);
+    g.connect(sfxGain);
+    osc.start(t);
+    osc.stop(t + opts.dur + 0.05);
+  }
+
+  // メロディックな単音（UI・コイン・きらめき用）
+  function tone(t, freq, dur, opts) {
+    opts = opts || {};
+    var osc = ctx.createOscillator();
+    osc.type = opts.wave || 'sine';
+    osc.frequency.setValueAtTime(freq, t);
+    if (opts.freqEnd) {
+      osc.frequency.exponentialRampToValueAtTime(opts.freqEnd, t + dur);
+    }
+    var g = ctx.createGain();
+    var peak = opts.gain || 0.18;
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.exponentialRampToValueAtTime(peak, t + (opts.attack || 0.005));
+    g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    var dest = sfxGain;
+    if (opts.lowpass) {
+      var f = ctx.createBiquadFilter();
+      f.type = 'lowpass';
+      f.frequency.value = opts.lowpass;
+      osc.connect(f);
+      f.connect(g);
+    } else {
+      osc.connect(g);
+    }
+    g.connect(dest);
+    osc.start(t);
+    osc.stop(t + dur + 0.05);
+  }
+
+  // 金属的なクリック（スライドラック・リロード・空撃ち）
+  function metalClick(t, freq, gain, ch) {
+    noiseBurst(t, {
+      filterType: 'bandpass', freq: freq * ch.bright, q: 6,
+      dur: 0.045 * ch.decay, gain: gain, attack: 0.001
+    });
+    tone(t, freq * 1.7 * ch.pitch, 0.05 * ch.decay, {
+      wave: 'square', gain: gain * 0.25, lowpass: 5200
+    });
+  }
+
+  /*
+   * 単発の重い銃声。weight: 0（ピストル）〜1（ショットガン／大砲）。
+   * 構成: 鋭い破裂音（高域ノイズ、短い）＋胴鳴り（低域ノイズ）＋低音のうなり。
+   * 連射はしない。減衰は最長でも約0.55秒で、サーという持続音にはならない。
+   */
+  function gunshot(t, weight, ch, gainScale) {
+    var w = Math.max(0, Math.min(1, weight));
+    var gain = (gainScale || 1) * (ch.soft ? 0.75 : 1);
+    // 破裂音
+    noiseBurst(t, {
+      filterType: 'highpass',
+      freq: (2600 - w * 1400) * ch.bright,
+      dur: (0.07 + w * 0.06) * ch.decay,
+      gain: 0.55 * gain, attack: 0.001, rate: 1.1 - w * 0.25
+    });
+    // 胴鳴り
+    noiseBurst(t, {
+      filterType: 'lowpass',
+      freq: (1500 - w * 800) * ch.bright * ch.pitch,
+      freqEnd: 160,
+      dur: (0.18 + w * 0.30) * ch.decay,
+      gain: (0.65 + w * 0.3) * gain, attack: 0.002, rate: 0.9 - w * 0.2
+    });
+    // 低音の芯
+    thump(t, {
+      from: (170 - w * 60) * ch.pitch,
+      to: 40,
+      dur: (0.20 + w * 0.30) * ch.decay,
+      gain: (0.55 + w * 0.4) * gain
+    });
+    if (ch.wave !== 'sine') {
+      // レトロ／レーザー系パックは電子音を少し混ぜる
+      tone(t, 720 * ch.pitch, 0.12 * ch.decay, {
+        wave: ch.wave, freqEnd: 180 * ch.pitch,
+        gain: 0.10 * gain, lowpass: 3600
+      });
+    }
+  }
+
+  /* ------------------------------------------------------------------ */
+  /* SFX                                                                 */
+  /* ------------------------------------------------------------------ */
+
+  function ready() {
+    return sfxEnabled && !!ensure();
+  }
+
+  // ピースを掴む: スライドを引く「ガシャッ」
+  function grab() {
+    if (!ready()) return;
+    var ch = sfxCharacter(sfxPack);
+    var t = now();
+    noiseBurst(t, {
+      filterType: 'bandpass', freq: 900 * ch.bright, freqEnd: 2400 * ch.bright,
+      q: 2.5, dur: 0.07 * ch.decay, gain: 0.16, attack: 0.004
+    });
+    metalClick(t + 0.045, 2100, 0.30, ch);
+    metalClick(t + 0.095, 1500, 0.22, ch);
+  }
+
+  // 配置: 小さいピース=ピストル、大きいピース=ショットガンの単発
+  function place(sizeCells) {
+    if (!ready()) return;
+    var ch = sfxCharacter(sfxPack);
+    var size = (typeof sizeCells === 'number' && sizeCells > 0) ? sizeCells : 3;
+    var weight = Math.max(0, Math.min(1, (size - 1) / 7)); // 1マス→0, 8マス以上→1
+    gunshot(now(), weight, ch, 0.9);
+  }
+
+  // ライン消去: 重い一発（連射音なし）。ライン数・コンボで少し重くなる。
+  function clear(lines, combo) {
+    if (!ready()) return;
+    var ch = sfxCharacter(sfxPack);
+    var l = Math.max(1, lines | 0);
+    var c = Math.max(0, combo | 0);
+    var weight = Math.min(1, 0.45 + l * 0.16 + Math.min(c, 6) * 0.03);
+    gunshot(now(), weight, ch, 1.05);
+    if (l >= 2) {
+      // 複数ラインは金属的な余韻を少しだけ
+      tone(now() + 0.02, 1560 * ch.pitch, 0.22 * ch.decay, {
+        wave: 'triangle', gain: 0.07
+      });
+    }
+  }
+
+  // 全消し: 大きな一発＋きらめく上昇音
+  function allClear() {
+    if (!ready()) return;
+    var ch = sfxCharacter(sfxPack);
+    var t = now();
+    gunshot(t, 1, ch, 1.15);
+    var notes = [880, 1174.7, 1568, 2093];
+    notes.forEach(function (f, i) {
+      tone(t + 0.06 + i * 0.07, f * ch.pitch, 0.34 * ch.decay, {
+        wave: ch.soft ? 'sine' : 'triangle', gain: 0.13
+      });
+    });
+  }
+
+  // 新しいトレイ: リロード「カチャ・カチャッ」
+  function newTray() {
+    if (!ready()) return;
+    var ch = sfxCharacter(sfxPack);
+    var t = now();
+    metalClick(t, 1700, 0.26, ch);
+    noiseBurst(t + 0.05, {
+      filterType: 'bandpass', freq: 700 * ch.bright, freqEnd: 1600 * ch.bright,
+      q: 2, dur: 0.06 * ch.decay, gain: 0.13, attack: 0.003
+    });
+    metalClick(t + 0.12, 2300, 0.32, ch);
+  }
+
+  // 置けないピースを掴んだ等: 空撃ちクリック
+  function dryFire() {
+    if (!ready()) return;
+    var ch = sfxCharacter(sfxPack);
+    metalClick(now(), 2600, 0.20, ch);
+  }
+
+  // ガチャの星・レア度演出。rarity: "N"|"R"|"SR"|"SSR"|"UR"（数値0..4も可）
+  function gachaStar(rarity) {
+    if (!ready()) return;
+    var ch = sfxCharacter(sfxPack);
+    var rank = { N: 0, R: 1, SR: 2, SSR: 3, UR: 4 };
+    var r = (typeof rarity === 'number')
+      ? Math.max(0, Math.min(4, rarity | 0))
+      : (rank[String(rarity || 'N').toUpperCase()] || 0);
+    var t = now();
+    var base = 1046.5 * ch.pitch; // C6
+    var steps = [0, 4, 7, 12, 16, 19, 24];
+    var count = 2 + r; // N=2音 … UR=6音
+    for (var i = 0; i < count; i++) {
+      var semi = steps[Math.min(i, steps.length - 1)];
+      tone(t + i * 0.075, base * Math.pow(2, semi / 12), 0.4 * ch.decay, {
+        wave: 'triangle', gain: 0.11 + r * 0.015
+      });
+    }
+    if (r >= 3) {
+      // SSR以上は低音のドン＋紙吹雪的なきらめき
+      thump(t, { from: 130, to: 45, dur: 0.4, gain: 0.5 });
+      for (var j = 0; j < 5; j++) {
+        tone(t + 0.1 + j * 0.05, base * 2 * (1 + Math.random() * 0.5),
+          0.18, { wave: 'sine', gain: 0.05 });
+      }
+    }
+  }
+
+  // 購入・コイン
+  function buy() {
+    if (!ready()) return;
+    var ch = sfxCharacter(sfxPack);
+    var t = now();
+    tone(t, 1318.5 * ch.pitch, 0.10 * ch.decay, { wave: 'square', gain: 0.07, lowpass: 6000 });
+    tone(t + 0.07, 1975.5 * ch.pitch, 0.26 * ch.decay, { wave: 'square', gain: 0.07, lowpass: 6000 });
+  }
+
+  // エラー・買えない
+  function error() {
+    if (!ready()) return;
+    var ch = sfxCharacter(sfxPack);
+    var t = now();
+    tone(t, 196 * ch.pitch, 0.14, { wave: 'square', gain: 0.10, lowpass: 1400 });
+    tone(t + 0.13, 147 * ch.pitch, 0.20, { wave: 'square', gain: 0.10, lowpass: 1200 });
+  }
+
+  // UIタップ
+  function uiTap() {
+    if (!ready()) return;
+    var ch = sfxCharacter(sfxPack);
+    tone(now(), 840 * ch.pitch, 0.06 * ch.decay, {
+      wave: ch.wave === 'sine' ? 'triangle' : ch.wave,
+      freqEnd: 620 * ch.pitch, gain: 0.09
+    });
+  }
+
+  // SFXパック試聴（選択は変更しない）: 配置音→消去音を鳴らす
+  function previewSfx(id) {
+    if (!ensure()) return;
+    var savedEnabled = sfxEnabled;
+    var savedPack = sfxPack;
+    sfxEnabled = true;
+    sfxPack = id || 'default';
+    place(4);
+    var ch = sfxCharacter(sfxPack);
+    gunshot(now() + 0.32, 0.75, ch, 1.0);
+    sfxPack = savedPack;
+    sfxEnabled = savedEnabled;
+  }
+
+  /* ------------------------------------------------------------------ */
+  /* BGM: 簡易ステップシーケンサ                                         */
+  /* 16ステップ（1小節）をループ。場面ごとにテンポ・音階・波形・          */
+  /* パターンが変わる。切替は小節頭で行い、音量をなめらかに移す。        */
+  /* ------------------------------------------------------------------ */
+
+  // melody / bass は音階の度数（-1=休符）。scale は半音オフセット列。
+  var SCENES = {
+    lobby: {
+      bpm: 96, root: 60, wave: 'triangle', bassWave: 'sine',
+      scale: [0, 2, 4, 7, 9, 12, 14, 16],
+      melody: [0, -1, 2, -1, 4, -1, 2, -1, 3, -1, 2, -1, 1, -1, 2, -1],
+      bass: [0, -1, -1, -1, 3, -1, -1, -1, 4, -1, -1, -1, 3, -1, -1, -1],
+      hat: 0, gain: 0.42
+    },
+    game: {
+      bpm: 116, root: 57, wave: 'triangle', bassWave: 'triangle',
+      scale: [0, 2, 3, 5, 7, 8, 10, 12],
+      melody: [0, -1, 2, 4, -1, 4, 2, -1, 0, -1, 2, 3, 4, -1, 2, -1],
+      bass: [0, -1, 0, -1, 5, -1, 0, -1, 3, -1, 3, -1, 4, -1, 4, -1],
+      hat: 1, gain: 0.46
+    },
+    versus: {
+      bpm: 132, root: 55, wave: 'square', bassWave: 'triangle',
+      scale: [0, 2, 3, 5, 7, 8, 11, 12],
+      melody: [4, -1, 4, 3, 2, -1, 3, 4, 5, -1, 5, 4, 3, 2, 3, -1],
+      bass: [0, 0, -1, 0, 0, -1, 0, -1, 3, 3, -1, 3, 4, -1, 4, 4],
+      hat: 2, gain: 0.44
+    },
+    strongCpu: {
+      bpm: 144, root: 53, wave: 'sawtooth', bassWave: 'triangle',
+      scale: [0, 1, 3, 5, 6, 8, 10, 12],
+      melody: [7, 6, 5, -1, 5, 3, 5, 6, 7, -1, 6, 5, 3, 2, 3, -1],
+      bass: [0, -1, 0, 0, -1, 0, 1, -1, 0, -1, 0, 0, 3, -1, 2, 1],
+      hat: 2, gain: 0.42
+    },
+    boss: {
+      bpm: 104, root: 48, wave: 'sawtooth', bassWave: 'sawtooth',
+      scale: [0, 1, 3, 5, 6, 8, 10, 12],
+      melody: [0, -1, -1, 1, 0, -1, 3, -1, 2, -1, -1, 1, 0, -1, -1, -1],
+      bass: [0, -1, 0, -1, 0, -1, 1, -1, 0, -1, 0, -1, 6, -1, 5, -1],
+      hat: 1, gain: 0.5
+    },
+    pinch: {
+      bpm: 156, root: 59, wave: 'square', bassWave: 'triangle',
+      scale: [0, 1, 3, 5, 7, 8, 10, 12],
+      melody: [7, 7, -1, 6, 7, -1, 5, 6, 7, 7, -1, 6, 5, 3, 5, -1],
+      bass: [0, 0, 0, -1, 0, 0, 1, -1, 0, 0, 0, -1, 3, 3, 2, 2],
+      hat: 2, gain: 0.46
+    },
+    gacha: {
+      bpm: 112, root: 65, wave: 'triangle', bassWave: 'sine',
+      scale: [0, 2, 4, 7, 9, 12, 14, 16],
+      melody: [0, 2, 4, 5, 4, 2, 4, 7, 5, 4, 2, 4, 1, 2, 0, -1],
+      bass: [0, -1, -1, 4, -1, -1, 3, -1, 4, -1, -1, 3, -1, -1, 4, -1],
+      hat: 1, gain: 0.4
+    }
+  };
+
+  function sceneConfig(name) {
+    return SCENES[name] || SCENES.lobby;
+  }
+
+  function midiToFreq(m) {
+    return 440 * Math.pow(2, (m - 69) / 12);
+  }
+
+  function bgmNote(t, freq, dur, wave, gain, lowpassFreq) {
+    var osc = ctx.createOscillator();
+    osc.type = wave;
+    osc.frequency.value = freq;
+    var g = ctx.createGain();
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.exponentialRampToValueAtTime(gain, t + 0.01);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    if (lowpassFreq) {
+      var f = ctx.createBiquadFilter();
+      f.type = 'lowpass';
+      f.frequency.value = lowpassFreq;
+      osc.connect(f);
+      f.connect(g);
+    } else {
+      osc.connect(g);
+    }
+    g.connect(bgmGain);
+    osc.start(t);
+    osc.stop(t + dur + 0.05);
+  }
+
+  function bgmHat(t, gain) {
+    var src = ctx.createBufferSource();
+    src.buffer = noiseBuffer;
+    src.loop = true;
+    var f = ctx.createBiquadFilter();
+    f.type = 'highpass';
+    f.frequency.value = 7000;
+    var g = ctx.createGain();
+    g.gain.setValueAtTime(gain, t);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + 0.035);
+    src.connect(f);
+    f.connect(g);
+    g.connect(bgmGain);
+    src.start(t, Math.random() * 0.5);
+    src.stop(t + 0.06);
+  }
+
+  function scheduleStep(step, t) {
+    var cfg = sceneConfig(currentScene);
+    var ch = bgmCharacter(previewBgmPack || bgmPack);
+    var stepDur = 60 / (cfg.bpm * ch.tempo) / 4; // 16分音符
+    var wave = (ch.wave && previewBgmPack) || (bgmPack !== 'default')
+      ? ch.wave : cfg.wave;
+    var bassWave = (bgmPack !== 'default' || previewBgmPack)
+      ? ch.bassWave : cfg.bassWave;
+
+    var deg = cfg.melody[step];
+    if (deg >= 0) {
+      var semi = cfg.scale[Math.min(deg, cfg.scale.length - 1)];
+      bgmNote(t, midiToFreq(cfg.root + 12 + semi + ch.transpose),
+        stepDur * 1.8, wave, 0.16, wave === 'sawtooth' ? 2400 : 5200);
+    }
+    var bdeg = cfg.bass[step];
+    if (bdeg >= 0) {
+      var bsemi = cfg.scale[Math.min(bdeg, cfg.scale.length - 1)];
+      bgmNote(t, midiToFreq(cfg.root - 12 + bsemi + ch.transpose),
+        stepDur * 2.2, bassWave, 0.20, 900);
+    }
+    if (cfg.hat === 2 && step % 2 === 0) bgmHat(t, 0.05);
+    else if (cfg.hat === 1 && step % 4 === 2) bgmHat(t, 0.04);
+    if ((cfg.hat >= 1) && (step === 4 || step === 12)) {
+      // 軽いスネア代わり（短いノイズ、持続させない）
+      var src = ctx.createBufferSource();
+      src.buffer = noiseBuffer;
+      src.loop = true;
+      var f = ctx.createBiquadFilter();
+      f.type = 'bandpass';
+      f.frequency.value = 1800;
+      f.Q.value = 0.8;
+      var g = ctx.createGain();
+      g.gain.setValueAtTime(0.07, t);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + 0.07);
+      src.connect(f);
+      f.connect(g);
+      g.connect(bgmGain);
+      src.start(t, Math.random() * 0.5);
+      src.stop(t + 0.1);
+    }
+    return stepDur;
+  }
+
+  function sequencerTick() {
+    if (!ctx || !currentScene) return;
+    var ahead = 0.18;
+    while (bgmNextTime < ctx.currentTime + ahead) {
+      if (bgmStep === 0 && pendingScene) {
+        currentScene = pendingScene;
+        pendingScene = null;
+        rampBgmGain();
+      }
+      var dur = scheduleStep(bgmStep, bgmNextTime);
+      bgmNextTime += dur;
+      bgmStep = (bgmStep + 1) % 16;
+    }
+  }
+
+  function rampBgmGain() {
+    if (!bgmGain) return;
+    var cfg = sceneConfig(currentScene);
+    bgmGain.gain.setTargetAtTime(cfg.gain, now(), 0.12);
+  }
+
+  function startSequencer() {
+    if (!ctx || bgmTimer || !currentScene) return;
+    bgmStep = 0;
+    bgmNextTime = ctx.currentTime + 0.06;
+    rampBgmGain();
+    sequencerTick();
+    bgmTimer = setInterval(sequencerTick, 90);
+  }
+
+  function stopSequencer() {
+    if (bgmTimer) {
+      clearInterval(bgmTimer);
+      bgmTimer = null;
+    }
+    if (bgmGain) bgmGain.gain.setTargetAtTime(0.0001, now(), 0.05);
+  }
+
+  /*
+   * playBgm(scene): scene = lobby/game/versus/strongCpu/boss/pinch/gacha
+   * 再生中なら次の小節頭でなめらかに切り替える。init 前でも場面を覚えておく。
+   */
+  function playBgm(scene) {
+    previewBgmPack = null;
+    var name = SCENES[scene] ? scene : 'lobby';
+    if (!ctx) {
+      currentScene = name;
+      return;
+    }
+    ensure();
+    if (!bgmEnabled) {
+      currentScene = name;
+      return;
+    }
+    if (bgmTimer && currentScene !== name) {
+      pendingScene = name;
+    } else {
+      currentScene = name;
+      pendingScene = null;
+      rampBgmGain();
+      startSequencer();
+    }
+  }
+
+  function stopBgm() {
+    currentScene = null;
+    pendingScene = null;
+    previewBgmPack = null;
+    stopSequencer();
+  }
+
+  function currentBgmScene() { return pendingScene || currentScene; }
+
+  // BGMパック試聴（選択は変更しない）。次の playBgm 等で試聴は終わる。
+  function previewBgm(id) {
+    previewBgmPack = id || 'default';
+    if (!ctx) {
+      if (!currentScene) currentScene = 'lobby';
+      return;
+    }
+    ensure();
+    if (!currentScene) currentScene = 'lobby';
+    if (bgmEnabled) {
+      rampBgmGain();
+      startSequencer();
+    }
+  }
+
+  /* ------------------------------------------------------------------ */
+
+  global.BB_AUDIO = {
+    init: init,
+    resume: function () { return !!ensure(); },
+    setVolume: setVolume,
+    getVolume: getVolume,
+    setBgmEnabled: setBgmEnabled,
+    isBgmEnabled: isBgmEnabled,
+    setSfxEnabled: setSfxEnabled,
+    setSfxPack: setSfxPack,
+    getSfxPack: getSfxPack,
+    setBgmPack: setBgmPack,
+    getBgmPack: getBgmPack,
+    previewSfx: previewSfx,
+    previewBgm: previewBgm,
+    grab: grab,
+    place: place,
+    clear: clear,
+    allClear: allClear,
+    newTray: newTray,
+    dryFire: dryFire,
+    gachaStar: gachaStar,
+    buy: buy,
+    error: error,
+    uiTap: uiTap,
+    playBgm: playBgm,
+    stopBgm: stopBgm,
+    currentScene: currentBgmScene,
+    setVibrationEnabled: setVibrationEnabled,
+    vibrate: vibrate
+  };
+})(typeof window !== 'undefined' ? window : globalThis);

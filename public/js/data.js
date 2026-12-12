@@ -1,0 +1,971 @@
+// ブロックブラスト 超絶進化版 — 全カタログ・定数データ (window.BB_DATA)
+// 純データ＋生成関数のみ。外部依存なし。仕様は docs/SPEC.md に準拠。
+(function () {
+  'use strict';
+
+  // ---------- 小さなヘルパー ----------
+  var C = function (n) { return { coin: n }; };   // コイン価格
+  var G = function (n) { return { gem: n }; };    // ジェム価格
+  // 共通カタログ形式: {id,name,rarity,price:{coin}|{gem}|null,gachaOnly,desc,...}
+  // price:null は購入不可（ガチャ限定など）。gachaOnly は price:null のとき自動で true。
+  function it(id, name, rarity, price, desc, extra) {
+    var o = { id: id, name: name, rarity: rarity, price: price || null, gachaOnly: !price, desc: desc };
+    if (extra) for (var k in extra) o[k] = extra[k];
+    return o;
+  }
+
+  var RARITIES = ['N', 'R', 'SR', 'SSR', 'UR'];
+  var RARITY_ORDER = { N: 0, R: 1, SR: 2, SSR: 3, UR: 4 };
+  var RARITY_LABELS = { N: 'ノーマル', R: 'レア', SR: 'スーパーレア', SSR: '激レア', UR: '超激レア' };
+  var RARITY_COLORS = { N: '#9e9e9e', R: '#42a5f5', SR: '#ab47bc', SSR: '#ffa726', UR: '#ef5350' };
+  // 標準的な排出ウェイト（通常ガチャ相当。バナー個別の rates が優先）
+  var RARITY_WEIGHTS = { N: 40, R: 40, SR: 16, SSR: 4, UR: 0 };
+
+  // ---------- 形状 39種（プラス/十字型は含めない） ----------
+  // cells は [x, y]（x=列, y=行）。全て 8x8 盤面に収まる。
+  function sh(id, cells) { return { id: id, cells: cells }; }
+  var SHAPES = [
+    sh('single', [[0, 0]]),                                                        // 1: 1マス
+    sh('domino_h', [[0, 0], [1, 0]]),                                              // 2: 2マス横
+    sh('domino_v', [[0, 0], [0, 1]]),                                              // 3: 2マス縦
+    sh('line3_h', [[0, 0], [1, 0], [2, 0]]),                                       // 4: 3マス横
+    sh('line3_v', [[0, 0], [0, 1], [0, 2]]),                                       // 5: 3マス縦
+    sh('line4_h', [[0, 0], [1, 0], [2, 0], [3, 0]]),                               // 6: 4マス横
+    sh('line4_v', [[0, 0], [0, 1], [0, 2], [0, 3]]),                               // 7: 4マス縦
+    sh('line5_h', [[0, 0], [1, 0], [2, 0], [3, 0], [4, 0]]),                       // 8: 5マス横
+    sh('line5_v', [[0, 0], [0, 1], [0, 2], [0, 3], [0, 4]]),                       // 9: 5マス縦
+    sh('square2', [[0, 0], [1, 0], [0, 1], [1, 1]]),                               // 10: 2x2
+    sh('rect3x2', [[0, 0], [1, 0], [2, 0], [0, 1], [1, 1], [2, 1]]),               // 11: 3x2
+    sh('rect2x3', [[0, 0], [1, 0], [0, 1], [1, 1], [0, 2], [1, 2]]),               // 12: 2x3
+    sh('square3', [[0, 0], [1, 0], [2, 0], [0, 1], [1, 1], [2, 1], [0, 2], [1, 2], [2, 2]]), // 13: 3x3
+    // 小さいL（2x2欠け）4方向
+    sh('corner_a', [[0, 0], [0, 1], [1, 1]]),                                      // 14
+    sh('corner_b', [[0, 0], [1, 0], [0, 1]]),                                      // 15
+    sh('corner_c', [[0, 0], [1, 0], [1, 1]]),                                      // 16
+    sh('corner_d', [[1, 0], [0, 1], [1, 1]]),                                      // 17
+    // 大きいL（3x3の角）4方向
+    sh('bigL_a', [[0, 0], [0, 1], [0, 2], [1, 2], [2, 2]]),                        // 18
+    sh('bigL_b', [[0, 0], [1, 0], [2, 0], [0, 1], [0, 2]]),                        // 19
+    sh('bigL_c', [[0, 0], [1, 0], [2, 0], [2, 1], [2, 2]]),                        // 20
+    sh('bigL_d', [[2, 0], [2, 1], [0, 2], [1, 2], [2, 2]]),                        // 21
+    // 中L（3+1）4方向
+    sh('midL_a', [[0, 0], [0, 1], [0, 2], [1, 2]]),                                // 22
+    sh('midL_b', [[0, 0], [1, 0], [2, 0], [0, 1]]),                                // 23
+    sh('midL_c', [[0, 0], [1, 0], [2, 0], [2, 1]]),                                // 24
+    sh('midL_d', [[0, 0], [1, 0], [1, 1], [1, 2]]),                                // 25
+    // T字（4マス）4方向
+    sh('tee_a', [[0, 0], [1, 0], [2, 0], [1, 1]]),                                 // 26: 下向き
+    sh('tee_b', [[1, 0], [0, 1], [1, 1], [2, 1]]),                                 // 27: 上向き
+    sh('tee_c', [[0, 0], [0, 1], [1, 1], [0, 2]]),                                 // 28: 右向き
+    sh('tee_d', [[1, 0], [0, 1], [1, 1], [1, 2]]),                                 // 29: 左向き
+    // 階段・ジグザグ 4方向
+    sh('zig_h_a', [[1, 0], [2, 0], [0, 1], [1, 1]]),                               // 30: S横
+    sh('zig_h_b', [[0, 0], [1, 0], [1, 1], [2, 1]]),                               // 31: Z横
+    sh('zig_v_a', [[0, 0], [0, 1], [1, 1], [1, 2]]),                               // 32: S縦
+    sh('zig_v_b', [[1, 0], [0, 1], [1, 1], [0, 2]]),                               // 33: Z縦
+    // 大T（5マス）4方向 ※プラス型ではない（腕が1本欠けている）
+    sh('bigT_a', [[0, 0], [1, 0], [2, 0], [1, 1], [1, 2]]),                        // 34
+    sh('bigT_b', [[1, 0], [1, 1], [0, 2], [1, 2], [2, 2]]),                        // 35
+    sh('bigT_c', [[0, 0], [0, 1], [1, 1], [2, 1], [0, 2]]),                        // 36
+    sh('bigT_d', [[2, 0], [0, 1], [1, 1], [2, 1], [2, 2]]),                        // 37
+    // 階段（5マス）2方向
+    sh('stair_a', [[0, 2], [0, 1], [1, 1], [1, 0], [2, 0]]),                       // 38: 右上がり
+    sh('stair_b', [[0, 0], [0, 1], [1, 1], [1, 2], [2, 2]])                        // 39: 右下がり
+  ];
+  SHAPES.forEach(function (s) {
+    var mx = 0, my = 0;
+    s.cells.forEach(function (c) { if (c[0] > mx) mx = c[0]; if (c[1] > my) my = c[1]; });
+    s.width = mx + 1; s.height = my + 1; s.size = s.cells.length;
+  });
+
+  // ---------- 9色パレット ----------
+  var COLORS = ['#ef5350', '#ff9800', '#ffeb3b', '#66bb6a', '#26c6da', '#42a5f5', '#7e57c2', '#ec407a', '#8d6e63'];
+  var COLOR_NAMES = ['あか', 'オレンジ', 'きいろ', 'みどり', 'みずいろ', 'あお', 'むらさき', 'ピンク', 'ちゃいろ'];
+
+  // ---------- スキン 25種（全て装備中のみ有効な特殊効果つき） ----------
+  // effectKey: score_up/coin_up/combo_grace/hp_up/guard/junk_cut/damage_up/
+  //            item_discount/exp_up/gacha_discount/revive/clear_bonus
+  // effectValue: ratio系は小数（0.05=+5%）、count/hp系は整数。effectUnit で区別。
+  function skin(id, name, rarity, price, desc, emoji, effectKey, effectValue, effectUnit, effectDesc, colors) {
+    return it(id, name, rarity, price, desc, {
+      emoji: emoji, colors: colors,
+      effectKey: effectKey, effectValue: effectValue, effectUnit: effectUnit, effectDesc: effectDesc,
+      effect: { key: effectKey, value: effectValue, unit: effectUnit, desc: effectDesc }
+    });
+  }
+  var SKINS = [
+    skin('skin_classic', 'クラシック', 'N', C(200), '本家そのままのカラフルブロック。', '🧱', 'score_up', 0.02, 'ratio', '装備中スコア+2%', ['#42a5f5', '#ef5350']),
+    skin('skin_candy', 'キャンディ', 'N', C(450), 'あまくてカラフルな飴玉ブロック。', '🍬', 'coin_up', 0.03, 'ratio', '装備中コイン獲得+3%', ['#ec407a', '#ffeb3b']),
+    skin('skin_soda', 'ソーダ', 'N', C(450), 'シュワシュワ弾けるソーダ色。', '🥤', 'exp_up', 0.03, 'ratio', '装備中経験値+3%', ['#26c6da', '#66bb6a']),
+    skin('skin_forest', 'もりのブロック', 'N', C(600), '森の木と葉っぱのブロック。', '🌲', 'guard', 5, 'hp', '対戦開始時ガード+5', ['#66bb6a', '#8d6e63']),
+    skin('skin_sunset', 'ゆうやけ', 'R', C(1100), '夕焼けグラデーションがきれい。', '🌇', 'score_up', 0.05, 'ratio', '装備中スコア+5%', ['#ff9800', '#ec407a']),
+    skin('skin_ocean', 'うみのブロック', 'R', C(1200), '波と泡のさわやかブロック。', '🌊', 'coin_up', 0.05, 'ratio', '装備中コイン獲得+5%', ['#42a5f5', '#26c6da']),
+    skin('skin_sakura', 'さくら', 'R', C(1500), '桜の花びらが舞う春ブロック。', '🌸', 'exp_up', 0.05, 'ratio', '装備中経験値+5%', ['#f8bbd0', '#ec407a']),
+    skin('skin_cat', 'ねこブロック', 'R', C(1800), '肉球つき。置くたびに癒される。', '🐱', 'combo_grace', 1, 'count', 'コンボが切れるまでの猶予+1回', ['#ffcc80', '#8d6e63']),
+    skin('skin_panda', 'ぱんだブロック', 'R', C(1800), '白黒もふもふパンダ柄。', '🐼', 'hp_up', 10, 'hp', '対戦HP+10', ['#fafafa', '#424242']),
+    skin('skin_robot', 'ロボット', 'SR', G(35), 'メカメカしい金属ブロック。', '🤖', 'item_discount', 0.10, 'ratio', 'アイテム価格-10%', ['#90a4ae', '#42a5f5']),
+    skin('skin_ninja', 'にんじゃ', 'SR', G(40), '忍び寄る影のブロック。', '🥷', 'junk_cut', 1, 'count', 'おじゃまブロック-1個', ['#37474f', '#ef5350']),
+    skin('skin_wizard', 'まほうつかい', 'SR', G(45), '魔法の星がきらめくブロック。', '🧙', 'clear_bonus', 0.10, 'ratio', 'ライン消去ボーナス+10%', ['#7e57c2', '#ffeb3b']),
+    skin('skin_dragon', 'ドラゴン', 'SR', G(55), '炎をまとう竜のうろこブロック。', '🐲', 'damage_up', 0.12, 'ratio', '対戦ダメージ+12%', ['#ef5350', '#ff9800']),
+    skin('skin_pirate', 'かいぞく', 'SR', G(50), '宝箱と金貨の海賊ブロック。', '🏴‍☠️', 'coin_up', 0.10, 'ratio', '装備中コイン獲得+10%', ['#8d6e63', '#ffeb3b']),
+    skin('skin_galaxy', 'ぎんが', 'SSR', G(85), '星雲が渦巻く銀河ブロック。', '🌌', 'score_up', 0.12, 'ratio', '装備中スコア+12%', ['#311b92', '#ec407a']),
+    skin('skin_angel', 'てんし', 'SSR', G(95), '羽と光の輪の天使ブロック。', '👼', 'revive', 1, 'count', 'ゲームオーバー時に1回復活', ['#ffffff', '#ffeb3b']),
+    skin('skin_demon', 'あくま', 'SSR', G(105), '闇と炎の悪魔ブロック。', '😈', 'damage_up', 0.18, 'ratio', '対戦ダメージ+18%', ['#4a148c', '#ef5350']),
+    skin('skin_rainbow', 'にじいろ', 'SSR', G(115), '7色に輝くレインボーブロック。', '🌈', 'clear_bonus', 0.20, 'ratio', 'ライン消去ボーナス+20%', ['#ef5350', '#42a5f5']),
+    skin('skin_gold', 'きんぴか', 'SSR', G(135), 'まぶしい純金ブロック。', '👑', 'coin_up', 0.20, 'ratio', '装備中コイン獲得+20%', ['#ffd54f', '#ff9800']),
+    skin('skin_crystal', 'クリスタル', 'UR', G(230), '透き通る水晶ブロック。', '💎', 'score_up', 0.20, 'ratio', '装備中スコア+20%', ['#80deea', '#e1f5fe']),
+    skin('skin_phoenix', 'ふしちょう', 'UR', G(270), '炎からよみがえる不死鳥ブロック。', '🔥', 'revive', 1, 'count', 'ゲームオーバー時に1回復活（HPも回復）', ['#ff5722', '#ffeb3b']),
+    skin('skin_cosmos', 'うちゅうの王', 'UR', G(320), '宇宙を統べる王のブロック。', '🪐', 'damage_up', 0.30, 'ratio', '対戦ダメージ+30%', ['#1a237e', '#ffd54f']),
+    skin('skin_gacha_star', 'ほしくず', 'UR', null, 'ガチャ限定。流れ星のかけら。', '⭐', 'gacha_discount', 0.10, 'ratio', 'ガチャ価格-10%', ['#fff59d', '#42a5f5']),
+    skin('skin_gacha_aurora', 'オーロラ', 'UR', null, 'ガチャ限定。極地の光のカーテン。', '🌠', 'exp_up', 0.25, 'ratio', '装備中経験値+25%', ['#69f0ae', '#7e57c2']),
+    skin('skin_gacha_god', 'かみのブロック', 'UR', null, 'ガチャ限定。神々しく輝く伝説のブロック。', '✨', 'score_up', 0.30, 'ratio', '装備中スコア+30%', ['#ffffff', '#ffd54f'])
+  ];
+
+  // ---------- 背景 19種 ----------
+  function bg(id, name, rarity, price, desc, emoji, gradient, dark) {
+    return it(id, name, rarity, price, desc, { emoji: emoji, gradient: gradient, css: gradient, dark: !!dark });
+  }
+  var BACKGROUNDS = [
+    bg('bg_classic_blue', 'クラシックブルー', 'N', C(200), '本家のプレーンな青背景。', '🟦', 'linear-gradient(180deg,#1e88e5,#1565c0)', true),
+    bg('bg_sky', 'あおぞら', 'N', C(400), '雲が浮かぶ青空。', '☁️', 'linear-gradient(180deg,#81d4fa,#e1f5fe)', false),
+    bg('bg_sunset', 'ゆうやけ空', 'N', C(500), 'オレンジ色の夕焼け。', '🌇', 'linear-gradient(180deg,#ff9800,#ec407a)', true),
+    bg('bg_forest', 'もり', 'N', C(500), '緑いっぱいの森。', '🌳', 'linear-gradient(180deg,#a5d6a7,#2e7d32)', false),
+    bg('bg_night', 'よぞら', 'R', C(1000), '星が瞬く夜空。', '🌙', 'linear-gradient(180deg,#1a237e,#000000)', true),
+    bg('bg_ocean', 'うみ', 'R', C(1100), '透き通る海の中。', '🐠', 'linear-gradient(180deg,#4fc3f7,#01579b)', true),
+    bg('bg_sakura', 'さくら並木', 'R', C(1400), '桜吹雪の並木道。', '🌸', 'linear-gradient(180deg,#fce4ec,#f8bbd0)', false),
+    bg('bg_snow', 'ゆきげしき', 'R', C(1400), '真っ白な雪景色。', '❄️', 'linear-gradient(180deg,#eceff1,#b0bec5)', false),
+    bg('bg_desert', 'さばく', 'R', C(1500), '砂丘と太陽の砂漠。', '🏜️', 'linear-gradient(180deg,#ffe082,#ff9800)', false),
+    bg('bg_candy', 'おかしの国', 'SR', G(35), 'キャンディとケーキの国。', '🍭', 'linear-gradient(180deg,#f8bbd0,#ce93d8)', false),
+    bg('bg_space', 'うちゅう', 'SR', G(45), '惑星が浮かぶ宇宙空間。', '🚀', 'linear-gradient(180deg,#311b92,#000000)', true),
+    bg('bg_neon_city', 'ネオンシティ', 'SR', G(50), 'ネオン輝く近未来都市。', '🌃', 'linear-gradient(180deg,#12005e,#d500f9)', true),
+    bg('bg_rainbow', 'にじの橋', 'SR', G(55), '虹がかかる夢の空。', '🌈', 'linear-gradient(180deg,#ef5350,#ffeb3b,#66bb6a,#42a5f5)', false),
+    bg('bg_underwater', 'しんかい', 'SSR', G(85), '光る魚が泳ぐ深海。', '🦑', 'linear-gradient(180deg,#006064,#000d1a)', true),
+    bg('bg_volcano', 'かざん', 'SSR', G(95), 'マグマが流れる火山。', '🌋', 'linear-gradient(180deg,#4e342e,#bf360c)', true),
+    bg('bg_gold_palace', 'きんの宮殿', 'SSR', G(120), '金ぴかの宮殿ホール。', '🏰', 'linear-gradient(180deg,#fff8e1,#ffb300)', false),
+    bg('bg_aurora', 'オーロラの空', 'UR', G(220), 'オーロラが揺れる極地の空。', '🌌', 'linear-gradient(180deg,#004d40,#311b92)', true),
+    bg('bg_gacha_crystal', 'クリスタル洞窟', 'UR', null, 'ガチャ限定。水晶が輝く洞窟。', '💎', 'linear-gradient(180deg,#80deea,#4527a0)', true),
+    bg('bg_gacha_heaven', 'てんごく', 'UR', null, 'ガチャ限定。雲の上の天国。', '☁️', 'linear-gradient(180deg,#ffffff,#fff9c4)', false)
+  ];
+
+  // ---------- 称号 20種（うちガチャ限定4種） ----------
+  function title(id, name, rarity, price, desc, color) {
+    return it(id, name, rarity, price, desc, { text: name, color: color, emoji: '🏷️' });
+  }
+  var TITLES = [
+    title('title_beginner', 'ブロック初心者', 'N', C(300), 'はじめの一歩の証。', '#9e9e9e'),
+    title('title_line_craftsman', 'ライン消し職人', 'N', C(600), 'ライン消しの腕前は本物。', '#66bb6a'),
+    title('title_combo_craftsman', 'コンボ職人', 'R', C(1200), 'コンボを絶やさない職人。', '#ff9800'),
+    title('title_allclear_hunter', '全消しハンター', 'R', C(1500), '全消しを狙い続ける狩人。', '#26c6da'),
+    title('title_score_hunter', 'スコアハンター', 'R', C(1500), '高スコアを追い求める者。', '#42a5f5'),
+    title('title_fighter', '対戦ファイター', 'R', C(1800), '対戦に燃えるファイター。', '#ef5350'),
+    title('title_adventurer', 'ステージ冒険者', 'SR', G(30), '300ステージを旅する冒険者。', '#66bb6a'),
+    title('title_coin_collector', 'コインコレクター', 'SR', G(35), 'コイン集めの達人。', '#ffd54f'),
+    title('title_gacha_lover', 'ガチャ好き', 'SR', G(40), 'ガチャを回さずにはいられない。', '#ec407a'),
+    title('title_speedster', 'スピードスター', 'SR', G(45), '誰よりも速く置く星。', '#ffeb3b'),
+    title('title_board_ruler', '盤面の支配者', 'SR', G(55), '盤面を完全に支配する者。', '#7e57c2'),
+    title('title_oni_slayer', '鬼退治', 'SSR', G(80), '鬼CPUを倒した証。', '#d32f2f'),
+    title('title_cpu_killer', 'CPUキラー', 'SSR', G(90), 'CPU100人を震え上がらせる。', '#37474f'),
+    title('title_online_star', 'オンラインの星', 'SSR', G(100), 'オンライン対戦のスター。', '#42a5f5'),
+    title('title_legend', 'レジェンド', 'SSR', G(130), '伝説と呼ばれる存在。', '#ffa726'),
+    title('title_king', 'ブロック王', 'UR', G(240), 'ブロック界の王様。', '#ffd54f'),
+    title('title_gacha_god_hand', '神の手UR', 'UR', null, 'ガチャ限定。神の手を授かりし者。', '#ef5350'),
+    title('title_gacha_block_god', 'ブロック神', 'UR', null, 'ガチャ限定。ブロックの神そのもの。', '#ffffff'),
+    title('title_gacha_allclear_champ', '全消しの覇者', 'UR', null, 'ガチャ限定。全消しを極めし覇者。', '#26c6da'),
+    title('title_gacha_fate_king', '運命のガチャ王', 'UR', null, 'ガチャ限定。運命すら味方につける王。', '#ab47bc')
+  ];
+
+  // ---------- フォント 15種（Google Fonts） ----------
+  function font(id, name, rarity, price, desc, family, google, category) {
+    return it(id, name, rarity, price, desc, {
+      family: family, fontFamily: "'" + family + "', sans-serif",
+      google: google, googleUrl: 'https://fonts.googleapis.com/css2?family=' + google + '&display=swap',
+      category: category, emoji: '🔤'
+    });
+  }
+  var FONTS = [
+    font('font_mplus_rounded', 'M PLUS Rounded 1c', 'N', C(300), 'まるくて読みやすい定番フォント。', 'M PLUS Rounded 1c', 'M+PLUS+Rounded+1c:wght@400;700;800', 'かわいい'),
+    font('font_zen_maru', 'Zen Maru Gothic', 'N', C(500), 'やさしい丸ゴシック。', 'Zen Maru Gothic', 'Zen+Maru+Gothic:wght@500;700;900', 'かわいい'),
+    font('font_kosugi_maru', 'Kosugi Maru', 'N', C(500), 'ほのぼの丸文字。', 'Kosugi Maru', 'Kosugi+Maru', 'かわいい'),
+    font('font_yusei_magic', 'Yusei Magic', 'R', C(1000), '手書き風で元気なフォント。', 'Yusei Magic', 'Yusei+Magic', 'かわいい'),
+    font('font_mochiy_pop', 'Mochiy Pop One', 'R', C(1300), 'ぷにぷにポップな文字。', 'Mochiy Pop One', 'Mochiy+Pop+One', 'かわいい'),
+    font('font_rampart_one', 'Rampart One', 'SR', G(40), 'ド派手な立体文字。本文にも適用される。', 'Rampart One', 'Rampart+One', 'かっこいい'),
+    font('font_dela_gothic', 'Dela Gothic One', 'SR', G(40), '極太で力強いゴシック。', 'Dela Gothic One', 'Dela+Gothic+One', 'かっこいい'),
+    font('font_reggae_one', 'Reggae One', 'SR', G(45), '荒々しくてかっこいい文字。', 'Reggae One', 'Reggae+One', 'かっこいい'),
+    font('font_dot_gothic', 'DotGothic16', 'R', C(1200), 'レトロゲームのドット文字。', 'DotGothic16', 'DotGothic16', 'レトロ'),
+    font('font_train_one', 'Train One', 'SR', G(50), '電車の行先表示みたいな文字。', 'Train One', 'Train+One', 'かっこいい'),
+    font('font_stick', 'Stick', 'R', C(1100), '棒みたいに細いユニーク文字。', 'Stick', 'Stick', 'おしゃれ'),
+    font('font_kaisei_decol', 'Kaisei Decol', 'SR', G(50), '上品でかわいい明朝風。', 'Kaisei Decol', 'Kaisei+Decol:wght@500;700', 'おしゃれ'),
+    font('font_shippori_mincho', 'Shippori Mincho', 'SR', G(55), '和風で落ち着いた明朝体。', 'Shippori Mincho', 'Shippori+Mincho:wght@500;700;800', 'おしゃれ'),
+    font('font_noto_sans_jp', 'Noto Sans JP', 'N', C(400), 'シンプルで読みやすい標準フォント。', 'Noto Sans JP', 'Noto+Sans+JP:wght@400;700;900', 'シンプル'),
+    font('font_gacha_zen_dots', 'Zen Dots', 'UR', null, 'ガチャ限定。近未来ドット文字。', 'Zen Dots', 'Zen+Dots', 'かっこいい')
+  ];
+
+  // ---------- BGM 12種 ----------
+  function bgm(id, name, rarity, price, desc, emoji, tempo, mood) {
+    return it(id, name, rarity, price, desc, { emoji: emoji, tempo: tempo, mood: mood });
+  }
+  var BGMS = [
+    bgm('bgm_pop', 'デフォルトポップ', 'N', C(300), '明るく元気な基本BGM。', '🎵', 128, 'pop'),
+    bgm('bgm_cafe', 'ゆったりカフェ', 'N', C(500), 'カフェで流れるような穏やかな曲。', '☕', 92, 'calm'),
+    bgm('bgm_rock', '元気ロック', 'R', C(1100), 'ギターがうなるロック。', '🎸', 150, 'rock'),
+    bgm('bgm_chiptune', 'チップチューン', 'R', C(1200), 'レトロゲーム風ピコピコ音。', '👾', 140, 'retro'),
+    bgm('bgm_jazz', 'おしゃれジャズ', 'R', C(1400), '大人なジャズピアノ。', '🎷', 110, 'jazz'),
+    bgm('bgm_japanese', '和風の調べ', 'SR', G(35), '琴と尺八の和風BGM。', '🎋', 100, 'japanese'),
+    bgm('bgm_synth', '宇宙シンセ', 'SR', G(45), '近未来シンセウェーブ。', '🌌', 118, 'synth'),
+    bgm('bgm_piano', 'ピアノソロ', 'SR', G(45), '美しいピアノの旋律。', '🎹', 84, 'piano'),
+    bgm('bgm_dance', 'ダンスビート', 'SR', G(55), 'ノリノリのダンスミュージック。', '🪩', 132, 'dance'),
+    bgm('bgm_boss', 'ボス戦', 'SSR', G(90), '緊迫感あふれるボス戦BGM。', '👹', 160, 'boss'),
+    bgm('bgm_festival', 'お祭り騒ぎ', 'SSR', G(100), '太鼓と笛のお祭りBGM。', '🏮', 138, 'festival'),
+    bgm('bgm_gacha_orchestra', '神々のオーケストラ', 'UR', null, 'ガチャ限定。壮大なオーケストラ。', '🎻', 96, 'orchestra')
+  ];
+
+  // ---------- SFX 13種 ----------
+  function sfx(id, name, rarity, price, desc, emoji, style) {
+    return it(id, name, rarity, price, desc, { emoji: emoji, style: style });
+  }
+  var SFXS = [
+    sfx('sfx_gun', 'けんじゅう', 'N', C(300), '単発の重い銃声。小さいピースはピストル、大きいピースはショットガン。', '🔫', 'gun'),
+    sfx('sfx_poyon', 'ぽよん', 'N', C(400), 'かわいいぽよん音。', '🫧', 'cute'),
+    sfx('sfx_bell', 'ベル', 'N', C(500), 'きらきらベルの音。', '🔔', 'bell'),
+    sfx('sfx_laser', 'レーザー', 'R', C(1000), '近未来レーザー音。', '⚡', 'laser'),
+    sfx('sfx_drum', 'ドラム', 'R', C(1100), 'ドンドン太鼓の音。', '🥁', 'drum'),
+    sfx('sfx_coin', 'コイン', 'R', C(1200), 'チャリンとコインの音。', '🪙', 'coin'),
+    sfx('sfx_magic', 'まほう', 'SR', G(35), '魔法のきらめき音。', '🪄', 'magic'),
+    sfx('sfx_explosion', 'ばくはつ', 'SR', G(45), 'ドカーンと爆発音。', '💥', 'explosion'),
+    sfx('sfx_robot', 'ロボット', 'SR', G(45), 'ピコピコ電子音。', '🤖', 'robot'),
+    sfx('sfx_wadaiko', '和太鼓', 'SR', G(55), '腹に響く和太鼓。', '🪘', 'japanese'),
+    sfx('sfx_piano', 'ピアノ', 'SSR', G(85), 'ピアノの美しい一音。', '🎹', 'piano'),
+    sfx('sfx_space', 'うちゅう', 'SSR', G(95), '宇宙空間の不思議な音。', '🛸', 'space'),
+    sfx('sfx_gacha_god', '神の音', 'UR', null, 'ガチャ限定。天から響く神の音。', '✨', 'god')
+  ];
+
+  // ---------- アイコン 7種 ----------
+  var ICONS = [
+    it('icon_smile', 'にこにこ', 'N', C(200), '基本のにこにこアイコン。', { emoji: '😀' }),
+    it('icon_cat', 'ねこ', 'N', C(500), 'かわいい猫アイコン。', { emoji: '🐱' }),
+    it('icon_panda', 'ぱんだ', 'R', C(1000), 'もふもふパンダ。', { emoji: '🐼' }),
+    it('icon_dragon', 'ドラゴン', 'SR', G(35), '強そうなドラゴン。', { emoji: '🐲' }),
+    it('icon_crown', '王冠', 'SR', G(50), '王様の証の王冠。', { emoji: '👑' }),
+    it('icon_star', 'スター', 'SSR', G(85), '輝くスターアイコン。', { emoji: '⭐' }),
+    it('icon_gacha_diamond', 'ダイヤモンド', 'UR', null, 'ガチャ限定。まばゆいダイヤ。', { emoji: '💎' })
+  ];
+
+  // ---------- アイコンフレーム 7種 ----------
+  function frameLike(id, name, rarity, price, desc, emoji, color, css) {
+    return it(id, name, rarity, price, desc, { emoji: emoji, color: color, css: css, border: css });
+  }
+  var FRAMES = [
+    frameLike('frame_simple', 'シンプル', 'N', C(250), 'すっきりした基本フレーム。', '⬜', '#bdbdbd', '3px solid #bdbdbd'),
+    frameLike('frame_silver', 'シルバー', 'R', C(900), '銀色に光るフレーム。', '🥈', '#cfd8dc', '4px solid #cfd8dc'),
+    frameLike('frame_gold', 'ゴールド', 'SR', G(40), '金色に輝くフレーム。', '🥇', '#ffd54f', '4px solid #ffd54f'),
+    frameLike('frame_rainbow', 'にじいろ', 'SR', G(55), '虹色グラデーションフレーム。', '🌈', '#ec407a', '4px solid #ec407a'),
+    frameLike('frame_fire', 'ほのお', 'SSR', G(85), '燃え上がる炎のフレーム。', '🔥', '#ff5722', '4px solid #ff5722'),
+    frameLike('frame_ice', 'こおり', 'SSR', G(85), '凍てつく氷のフレーム。', '🧊', '#80deea', '4px solid #80deea'),
+    frameLike('frame_gacha_space', 'うちゅう', 'UR', null, 'ガチャ限定。星雲のフレーム。', '🌌', '#7e57c2', '4px solid #7e57c2')
+  ];
+
+  // ---------- ネームプレート 7種 ----------
+  function plate(id, name, rarity, price, desc, emoji, gradient) {
+    return it(id, name, rarity, price, desc, { emoji: emoji, gradient: gradient, css: gradient });
+  }
+  var NAMEPLATES = [
+    plate('plate_simple', 'シンプル', 'N', C(250), '基本のネームプレート。', '🏷️', 'linear-gradient(90deg,#eceff1,#cfd8dc)'),
+    plate('plate_sky', 'そらいろ', 'N', C(500), '空色のさわやかプレート。', '☁️', 'linear-gradient(90deg,#81d4fa,#e1f5fe)'),
+    plate('plate_sakura', 'さくらいろ', 'R', C(1000), '桜色のかわいいプレート。', '🌸', 'linear-gradient(90deg,#f8bbd0,#fce4ec)'),
+    plate('plate_gold', 'ゴールド', 'SR', G(40), '金色に輝くプレート。', '👑', 'linear-gradient(90deg,#ffd54f,#ff9800)'),
+    plate('plate_neon', 'ネオン', 'SR', G(55), 'ネオンが光るプレート。', '💜', 'linear-gradient(90deg,#12005e,#d500f9)'),
+    plate('plate_rainbow', 'にじいろ', 'SSR', G(90), '虹色グラデーションプレート。', '🌈', 'linear-gradient(90deg,#ef5350,#ffeb3b,#66bb6a,#42a5f5)'),
+    plate('plate_gacha_galaxy', 'ぎんが', 'UR', null, 'ガチャ限定。銀河のプレート。', '🌌', 'linear-gradient(90deg,#311b92,#ec407a)')
+  ];
+
+  // ---------- エフェクト 7種 ----------
+  function effectItem(id, name, rarity, price, desc, emoji, particle) {
+    return it(id, name, rarity, price, desc, { emoji: emoji, particle: particle });
+  }
+  var EFFECTS = [
+    effectItem('effect_sparkle', 'キラキラ', 'N', C(300), '基本のキラキラ演出。', '✨', 'sparkle'),
+    effectItem('effect_confetti', '紙吹雪', 'R', C(900), 'カラフルな紙吹雪が舞う。', '🎉', 'confetti'),
+    effectItem('effect_star', 'ほしくず', 'R', C(1100), '星くずがはじける。', '⭐', 'star'),
+    effectItem('effect_bubble', 'あわ', 'SR', G(35), 'シャボン玉がふわふわ。', '🫧', 'bubble'),
+    effectItem('effect_fire', 'ほのお', 'SR', G(50), '炎が燃え上がる演出。', '🔥', 'fire'),
+    effectItem('effect_snow', 'ゆき', 'SSR', G(85), '雪の結晶が舞い散る。', '❄️', 'snow'),
+    effectItem('effect_gacha_rainbow_blast', 'にじの爆発', 'UR', null, 'ガチャ限定。虹色の大爆発。', '🌈', 'rainbow_blast')
+  ];
+
+  // ---------- 盤面フレーム 7種 ----------
+  var BOARDFRAMES = [
+    frameLike('boardframe_classic', 'クラシック', 'N', C(250), '基本の盤面フレーム。', '🟦', '#1565c0', '4px solid #1565c0'),
+    frameLike('boardframe_wood', '木目', 'N', C(550), 'あたたかい木のフレーム。', '🪵', '#8d6e63', '5px solid #8d6e63'),
+    frameLike('boardframe_sakura', 'さくら', 'R', C(1100), '桜色の盤面フレーム。', '🌸', '#f48fb1', '5px solid #f48fb1'),
+    frameLike('boardframe_gold', 'ゴールド', 'SR', G(45), '金色に輝く盤面フレーム。', '👑', '#ffd54f', '5px solid #ffd54f'),
+    frameLike('boardframe_neon', 'ネオン', 'SR', G(55), 'ネオンが光る盤面フレーム。', '💜', '#d500f9', '5px solid #d500f9'),
+    frameLike('boardframe_ice', 'こおり', 'SSR', G(90), '氷の結晶フレーム。', '🧊', '#80deea', '5px solid #80deea'),
+    frameLike('boardframe_gacha_crystal', 'クリスタル', 'UR', null, 'ガチャ限定。水晶の盤面フレーム。', '💎', '#80deea', '6px solid #b2ebf2')
+  ];
+
+  // ---------- アイテム 9種（消費アイテム） ----------
+  function item(id, name, rarity, price, desc, emoji, usableIn) {
+    return it(id, name, rarity, price, desc, { emoji: emoji, consumable: true, usableIn: usableIn });
+  }
+  var ITEMS = [
+    item('item_hammer', 'ハンマー', 'N', C(350), '盤面のブロックを1マス壊す。', '🔨', ['solo', 'stage', 'cpu', 'online', 'timeattack']),
+    item('item_bomb', 'ボム', 'R', C(800), '3x3の範囲をまとめて壊す。', '💣', ['solo', 'stage', 'cpu', 'online', 'timeattack']),
+    item('item_shuffle', 'シャッフル', 'R', C(600), '手持ちの3ピースを入れ替える。', '🔀', ['solo', 'stage', 'cpu', 'online', 'timeattack']),
+    item('item_rotate', '回転', 'R', C(500), 'ピースを90度回転させる。', '🔄', ['solo', 'stage', 'cpu', 'online', 'timeattack']),
+    item('item_revive_feather', '復活の羽', 'SR', G(45), 'ゲームオーバーから1回復活する。', '🪶', ['solo', 'stage', 'timeattack']),
+    item('item_laser', 'ラインレーザー', 'SR', G(40), '好きな1ラインをまるごと消す。', '🔦', ['solo', 'stage', 'cpu', 'online', 'timeattack']),
+    item('item_paint', '色変えペイント', 'SR', C(2800), 'ピースの色を好きな色に変える。', '🎨', ['solo', 'stage', 'timeattack']),
+    item('item_score_drink', 'スコア2倍ドリンク', 'SSR', G(75), '30秒間スコアが2倍になる。', '🥤', ['solo', 'stage', 'timeattack']),
+    item('item_golden_shield', '黄金のシールド', 'UR', null, 'ガチャ限定。おじゃまを完全に防ぐ黄金の盾。', '🛡️', ['cpu', 'online'])
+  ];
+
+  // ---------- カタログ一覧メタデータ（ショップタブ用） ----------
+  var CATALOGS = [
+    { kind: 'skin', key: 'SKINS', label: 'スキン', emoji: '🧱', items: SKINS },
+    { kind: 'background', key: 'BACKGROUNDS', label: '背景', emoji: '🖼️', items: BACKGROUNDS },
+    { kind: 'title', key: 'TITLES', label: '称号', emoji: '🏷️', items: TITLES },
+    { kind: 'font', key: 'FONTS', label: 'フォント', emoji: '🔤', items: FONTS },
+    { kind: 'bgm', key: 'BGMS', label: 'BGM', emoji: '🎵', items: BGMS },
+    { kind: 'sfx', key: 'SFXS', label: '効果音', emoji: '🔊', items: SFXS },
+    { kind: 'icon', key: 'ICONS', label: 'アイコン', emoji: '😀', items: ICONS },
+    { kind: 'frame', key: 'FRAMES', label: 'フレーム', emoji: '🖼️', items: FRAMES },
+    { kind: 'nameplate', key: 'NAMEPLATES', label: 'ネームプレート', emoji: '🏷️', items: NAMEPLATES },
+    { kind: 'effect', key: 'EFFECTS', label: 'エフェクト', emoji: '✨', items: EFFECTS },
+    { kind: 'boardframe', key: 'BOARDFRAMES', label: '盤面フレーム', emoji: '⬛', items: BOARDFRAMES },
+    { kind: 'item', key: 'ITEMS', label: 'アイテム', emoji: '🎒', items: ITEMS }
+  ];
+  var CATALOG_BY_KIND = {};
+  CATALOGS.forEach(function (cat) {
+    CATALOG_BY_KIND[cat.kind] = cat;
+    CATALOG_BY_KIND[cat.key] = cat;
+    CATALOG_BY_KIND[cat.kind + 's'] = cat;
+    cat.items.forEach(function (x) { x.kind = cat.kind; });
+  });
+  // kind は 'skin' / 'skins' / 'SKINS' のどれでも可。見つからなければ null。
+  function itemById(kind, id) {
+    var cat = CATALOG_BY_KIND[kind] || CATALOG_BY_KIND[String(kind).toLowerCase()];
+    if (!cat) return null;
+    for (var i = 0; i < cat.items.length; i++) if (cat.items[i].id === id) return cat.items[i];
+    return null;
+  }
+  function findItemAnywhere(id) {
+    for (var i = 0; i < CATALOGS.length; i++) {
+      var found = itemById(CATALOGS[i].kind, id);
+      if (found) return found;
+    }
+    return null;
+  }
+
+  // ---------- 日替わりセット 50種 ----------
+  // contents: {kind:'coin'|'gem'|'item'|'skin'|..., id?, amount?}
+  // 購入可能なカタログ品だけを中身にする（ガチャ限定品はセットに入れない）。
+  function purchasable(cat) { return cat.items.filter(function (x) { return x.price !== null; }); }
+  var SET_PRICE = { N: C(1200), R: C(2800), SR: G(65), SSR: G(130), UR: G(260) };
+  var SET_COIN = { N: 1500, R: 4000, SR: 9000, SSR: 18000, UR: 35000 };
+  var SET_GEM = { N: 0, R: 5, SR: 20, SSR: 45, UR: 90 };
+  var SET_DEFS = [
+    ['set_dopagaki', 'ドパガキセット！', 'SSR', 'ドーパミン全開！派手な演出と大量コインで脳汁ブシャー！'],
+    ['set_kawaii', 'かわいいセット！', 'SR', 'かわいいものでそろえた癒しのセット。'],
+    ['set_beginner', '初心者セット！', 'N', '始めたばかりの人にぴったりのお得セット。'],
+    ['set_oshare', 'おしゃれセット！', 'SR', 'センスが光るおしゃれアイテム詰め合わせ。'],
+    ['set_iyashi', 'いやしセット！', 'R', 'ほっとする癒しアイテムのセット。'],
+    ['set_stage', 'ステージ攻略セット！', 'SR', '300ステージ攻略を助けるアイテム入り。'],
+    ['set_coin_dossari', 'コインどっさりセット！', 'R', 'コインがどっさり入ったお得セット。'],
+    ['set_weekend', '週末ぶっ飛びセット！', 'SSR', '週末はぶっ飛んで遊ぼう！豪華セット。'],
+    ['set_versus', '対戦ガチセット！', 'SSR', '対戦で勝ちたい人のためのガチセット。'],
+    ['set_gacha', 'ガチャ回し放題セット！', 'UR', 'ジェムたっぷり、ガチャを回しまくれ！'],
+    ['set_score', 'スコア爆上げセット！', 'SSR', 'スコアが爆上がりするアイテム入り。'],
+    ['set_kakkoii', 'かっこいいセット！', 'SR', 'クールでかっこいいアイテム詰め合わせ。'],
+    ['set_title', '称号セット！', 'SR', '自慢できる称号が入ったセット。'],
+    ['set_gem_dossari', 'ジェムどっさりセット！', 'UR', 'ジェムがどっさりの超お得セット。'],
+    ['set_item_mori', 'アイテム盛りだくさんセット！', 'R', '便利アイテムが盛りだくさん。'],
+    ['set_skin', 'スキン大集合セット！', 'SR', '人気スキンが入ったセット。'],
+    ['set_bg', '背景チェンジセット！', 'R', '気分を変える背景アイテム入り。'],
+    ['set_music', '音楽セット！', 'SR', 'BGMと効果音の音楽セット。'],
+    ['set_font', 'フォントセット！', 'R', '文字の見た目を変えるフォント入り。'],
+    ['set_icon', 'アイコンセット！', 'N', 'プロフィールを飾るアイコン入り。'],
+    ['set_frame', 'フレームセット！', 'R', 'アイコンを飾るフレーム入り。'],
+    ['set_effect', 'エフェクトセット！', 'SR', '派手な演出エフェクト入り。'],
+    ['set_board', '盤面セット！', 'R', '盤面まわりをおしゃれに。'],
+    ['set_nameplate', 'ネームプレートセット！', 'R', '名前をかっこよく飾ろう。'],
+    ['set_kirakira', 'キラキラセット！', 'SSR', 'キラキラ輝くアイテム詰め合わせ。'],
+    ['set_uchuu', '宇宙セット！', 'SSR', '宇宙テーマのアイテムセット。'],
+    ['set_umi', '海セット！', 'R', '海テーマのさわやかセット。'],
+    ['set_mori', '森セット！', 'N', '森テーマのほのぼのセット。'],
+    ['set_sakura', '桜セット！', 'SR', '春爛漫、桜テーマのセット。'],
+    ['set_yuki', '雪セット！', 'R', '冬の雪テーマセット。'],
+    ['set_honoo', '炎セット！', 'SR', '燃える炎テーマのセット。'],
+    ['set_koori', '氷セット！', 'SR', '凍てつく氷テーマのセット。'],
+    ['set_niji', '虹セット！', 'SSR', '虹色に輝くセット。'],
+    ['set_kinpika', '金ぴかセット！', 'UR', '金ぴかの豪華絢爛セット。'],
+    ['set_neko', 'ねこセット！', 'R', 'ねこ好きのためのセット。'],
+    ['set_panda', 'ぱんだセット！', 'R', 'ぱんだづくしのセット。'],
+    ['set_dragon', 'ドラゴンセット！', 'SSR', 'ドラゴンの力を手に入れろ。'],
+    ['set_ninja', '忍者セット！', 'SR', '忍びのアイテムセット。'],
+    ['set_mahou', '魔法セット！', 'SR', '魔法使い気分のセット。'],
+    ['set_kaizoku', '海賊セット！', 'SR', 'お宝ざくざく海賊セット。'],
+    ['set_robot', 'ロボットセット！', 'R', 'メカメカしいロボットセット。'],
+    ['set_tenshi', '天使セット！', 'SSR', '天使の羽が舞うセット。'],
+    ['set_akuma', '悪魔セット！', 'SSR', '悪魔のささやきセット。'],
+    ['set_matsuri', 'お祭りセット！', 'SR', 'お祭り騒ぎの楽しいセット。'],
+    ['set_boss', 'ボス討伐セット！', 'UR', '強いCPU・ボス戦に挑むためのセット。'],
+    ['set_speed', 'スピードセット！', 'R', 'タイムアタック向けスピードセット。'],
+    ['set_combo', 'コンボセット！', 'SR', 'コンボを伸ばすためのセット。'],
+    ['set_allclear', '全消しセット！', 'SSR', '全消しを狙う人のためのセット。'],
+    ['set_ouja', '王者セット！', 'UR', '王者の風格、最高級セット。'],
+    ['set_legend', '伝説セット！', 'UR', '伝説級のアイテムが詰まったセット。']
+  ];
+  var SETS = SET_DEFS.map(function (def, idx) {
+    var id = def[0], name = def[1], rarity = def[2], desc = def[3];
+    var contents;
+    if (id === 'set_dopagaki') {
+      contents = [
+        { kind: 'coin', amount: 20000 }, { kind: 'gem', amount: 50 },
+        { kind: 'item', id: 'item_bomb', amount: 5 }, { kind: 'item', id: 'item_score_drink', amount: 3 },
+        { kind: 'effect', id: 'effect_confetti' }, { kind: 'sfx', id: 'sfx_explosion' }
+      ];
+    } else if (id === 'set_kawaii') {
+      contents = [
+        { kind: 'coin', amount: 6000 }, { kind: 'gem', amount: 15 },
+        { kind: 'skin', id: 'skin_cat' }, { kind: 'background', id: 'bg_sakura' },
+        { kind: 'icon', id: 'icon_cat' }, { kind: 'item', id: 'item_hammer', amount: 3 }
+      ];
+    } else if (id === 'set_beginner') {
+      contents = [
+        { kind: 'coin', amount: 3000 }, { kind: 'gem', amount: 10 },
+        { kind: 'item', id: 'item_hammer', amount: 3 }, { kind: 'item', id: 'item_shuffle', amount: 2 },
+        { kind: 'title', id: 'title_beginner' }
+      ];
+    } else {
+      // テーマに合わせてカタログを回しながら中身を決める（実在IDのみ）
+      var kindsCycle = ['skin', 'background', 'title', 'font', 'bgm', 'sfx', 'icon', 'frame', 'nameplate', 'effect', 'boardframe'];
+      var kind1 = kindsCycle[idx % kindsCycle.length];
+      var kind2 = kindsCycle[(idx + 5) % kindsCycle.length];
+      var pool1 = purchasable(CATALOG_BY_KIND[kind1]);
+      var pool2 = purchasable(CATALOG_BY_KIND[kind2]);
+      var itemPool = purchasable(CATALOG_BY_KIND.item);
+      contents = [{ kind: 'coin', amount: SET_COIN[rarity] }];
+      if (SET_GEM[rarity] > 0) contents.push({ kind: 'gem', amount: SET_GEM[rarity] });
+      contents.push({ kind: kind1, id: pool1[(idx * 3) % pool1.length].id });
+      contents.push({ kind: kind2, id: pool2[(idx * 7 + 1) % pool2.length].id });
+      contents.push({ kind: 'item', id: itemPool[idx % itemPool.length].id, amount: 2 + (idx % 4) });
+      if (RARITY_ORDER[rarity] >= RARITY_ORDER.SR) {
+        contents.push({ kind: 'item', id: itemPool[(idx + 3) % itemPool.length].id, amount: 2 });
+      }
+    }
+    contents.forEach(function (c) { if (c.id && c.amount === undefined) c.amount = 1; });
+    return { id: id, name: name, rarity: rarity, price: SET_PRICE[rarity], gachaOnly: false, desc: desc, contents: contents };
+  });
+
+  // ---------- CPUキャラ 100人 ----------
+  // やさしい10人＋ふつう30人＋つよい30人＋鬼20人＋不可能10人（ふつう〜不可能で90人）
+  // level は全員少しずつ違う強さ数値（1〜100）。speed=1手にかけるms、skill=配置の上手さ0..1。
+  var CPU_NAMES = [
+    // やさしい (1-10)
+    'ぴよこ', 'もちもちうさぎ', 'のんびりかめ', 'ひよこ大将', 'ふわふわ羊',
+    'おっとりパンダ', 'ねむねむコアラ', 'ちびっこペンギン', 'ほのぼのハムスター', 'ゆっくりナマケモノ',
+    // ふつう (11-40)
+    'ブロック見習い', 'まちの職人', '元気な小学生', '放課後プレイヤー', '近所のお兄さん',
+    'ゲーム好きOL', '休日のお父さん', '部活帰りの高校生', 'カフェ店員', '配達員タロウ',
+    'ブロック部員', 'パズル好き主婦', '電車通勤マン', '週末ゲーマー', '町内会チャンピオン',
+    'そろばん名人', '将棋クラブ員', '囲碁おじいちゃん', 'テトリス老人', 'スマホマスター',
+    'ブロック先生', '塾の講師', '図書館司書', 'パン屋のおばちゃん', '八百屋の大将',
+    '駅前の占い師', '公園の常連', 'ゲーセン通い', '配信者みならい', 'クラスの一番',
+    // つよい (41-70)
+    'ブロック騎士', 'ライン消しの達人', 'コンボマスター', '全消し職人', '盤面の魔術師',
+    'スピードスター', '冷静な戦略家', '読みの天才', 'ブロック剣士', 'パズル王子の弟',
+    '全国大会出場者', 'ランキング常連', 'プロゲーマー見習い', 'eスポーツ選手', 'ブロック博士',
+    '数学オリンピック選手', 'チェスマスター', 'プロ棋士', 'AI研究者', '天才プログラマー',
+    'ブロック忍者', '影の実力者', '無敗の挑戦者', '鉄壁の守護者', '攻撃の鬼才',
+    'ブロック海賊王', '空の覇者', '大地の王者', '海の支配者', '炎の皇帝',
+    // 鬼 (71-90)
+    '鬼ブロック', '赤鬼', '青鬼', '黒鬼', '白鬼',
+    '鬼の頭領', '地獄の門番', '闇の帝王', '破壊神', '絶望の使者',
+    'ブロック魔王', '魔界の王子', '冥界の支配者', '死神', '終焉の騎士',
+    'カオスドラゴン', '古代の巨神', '宇宙の覇者', '銀河皇帝', '次元の支配者',
+    // 不可能 (91-100)
+    '神の右手', '全知全能', 'ブロックの神', '運命そのもの', '宇宙の創造主',
+    '無限の存在', '絶対零度', '光速の思考', '時空の管理者', '不可能を可能にする者'
+  ];
+  var CPU_ICONS = ['🐣', '🐰', '🐢', '🐤', '🐑', '🐼', '🐨', '🐧', '🐹', '🦥',
+    '🧑', '👨', '👦', '🎒', '🧑‍🦱', '👩', '👨‍👧', '🏃', '☕', '🚚',
+    '🧱', '🧩', '🚃', '🎮', '🏆', '🧮', '♟️', '👴', '🕹️', '📱',
+    '👨‍🏫', '📚', '📖', '🍞', '🥬', '🔮', '🌳', '👾', '📺', '🥇',
+    '⚔️', '🎯', '🔥', '✨', '🧙', '⭐', '🧠', '💡', '🗡️', '👑',
+    '🏅', '📈', '🎧', '🏆', '🎓', '➗', '♟️', '☖', '🤖', '💻',
+    '🥷', '🌑', '💪', '🛡️', '⚡', '🏴‍☠️', '🦅', '🦁', '🐙', '🔥',
+    '👹', '👹', '👺', '😈', '👿', '👹', '🚪', '🌑', '💀', '😱',
+    '😈', '👑', '⚰️', '💀', '🐴', '🐲', '🗿', '🌌', '👑', '🌀',
+    '✋', '👁️', '✨', '🎲', '🌠', '♾️', '🧊', '💫', '⏳', '🌟'];
+  function cpuTier(level) {
+    if (level <= 10) return 'やさしい';
+    if (level <= 40) return 'ふつう';
+    if (level <= 70) return 'つよい';
+    if (level <= 90) return '鬼';
+    return '不可能';
+  }
+  var CPU_CHARS = CPU_NAMES.map(function (name, i) {
+    var level = i + 1; // 1..100 全員違う強さ
+    var t = (level - 1) / 99; // 0..1
+    return {
+      id: 'cpu_' + level,
+      name: name,
+      icon: CPU_ICONS[i] || '🤖',
+      emoji: CPU_ICONS[i] || '🤖',
+      tier: cpuTier(level),
+      level: level,
+      strength: level,
+      speed: Math.round(2600 - t * 2100),          // 2600ms → 500ms
+      skill: Math.round((0.12 + t * 0.87) * 1000) / 1000, // 0.12 → 0.99
+      desc: cpuTier(level) + 'レベルのCPU（強さ' + level + '）'
+    };
+  });
+  var CPU_TIERS = ['やさしい', 'ふつう', 'つよい', '鬼', '不可能'];
+
+  // ---------- ステージ 300（10ワールド×30） ----------
+  var WORLD_NAMES = [
+    'はじまりの草原', 'さくらの里', 'うみの底', 'さばくの遺跡', 'ゆきの山',
+    'もりの奥地', 'かざん地帯', 'ネオンシティ', 'そらの城', 'うちゅうの果て'
+  ];
+  var WORLD_EMOJIS = ['🌱', '🌸', '🐠', '🏜️', '🏔️', '🌲', '🌋', '🌃', '🏰', '🌌'];
+  var STAGES = [];
+  for (var sn = 1; sn <= 300; sn++) {
+    var world = Math.floor((sn - 1) / 30) + 1;
+    var inWorld = ((sn - 1) % 30) + 1;
+    var isBoss = inWorld === 30;
+    var goalType = isBoss ? 'score' : (sn % 3 === 1 ? 'score' : (sn % 3 === 2 ? 'lines' : 'combo'));
+    var goalValue;
+    if (goalType === 'score') goalValue = 400 + sn * 60 + (isBoss ? 3000 : 0);
+    else if (goalType === 'lines') goalValue = 4 + Math.floor(sn / 6);
+    else goalValue = 2 + Math.floor(sn / 25);
+    STAGES.push({
+      id: 'stage_' + sn,
+      number: sn,
+      world: world,
+      worldName: WORLD_NAMES[world - 1],
+      worldEmoji: WORLD_EMOJIS[world - 1],
+      indexInWorld: inWorld,
+      isBoss: isBoss,
+      name: WORLD_NAMES[world - 1] + ' ' + inWorld + (isBoss ? '（ボス）' : ''),
+      goal: { type: goalType, value: goalValue },
+      reward: {
+        coin: 150 + sn * 12 + (isBoss ? 2000 : 0),
+        gem: isBoss ? 15 + world * 2 : (sn % 10 === 0 ? 3 : 0)
+      }
+    });
+  }
+  var WORLDS = WORLD_NAMES.map(function (name, i) {
+    return { world: i + 1, name: name, emoji: WORLD_EMOJIS[i], stageFrom: i * 30 + 1, stageTo: i * 30 + 30 };
+  });
+
+  // ---------- ミッション＆実績 ----------
+  // metric は固定セット。daily=毎日5個抽選する候補プール、weekly=毎週15個（月曜リセット）。
+  var METRICS = {
+    placements:      { label: 'ブロック配置', unit: '個', daily: [30, 80], weekly: [300, 800], ach: [10, 50, 100, 300, 500, 1000, 2000, 3500, 5000, 8000, 12000, 20000, 30000] },
+    lines:           { label: 'ライン消去', unit: 'ライン', daily: [5, 12], weekly: [50, 120], ach: [5, 20, 50, 100, 200, 400, 700, 1000, 1500, 2500, 4000, 7000, 10000] },
+    combo_max:       { label: '最大コンボ', unit: 'コンボ', daily: [3, 5], weekly: [6, 8], ach: [2, 3, 4, 5, 6, 7, 8, 10, 12, 15, 18, 22, 30] },
+    allclear:        { label: '全消し', unit: '回', daily: [1, 2], weekly: [5, 10], ach: [1, 3, 5, 10, 20, 35, 50, 80, 120, 200, 300, 500, 800] },
+    score_total:     { label: '累計スコア', unit: '点', daily: [3000, 8000], weekly: [30000, 80000], ach: [1000, 5000, 10000, 30000, 60000, 100000, 200000, 400000, 700000, 1000000, 2000000, 5000000, 10000000] },
+    solo_games:      { label: 'ソロプレイ', unit: '回', daily: [1, 3], weekly: [10, 20], ach: [1, 5, 10, 25, 50, 100, 150, 250, 400, 600, 900, 1400, 2000] },
+    cpu_wins:        { label: 'CPU対戦勝利', unit: '勝', daily: [1, 3], weekly: [8, 15], ach: [1, 5, 10, 25, 50, 80, 120, 180, 260, 380, 550, 800, 1200] },
+    online_wins:     { label: 'オンライン勝利', unit: '勝', daily: [1, 2], weekly: [5, 10], ach: [1, 3, 5, 10, 25, 50, 80, 120, 180, 260, 380, 550, 800] },
+    local_games:     { label: 'ローカル対戦', unit: '回', daily: [1, 2], weekly: [5, 10], ach: [1, 3, 5, 10, 20, 35, 50, 80, 120, 180, 260, 380, 550] },
+    stage_clears:    { label: 'ステージクリア', unit: 'ステージ', daily: [2, 5], weekly: [15, 30], ach: [1, 5, 10, 30, 60, 100, 150, 200, 250, 300, 350, 400, 450] },
+    gacha_pulls:     { label: 'ガチャ', unit: '連', daily: [1, 10], weekly: [10, 30], ach: [1, 10, 30, 50, 100, 200, 350, 500, 800, 1200, 1800, 2600, 4000] },
+    coins_earned:    { label: 'コイン獲得', unit: 'コイン', daily: [500, 1500], weekly: [5000, 12000], ach: [500, 2000, 5000, 15000, 30000, 60000, 100000, 180000, 300000, 500000, 800000, 1500000, 3000000] },
+    items_used:      { label: 'アイテム使用', unit: '個', daily: [1, 3], weekly: [8, 15], ach: [1, 5, 10, 25, 50, 80, 120, 180, 260, 380, 550, 800, 1200] },
+    login_days:      { label: 'ログイン', unit: '日', daily: [1, 1], weekly: [3, 5], ach: [1, 3, 7, 14, 30, 50, 80, 120, 180, 250, 365, 500, 730] },
+    level:           { label: 'プレイヤーレベル', unit: 'レベル', daily: [5, 10], weekly: [10, 20], ach: [2, 5, 10, 15, 20, 30, 40, 50, 65, 80, 100, 130, 200] },
+    best_score:      { label: 'ベストスコア', unit: '点', daily: [2000, 5000], weekly: [8000, 15000], ach: [1000, 3000, 5000, 8000, 12000, 18000, 25000, 35000, 50000, 75000, 100000, 150000, 250000] },
+    timeattack_games:{ label: 'タイムアタック', unit: '回', daily: [1, 3], weekly: [8, 15], ach: [1, 5, 10, 25, 50, 80, 120, 180, 260, 380, 550, 800, 1200] },
+    junk_sent:       { label: 'おじゃま送信', unit: '個', daily: [5, 15], weekly: [50, 120], ach: [10, 50, 100, 250, 500, 900, 1500, 2400, 3600, 5500, 8000, 12000, 20000] },
+    damage_dealt:    { label: '対戦ダメージ', unit: 'ダメージ', daily: [50, 150], weekly: [500, 1200], ach: [100, 500, 1000, 2500, 5000, 9000, 15000, 24000, 36000, 55000, 80000, 120000, 200000] }
+  };
+  var METRIC_KEYS = Object.keys(METRICS);
+  function missionDesc(metric, target) {
+    var m = METRICS[metric];
+    return m.label + 'を' + target + m.unit + '達成しよう';
+  }
+  function buildMissionPool(kind) { // kind: 'daily' | 'weekly'
+    var pool = [];
+    METRIC_KEYS.forEach(function (metric) {
+      var m = METRICS[metric];
+      m[kind].forEach(function (target, vi) {
+        if (kind === 'daily' && metric === 'login_days' && vi === 1) return; // ログインは1日1回だけ
+        var big = vi === 1;
+        pool.push({
+          id: kind + '_' + metric + '_' + target,
+          name: m.label + (big ? 'をたくさん達成！' : 'に挑戦！'),
+          desc: missionDesc(metric, target),
+          target: target,
+          metric: metric,
+          reward: kind === 'daily'
+            ? { coin: big ? 600 : 250, gem: big ? 3 : 1 }
+            : { coin: big ? 3000 : 1500, gem: big ? 15 : 8 }
+        });
+      });
+    });
+    // 追加の特別ミッションで候補を増やす
+    var extra = kind === 'daily' ? [
+      ['placements', 120], ['lines', 20], ['allclear', 3], ['score_total', 15000],
+      ['cpu_wins', 5], ['stage_clears', 8], ['coins_earned', 3000], ['damage_dealt', 300]
+    ] : [
+      ['placements', 1500], ['lines', 200], ['allclear', 20], ['score_total', 150000],
+      ['cpu_wins', 30], ['online_wins', 20], ['stage_clears', 60], ['gacha_pulls', 50]
+    ];
+    extra.forEach(function (e) {
+      var metric = e[0], target = e[1], m = METRICS[metric];
+      pool.push({
+        id: kind + '_' + metric + '_' + target,
+        name: m.label + 'の大挑戦！',
+        desc: missionDesc(metric, target),
+        target: target,
+        metric: metric,
+        reward: kind === 'daily' ? { coin: 1000, gem: 5 } : { coin: 6000, gem: 30 }
+      });
+    });
+    return pool;
+  }
+  var DAILY_MISSIONS = buildMissionPool('daily');   // 候補45個（毎日5個抽選）
+  var WEEKLY_MISSIONS = buildMissionPool('weekly'); // 候補46個（毎週15個、月曜リセット）
+  var MISSIONS = {
+    daily: DAILY_MISSIONS,
+    weekly: WEEKLY_MISSIONS,
+    dailyCount: 5,
+    weeklyCount: 15,
+    weeklyResetWeekday: 1 // 月曜
+  };
+
+  var ACH_TIER_NAMES = ['入門', '初級', '中級', '上級', '熟練', '達人', '名人', '王者', '覇者', '伝説', '神話', '宇宙級', '神'];
+  var ACHIEVEMENTS = [];
+  METRIC_KEYS.forEach(function (metric) {
+    var m = METRICS[metric];
+    m.ach.forEach(function (target, ti) {
+      ACHIEVEMENTS.push({
+        id: 'ach_' + metric + '_' + (ti + 1),
+        name: m.label + '・' + ACH_TIER_NAMES[ti],
+        desc: missionDesc(metric, target),
+        target: target,
+        metric: metric,
+        tier: ti + 1,
+        reward: {
+          coin: 100 * (ti + 1) * (ti + 1),
+          gem: ti < 4 ? 0 : (ti - 3) * 5
+        }
+      });
+    });
+  }); // 19指標 × 13段階 = 247個
+
+  // ---------- ガチャ 11種 ----------
+  // rates は合計100（%）。全体にUR/SR抑えめ。デイリーはUR0。
+  // 10連のSR以上確定枠: SR90/SSR9/UR1（デイリーだけUR0なので SR91/SSR9/UR0）。
+  // 天井50連。cost は原則1回分（costType:'single'）。UR3確定と無料系は束価格。
+  var GUARANTEED_SLOT = { N: 0, R: 0, SR: 90, SSR: 9, UR: 1 };
+  function pickup(list) { return list.map(function (p) { return { kind: p[0], id: p[1] }; }); }
+  function banner(o) {
+    o.pity = 50;
+    o.guaranteedSlotRates = o.guaranteedSlotRates || GUARANTEED_SLOT;
+    o.pickupIds = o.pickup.map(function (p) { return p.id; });
+    if (o.costType === 'single') {
+      o.cost10 = { coin: (o.cost.coin || 0) * 10, gem: (o.cost.gem || 0) * 10 };
+    } else {
+      o.cost10 = o.cost;
+    }
+    return o;
+  }
+  // レベルガチャ: レベルが上がるほどSSR/UR率が上がる（合計100を維持）
+  function gachaRatesForLevel(level) {
+    var lv = Math.max(1, Math.min(100, level || 1));
+    var t = (lv - 1) / 99; // 0..1
+    var ur = Math.round(t * 2 * 10) / 10;          // 0 → 2.0
+    var ssr = Math.round((3 + t * 7) * 10) / 10;   // 3 → 10
+    var sr = Math.round((14 + t * 14) * 10) / 10;  // 14 → 28
+    var r = Math.round((38 - t * 3) * 10) / 10;    // 38 → 35
+    var n = Math.round((100 - ur - ssr - sr - r) * 10) / 10;
+    return { N: n, R: r, SR: sr, SSR: ssr, UR: ur };
+  }
+  var GACHA_BANNERS = [
+    banner({
+      id: 'gacha_daily', name: 'デイリーガチャ', emoji: '🌅',
+      desc: '毎日引けるお手軽ガチャ。URは出ないけど安い！',
+      availability: { type: 'always' }, costType: 'single', cost: { coin: 300, gem: 0 },
+      rates: { N: 45, R: 38, SR: 14, SSR: 3, UR: 0 },
+      guaranteedSlotRates: { N: 0, R: 0, SR: 91, SSR: 9, UR: 0 },
+      pickup: pickup([['skin', 'skin_candy'], ['background', 'bg_sky'], ['item', 'item_hammer']])
+    }),
+    banner({
+      id: 'gacha_weekly', name: 'ウィークリーガチャ', emoji: '📅',
+      desc: '1週間に一度のお楽しみ。デイリーより豪華。',
+      availability: { type: 'always' }, costType: 'single', cost: { coin: 600, gem: 0 },
+      rates: { N: 38, R: 40, SR: 17, SSR: 5, UR: 0 },
+      pickup: pickup([['skin', 'skin_sakura'], ['font', 'font_mochiy_pop'], ['bgm', 'bgm_chiptune']])
+    }),
+    banner({
+      id: 'gacha_weekend', name: '土日限定ガチャ', emoji: '🎉',
+      desc: '土日だけ開催！週末はガチャ日和。',
+      availability: { type: 'weekend', weekdays: [0, 6] }, costType: 'single', cost: { coin: 900, gem: 0 },
+      rates: { N: 35, R: 40, SR: 19, SSR: 6, UR: 0 },
+      pickup: pickup([['skin', 'skin_rainbow'], ['effect', 'effect_confetti'], ['background', 'bg_rainbow']])
+    }),
+    banner({
+      id: 'gacha_holiday', name: '祝日限定ガチャ', emoji: '🎌',
+      desc: '祝日だけの特別ガチャ。URも出る！',
+      availability: { type: 'holiday' }, costType: 'single', cost: { coin: 0, gem: 30 },
+      rates: { N: 30, R: 38, SR: 22, SSR: 8, UR: 2 },
+      pickup: pickup([['skin', 'skin_gold'], ['title', 'title_gacha_god_hand'], ['background', 'bg_gold_palace']])
+    }),
+    banner({
+      id: 'gacha_seasonal', name: '季節ガチャ', emoji: '🍂',
+      desc: '季節限定アイテムがピックアップ。UR1.5%！',
+      availability: { type: 'season', seasons: ['spring', 'summer', 'autumn', 'winter'] },
+      costType: 'single', cost: { coin: 0, gem: 40 },
+      rates: { N: 42, R: 38, SR: 12, SSR: 6.5, UR: 1.5 },
+      pickup: pickup([['skin', 'skin_sakura'], ['skin', 'skin_gacha_aurora'], ['background', 'bg_sakura'], ['background', 'bg_snow']])
+    }),
+    banner({
+      id: 'gacha_standard', name: '通常ガチャ', emoji: '🎰',
+      desc: 'いつでも引ける通常ガチャ。',
+      availability: { type: 'always' }, costType: 'single', cost: { coin: 1000, gem: 0 },
+      rates: { N: 40, R: 40, SR: 16, SSR: 4, UR: 0 },
+      pickup: pickup([['skin', 'skin_dragon'], ['skin', 'skin_wizard'], ['title', 'title_board_ruler']])
+    }),
+    banner({
+      id: 'gacha_high_rarity', name: '高レアガチャ', emoji: '💎',
+      desc: 'SR以上が出やすい高レア特化ガチャ。UR3%！',
+      availability: { type: 'always' }, costType: 'single', cost: { coin: 0, gem: 60 },
+      rates: { N: 10, R: 35, SR: 38, SSR: 14, UR: 3 },
+      pickup: pickup([['skin', 'skin_crystal'], ['skin', 'skin_gacha_god'], ['title', 'title_gacha_block_god'], ['font', 'font_gacha_zen_dots']])
+    }),
+    banner({
+      id: 'gacha_ur3', name: 'UR3つ確定ガチャ', emoji: '👑',
+      desc: '10連でURが3つ確定！コイン3000＋ジェム100。',
+      availability: { type: 'always' }, costType: 'ten', pulls: 10, guaranteedUR: 3,
+      cost: { coin: 3000, gem: 100 },
+      rates: { N: 20, R: 35, SR: 30, SSR: 12, UR: 3 },
+      pickup: pickup([['skin', 'skin_cosmos'], ['skin', 'skin_gacha_star'], ['title', 'title_gacha_fate_king'], ['item', 'item_golden_shield']])
+    }),
+    banner({
+      id: 'gacha_daily_mission', name: 'デイリーミッション全クリア無料ガチャ', emoji: '✅',
+      desc: 'デイリーミッションを全部クリアすると無料で引ける！',
+      availability: { type: 'mission', condition: 'daily_missions_cleared' },
+      costType: 'free', pulls: 1, cost: { coin: 0, gem: 0 }, free: true,
+      rates: { N: 35, R: 40, SR: 19, SSR: 6, UR: 0 },
+      pickup: pickup([['skin', 'skin_cat'], ['icon', 'icon_panda'], ['item', 'item_bomb']])
+    }),
+    banner({
+      id: 'gacha_weekly_mission', name: 'ウィークリーミッション全クリア無料ガチャ', emoji: '🏅',
+      desc: 'ウィークリーミッションを全部クリアすると無料で引ける！',
+      availability: { type: 'mission', condition: 'weekly_missions_cleared' },
+      costType: 'free', pulls: 1, cost: { coin: 0, gem: 0 }, free: true,
+      rates: { N: 25, R: 38, SR: 26, SSR: 11, UR: 0 },
+      pickup: pickup([['skin', 'skin_galaxy'], ['title', 'title_gacha_allclear_champ'], ['bgm', 'bgm_gacha_orchestra']])
+    }),
+    banner({
+      id: 'gacha_level', name: 'レベルガチャ', emoji: '📈',
+      desc: 'プレイヤーレベルが高いほどSSR・UR率アップ！',
+      availability: { type: 'always' }, costType: 'single', cost: { coin: 700, gem: 0 },
+      rates: gachaRatesForLevel(1),
+      ratesForLevel: gachaRatesForLevel,
+      pickup: pickup([['skin', 'skin_phoenix'], ['effect', 'effect_gacha_rainbow_blast'], ['background', 'bg_gacha_crystal']])
+    })
+  ];
+
+  // ---------- 日本の祝日 ----------
+  // fixed: 固定日 / happyMonday: 第week月曜 / approx: 春分・秋分など年で前後する日（近似）
+  var HOLIDAYS_JP = [
+    { month: 1, day: 1, name: '元日', type: 'fixed' },
+    { month: 1, week: 2, weekday: 1, name: '成人の日', type: 'happyMonday' },
+    { month: 2, day: 11, name: '建国記念の日', type: 'fixed' },
+    { month: 2, day: 23, name: '天皇誕生日', type: 'fixed' },
+    { month: 3, day: 20, name: '春分の日', type: 'approx' },
+    { month: 4, day: 29, name: '昭和の日', type: 'fixed' },
+    { month: 5, day: 3, name: '憲法記念日', type: 'fixed' },
+    { month: 5, day: 4, name: 'みどりの日', type: 'fixed' },
+    { month: 5, day: 5, name: 'こどもの日', type: 'fixed' },
+    { month: 7, week: 3, weekday: 1, name: '海の日', type: 'happyMonday' },
+    { month: 8, day: 11, name: '山の日', type: 'fixed' },
+    { month: 9, week: 3, weekday: 1, name: '敬老の日', type: 'happyMonday' },
+    { month: 9, day: 23, name: '秋分の日', type: 'approx' },
+    { month: 10, week: 2, weekday: 1, name: 'スポーツの日', type: 'happyMonday' },
+    { month: 11, day: 3, name: '文化の日', type: 'fixed' },
+    { month: 11, day: 23, name: '勤労感謝の日', type: 'fixed' }
+  ];
+  function holidayForDate(date) {
+    var d = date instanceof Date ? date : new Date(date);
+    var month = d.getMonth() + 1, day = d.getDate(), weekday = d.getDay();
+    var weekOfMonth = Math.floor((day - 1) / 7) + 1;
+    for (var i = 0; i < HOLIDAYS_JP.length; i++) {
+      var h = HOLIDAYS_JP[i];
+      if (h.month !== month) continue;
+      if (h.type === 'happyMonday') {
+        if (weekday === h.weekday && weekOfMonth === h.week) return h;
+      } else if (h.day === day) return h;
+    }
+    return null;
+  }
+  function isHoliday(date) { return holidayForDate(date) !== null; }
+  function seasonForDate(date) {
+    var d = date instanceof Date ? date : new Date(date);
+    var m = d.getMonth() + 1;
+    if (m >= 3 && m <= 5) return 'spring';
+    if (m >= 6 && m <= 8) return 'summer';
+    if (m >= 9 && m <= 11) return 'autumn';
+    return 'winter';
+  }
+  var SEASON_NAMES = { spring: '春', summer: '夏', autumn: '秋', winter: '冬' };
+
+  // ---------- イベント ----------
+  // effects: scoreMultiplier / coinMultiplier / gachaDiscount(0..1) / freeSkinId
+  var EVENTS = [
+    { id: 'event_holiday', name: '祝日イベント', emoji: '🎌', type: 'holiday',
+      desc: '祝日はスコア1.5倍＆ガチャ10%オフ！',
+      effects: { scoreMultiplier: 1.5, coinMultiplier: 1.2, gachaDiscount: 0.10, freeSkinId: null } },
+    { id: 'event_weekend', name: '週末イベント', emoji: '🎉', type: 'weekend',
+      desc: '土日はコイン1.5倍！',
+      effects: { scoreMultiplier: 1.2, coinMultiplier: 1.5, gachaDiscount: 0, freeSkinId: null } },
+    { id: 'event_monday_coin', name: '月曜コインデー', emoji: '🪙', type: 'weekday', weekday: 1,
+      desc: '月曜日はコイン獲得2倍で週の始まりを元気に！',
+      effects: { scoreMultiplier: 1, coinMultiplier: 2, gachaDiscount: 0, freeSkinId: null } },
+    { id: 'event_wednesday_gacha', name: '水曜ガチャデー', emoji: '🎰', type: 'weekday', weekday: 3,
+      desc: '水曜日はガチャ20%オフ！',
+      effects: { scoreMultiplier: 1, coinMultiplier: 1, gachaDiscount: 0.20, freeSkinId: null } },
+    { id: 'event_friday_score', name: '金曜スコアデー', emoji: '🔥', type: 'weekday', weekday: 5,
+      desc: '金曜日はスコア1.5倍！',
+      effects: { scoreMultiplier: 1.5, coinMultiplier: 1, gachaDiscount: 0, freeSkinId: null } },
+    { id: 'event_spring', name: '春イベント', emoji: '🌸', type: 'season', season: 'spring',
+      desc: '春は桜スキンが無料でもらえる！スコア1.2倍。',
+      effects: { scoreMultiplier: 1.2, coinMultiplier: 1.1, gachaDiscount: 0.05, freeSkinId: 'skin_sakura' } },
+    { id: 'event_summer', name: '夏イベント', emoji: '🌻', type: 'season', season: 'summer',
+      desc: '夏は海スキンが無料！コイン1.3倍。',
+      effects: { scoreMultiplier: 1.2, coinMultiplier: 1.3, gachaDiscount: 0.05, freeSkinId: 'skin_ocean' } },
+    { id: 'event_autumn', name: '秋イベント', emoji: '🍂', type: 'season', season: 'autumn',
+      desc: '秋は森スキンが無料！スコア1.2倍。',
+      effects: { scoreMultiplier: 1.2, coinMultiplier: 1.1, gachaDiscount: 0.05, freeSkinId: 'skin_forest' } },
+    { id: 'event_winter', name: '冬イベント', emoji: '⛄', type: 'season', season: 'winter',
+      desc: '冬はパンダスキンが無料！コイン1.2倍。',
+      effects: { scoreMultiplier: 1.2, coinMultiplier: 1.2, gachaDiscount: 0.05, freeSkinId: 'skin_panda' } },
+    { id: 'event_new_year', name: 'お正月イベント', emoji: '🎍', type: 'dateRange', from: [1, 1], to: [1, 3],
+      desc: 'お正月はスコア2倍＆ガチャ30%オフ！',
+      effects: { scoreMultiplier: 2, coinMultiplier: 1.5, gachaDiscount: 0.30, freeSkinId: 'skin_gold' } },
+    { id: 'event_valentine', name: 'バレンタインイベント', emoji: '🍫', type: 'dateRange', from: [2, 13], to: [2, 14],
+      desc: 'バレンタインはキャンディスキンが無料！',
+      effects: { scoreMultiplier: 1.3, coinMultiplier: 1.2, gachaDiscount: 0.10, freeSkinId: 'skin_candy' } },
+    { id: 'event_golden_week', name: 'ゴールデンウィーク', emoji: '✨', type: 'dateRange', from: [4, 29], to: [5, 5],
+      desc: 'GWはスコア1.5倍・コイン1.5倍・ガチャ15%オフ！',
+      effects: { scoreMultiplier: 1.5, coinMultiplier: 1.5, gachaDiscount: 0.15, freeSkinId: null } },
+    { id: 'event_halloween', name: 'ハロウィンイベント', emoji: '🎃', type: 'dateRange', from: [10, 30], to: [10, 31],
+      desc: 'ハロウィンは悪魔スキンが無料！',
+      effects: { scoreMultiplier: 1.3, coinMultiplier: 1.2, gachaDiscount: 0.10, freeSkinId: 'skin_demon' } },
+    { id: 'event_christmas', name: 'クリスマスイベント', emoji: '🎄', type: 'dateRange', from: [12, 24], to: [12, 25],
+      desc: 'クリスマスは天使スキンが無料！スコア1.5倍＆ガチャ20%オフ。',
+      effects: { scoreMultiplier: 1.5, coinMultiplier: 1.3, gachaDiscount: 0.20, freeSkinId: 'skin_angel' } },
+    { id: 'event_new_years_eve', name: '大晦日イベント', emoji: '🎆', type: 'dateRange', from: [12, 31], to: [12, 31],
+      desc: '大晦日はスコア2倍で年越し！',
+      effects: { scoreMultiplier: 2, coinMultiplier: 1.5, gachaDiscount: 0.10, freeSkinId: null } }
+  ];
+  function inDateRange(d, from, to) {
+    var v = (d.getMonth() + 1) * 100 + d.getDate();
+    var a = from[0] * 100 + from[1], b = to[0] * 100 + to[1];
+    return a <= b ? (v >= a && v <= b) : (v >= a || v <= b);
+  }
+  // その日に開催中のイベント一覧を返す
+  function eventForDate(date) {
+    var d = date instanceof Date ? date : new Date(date);
+    var weekday = d.getDay();
+    var season = seasonForDate(d);
+    var holiday = holidayForDate(d);
+    return EVENTS.filter(function (ev) {
+      switch (ev.type) {
+        case 'holiday': return holiday !== null;
+        case 'weekend': return weekday === 0 || weekday === 6;
+        case 'weekday': return weekday === ev.weekday;
+        case 'season': return season === ev.season;
+        case 'dateRange': return inDateRange(d, ev.from, ev.to);
+        default: return false;
+      }
+    }).map(function (ev) {
+      var copy = {};
+      for (var k in ev) copy[k] = ev[k];
+      if (ev.type === 'holiday' && holiday) copy.holidayName = holiday.name;
+      return copy;
+    });
+  }
+  // 開催中イベントの効果を合算したサマリー（倍率は最大値、割引は最大値、無料スキンは一覧）
+  function eventSummaryForDate(date) {
+    var active = eventForDate(date);
+    var summary = {
+      events: active, scoreMultiplier: 1, coinMultiplier: 1,
+      gachaDiscount: 0, freeSkinIds: [], isHoliday: isHoliday(date),
+      holiday: holidayForDate(date), season: seasonForDate(date)
+    };
+    active.forEach(function (ev) {
+      var e = ev.effects || {};
+      if (e.scoreMultiplier > summary.scoreMultiplier) summary.scoreMultiplier = e.scoreMultiplier;
+      if (e.coinMultiplier > summary.coinMultiplier) summary.coinMultiplier = e.coinMultiplier;
+      if (e.gachaDiscount > summary.gachaDiscount) summary.gachaDiscount = e.gachaDiscount;
+      if (e.freeSkinId && summary.freeSkinIds.indexOf(e.freeSkinId) < 0) summary.freeSkinIds.push(e.freeSkinId);
+    });
+    return summary;
+  }
+  // ガチャバナーの表示グループ判定: anytime / limited / waiting / finished
+  // context: {dailyMissionsCleared, weeklyMissionsCleared, claimedBannerIds:[]}
+  function bannerGroup(banner, date, context) {
+    var d = date instanceof Date ? date : new Date(date || Date.now());
+    var ctx = context || {};
+    var a = banner.availability || { type: 'always' };
+    if (ctx.claimedBannerIds && ctx.claimedBannerIds.indexOf(banner.id) >= 0) return 'finished';
+    switch (a.type) {
+      case 'always': return 'anytime';
+      case 'season': return 'limited';
+      case 'weekend': return (d.getDay() === 0 || d.getDay() === 6) ? 'limited' : 'waiting';
+      case 'holiday': return isHoliday(d) ? 'limited' : 'waiting';
+      case 'mission':
+        if (a.condition === 'daily_missions_cleared') return ctx.dailyMissionsCleared ? 'limited' : 'waiting';
+        if (a.condition === 'weekly_missions_cleared') return ctx.weeklyMissionsCleared ? 'limited' : 'waiting';
+        return 'waiting';
+      default: return 'anytime';
+    }
+  }
+  function isBannerAvailable(banner, date, context) {
+    var g = bannerGroup(banner, date, context);
+    return g === 'anytime' || g === 'limited';
+  }
+
+  // ---------- 初期装備 ----------
+  var DEFAULT_EQUIPMENT = {
+    skin: 'skin_classic', background: 'bg_classic_blue', title: 'title_beginner',
+    font: 'font_mplus_rounded', bgm: 'bgm_pop', sfx: 'sfx_gun',
+    icon: 'icon_smile', frame: 'frame_simple', nameplate: 'plate_simple',
+    effect: 'effect_sparkle', boardframe: 'boardframe_classic'
+  };
+
+  var SHAPE_BY_ID = {};
+  SHAPES.forEach(function (s) { SHAPE_BY_ID[s.id] = s; });
+
+  window.BB_DATA = {
+    VERSION: 1,
+    SHAPES: SHAPES, SHAPE_BY_ID: SHAPE_BY_ID,
+    COLORS: COLORS, COLOR_NAMES: COLOR_NAMES,
+    RARITIES: RARITIES, RARITY_ORDER: RARITY_ORDER, RARITY_LABELS: RARITY_LABELS,
+    RARITY_COLORS: RARITY_COLORS, RARITY_WEIGHTS: RARITY_WEIGHTS, rarityWeights: RARITY_WEIGHTS,
+    SKINS: SKINS, BACKGROUNDS: BACKGROUNDS, TITLES: TITLES, FONTS: FONTS,
+    BGMS: BGMS, SFXS: SFXS, ICONS: ICONS, FRAMES: FRAMES, NAMEPLATES: NAMEPLATES,
+    EFFECTS: EFFECTS, BOARDFRAMES: BOARDFRAMES, ITEMS: ITEMS,
+    CATALOGS: CATALOGS, CATALOG_BY_KIND: CATALOG_BY_KIND,
+    itemById: itemById, getItem: itemById, findItem: itemById, findItemAnywhere: findItemAnywhere,
+    SETS: SETS,
+    CPU_CHARS: CPU_CHARS, CPU_TIERS: CPU_TIERS,
+    STAGES: STAGES, WORLDS: WORLDS, WORLD_NAMES: WORLD_NAMES,
+    MISSIONS: MISSIONS, DAILY_MISSIONS: DAILY_MISSIONS, WEEKLY_MISSIONS: WEEKLY_MISSIONS,
+    ACHIEVEMENTS: ACHIEVEMENTS, METRICS: METRICS, METRIC_KEYS: METRIC_KEYS,
+    GACHA_BANNERS: GACHA_BANNERS, GUARANTEED_SLOT_RATES: GUARANTEED_SLOT,
+    gachaRatesForLevel: gachaRatesForLevel, ratesForLevel: gachaRatesForLevel,
+    bannerGroup: bannerGroup, isBannerAvailable: isBannerAvailable,
+    EVENTS: EVENTS, HOLIDAYS_JP: HOLIDAYS_JP,
+    eventForDate: eventForDate, activeEvents: eventForDate,
+    eventSummaryForDate: eventSummaryForDate,
+    holidayForDate: holidayForDate, isHoliday: isHoliday,
+    seasonForDate: seasonForDate, SEASON_NAMES: SEASON_NAMES,
+    DEFAULT_EQUIPMENT: DEFAULT_EQUIPMENT
+  };
+})();

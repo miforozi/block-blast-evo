@@ -1,0 +1,800 @@
+// ブロックブラスト 超絶進化版 — Cloudflare Worker
+// /api/* はここで処理し、それ以外は静的アセット（public/）に委譲する。
+// D1 には env.DB の prepared statement 経由でのみアクセスする。
+// ルーム状態は rooms.state の JSON に丸ごと保持し、更新は
+// 「読み直し → 変更 → 条件付きUPDATE（state/updated_at 一致）」の
+// 楽観ロック＋リトライで行うため、両者の同時攻撃も両方適用される。
+
+const ROOM_TTL_MS = 30 * 60 * 1000; // ルーム失効: 最終更新から30分
+const PROFILE_MAX_BYTES = 200 * 1024; // プロフィールJSON上限 200KB
+const BODY_MAX_BYTES = 512 * 1024;
+const SMALL_BODY_MAX_BYTES = 64 * 1024;
+const MAX_MUTATION_ATTEMPTS = 8;
+
+// 紛らわしい文字（0/O/1/I/L）を除いた英数字
+const CODE_CHARS = "ABCDEFGHJKMNPQRSTUVWXYZ23456789";
+const ACTION_TYPES = new Set([
+  "update",
+  "attack",
+  "consumeJunk",
+  "surrender",
+  "rematch",
+  "leave",
+]);
+
+// ---------------------------------------------------------------- utilities
+
+function jsonResponse(body, status = 200) {
+  return new Response(JSON.stringify(body), {
+    status,
+    headers: {
+      "content-type": "application/json; charset=utf-8",
+      "cache-control": "no-store",
+    },
+  });
+}
+
+function errorResponse(status, error) {
+  return jsonResponse({ ok: false, error }, status);
+}
+
+class HttpError extends Error {
+  constructor(status, message) {
+    super(message);
+    this.status = status;
+  }
+}
+
+function randomString(length) {
+  const chars = CODE_CHARS;
+  let out = "";
+  const cryptoObj = globalThis.crypto;
+  if (cryptoObj && typeof cryptoObj.getRandomValues === "function") {
+    const buf = new Uint32Array(length);
+    cryptoObj.getRandomValues(buf);
+    for (let i = 0; i < length; i++) out += chars[buf[i] % chars.length];
+  } else {
+    for (let i = 0; i < length; i++) {
+      out += chars[Math.floor(Math.random() * chars.length)];
+    }
+  }
+  return out;
+}
+
+function newRoomId() {
+  const cryptoObj = globalThis.crypto;
+  if (cryptoObj && typeof cryptoObj.randomUUID === "function") {
+    return cryptoObj.randomUUID();
+  }
+  return (
+    Date.now().toString(36) +
+    "-" +
+    randomString(8).toLowerCase() +
+    "-" +
+    randomString(8).toLowerCase()
+  );
+}
+
+function byteLength(str) {
+  return new TextEncoder().encode(str).length;
+}
+
+function clampInt(value, min, max, fallback) {
+  const n = typeof value === "number" ? value : Number(value);
+  if (!Number.isFinite(n)) return fallback;
+  return Math.min(max, Math.max(min, Math.round(n)));
+}
+
+function isPlainObject(v) {
+  return typeof v === "object" && v !== null && !Array.isArray(v);
+}
+
+// ------------------------------------------------------------- validation
+
+function validPlayerId(v) {
+  return typeof v === "string" && /^[A-Za-z0-9._-]{1,128}$/.test(v);
+}
+
+function requirePlayerId(body) {
+  if (!validPlayerId(body.playerId)) {
+    throw new HttpError(400, "playerIdが不正です");
+  }
+  return body.playerId;
+}
+
+function validName(v) {
+  if (v === undefined || v === null || v === "") return "プレイヤー";
+  if (typeof v !== "string") throw new HttpError(400, "nameが不正です");
+  const name = v.trim();
+  if (name.length === 0) return "プレイヤー";
+  if (name.length > 32) throw new HttpError(400, "nameが長すぎます");
+  return name;
+}
+
+function validMode(v) {
+  if (v === undefined || v === null) return "normal";
+  if (v !== "normal" && v !== "gachi") {
+    throw new HttpError(400, "modeが不正です");
+  }
+  return v;
+}
+
+// ガチマッチはサーバー側で強制、normal はクランプする
+function playerStats(mode, body) {
+  if (mode === "gachi") return { maxHp: 100, guard: 0, junkCut: 0 };
+  return {
+    maxHp: clampInt(body.maxHp, 100, 160, 100),
+    guard: clampInt(body.guard, 0, 50, 0),
+    junkCut: clampInt(body.junkCut, 0, 5, 0),
+  };
+}
+
+async function readJsonBody(request, maxBytes = SMALL_BODY_MAX_BYTES) {
+  const text = await request.text();
+  if (byteLength(text) > maxBytes) {
+    throw new HttpError(413, "リクエストが大きすぎます");
+  }
+  if (!text) return {};
+  let parsed;
+  try {
+    parsed = JSON.parse(text);
+  } catch {
+    throw new HttpError(400, "JSONが不正です");
+  }
+  if (!isPlainObject(parsed)) throw new HttpError(400, "JSONが不正です");
+  return parsed;
+}
+
+// --------------------------------------------------------------- profiles
+
+async function getProfileRow(env, playerId) {
+  return env.DB.prepare(
+    "SELECT player_id, transfer_code, data, updated_at FROM profiles WHERE player_id = ?"
+  )
+    .bind(playerId)
+    .first();
+}
+
+async function handleGetProfile(env, url) {
+  const id = url.searchParams.get("id");
+  if (!validPlayerId(id)) return errorResponse(400, "idが不正です");
+  const row = await getProfileRow(env, id);
+  if (!row) {
+    return jsonResponse({ ok: true, profile: null, transferCode: null });
+  }
+  let profile = null;
+  try {
+    profile = JSON.parse(row.data);
+  } catch {
+    profile = null;
+  }
+  return jsonResponse({
+    ok: true,
+    profile,
+    transferCode: row.transfer_code || null,
+  });
+}
+
+async function handleSaveProfile(env, request) {
+  const body = await readJsonBody(request, BODY_MAX_BYTES);
+  const playerId = requirePlayerId(body);
+  if (!isPlainObject(body.data)) {
+    return errorResponse(400, "dataが不正です");
+  }
+  const serialized = JSON.stringify(body.data);
+  if (byteLength(serialized) > PROFILE_MAX_BYTES) {
+    return errorResponse(413, "プロフィールが大きすぎます");
+  }
+  const now = Date.now();
+
+  for (let attempt = 0; attempt < 10; attempt++) {
+    const existing = await getProfileRow(env, playerId);
+    if (existing) {
+      let code = existing.transfer_code || null;
+      if (!code) code = "BB-" + randomString(4) + "-" + randomString(4);
+      try {
+        await env.DB.prepare(
+          "UPDATE profiles SET data = ?, transfer_code = ?, updated_at = ? WHERE player_id = ?"
+        )
+          .bind(serialized, code, now, playerId)
+          .run();
+        return jsonResponse({ ok: true, transferCode: code });
+      } catch (e) {
+        // 引き継ぎコード衝突なら別コードで再試行
+        if (existing.transfer_code) throw e;
+        continue;
+      }
+    }
+    const code = "BB-" + randomString(4) + "-" + randomString(4);
+    try {
+      await env.DB.prepare(
+        "INSERT INTO profiles (player_id, transfer_code, data, updated_at) VALUES (?, ?, ?, ?)"
+      )
+        .bind(playerId, code, serialized, now)
+        .run();
+      return jsonResponse({ ok: true, transferCode: code });
+    } catch (e) {
+      // player_id か transfer_code の衝突 → 読み直して再試行
+      const check = await getProfileRow(env, playerId);
+      if (!check && attempt === 9) throw e;
+      continue;
+    }
+  }
+  return errorResponse(409, "保存に失敗しました。もう一度お試しください");
+}
+
+async function handleTransfer(env, request) {
+  const body = await readJsonBody(request);
+  if (typeof body.code !== "string") {
+    return errorResponse(400, "codeが不正です");
+  }
+  let code = body.code.trim().toUpperCase();
+  // "XXXXXXXX" 形式で入力されたら BB-XXXX-XXXX に補完する
+  if (/^[A-Z0-9]{8}$/.test(code)) {
+    code = "BB-" + code.slice(0, 4) + "-" + code.slice(4);
+  }
+  if (!/^BB-[A-Z0-9]{4}-[A-Z0-9]{4}$/.test(code)) {
+    return errorResponse(400, "codeが不正です");
+  }
+  const row = await env.DB.prepare(
+    "SELECT player_id, transfer_code, data, updated_at FROM profiles WHERE transfer_code = ?"
+  )
+    .bind(code)
+    .first();
+  if (!row) return errorResponse(404, "引き継ぎコードが見つかりません");
+  let profile = null;
+  try {
+    profile = JSON.parse(row.data);
+  } catch {
+    profile = null;
+  }
+  return jsonResponse({
+    ok: true,
+    playerId: row.player_id,
+    profile,
+    transferCode: row.transfer_code,
+  });
+}
+
+// ------------------------------------------------------------------ rooms
+
+function makePlayer(playerId, name, stats, now) {
+  return {
+    id: playerId,
+    name,
+    hp: stats.maxHp,
+    maxHp: stats.maxHp,
+    board: new Array(64).fill(0),
+    score: 0,
+    combo: 0,
+    pendingJunk: 0,
+    guard: stats.guard,
+    initialGuard: stats.guard,
+    junkCut: stats.junkCut,
+    ready: false,
+    lastSeq: 0,
+    connectedAt: now,
+  };
+}
+
+function makeRoomState(roomId, code, mode, host, now) {
+  return {
+    roomId,
+    code,
+    mode,
+    status: "waiting",
+    round: 1,
+    winner: null,
+    version: 1,
+    updatedAt: now,
+    players: { host, guest: null },
+  };
+}
+
+async function insertRoom(env, state, kind, now) {
+  await env.DB.prepare(
+    "INSERT INTO rooms (room_id, code, mode, kind, status, state, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)"
+  )
+    .bind(
+      state.roomId,
+      state.code,
+      state.mode,
+      kind,
+      state.status,
+      JSON.stringify(state),
+      now
+    )
+    .run();
+}
+
+async function getRoomRow(env, roomId) {
+  return env.DB.prepare(
+    "SELECT room_id, code, mode, kind, status, state, updated_at FROM rooms WHERE room_id = ?"
+  )
+    .bind(roomId)
+    .first();
+}
+
+function isExpired(row, now) {
+  return now - row.updated_at > ROOM_TTL_MS;
+}
+
+async function deleteRoom(env, roomId) {
+  await env.DB.prepare("DELETE FROM rooms WHERE room_id = ?")
+    .bind(roomId)
+    .run();
+}
+
+function changesOf(result) {
+  if (!result) return 0;
+  if (result.meta && typeof result.meta.changes === "number") {
+    return result.meta.changes;
+  }
+  if (typeof result.changes === "number") return result.changes;
+  return 1;
+}
+
+// ルーム状態の楽観ロック更新。
+// mutator(state, row) は次のいずれかを返す:
+//   { kind: "apply", value }  … state を書き換えたので保存する
+//   { kind: "noop",  value }  … 保存せず現在stateを返す
+//   { kind: "delete", value } … ルーム行を削除する
+//   { kind: "error", status, error }
+// 条件付きUPDATEが競合したら最新stateを読み直して mutator を再実行する
+// （同時攻撃が両方適用され、二重適用も起きない）。
+async function mutateRoom(env, roomId, mutator) {
+  for (let attempt = 0; attempt < MAX_MUTATION_ATTEMPTS; attempt++) {
+    const row = await getRoomRow(env, roomId);
+    if (!row) return { kind: "error", status: 404, error: "ルームが見つかりません" };
+    const now = Date.now();
+    if (isExpired(row, now)) {
+      await deleteRoom(env, roomId);
+      return { kind: "error", status: 404, error: "ルームの期限が切れました" };
+    }
+    let state;
+    try {
+      state = JSON.parse(row.state);
+    } catch {
+      return { kind: "error", status: 500, error: "ルームデータが壊れています" };
+    }
+    const result = mutator(state, row, now);
+    if (result.kind === "error" || result.kind === "noop") {
+      return { ...result, state };
+    }
+    state.version = (state.version || 0) + 1;
+    state.updatedAt = now;
+    if (result.kind === "delete") {
+      const del = await env.DB.prepare(
+        "DELETE FROM rooms WHERE room_id = ? AND updated_at = ? AND state = ?"
+      )
+        .bind(roomId, row.updated_at, row.state)
+        .run();
+      if (changesOf(del) === 0) continue; // 競合 → 読み直し
+      return { ...result, state };
+    }
+    const upd = await env.DB.prepare(
+      "UPDATE rooms SET state = ?, status = ?, updated_at = ? WHERE room_id = ? AND updated_at = ? AND state = ?"
+    )
+      .bind(JSON.stringify(state), state.status, now, roomId, row.updated_at, row.state)
+      .run();
+    if (changesOf(upd) === 0) continue; // 競合 → 読み直して再適用
+    return { ...result, state };
+  }
+  return { kind: "error", status: 409, error: "競合しました。もう一度お試しください" };
+}
+
+function roleOf(state, playerId) {
+  if (state.players.host && state.players.host.id === playerId) return "host";
+  if (state.players.guest && state.players.guest.id === playerId) return "guest";
+  return null;
+}
+
+async function handleRoomCreate(env, request) {
+  const body = await readJsonBody(request);
+  const playerId = requirePlayerId(body);
+  const name = validName(body.name);
+  const mode = validMode(body.mode);
+  const stats = playerStats(mode, body);
+  const now = Date.now();
+
+  for (let attempt = 0; attempt < 10; attempt++) {
+    const code = randomString(6);
+    const roomId = newRoomId();
+    const state = makeRoomState(
+      roomId,
+      code,
+      mode,
+      makePlayer(playerId, name, stats, now),
+      now
+    );
+    try {
+      await insertRoom(env, state, "code", now);
+      return jsonResponse({ ok: true, roomId, code, role: "host", state });
+    } catch (e) {
+      // code 衝突なら別コードで再試行
+      const clash = await env.DB.prepare(
+        "SELECT room_id FROM rooms WHERE code = ?"
+      )
+        .bind(code)
+        .first();
+      if (!clash && attempt === 9) throw e;
+      if (!clash) continue;
+    }
+  }
+  return errorResponse(409, "ルーム作成に失敗しました。もう一度お試しください");
+}
+
+// 待機中ルームに guest として入る（join / random 共通）
+async function joinRoomAsGuest(env, roomId, playerId, name, body) {
+  return mutateRoom(env, roomId, (state, row, now) => {
+    if (state.players.host && state.players.host.id === playerId) {
+      return { kind: "error", status: 409, error: "自分のルームには参加できません" };
+    }
+    if (state.players.guest && state.players.guest.id === playerId) {
+      return { kind: "noop", value: { role: "guest" } }; // 再送は冪等に成功扱い
+    }
+    if (state.status !== "waiting" || state.players.guest) {
+      return { kind: "error", status: 409, error: "このルームは満員か終了しています" };
+    }
+    const stats = playerStats(state.mode, body);
+    state.players.guest = makePlayer(playerId, name, stats, now);
+    state.status = "playing";
+    return { kind: "apply", value: { role: "guest" } };
+  });
+}
+
+async function handleRoomJoin(env, request) {
+  const body = await readJsonBody(request);
+  const playerId = requirePlayerId(body);
+  const name = validName(body.name);
+  if (typeof body.code !== "string") {
+    return errorResponse(400, "codeが不正です");
+  }
+  const code = body.code.trim().toUpperCase();
+  if (!/^[A-Z0-9]{6}$/.test(code)) {
+    return errorResponse(400, "codeが不正です");
+  }
+  const row = await env.DB.prepare(
+    "SELECT room_id, code, mode, kind, status, state, updated_at FROM rooms WHERE code = ?"
+  )
+    .bind(code)
+    .first();
+  if (!row) return errorResponse(404, "ルームが見つかりません");
+  const result = await joinRoomAsGuest(env, row.room_id, playerId, name, body);
+  if (result.kind === "error") return errorResponse(result.status, result.error);
+  return jsonResponse({
+    ok: true,
+    roomId: row.room_id,
+    code,
+    role: "guest",
+    state: result.state,
+  });
+}
+
+async function handleRoomRandom(env, request) {
+  const body = await readJsonBody(request);
+  const playerId = requirePlayerId(body);
+  const name = validName(body.name);
+  const mode = validMode(body.mode);
+  const now = Date.now();
+  const cutoff = now - ROOM_TTL_MS;
+
+  // 失効ルームの掃除
+  await env.DB.prepare("DELETE FROM rooms WHERE updated_at < ?")
+    .bind(cutoff)
+    .run();
+
+  // 同modeの待機中ランダムルームを探す（gachi / normal は混ざらない）
+  const { results } = await env.DB.prepare(
+    "SELECT room_id, code, mode, kind, status, state, updated_at FROM rooms " +
+      "WHERE mode = ? AND kind = 'random' AND status = 'waiting' AND updated_at >= ? " +
+      "ORDER BY updated_at ASC LIMIT 20"
+  )
+    .bind(mode, cutoff)
+    .all();
+  const candidates = results || [];
+
+  // 自分がホストの待機ルームがあればそれを返す（再送対策）
+  for (const row of candidates) {
+    let state;
+    try {
+      state = JSON.parse(row.state);
+    } catch {
+      continue;
+    }
+    if (state.players.host && state.players.host.id === playerId) {
+      return jsonResponse({
+        ok: true,
+        roomId: row.room_id,
+        code: null,
+        role: "host",
+        state,
+      });
+    }
+  }
+
+  // 他人の待機ルームに参加を試みる
+  for (const row of candidates) {
+    const result = await joinRoomAsGuest(env, row.room_id, playerId, name, body);
+    if (result.kind !== "error") {
+      return jsonResponse({
+        ok: true,
+        roomId: row.room_id,
+        code: null,
+        role: "guest",
+        state: result.state,
+      });
+    }
+    // 満員・失効などは次の候補へ
+  }
+
+  // なければ待機ルームを作成（code は null のまま、返さない）
+  const stats = playerStats(mode, body);
+  const roomId = newRoomId();
+  const state = makeRoomState(
+    roomId,
+    null,
+    mode,
+    makePlayer(playerId, name, stats, now),
+    now
+  );
+  await insertRoom(env, state, "random", now);
+  return jsonResponse({ ok: true, roomId, code: null, role: "host", state });
+}
+
+function requireRoomId(body) {
+  if (typeof body.roomId !== "string" || !/^[A-Za-z0-9._-]{1,128}$/.test(body.roomId)) {
+    throw new HttpError(400, "roomIdが不正です");
+  }
+  return body.roomId;
+}
+
+async function handleRoomPoll(env, request) {
+  const body = await readJsonBody(request);
+  const playerId = requirePlayerId(body);
+  const roomId = requireRoomId(body);
+  const row = await getRoomRow(env, roomId);
+  if (!row) return errorResponse(404, "ルームが見つかりません");
+  if (isExpired(row, Date.now())) {
+    await deleteRoom(env, roomId);
+    return errorResponse(404, "ルームの期限が切れました");
+  }
+  let state;
+  try {
+    state = JSON.parse(row.state);
+  } catch {
+    return errorResponse(500, "ルームデータが壊れています");
+  }
+  if (!roleOf(state, playerId)) {
+    return errorResponse(403, "このルームの参加者ではありません");
+  }
+  return jsonResponse({ ok: true, state });
+}
+
+// ----------------------------------------------------------- room actions
+
+function validateActionPayload(type, payload) {
+  if (payload === undefined || payload === null) payload = {};
+  if (!isPlainObject(payload)) throw new HttpError(400, "payloadが不正です");
+  if (type === "update") {
+    const { board, score, combo } = payload;
+    if (
+      !Array.isArray(board) ||
+      board.length !== 64 ||
+      !board.every((c) => Number.isInteger(c) && c >= 0 && c <= 9)
+    ) {
+      throw new HttpError(400, "boardが不正です");
+    }
+    for (const v of [score, combo]) {
+      if (v !== undefined && (typeof v !== "number" || !Number.isFinite(v) || v < 0)) {
+        throw new HttpError(400, "score/comboが不正です");
+      }
+    }
+  } else if (type === "attack") {
+    for (const key of ["damage", "junk", "heal"]) {
+      const v = payload[key];
+      if (v !== undefined && (typeof v !== "number" || !Number.isFinite(v) || v < 0)) {
+        throw new HttpError(400, key + "が不正です");
+      }
+    }
+  } else if (type === "consumeJunk") {
+    const v = payload.count;
+    if (v !== undefined && (typeof v !== "number" || !Number.isFinite(v) || v < 0)) {
+      throw new HttpError(400, "countが不正です");
+    }
+  }
+  return payload;
+}
+
+function resetPlayerForRound(player) {
+  player.hp = player.maxHp;
+  player.board = new Array(64).fill(0);
+  player.score = 0;
+  player.combo = 0;
+  player.pendingJunk = 0;
+  player.guard = player.initialGuard || 0;
+  player.ready = false;
+  // lastSeq はラウンドをまたいでも保持（seq単調増加のため）
+}
+
+async function handleRoomAction(env, request) {
+  const body = await readJsonBody(request);
+  const playerId = requirePlayerId(body);
+  const roomId = requireRoomId(body);
+  if (!Number.isInteger(body.seq) || body.seq < 0) {
+    return errorResponse(400, "seqが不正です");
+  }
+  if (!ACTION_TYPES.has(body.type)) {
+    return errorResponse(400, "typeが不正です");
+  }
+  const seq = body.seq;
+  const type = body.type;
+  const payload = validateActionPayload(type, body.payload);
+
+  const result = await mutateRoom(env, roomId, (state, row, now) => {
+    const role = roleOf(state, playerId);
+    if (!role) {
+      return { kind: "error", status: 403, error: "このルームの参加者ではありません" };
+    }
+    const me = state.players[role];
+    const opponentRole = role === "host" ? "guest" : "host";
+    const opponent = state.players[opponentRole];
+
+    // 重複・再送は適用しない
+    if (seq <= me.lastSeq) return { kind: "noop", value: { applied: false } };
+
+    const consumeSeq = () => {
+      me.lastSeq = seq;
+      me.connectedAt = now;
+    };
+
+    switch (type) {
+      case "update": {
+        if (state.status === "finished") {
+          return { kind: "noop", value: { applied: false } };
+        }
+        me.board = payload.board.slice();
+        if (payload.score !== undefined) me.score = Math.round(payload.score);
+        if (payload.combo !== undefined) me.combo = Math.round(payload.combo);
+        consumeSeq();
+        return { kind: "apply", value: { applied: true } };
+      }
+      case "attack": {
+        if (state.status !== "playing" || !opponent) {
+          return { kind: "noop", value: { applied: false } };
+        }
+        const damage = clampInt(payload.damage, 0, 10000, 0);
+        const junk = clampInt(payload.junk, 0, 64, 0);
+        const heal = clampInt(payload.heal, 0, 10000, 0);
+        // guard が先にダメージを受ける
+        const absorbed = Math.min(opponent.guard || 0, damage);
+        opponent.guard = (opponent.guard || 0) - absorbed;
+        opponent.hp = Math.max(0, opponent.hp - (damage - absorbed));
+        const effectiveJunk = Math.max(0, junk - (opponent.junkCut || 0));
+        opponent.pendingJunk = (opponent.pendingJunk || 0) + effectiveJunk;
+        me.hp = Math.min(me.maxHp, me.hp + heal);
+        if (opponent.hp <= 0) {
+          state.status = "finished";
+          state.winner = role;
+        }
+        consumeSeq();
+        return { kind: "apply", value: { applied: true } };
+      }
+      case "consumeJunk": {
+        if (state.status === "finished") {
+          return { kind: "noop", value: { applied: false } };
+        }
+        const count = clampInt(payload.count, 0, 64, 0);
+        me.pendingJunk = Math.max(0, (me.pendingJunk || 0) - count);
+        consumeSeq();
+        return { kind: "apply", value: { applied: true } };
+      }
+      case "surrender": {
+        if (state.status === "waiting") {
+          state.status = "finished";
+          state.winner = null;
+          consumeSeq();
+          return { kind: "delete", value: { applied: true } };
+        }
+        if (state.status !== "playing") {
+          return { kind: "noop", value: { applied: false } };
+        }
+        state.status = "finished";
+        state.winner = opponentRole;
+        consumeSeq();
+        return { kind: "apply", value: { applied: true } };
+      }
+      case "rematch": {
+        if (state.status !== "finished" || !opponent) {
+          return { kind: "noop", value: { applied: false } };
+        }
+        me.ready = true;
+        consumeSeq();
+        if (state.players.host.ready && state.players.guest.ready) {
+          state.round = (state.round || 1) + 1;
+          resetPlayerForRound(state.players.host);
+          resetPlayerForRound(state.players.guest);
+          state.status = "playing";
+          state.winner = null;
+        }
+        return { kind: "apply", value: { applied: true } };
+      }
+      case "leave": {
+        if (state.status === "waiting") {
+          state.status = "finished";
+          state.winner = null;
+          consumeSeq();
+          return { kind: "delete", value: { applied: true } };
+        }
+        if (state.status === "playing") {
+          state.status = "finished";
+          state.winner = opponentRole;
+          me.ready = false;
+          consumeSeq();
+          return { kind: "apply", value: { applied: true } };
+        }
+        // finished 中の leave は再戦待ちを解除するだけ
+        me.ready = false;
+        consumeSeq();
+        return { kind: "apply", value: { applied: true } };
+      }
+      default:
+        return { kind: "error", status: 400, error: "typeが不正です" };
+    }
+  });
+
+  if (result.kind === "error") return errorResponse(result.status, result.error);
+  return jsonResponse({
+    ok: true,
+    state: result.state,
+    applied: !!(result.value && result.value.applied),
+  });
+}
+
+// ----------------------------------------------------------------- router
+
+async function handleApi(request, env, url) {
+  const path = url.pathname;
+  const method = request.method;
+
+  if (path === "/api/profile") {
+    if (method === "GET") return handleGetProfile(env, url);
+    if (method === "POST") return handleSaveProfile(env, request);
+    return errorResponse(405, "メソッドが許可されていません");
+  }
+  const postRoutes = {
+    "/api/transfer": handleTransfer,
+    "/api/room/create": handleRoomCreate,
+    "/api/room/join": handleRoomJoin,
+    "/api/room/random": handleRoomRandom,
+    "/api/room/poll": handleRoomPoll,
+    "/api/room/action": handleRoomAction,
+  };
+  const handler = postRoutes[path];
+  if (handler) {
+    if (method !== "POST") return errorResponse(405, "メソッドが許可されていません");
+    return handler(env, request);
+  }
+  return errorResponse(404, "APIが見つかりません");
+}
+
+export async function fetchHandler(request, env) {
+  const url = new URL(request.url);
+  if (url.pathname === "/api" || url.pathname.startsWith("/api/")) {
+    try {
+      return await handleApi(request, env, url);
+    } catch (e) {
+      if (e instanceof HttpError) return errorResponse(e.status, e.message);
+      console.error(e);
+      return errorResponse(500, "サーバーエラーが発生しました");
+    }
+  }
+  if (env && env.ASSETS && typeof env.ASSETS.fetch === "function") {
+    return env.ASSETS.fetch(request);
+  }
+  return new Response("Not Found", { status: 404 });
+}
+
+export default {
+  fetch: fetchHandler,
+};
