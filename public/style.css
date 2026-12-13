@@ -496,7 +496,7 @@ input[type=range]{accent-color:var(--accent);width:180px;max-width:55vw}
 .banner-list{display:flex;flex-direction:column;gap:10px;max-height:calc(100dvh - 130px);overflow-y:auto;padding:2px 2px 6px;scrollbar-width:thin}
 .banner-group-head{font-weight:800;font-size:15px;color:rgba(255,255,255,.92);margin:8px 2px 0;text-shadow:0 2px 4px rgba(0,20,60,.5)}
 .banner-item{
-  text-align:left;border-radius:20px;padding:14px 12px;color:#fff;width:100%;position:relative;overflow:hidden;
+  text-align:left;border-radius:20px;padding:14px 12px;color:#fff;width:100%;position:relative;overflow:hidden;flex:0 0 auto;
   border:3px solid rgba(255,255,255,.22);box-shadow:var(--shadow);transition:transform .1s,border-color .15s;
 }
 .banner-item:active{transform:scale(.975)}
@@ -638,7 +638,7 @@ input[type=range]{accent-color:var(--accent);width:180px;max-width:55vw}
 @keyframes spin{to{transform:rotate(360deg)}}
 
 /* ---------- ミッション・統計・遊び方 ---------- */
-.mission-item{display:flex;gap:12px;align-items:center;background:var(--navy);border:2px solid rgba(255,255,255,.14);border-radius:18px;padding:14px 15px;box-shadow:var(--shadow)}
+.mission-item{background:var(--navy);border:2px solid rgba(255,255,255,.14);border-radius:18px;padding:14px 15px;box-shadow:var(--shadow)}
 .mission-item .mi-main{flex:1;min-width:0}
 .mission-item .mi-name{font-weight:800;font-size:16px}
 .mission-item .mi-desc{font-size:13px;color:var(--ink-dim);line-height:1.5;margin-top:2px;font-weight:700}
@@ -826,7 +826,7 @@ button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid 
 .ms-chip.orange{background:#f5821f}.ms-chip.teal{background:#0f9a8c}.ms-chip.purple{background:#7c3aed}
 .ms-sub{font-weight:800;color:rgba(255,255,255,.92);text-shadow:0 2px 4px rgba(0,20,60,.5)}
 .mission-list{display:flex;flex-direction:column;gap:10px}
-.mission-item{background:var(--navy);border-radius:18px;padding:14px 16px;box-shadow:var(--shadow)}
+.mission-item{background:var(--navy);border-radius:18px;padding:14px 16px;box-shadow:var(--shadow);display:block}
 .mission-item.claimed{opacity:.82}
 .mi-top{display:flex;align-items:flex-start;gap:12px}
 .mi-name{flex:1;font-weight:800;font-size:17px;line-height:1.45}
@@ -1296,3 +1296,195 @@ button{min-height:40px}
 .detail-cell span{font-size:12.5px;font-weight:800;color:var(--ink-dim)}
 .detail-cell b{font-size:18px;font-weight:900;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
 .collection-total{border-bottom:1.5px solid rgba(255,255,255,.22);padding-bottom:11px;margin-bottom:2px}
+
+/* ============================================================
+   2026-12-13 全面改修パス（総点検のA/B修正・ドーパミン演出・便利機能）
+   ============================================================ */
+
+/* --- A-1: ガチャ右レールのバナー圧縮潰れを禁止 --- */
+.banner-item{flex:0 0 auto}
+
+/* --- A-2: ミッション行（旧flex指定の残骸）を縦積みに固定 --- */
+.mission-item{display:block}
+.mission-item .mi-main{flex:none;min-width:0}
+.mi-bar-row .progress{flex:1 1 auto;min-width:0}
+
+/* --- A-4: ネームプレートの輝度に応じた文字色（JSがインラインで上書き） --- */
+.player-name{text-shadow:0 2px 5px rgba(0,12,40,.45)}
+
+/* --- B-4: 狭い画面のトップバー --- */
+@media (max-width:430px){
+  .menu-btn .menu-label{display:none}
+  .currency-chip .plus{display:none}
+  .topbar .title,.top-title{font-size:clamp(17px,5vw,21px);display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;line-height:1.3}
+  .topbar .title svg,.top-title svg{vertical-align:-4px;margin-right:4px}
+  .topbar{gap:6px}
+  .currency-row{gap:5px}
+  .currency-chip{font-size:13.5px;padding:6px 9px;gap:4px}
+}
+
+/* --- B-5: 購入・両替ボタンの折り返し禁止 --- */
+.buy-btn,.exchange-btn,.gacha-only-btn,.preview-btn,.equip-btn{white-space:nowrap}
+.buy-btn{font-size:clamp(12px,3.5vw,15px);padding:12px 6px;letter-spacing:-.01em}
+.exchange-btn{font-size:clamp(13px,3.4vw,15.5px);letter-spacing:-.01em;gap:4px}
+.shop-card .sc-actions .btn{min-width:0}
+
+/* --- B-6: PCのステージ一覧を詰めすぎない --- */
+@media (min-width:900px){
+  .stage-grid{grid-template-columns:repeat(auto-fill,minmax(150px,1fr))}
+  .stage-cell .st-goal{font-size:12.5px;line-height:1.45}
+}
+
+/* --- B-7-3: ドロワーのタイトルと「いまここ」の干渉解消 --- */
+.drawer-item{align-items:center}
+.drawer-item>span:nth-child(2){flex:1;min-width:0}
+.drawer-item .d-title{font-size:clamp(16.5px,4.6vw,19px);line-height:1.3;overflow-wrap:anywhere}
+.drawer-item .d-sub{font-size:13px;line-height:1.35}
+.drawer-item .badge,.drawer-item .here{flex:0 0 auto;margin-left:6px}
+
+/* --- B-7-5: PCではCPU100人を2列に --- */
+@media (min-width:900px){
+  .cpu-list{display:grid;grid-template-columns:1fr 1fr;gap:10px;align-items:start}
+}
+
+/* --- B-7-4: 1回ガチャ結果カードを中央寄せ --- */
+.gacha-results.single{grid-template-columns:minmax(0,220px);justify-content:center}
+.gacha-results.single .result-card{padding:20px 12px}
+.gacha-results.single .rc-name{font-size:17px}
+.result-card .rc-stars svg{filter:drop-shadow(0 1px 2px rgba(0,0,0,.55))}
+
+/* --- B-7-2: エンジン描画セルのポップアニメ --- */
+.bb-cell.pop-in{animation:cellPop .28s cubic-bezier(.2,1.6,.4,1)}
+
+/* --- A-1補助: スマホではガチャを縦積み＋バナー2列に --- */
+@media (max-width:560px){
+  .gacha-layout{grid-template-columns:1fr!important;gap:12px}
+  .gacha-main{width:100%}
+  .banner-list{display:grid;grid-template-columns:1fr 1fr;max-height:none;overflow:visible;gap:10px;padding:0}
+  .banner-group-head{grid-column:1 / -1;margin:6px 2px 0}
+  .banner-item{padding:12px 10px}
+}
+
+/* --- C-1/B-3: ピックアップ3枚を等分グリッドに（重なり廃止） --- */
+.pickup-stage{display:grid!important;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;
+  justify-content:stretch!important;align-items:start;margin:16px 0 2px!important;padding:0!important}
+.pickup{flex:none!important;min-width:0!important;transform:none!important;margin:0!important;text-align:center}
+.pickup.pk-center{transform:translateY(-6px)!important;z-index:2}
+.pickup .pk-blocks{padding:8px!important;border-radius:14px!important;display:grid!important;
+  grid-template-columns:repeat(3,1fr)!important;gap:4px!important;width:100%!important;max-width:118px;
+  margin:0 auto;box-sizing:border-box}
+.pickup.pk-center .pk-blocks{max-width:132px!important}
+.pickup .pk-blocks i{width:auto!important;height:auto!important;aspect-ratio:1 / 1;border-radius:18%!important;
+  background-color:var(--c,#888);background-image:linear-gradient(180deg,rgba(255,255,255,.45),rgba(255,255,255,0) 46%,rgba(0,0,0,.26));display:block}
+.pickup .pk-blocks i::after{width:34%;height:34%}
+.pickup .pk-stars{margin-top:6px}
+.pickup .pk-name{white-space:normal!important;line-height:1.3;min-height:2.6em;font-size:clamp(11.5px,3.3vw,14.5px);overflow-wrap:anywhere;margin-top:4px}
+.pickup.pk-center .pk-name{font-size:clamp(12.5px,3.6vw,15.5px)}
+.pickup .pk-tag{white-space:normal!important;font-size:clamp(10.5px,2.9vw,12.5px);line-height:1.35;margin-top:2px}
+.pickup .pk-effect{font-weight:800;font-size:clamp(10px,2.8vw,12px);line-height:1.35;color:#ffe9a8;
+  margin-top:4px;min-height:2.7em;text-shadow:0 2px 5px rgba(0,0,0,.65);overflow-wrap:anywhere}
+
+/* --- スコアの桁跳ね --- */
+.score-num{display:inline-flex;align-items:flex-end;justify-content:center;gap:1px;font-variant-numeric:tabular-nums}
+.score-digit{display:inline-block;transform-origin:50% 82%}
+.score-digit.bounce{animation:digitBounce .34s cubic-bezier(.2,1.6,.4,1)}
+@keyframes digitBounce{
+  0%{transform:none}
+  45%{transform:translateY(-8px) scale(1.22);color:#ffd83d}
+  100%{transform:none}
+}
+
+/* --- コンボ・カットイン帯 --- */
+.combo-band{position:fixed;left:-20%;right:-20%;top:36%;height:clamp(46px,9vw,74px);z-index:120;pointer-events:none;
+  display:flex;align-items:center;justify-content:center;
+  background:linear-gradient(90deg,rgba(255,95,109,0),rgba(255,95,109,.92) 18%,rgba(255,216,61,.96) 50%,rgba(255,95,109,.92) 82%,rgba(255,95,109,0));
+  transform:skewX(-14deg) translateX(-120%);animation:comboBand .9s cubic-bezier(.2,1,.3,1) forwards}
+.combo-band span{font-size:clamp(25px,7vw,44px);font-weight:900;color:#fff;letter-spacing:2px;transform:skewX(14deg);
+  text-shadow:0 3px 0 rgba(120,20,40,.6),0 0 18px rgba(255,255,255,.72)}
+@keyframes comboBand{
+  0%{transform:skewX(-14deg) translateX(-120%);opacity:0}
+  16%{opacity:1}
+  42%{transform:skewX(-14deg) translateX(0);opacity:1}
+  100%{transform:skewX(-14deg) translateX(120%);opacity:0}
+}
+
+/* --- 盤面オーラの段階変化 --- */
+.board-wrap.aura-1{border-color:#ffd83d;box-shadow:0 0 0 2.5px rgba(255,216,61,.9),0 0 26px rgba(255,216,61,.68),var(--shadow)}
+.board-wrap.aura-2{border-color:#ff9a3d;box-shadow:0 0 0 3px rgba(255,154,61,.95),0 0 34px rgba(255,110,40,.75),var(--shadow)}
+.board-wrap.aura-3{border-color:#ff5f6d;box-shadow:0 0 0 3.5px rgba(255,95,109,.95),0 0 46px rgba(255,60,120,.82),var(--shadow);
+  animation:auraPulse .9s ease-in-out infinite alternate}
+@keyframes auraPulse{from{filter:brightness(1)}to{filter:brightness(1.08)}}
+
+/* --- ダメージ数字・HPバーフラッシュ・赤ビネット --- */
+.dmg-pop{position:absolute;left:50%;top:6%;transform:translateX(-50%);z-index:40;pointer-events:none;
+  font-size:clamp(28px,8vw,46px);font-weight:900;color:#fff;letter-spacing:1px;
+  text-shadow:0 0 16px rgba(255,60,60,.95),0 3px 0 #7a0d0d,0 6px 14px rgba(0,0,0,.6);
+  animation:dmgPop .82s ease-out forwards}
+@keyframes dmgPop{
+  0%{opacity:0;transform:translate(-50%,12px) scale(.55)}
+  25%{opacity:1;transform:translate(-50%,0) scale(1.25)}
+  68%{opacity:1;transform:translate(-50%,-8px) scale(1)}
+  100%{opacity:0;transform:translate(-50%,-26px) scale(.95)}
+}
+.hp-bar.hit-flash::after{content:"";position:absolute;inset:0;border-radius:999px;background:#fff;
+  animation:hpFlash .45s ease-out forwards;pointer-events:none}
+@keyframes hpFlash{0%{opacity:.95}100%{opacity:0}}
+.red-vignette{position:absolute;inset:0;z-index:35;pointer-events:none;border-radius:20px;
+  box-shadow:inset 0 0 44px 12px rgba(255,30,45,.85);animation:vignetteFade .55s ease-out forwards}
+@keyframes vignetteFade{0%{opacity:0}18%{opacity:1}100%{opacity:0}}
+
+/* --- 全消し演出 --- */
+.allclear-hold{position:fixed;inset:0;z-index:118;pointer-events:none;background:rgba(255,255,255,.10);
+  animation:holdFade .14s linear forwards}
+@keyframes holdFade{0%{opacity:0}40%{opacity:1}100%{opacity:0}}
+.rainbow-ring{position:absolute;left:50%;top:50%;width:54px;height:54px;margin:-27px;border-radius:50%;
+  border:7px solid rgba(255,255,255,.95);z-index:32;pointer-events:none;
+  box-shadow:0 0 24px 9px rgba(255,255,255,.85);animation:ringBoom 1.1s ease-out forwards,hueSpin 1.1s linear}
+@keyframes hueSpin{from{filter:hue-rotate(0)}to{filter:hue-rotate(360deg)}}
+
+/* --- ジャム（詰み）演出 --- */
+.board-wrap.jam-hit{animation:jamShake .5s ease-out}
+@keyframes jamShake{
+  0%,100%{transform:translate(0,0)}
+  20%{transform:translate(-6px,3px) rotate(-.6deg)}
+  40%{transform:translate(6px,-3px) rotate(.6deg)}
+  60%{transform:translate(-4px,2px)}
+  80%{transform:translate(4px,-1px)}
+}
+.jam-crack{position:absolute;inset:0;z-index:36;pointer-events:none;border-radius:18px;
+  background:
+    linear-gradient(115deg,transparent 45.6%,rgba(255,255,255,.9) 46.4%,rgba(255,255,255,.9) 47%,transparent 47.8%),
+    linear-gradient(65deg,transparent 51.4%,rgba(255,255,255,.72) 52%,rgba(255,255,255,.72) 52.6%,transparent 53.2%),
+    radial-gradient(circle at 50% 50%,transparent 38%,rgba(10,10,32,.72) 100%);
+  animation:jamCrack .9s ease-out forwards}
+@keyframes jamCrack{0%{opacity:0}14%{opacity:1}100%{opacity:0}}
+
+/* --- レベルアップ帯 --- */
+.level-band{position:fixed;left:0;right:0;top:30%;height:clamp(54px,10vw,84px);z-index:125;pointer-events:none;
+  display:flex;align-items:center;justify-content:center;
+  background:linear-gradient(90deg,rgba(255,183,3,0),rgba(255,183,3,.95) 25%,rgba(255,236,120,.98) 50%,rgba(255,183,3,.95) 75%,rgba(255,183,3,0));
+  transform:translateX(-110%);animation:levelBand 1.25s cubic-bezier(.2,1,.3,1) forwards}
+.level-band span{font-size:clamp(28px,8vw,52px);font-weight:900;font-variant:small-caps;color:#5b3a00;letter-spacing:4px;
+  text-shadow:0 2px 0 #fff8d0,0 4px 10px rgba(120,60,0,.35)}
+@keyframes levelBand{0%{transform:translateX(-110%)}22%{transform:translateX(0)}70%{transform:translateX(0)}100%{transform:translateX(110%)}}
+
+/* --- スキン試着プレビュー --- */
+.try-board{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;width:min(240px,72vw);margin:2px auto 12px;
+  padding:12px;border-radius:16px;background:rgba(0,20,60,.55);border:2px solid rgba(255,255,255,.25)}
+.try-board i{aspect-ratio:1 / 1;border-radius:20%;display:block;background-color:var(--c,#888);
+  background-image:linear-gradient(180deg,rgba(255,255,255,.45),rgba(255,255,255,0) 46%,rgba(0,0,0,.26));
+  box-shadow:inset 0 -4px 0 rgba(0,0,0,.18),inset 0 2px 0 rgba(255,255,255,.35)}
+.try-effect{text-align:center;font-weight:900;color:#ffe9a8;font-size:15px;margin:2px 0 10px;line-height:1.5}
+
+/* --- 連続ログイン・今日のミッション --- */
+.streak-chip{display:inline-flex;align-items:center;gap:7px;background:linear-gradient(90deg,#ff8a3d,#ffb703);
+  color:#5b3a00;border-radius:999px;padding:8px 14px;font-weight:900;font-size:14.5px;box-shadow:var(--shadow)}
+.home-quick{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:10px}
+
+/* --- 効果音の個別ON/OFF --- */
+.sfx-toggle-grid{display:flex;flex-direction:column;gap:8px;width:100%}
+.sfx-toggle{display:flex;align-items:center;justify-content:space-between;gap:10px;background:rgba(0,20,60,.42);
+  border-radius:14px;padding:10px 12px;font-weight:800;font-size:14.5px}
+.sfx-toggle .switch{width:50px;height:28px;flex:0 0 50px}
+.sfx-toggle .switch::after{width:20px;height:20px}
+.sfx-toggle .switch.on::after{left:24px}

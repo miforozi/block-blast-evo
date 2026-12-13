@@ -10,6 +10,14 @@ var A = window.BB_AUDIO || {};
 var $ = function (s, r) { return (r || document).querySelector(s); };
 var $$ = function (s, r) { return Array.prototype.slice.call((r || document).querySelectorAll(s)); };
 function arr(x) { return Array.isArray(x) ? x : []; }
+/* 招待リンク（?code=XXXXXX）から来たときの参加コード */
+function inviteCodeFromURL() {
+ try {
+  var m = /[?&]code=([A-Za-z0-9]{6})/.exec(location.search || '');
+  return m ? m[1].toUpperCase() : '';
+ } catch (e) { return ''; }
+}
+var inviteCode = inviteCodeFromURL();
 function clamp(v, lo, hi) { return Math.max(lo, Math.min(hi, v)); }
 function fmt(n) { return Math.floor(Number(n) || 0).toLocaleString('ja-JP'); }
 function esc(s) {
@@ -159,7 +167,8 @@ function defaultProfile() {
   gacha: { pity: 0, lastPull: {}, lastPullWeek: {}, totalPulls: 0 },
   dailySet: { date: '', setId: null, bought: false, rerolls: 0 },
   dailyBonusDate: '', bonusStreak: 0, eventClaimed: {},
-  settings: { volume: 0.8, dragLift: 64, bgm: true, vibration: true, effects: 'normal'},
+  settings: { volume: 0.8, dragLift: 64, bgm: true, vibration: true, effects: 'normal',
+   se: { game: true, ui: true, gacha: true } },
   rating: 1000, soloSave: null, tourDone: false, updatedAt: 0
  };
 }
@@ -257,9 +266,16 @@ function loadProfile() {
 /* ================= 音 ================= */
 var audioReady = false;
 var currentBgmScene = null;
+var SFX_CATEGORY = {
+ grab: 'game', place: 'game', clear: 'game', allClear: 'game', newTray: 'game', dryFire: 'game',
+ gachaStar: 'gacha',
+ buy: 'ui', error: 'ui', uiTap: 'ui'
+};
 function audioCall(name) {
  var fn = A[name];
  if (typeof fn !== 'function') return;
+ var cat = SFX_CATEGORY[name];
+ if (cat && P && P.settings && P.settings.se && P.settings.se[cat] === false) return;
  try { fn.apply(A, Array.prototype.slice.call(arguments, 1)); } catch (e) { /* noop */ }
 }
 function initAudio() {
@@ -378,16 +394,90 @@ function applyEquipped() {
  applyAudioSettings();
 }
 /* スキンの見た目（パレット）と特殊効果 */
-function skinPalette() {
- var skin = equippedItem('skin');
- var cols = skin && (skin.colors || skin.palette);
- /* colors が2色テーマの場合は盤面を2色にしない（9色パレットのときだけ差し替え） */
- if (Array.isArray(cols) && cols.length >= 9) {
+function hexToRgb(hex) {
+ var h = String(hex || '').replace('#', '');
+ if (h.length === 3) h = h[0] + h[0] + h[1] + h[1] + h[2] + h[2];
+ if (!/^[0-9a-f]{6}$/i.test(h)) return null;
+ var n = parseInt(h, 16);
+ return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
+}
+function rgbToHsl(r, g, b) {
+ r /= 255; g /= 255; b /= 255;
+ var max = Math.max(r, g, b), min = Math.min(r, g, b);
+ var h = 0, s = 0, l = (max + min) / 2;
+ if (max !== min) {
+  var d = max - min;
+  s = l > 0.5 ? d / (2 - max - min) : d / (max + min);
+  if (max === r) h = ((g - b) / d + (g < b ? 6 : 0)) / 6;
+  else if (max === g) h = ((b - r) / d + 2) / 6;
+  else h = ((r - g) / d + 4) / 6;
+ }
+ return [h * 360, s, l];
+}
+function hslToHex(h, s, l) {
+ h = ((h % 360) + 360) % 360; s = clamp(s, 0, 1); l = clamp(l, 0, 1);
+ function fn(n) {
+  var k = (n + h / 30) % 12;
+  var a = s * Math.min(l, 1 - l);
+  var c = l - a * Math.max(-1, Math.min(Math.min(k - 3, 9 - k), 1));
+  var v = Math.round(clamp(c, 0, 1) * 255);
+  return ('0' + v.toString(16)).slice(-2);
+ }
+ return '#' + fn(0) + fn(8) + fn(4);
+}
+/* 2〜数色のスキンカラーから、HSL補間で9色のパレットを作る */
+function skinPalette9(item) {
+ var cols = item && (item.colors || item.palette);
+ var base = arr(cols).filter(function (c) { return hexToRgb(c); });
+ if (!base.length) return COLORS.slice(0, 9);
+ if (base.length >= 9) {
   var out = [];
-  for (var i = 0; i < 9; i++) out.push(cols[i % cols.length]);
+  for (var i0 = 0; i0 < 9; i0++) out.push(base[i0 % base.length]);
   return out;
  }
- return COLORS;
+ var hsl = base.map(function (c) {
+  var rgb = hexToRgb(c);
+  return rgbToHsl(rgb[0], rgb[1], rgb[2]);
+ });
+ /* 色相は近いほう回りでつなぐ */
+ function hueLerp(a, b, t) {
+  var d = b - a;
+  if (d > 180) d -= 360;
+  if (d < -180) d += 360;
+  return a + d * t;
+ }
+ var out2 = [];
+ for (var i = 0; i < 9; i++) {
+  if (hsl.length === 1) {
+   var sw = hsl[0];
+   var lt = clamp(sw[2] + (i - 4) * 0.055, 0.24, 0.8);
+   out2.push(hslToHex(sw[0], clamp(sw[1] + ((i % 3) - 1) * 0.06, 0.32, 0.95), lt));
+   continue;
+  }
+  var pos = (i / 8) * (hsl.length - 1);
+  var gi = Math.min(hsl.length - 2, Math.floor(pos));
+  var fr = pos - gi;
+  var h = hueLerp(hsl[gi][0], hsl[gi + 1][0], fr);
+  var s = hsl[gi][1] + (hsl[gi + 1][1] - hsl[gi][1]) * fr;
+  var l = hsl[gi][2] + (hsl[gi + 1][2] - hsl[gi][2]) * fr;
+  /* 同じ色ばかりに見えないよう明度・彩度を少し揺らす */
+  if (i % 3 === 1) s = clamp(s + 0.08, 0.3, 0.95);
+  if (i % 3 === 2) s = clamp(s - 0.05, 0.3, 0.95);
+  l = clamp(l + (i % 2 === 0 ? 0.045 : -0.045), 0.26, 0.8);
+  out2.push(hslToHex(h, s, l));
+ }
+ return out2;
+}
+function skinPalette() {
+ var skin = equippedItem('skin');
+ /* クラシックは「本家そのままのカラフルブロック」なので既定の9色のまま */
+ if (skin && String(skin.id) === 'skin_classic') return COLORS.slice(0, 9);
+ return skinPalette9(skin);
+}
+/* 盤面用: 0〜8がスキン9色、9がおじゃまの灰色（JUNK=10 → index 9） */
+var JUNK_COLOR = '#6b7686';
+function boardPalette() {
+ return skinPalette().concat([JUNK_COLOR]);
 }
 function skinMods(fair) {
  var mods = {
@@ -586,6 +676,7 @@ function showLevelUp() {
  if (!levelUpQueue.length) return;
  if ($('#modalRoot').innerHTML) { setTimeout(showLevelUp, 700); return; }
  var lu = levelUpQueue.shift();
+ levelUpBand();
  confetti(70);
  audioCall('buy');
  openModal('<h2>レベルアップ！</h2>'+
@@ -730,7 +821,7 @@ function totalBadgeCount() {
 }
 function claimAllMissions(kinds) {
  var total = { coin: 0, gem: 0, exp: 0 }, count = 0;
- (kinds || ['daily', 'weekly']).forEach(function (kind) {
+ (kinds || ['daily', 'weekly', 'ach']).forEach(function (kind) {
   currentMissions(kind).forEach(function (m) {
    if (!missionClaimed(m, kind) && missionDone(m, kind)) {
     var r = missionReward(m);
@@ -948,7 +1039,7 @@ function show(next, params) {
 }
 function menuButtonHTML() {
  var badge = totalBadgeCount();
- return '<button class="menu-btn" data-act="drawer" data-tour="menu" aria-label="メニュー">'+ ico('menu', 30) + '<span>メニュー</span>'+
+ return '<button class="menu-btn" data-act="drawer" data-tour="menu" aria-label="メニュー">'+ ico('menu', 30) + '<span class="menu-label">メニュー</span>'+
   (badge ? '<span class="badge">'+ badge + '</span>': '') + '</button>';
 }
 function topbar(title, opts) {
@@ -973,11 +1064,25 @@ function playerCardHTML(compact) {
  if (frame && frame.gradient) frameStyle = 'background:'+ frame.gradient;
  var plateStyle = '';
  if (plate && (plate.gradient || plate.color)) plateStyle = 'background:'+ (plate.gradient || plate.color);
+ /* プレートの輝度に応じて文字色を切り替え（白地に白文字を防ぐ） */
+ var plateTxt = { color: '#ffffff', shadow: '0 2px 5px rgba(0,10,40,.7)' };
+ if (plate) {
+  var src = String(plate.gradient || plate.color || '');
+  var hexes = src.match(/#[0-9a-f]{3}(?:[0-9a-f]{3})?/ig) || [];
+  var lum = 0.4;
+  if (hexes.length) {
+   lum = Math.max.apply(null, hexes.map(function (hx) {
+    var rgb = hexToRgb(hx);
+    return rgb ? (0.2126 * rgb[0] + 0.7152 * rgb[1] + 0.0722 * rgb[2]) / 255 : 0;
+   }));
+  }
+  if (lum > 0.6) plateTxt = { color: '#123a77', shadow: '0 1px 0 rgba(255,255,255,.9),0 2px 4px rgba(0,10,40,.28)' };
+ }
  var need = expForLevel(P.level);
  return '<div class="player-card" data-tour="player">'+
   '<div class="avatar" style="'+ esc(frameStyle) + '">'+ ico(icon ? (icon.icon || 'cube') : 'cube', 52) + '</div>'+
   '<div class="player-main">'+
-   '<div class="player-name-row"><span class="player-name" style="'+ esc(plateStyle) + '">'+ esc(P.name) + '</span>'+
+   '<div class="player-name-row"><span class="player-name" style="'+ esc(plateStyle + ';color:'+ plateTxt.color + ';text-shadow:'+ plateTxt.shadow) + '">'+ esc(P.name) + '</span>'+
    (title ? '<span class="player-title">'+ esc(title.name) + '</span>': '') + '</div>'+
    '<div class="level-row"><span class="lv-badge">Lv.'+ P.level + '</span>'+
    '<div class="progress"><i style="width:'+ clamp(P.exp / need * 100, 0, 100) + '%"></i></div>'+
@@ -1044,7 +1149,7 @@ function previewHTML(cat, item, big) {
  var cls = big ? 'preview-big': 'preview';
  var grad = RARITY_GRAD[rarityOf(item)];
  if (cat === 'skin') {
-  var cols = (item.colors || item.palette || COLORS);
+  var cols = skinPalette9(item);
   var cells = '';
   var shapeCells = [[0, 0], [1, 0], [2, 0], [0, 1], [1, 1], [1, 2]];
   shapeCells.forEach(function (c, i) {
@@ -1202,7 +1307,7 @@ function renderVersusMenu() {
   '<div class="vc-desc">実力勝負！スキンは見た目だけ、ガチマッチ同士でだけマッチするよ。</div>'+
   '<div class="versus-actions"><button class="btn red" data-act="online-gachi">ガチ・ランダム</button>'+
   '<button class="btn brown" data-act="online-create-gachi">ガチ・ルーム作成</button></div></div>';
- html += '<div class="join-row"><input type="text" id="joinCode" placeholder="コード入力" maxlength="6" autocomplete="off">'+
+ html += '<div class="join-row"><input type="text" id="joinCode" placeholder="コード入力" maxlength="6" autocomplete="off" value="'+ esc(inviteCode) + '">'+
   '<button class="btn orange" data-act="online-join">参加</button></div>';
  html += '<p class="versus-foot">ランダムマッチではルームコードは表示されないよ。コード対戦は、作った人のルール（通常／ガチ）で始まるよ。'+
   '置けなくなると18ダメージを受けて手札がリセットされるから、詰みそうなときはアイテムやライン消しで立て直そう。</p>';
@@ -1225,6 +1330,12 @@ function renderHome() {
  var html = '<div class="topbar">'+ menuButtonHTML() + '</div>';
  html += '<div class="home-grid"><div class="home-info">';
  html += playerCardHTML();
+ html += '<div class="home-quick">'+
+  '<span class="streak-chip">'+ ico('flame', 18) + (P.bonusStreak || 0) + '日連続ログイン</span>'+
+  '<span class="streak-chip" style="background:linear-gradient(90deg,#4cc9f0,#2f9be8);color:#fff">'+
+  ico('calendar', 18) + '今日のミッション '+ dailyClaimed + '/'+ dailyAll.length + '</span>'+
+  (claimable ? '<button class="btn small green" data-act="claim-all-home">報酬を受け取る（'+ claimable + '件）</button>': '') +
+  '</div>';
  if (P.soloSave) {
   html += '<div class="banner-card resume"><div class="b-head"><div style="flex:1;min-width:0">'+
    '<div class="b-title">ソロのつづきがあるよ！</div>'+
@@ -1441,9 +1552,9 @@ function enginePlace(board, piece, gx, gy, sim) {
  }
  return sim.board;
 }
-/* 描画: BB_ENGINE.renderBoard / pieceElement を優先し、スキンパレット・おじゃま・失敗時は自前描画 */
+/* 描画: BB_ENGINE.renderBoard に統一（おじゃまも灰色ベベルで描く） */
 function ownBoardHTML(board) {
- var palette = skinPalette();
+ var palette = boardPalette();
  var html = '<div class="board-grid">';
  for (var i = 0; i < 64; i++) {
   var v = board[i];
@@ -1466,11 +1577,8 @@ function resetBoardEl(el) {
 }
 function renderBoardInto(el, board, mini) {
  if (!el) return;
- var hasJunk = board.indexOf(JUNK) >= 0;
- var skin = equippedItem('skin');
- var skinCols = skin && (skin.colors || skin.palette);
- var hasPalette = !!(Array.isArray(skinCols) && skinCols.length >= 9);
- if (typeof E.renderBoard === 'function' && !hasJunk) {
+ var palette = boardPalette();
+ if (typeof E.renderBoard === 'function') {
   try {
    /* エンジン描画は差分更新なので innerHTML を消さない（消すとセルキャッシュと
       実DOMがずれて盤面が消える）。方式が変わった時だけリセットする */
@@ -1478,7 +1586,7 @@ function renderBoardInto(el, board, mini) {
     resetBoardEl(el);
     el.dataset.renderMode = 'engine';
    }
-   E.renderBoard(el, board.slice(), { mini: !!mini, palette: hasPalette ? skinPalette() : undefined });
+   E.renderBoard(el, board.slice(), { mini: !!mini, palette: palette });
    if (el.children.length > 0) return;
    resetBoardEl(el);
    el.dataset.renderMode = 'own';
@@ -1511,12 +1619,9 @@ function ownPieceEl(piece, cell) {
  return el;
 }
 function pieceEl(piece, cell) {
- var skin = equippedItem('skin');
- var skinCols = skin && (skin.colors || skin.palette);
- var hasPalette = !!(Array.isArray(skinCols) && skinCols.length >= 9);
- if (typeof E.pieceElement === 'function'&& !hasPalette) {
+ if (typeof E.pieceElement === 'function') {
   try {
-   var el = E.pieceElement(piece.shape, piece.color - 1, cell); /* colorIdx 0始まり */
+   var el = E.pieceElement(piece.shape, piece.color - 1, cell, { palette: skinPalette() }); /* colorIdx 0始まり */
    if (el && el.nodeType === 1) return el;
   } catch (e) { /* fallthrough */ }
  }
@@ -1773,6 +1878,26 @@ function updateTrayUI() {
  bindTrayDrag();
 }
 var _scoreAnimId = 0;
+function ensureScoreNum(el) {
+ var span = el.querySelector('.score-num');
+ if (!span) {
+  el.innerHTML = '';
+  span = document.createElement('span');
+  span.className = 'score-num';
+  span.textContent = '0';
+  el.appendChild(span);
+ }
+ return span;
+}
+function setScoreDigits(el, value, prev) {
+ var span = ensureScoreNum(el);
+ var digits = fmt(value).split('');
+ var prevDigits = prev == null ? null : fmt(prev).split('');
+ span.innerHTML = digits.map(function (ch, i) {
+  var changed = !!(prevDigits && (prevDigits.length !== digits.length || prevDigits[i] !== ch));
+  return '<span class="score-digit'+ (changed ? ' bounce': '') + '">'+ esc(ch) + '</span>';
+ }).join('');
+}
 function animateScore(el, from, to, points) {
  var id = ++_scoreAnimId;
  el.classList.remove('flash'); void el.offsetWidth; el.classList.add('flash');
@@ -1783,30 +1908,30 @@ function animateScore(el, from, to, points) {
   el.appendChild(plus);
   setTimeout(function () { plus.remove(); }, 1100);
  }
- var t0 = null, dur = 480;
+ var t0 = null, dur = 480, prevVal = from;
+ setScoreDigits(el, from, null);
  function step(ts) {
   if (id !== _scoreAnimId || !document.body.contains(el)) return;
   if (!t0) t0 = ts;
   var k = Math.min(1, (ts - t0) / dur);
   var eased = 1 - Math.pow(1 - k, 3);
   var val = Math.round(from + (to - from) * eased);
-  el.firstChild.nodeValue = fmt(val);
+  setScoreDigits(el, val, prevVal);
+  prevVal = val;
   if (k < 1) requestAnimationFrame(step);
  }
- if (from !== to) requestAnimationFrame(step);
+ if (from !== to) requestAnimationFrame(step); else setScoreDigits(el, to, null);
 }
 function updateHudUI() {
  if (!G) return;
  var side = activeSide();
  var scoreEl = $('#scoreBig');
  if (scoreEl) {
-  if (!scoreEl.firstChild || scoreEl.firstChild.nodeType !== 3) scoreEl.insertBefore(document.createTextNode('0'), scoreEl.firstChild);
   if (G._scoreAnim) {
    var anim = G._scoreAnim; G._scoreAnim = null;
-   scoreEl.firstChild.nodeValue = fmt(anim.from);
    animateScore(scoreEl, anim.from, anim.to, anim.points);
   } else {
-   scoreEl.firstChild.nodeValue = fmt(side.score);
+   setScoreDigits(scoreEl, side.score, null);
   }
  }
  var bestEl = $('#bestLine');
@@ -1818,7 +1943,13 @@ function updateHudUI() {
  var cbEl = $('#comboBest');
  if (cbEl) cbEl.innerHTML = ico('flame', 22) + fmt(Math.max(P.bestCombo || 0, G.bestComboRun || 0));
  var wrap = $('#boardWrap');
- if (wrap) wrap.classList.toggle('combo-aura', side.combo >0);
+ if (wrap) {
+  wrap.classList.toggle('combo-aura', side.combo >0);
+  wrap.classList.remove('aura-1', 'aura-2', 'aura-3');
+  if (side.combo >= 15) wrap.classList.add('aura-3');
+  else if (side.combo >= 10) wrap.classList.add('aura-2');
+  else if (side.combo >= 5) wrap.classList.add('aura-1');
+ }
  var status = $('#statusLine');
  var graceMax = 3 + G.mods.graceBonus;
  if (status) {
@@ -1844,6 +1975,10 @@ function updateHudUI() {
   status.textContent = G.mode === 'cpu' ? '同時進行！CPUも置いてくる'
    : G.mode === 'online' ? '同時進行！相手も置いてくる'
    : 'ラインを消してコンボを繋ごう';
+ }
+ if (status && G.scoreBoostUntil && Date.now() < G.scoreBoostUntil) {
+  var boostSec = Math.max(0, Math.ceil((G.scoreBoostUntil - Date.now()) / 1000));
+  status.textContent = 'スコア2倍！あと'+ boostSec + '秒／'+ status.textContent;
  }
 }
 function updateSideUI() {
@@ -1910,7 +2045,7 @@ function updateItemBarUI() {
   var ia = ITEM_ORDER.indexOf(a.id), ib = ITEM_ORDER.indexOf(b.id);
   return (ia < 0 ? 99 : ia) - (ib < 0 ? 99 : ib);
  });
- bar.className = 'item-bar versus-items';
+ bar.className = isVersus() ? 'item-bar versus-items' : 'item-bar';
  bar.innerHTML = items.map(function (item) {
   var count = Number(P.items[item.id] || 0);
   var targeting = G.targeting && String(G.targeting.id) === String(item.id);
@@ -2108,6 +2243,111 @@ function bindBoardTap() {
 }
 
 /* ================= 配置・コンボ・演出 ================= */
+/* --- ドーパミン演出ヘルパー（SVG/CSS/Canvasのみ・絵文字なし・effectScale連動） --- */
+function comboCutin(combo) {
+ if (!combo || combo % 5 !== 0 || effectScale() === 0) return;
+ var el = document.createElement('div');
+ el.className = 'combo-band';
+ el.innerHTML = '<span>'+ combo + ' COMBO</span>';
+ document.body.appendChild(el);
+ var wrap = $('#boardWrap');
+ if (wrap) {
+  wrap.classList.remove('shake'); void wrap.offsetWidth; wrap.classList.add('shake');
+  setTimeout(function () { wrap.classList.remove('shake'); }, 380);
+ }
+ setTimeout(function () { el.remove(); }, 960);
+}
+function boardPoint(px, py) {
+ /* 盤面座標(0〜8)を boardWrap 内のCSS pxに変換 */
+ var wrap = $('#boardWrap');
+ var board = $('#board');
+ if (!wrap || !board) return null;
+ var wr = wrap.getBoundingClientRect(), br = board.getBoundingClientRect();
+ return {
+  wrap: wrap,
+  x: (br.left - wr.left) + (px + 0.5) * br.width / 8,
+  y: (br.top - wr.top) + (py + 0.5) * br.height / 8
+ };
+}
+function clearBurstParticles(sim) {
+ if (!sim || !sim.clearedCells || !sim.clearedCells.length) return;
+ if (effectScale() === 0 || typeof E.burst !== 'function') return;
+ var colors = (sim._clearedColors && sim._clearedColors.length) ? sim._clearedColors : skinPalette();
+ var step = Math.max(1, Math.ceil(sim.clearedCells.length / 10));
+ sim.clearedCells.forEach(function (c, i) {
+  if (i % step) return;
+  var p = boardPoint(c[0], c[1]);
+  if (!p) return;
+  try {
+   E.burst(p.wrap, p.x, p.y, {
+    count: Math.max(5, Math.round((10 + sim.lines * 3) * effectScale())),
+    colors: colors, power: 240 + sim.lines * 45, size: 8, gravity: 900
+   });
+  } catch (e) { /* noop */ }
+ });
+}
+function allClearFx() {
+ if (effectScale() === 0) { bigPop('ALL CLEAR', true); return; }
+ var hold = document.createElement('div');
+ hold.className = 'allclear-hold';
+ document.body.appendChild(hold);
+ /* 0.12秒の短いため → 白フラッシュ → 虹色リング → ALL CLEAR → 紙吹雪 */
+ setTimeout(function () {
+  hold.remove();
+  flashScreen();
+  var wrap = $('#boardWrap');
+  if (wrap) {
+   var ring = document.createElement('div');
+   ring.className = 'rainbow-ring';
+   wrap.appendChild(ring);
+   setTimeout(function () { ring.remove(); }, 1200);
+  }
+  bigPop('ALL CLEAR', true);
+  confetti(120);
+ }, 120);
+}
+function damageFx(damage, taken) {
+ if (!(damage > 0) || effectScale() === 0) return;
+ var wrap = $('#boardWrap');
+ if (wrap) {
+  var pop = document.createElement('div');
+  pop.className = 'dmg-pop';
+  pop.textContent = '-'+ Math.round(damage);
+  wrap.appendChild(pop);
+  setTimeout(function () { pop.remove(); }, 900);
+  var vig = document.createElement('div');
+  vig.className = 'red-vignette';
+  wrap.appendChild(vig);
+  setTimeout(function () { vig.remove(); }, 620);
+  if (taken) { wrap.classList.remove('jam-hit'); void wrap.offsetWidth; wrap.classList.add('jam-hit'); }
+ }
+ var bar = $('#hpRows .hp-bar.'+ (taken ? 'green': 'red'));
+ if (bar) {
+  bar.classList.remove('hit-flash'); void bar.offsetWidth; bar.classList.add('hit-flash');
+  setTimeout(function () { bar.classList.remove('hit-flash'); }, 500);
+ }
+}
+function jamFx() {
+ if (effectScale() === 0) return;
+ var wrap = $('#boardWrap');
+ if (wrap) {
+  var crack = document.createElement('div');
+  crack.className = 'jam-crack';
+  wrap.appendChild(crack);
+  setTimeout(function () { crack.remove(); }, 950);
+  wrap.classList.remove('jam-hit'); void wrap.offsetWidth; wrap.classList.add('jam-hit');
+ }
+ bigPop('JAM!');
+}
+function levelUpBand() {
+ if (effectScale() === 0) return;
+ var el = document.createElement('div');
+ el.className = 'level-band';
+ el.innerHTML = '<span>LEVEL UP</span>';
+ document.body.appendChild(el);
+ setTimeout(function () { el.remove(); }, 1320);
+}
+
 function fxAtCell(x, y, html) {
  var layer = $('#fxLayer');
  if (!layer) return;
@@ -2152,6 +2392,7 @@ function placementEffects(piece, gx, gy, sim, points) {
   });
   /* 粒子・マズルフラッシュ・薬莢・トレーサー（単発の重い一発の演出） */
   var palette = skinPalette();
+  clearBurstParticles(sim);
   var center = sim.clearedCells[Math.floor(sim.clearedCells.length / 2)] || [gx, gy];
   fxAtCell(center[0], center[1], '<div class="muzzle"></div>');
   var particleCount = Math.round((14 + sim.lines * 10) * scale);
@@ -2218,9 +2459,10 @@ function placementEffects(piece, gx, gy, sim, points) {
   setTimeout(function () { fs.remove(); }, 1050);
  }
  if (sim.allClear) {
-  bigPop('All Clear!', false);
-  setTimeout(function () { confetti(70); }, 260);
- } else if (sim.comboAfter >= 2) bigPop(sim.comboAfter + 'Combo!');
+  allClearFx();
+  setTimeout(function () { confetti(70); }, 300);
+ } else if (sim.lines >0 && sim.comboAfter >= 5 && sim.comboAfter % 5 === 0) comboCutin(sim.comboAfter);
+ else if (sim.comboAfter >= 2) bigPop(sim.comboAfter + 'Combo!');
  else if (sim.lines >= 3) bigPop('Amazing!');
  else if (sim.lines === 2) bigPop('Great!');
 }
@@ -2270,9 +2512,10 @@ function doPlace(idx, gx, gy) {
  /* スコア */
  var comboMul = sim.lines >0 ? 1 + side.combo * 0.2 : 1;
  var eventMul = G.fair ? 1 : todaysEvent().scoreMul;
+ var boost = (G.scoreBoostUntil && Date.now() < G.scoreBoostUntil) ? 2 : 1;
  var points = Math.round((piece.cells.length + sim.lines * sim.lines * 10 + (sim.allClear ? 300 : 0)) *
-  comboMul * G.mods.scoreMul * eventMul * G.scoreBoost);
- if (G.scoreBoost >1) G.scoreBoost = 1;
+  comboMul * G.mods.scoreMul * eventMul * boost);
+ G.scoreBoost = 1;
  side.score += points;
  G._scoreAnim = { from: scoreBefore, to: side.score, points: points };
  track('totalScore', points);
@@ -2303,6 +2546,7 @@ function doPlace(idx, gx, gy) {
   } else if (G.mode === 'online') {
    onlineAttack(atk.damage, atk.junk, heal);
   }
+  damageFx(atk.damage, false);
  }
  /* トレイ補充 */
  var trayEmpty = side.tray.every(function (p) { return !p; });
@@ -2378,6 +2622,7 @@ function versusJam(side, label) {
  toast(label + 'は置けなくなった！18ダメージ＆手札リセット', 2200);
  audioCall('dryFire');
  vibrate([70, 45, 90]);
+ jamFx();
  if (G.mode === 'online' && side === G.me) {
   onlineAction('jam', { damage: 18 });
   onlineSendUpdate();
@@ -2422,6 +2667,7 @@ function handleJam() {
 }
 
 function gameOverJam() {
+ jamFx();
  if (G.mode === 'time') {
   /* タイムアタックは盤面リセット＋時間ペナルティで続行 */
   G.me.board = emptyBoard();
@@ -2526,7 +2772,7 @@ function useItem(id) {
    break;
   case 'time':
    if (G.mode === 'time') { consumeItem(item); G.timeLeft += 30; updateTimerUI(); toast('+30秒！'); }
-   else { consumeItem(item); G.scoreBoost = 2; toast('次の配置スコア2倍！'); }
+   else { consumeItem(item); G.scoreBoost = 2; G.scoreBoostUntil = Date.now() + 30000; toast('30秒間スコア2倍！'); updateHudUI(); }
    break;
   case 'combo':
    consumeItem(item);
@@ -2565,7 +2811,9 @@ function useItem(id) {
   default:
    consumeItem(item);
    G.scoreBoost = 2;
-   toast('次の配置スコア2倍！');
+   G.scoreBoostUntil = Date.now() + 30000;
+   toast('30秒間スコア2倍！');
+   updateHudUI();
  }
 }
 function applyCellItem(x, y) {
@@ -2669,7 +2917,7 @@ function soloGameOver() {
   'コイン+'+ fmt(reward.coin) + (reward.gem ? '　ジェム+'+ reward.gem : '') + '　経験値+'+ reward.exp + '</p>'+
   '<div class="countdown-bar"><i id="goBar"></i></div>'+
   '<p class="center muted" id="goText" style="font-weight:800">3秒後に自動でもう一度あそぶよ（タップで止まる）</p>'+
-  '<div class="actions"><button class="btn big" data-act="solo-restart">もう一度あそぶ</button>'+
+  '<div class="actions"><button class="btn big" data-act="solo-restart">同じ条件でもう一回</button>'+
   '<button class="btn blue" data-act="nav" data-arg="home">ホーム</button></div>',
   { sticky: true });
  var backdrop = $('.modal-backdrop');
@@ -2734,7 +2982,7 @@ function finishTimeAttack() {
   '<div class="result-score">'+ fmt(G.me.score) + '</div>'+
   '<p class="center" style="font-weight:800;line-height:1.8">最大コンボ '+ G.bestComboRun + '　ライン '+ G.linesTotal + '<br>'+
   'コイン+'+ fmt(reward.coin) + (reward.gem ? '　ジェム+'+ reward.gem : '') + '　経験値+'+ reward.exp + '</p>'+
-  resultButtons('<button class="btn" data-act="play-time">もう一度あそぶ</button>'),
+  resultButtons('<button class="btn" data-act="play-time">同じ条件でもう一回</button>'),
   { sticky: true });
 }
 
@@ -2849,7 +3097,7 @@ function stageFail() {
  openModal('<h2>ステージ失敗…</h2>'+
   '<p class="center" style="font-weight:800;line-height:1.8">目標：'+ esc(stageGoalText(G.stage)) + '<br>結果：'+ esc(stageProgressText()) + '<br>'+
   'コイン+'+ fmt(reward.coin) + '　経験値+'+ reward.exp + '</p>'+
-  '<div class="actions"><button class="btn big" data-act="stage-retry">もう一度挑戦</button>'+
+  '<div class="actions"><button class="btn big" data-act="stage-retry">同じ条件でもう一回</button>'+
   '<button class="btn blue" data-act="nav" data-arg="stages">ステージ選択</button>'+
   '<button class="btn ghost" data-act="nav" data-arg="home">ホーム</button></div>',
   { sticky: true });
@@ -3044,6 +3292,7 @@ function cpuMove() {
   cpu.score += Math.round((choice.piece.cells.length + sim.lines * sim.lines * 10) * (1 + cpu.combo * 0.2));
   var atk = attackFor(sim.lines, cpu.combo, sim.allClear, null);
   applyDamage(G.me, atk.damage);
+  damageFx(atk.damage, true);
   var junk = Math.max(0, atk.junk - G.mods.junkCut);
   if (junk >0 && G.junkShield) {
    G.junkShield = false;
@@ -3177,7 +3426,7 @@ function finishLocal(winnerIdx, reason) {
    return esc(p.name) + ' HP'+ Math.ceil(p.hp) + '　スコア '+ fmt(p.score);
   }).join('<br>') +
   '<br>コイン+'+ fmt(reward.coin) + '　ジェム+'+ reward.gem + '　経験値+'+ reward.exp + '</p>'+
-  '<div class="actions"><button class="btn green" data-act="local-rematch">再戦する</button>'+
+  '<div class="actions"><button class="btn green" data-act="local-rematch">同じ条件でもう一回</button>'+
   '<button class="btn ghost" data-act="nav" data-arg="home">ホームへ戻る</button></div>',
   { sticky: true });
 }
@@ -3231,7 +3480,10 @@ function renderOnlineWait() {
  html += '<div class="card center"><h2 style="font-size:22px;font-weight:900">対戦相手を待ってるよ…</h2><div class="spinner"></div>';
  if (ON.showCode && ON.code) {
   html += '<p style="font-weight:800">このコードを友達に教えてね</p><div class="room-code">'+ esc(ON.code) + '</div>'+
-   '<button class="btn small blue" data-act="copy-code">コードをコピー</button>';
+   '<div class="row wrap" style="justify-content:center;gap:8px">'+
+   '<button class="btn small blue" data-act="copy-code">コードをコピー</button>'+
+   '<button class="btn small teal" data-act="copy-invite">招待リンクをコピー</button>'+
+   '<button class="btn small purple" data-act="share-invite">招待リンクを送る</button></div>';
  } else {
   html += '<p style="font-weight:800;line-height:1.7">マッチング中…そのまま待ってね</p>';
  }
@@ -3248,7 +3500,16 @@ function startWaitPoll() {
     clearInterval(timer);
     beginOnlineMatch(res.state);
    }
-  }).catch(function () { /* 次のポーリングで再試行 */ });
+  }).catch(function (err) {
+   /* 部屋が消えている（30分TTL・ホスト退出）→ 永久に待ち続けない */
+   if (err && (err.status === 404 || err.status === 410)) {
+    clearInterval(timer);
+    ON = null;
+    audioCall('error');
+    toast('部屋が見つからなかったよ。相手が退出したかもしれない…');
+    show('versus', { anchor: 'versus-online' });
+   }
+  });
  }, 1000);
  onCleanup(function () { clearInterval(timer); });
 }
@@ -3379,6 +3640,7 @@ function applyOnlineState(state) {
   }
   ON.lastMyHp = me.hp;
  }
+ if (damageTaken > 0) damageFx(damageTaken, true);
  updateSideUI();
  updateVersusBgm();
  if (state.status === 'finished'&& !G.finished) {
@@ -3589,9 +3851,10 @@ function costHTML(cost) {
 function pickupPreviewHTML(found) {
  var cat = found.cat, item = found.item, r = rarityOf(item);
  if (cat === 'skin') {
-  var cols = item.colors || item.palette || COLORS;
-  return '<div class="pk-blocks">'+ [0,1,2,3].map(function (i) {
-   return '<i class="blk" style="--c:'+ esc(cols[i % cols.length]) + '"></i>';
+  /* 2×3の6マスを、そのスキンの9色パレットで塗って「盤面っぽく」見せる */
+  var cols = skinPalette9(item);
+  return '<div class="pk-blocks pk-grid6">'+ [0, 1, 2, 3, 4, 5].map(function (i) {
+   return '<i style="--c:'+ esc(cols[i % cols.length]) + '"></i>';
   }).join('') + '</div>';
  }
  if (cat === 'background') {
@@ -3608,26 +3871,44 @@ function pickupPreviewHTML(found) {
  }
  return '<div class="pk-tile" style="background:'+ RARITY_GRAD[r] + '">'+ previewIconOnly(cat, item) + '</div>';
 }
+var RARITY_ORDER = { N: 0, R: 1, SR: 2, SSR: 3, UR: 4 };
+/* ピックアップは必ずスキン3枚。データが混ざってもスキンで補完する保険つき */
+function pickupSkinList(b) {
+ var picked = [];
+ arr(b && b.pickup).forEach(function (pk) {
+  var id = pk && pk.id != null ? pk.id : pk;
+  var found = findAnyItem(id);
+  if (found && found.cat === 'skin' && !picked.some(function (p) { return String(p.id) === String(found.item.id); })) {
+   picked.push(found.item);
+  }
+ });
+ if (picked.length < 3) {
+  var pool = arr(D.SKINS).slice().sort(function (x, y) {
+   return (RARITY_ORDER[rarityOf(y)] || 0) - (RARITY_ORDER[rarityOf(x)] || 0);
+  });
+  pool.forEach(function (s) {
+   if (picked.length < 3 && !picked.some(function (p) { return String(p.id) === String(s.id); })) picked.push(s);
+  });
+ }
+ return picked.slice(0, 3);
+}
 function pickupHTML(b) {
  var frameCols = { N: '#8fa3ba', R: '#42a5f5', SR: '#f0a13a', SSR: '#f0a13a', UR: '#ff7ab8' };
- var starCounts = { N: 5, R: 5, SR: 5, SSR: 5, UR: 5 };
- var order = { N: 0, R: 1, SR: 2, SSR: 3, UR: 4 };
- var list = arr(b.pickup).map(function (pk) {
-  return findAnyItem(pk && pk.id != null ? pk.id : pk);
- }).filter(Boolean);
+ var starCounts = { N: 1, R: 2, SR: 3, SSR: 4, UR: 5 };
+ var list = pickupSkinList(b);
  if (!list.length) return '';
- list.sort(function (x, y) { return order[rarityOf(y.item)] - order[rarityOf(x.item)]; });
  var centerIdx = Math.floor((list.length - 1) / 2);
- return '<div class="pickup-stage count-'+ list.length + '">' + list.map(function (f, idx) {
-  var r = rarityOf(f.item);
+ return '<div class="pickup-stage count-'+ list.length + '">' + list.map(function (item, idx) {
+  var r = rarityOf(item);
   var stars = '';
   for (var i = 0; i < starCounts[r]; i++) stars += ico('star', idx === centerIdx ? 16 : 14);
-  var pos = idx === centerIdx ? ' pk-center' : idx < centerIdx ? ' pk-left' : ' pk-right';
+  var pos = idx === centerIdx ? ' pk-center' : '';
   return '<div class="pickup'+ pos + '" style="--pk-frame:'+ frameCols[r] + '">' +
-   pickupPreviewHTML(f) +
+   pickupPreviewHTML({ cat: 'skin', item: item }) +
    '<div class="pk-stars">'+ stars + '</div>' +
-   '<div class="pk-name">'+ esc(f.item.name) + '</div>' +
-   '<div class="pk-tag '+ r.toLowerCase() + '">'+ r + ' ピックアップ</div></div>';
+   '<div class="pk-name">'+ esc(item.name) + '</div>' +
+   '<div class="pk-tag '+ r.toLowerCase() + '">'+ r + ' ピックアップ</div>' +
+   '<div class="pk-effect">'+ esc(skinEffectText(item) || '') + '</div></div>';
  }).join('') + '</div>';
 }
 
@@ -3885,23 +4166,40 @@ function gachaPerformance(results, onDone) {
  for (var j = 0; j < ((best === 'SR' || best === 'SSR' || best === 'UR') ? 3 : 0); j++) {
   rings += '<div class="explosion-ring" style="border-color:'+ colors[best] + ';animation-delay:'+ (0.75 + j * 0.22) + 's"></div>';
  }
- fx.innerHTML = '<div class="speed-lines"></div>'+ stars + rings +
-  ((best === 'SSR'|| best === 'UR') ? '<div class="cutin">金色の流れ星…！！！</div>' : best === 'SR' ? '<div class="cutin purple">紫の流れ星…！</div>' : '') +
-  '<div class="fx-skip">タップでスキップ</div>';
+ var cutin = (best === 'SSR'|| best === 'UR') ? '<div class="cutin">金色の流れ星…！！！</div>'
+  : best === 'SR' ? '<div class="cutin purple">紫の流れ星…！</div>' : '';
+ var isHigh = (best === 'SSR' || best === 'UR');
+ /* SSR/URは「0.35秒の完全無音の間」を挟んでから爆発・カットイン */
+ if (isHigh) {
+  fx.innerHTML = '<div class="speed-lines"></div>'+ stars + '<div class="fx-skip">タップでスキップ</div>';
+ } else {
+  fx.innerHTML = '<div class="speed-lines"></div>'+ stars + rings + cutin + '<div class="fx-skip">タップでスキップ</div>';
+ }
  document.body.appendChild(fx);
- audioCall('gachaStar', best);
- vibrate(best === 'SSR'|| best === 'UR'? [40, 50, 40, 50, 120] : 40);
  var done = false;
+ var soundTimer = null;
+ if (isHigh) {
+  soundTimer = setTimeout(function () {
+   if (done) return;
+   fx.insertAdjacentHTML('beforeend', rings + cutin);
+   audioCall('gachaStar', best);
+   vibrate([40, 50, 40, 50, 120]);
+  }, 350);
+ } else {
+  audioCall('gachaStar', best);
+  vibrate(best === 'SR' ? 55 : 40);
+ }
  function finish() {
   if (done) return;
   done = true;
+  if (soundTimer) clearTimeout(soundTimer);
   fx.remove();
   if (best === 'SSR'|| best === 'UR') { confetti(90); setTimeout(function () { confetti(70); }, 300); }
   else if (best === 'SR') confetti(55);
   onDone();
  }
  fx.addEventListener('pointerdown', finish);
- setTimeout(finish, (best === 'SSR'|| best === 'UR') ? 2100 : 1500);
+ setTimeout(finish, (isHigh ? 2100 : 1500) + (isHigh ? 350 : 0));
 }
 var pendingEquipAsks = [];
 function showGachaResults(banner, count, results, newEquips) {
@@ -3913,7 +4211,7 @@ function showGachaResults(banner, count, results, newEquips) {
  results.forEach(function (r) { if (order[rarityOf(r.item)] > order[best]) best = rarityOf(r.item); });
  var title = best === 'UR' ? 'UR降臨！！！' : best === 'SSR' ? 'SSR降臨！！！' : best === 'SR' ? 'SRゲット！！' : 'ガチャ結果';
  var starCount = { N: 1, R: 2, SR: 3, SSR: 4, UR: 5 };
- openModal('<h2 class="gacha-result-title '+ best.toLowerCase() + '">'+ title + '</h2><div class="gacha-results">'+
+ openModal('<h2 class="gacha-result-title '+ best.toLowerCase() + '">'+ title + '</h2><div class="gacha-results'+ (results.length === 1 ? ' single': '') + '">'+
   results.map(function (r, i) {
    var stars = '';
    for (var si = 0; si < starCount[rarityOf(r.item)]; si++) stars += ico('star', 13);
@@ -4096,6 +4394,8 @@ function renderCollection(catKey) {
   var actions = '';
   if (catKey === 'bgm' || catKey === 'sfx') {
    actions += '<button class="preview-btn" data-act="audio-preview" data-arg="'+ catKey + ':'+ esc(item.id) + '">'+ ico('play', 17) + '試聴</button>';
+  } else if (catKey === 'skin') {
+   actions += '<button class="preview-btn" data-act="skin-try" data-arg="'+ esc(item.id) + '">試着プレビュー</button>';
   } else if (['icon', 'frame', 'nameplate', 'effect', 'boardframe'].indexOf(catKey) >= 0) {
    actions += '<button class="preview-btn" data-act="shop-preview" data-arg="'+ catKey + ':'+ esc(item.id) + '">プレビュー</button>';
   }
@@ -4141,6 +4441,22 @@ function shopCardTap(catKey, id) {
  } else {
   toast('まだ持ってないよ。'+ costText(price) + 'で購入できます');
  }
+}
+function skinTryOn(id) {
+ var item = itemById('skin', id);
+ if (!item) return;
+ var cols = skinPalette9(item);
+ var owned = isOwned('skin', id);
+ var equipped = String(P.equipped.skin) === String(id);
+ openModal('<h2>試着プレビュー</h2>'+
+  '<p class="center" style="font-weight:900;font-size:19px;margin-bottom:10px">'+ esc(item.name) + '　'+ rarityBadge(item) + '</p>'+
+  '<div class="try-board">'+ cols.map(function (c) { return '<i style="--c:'+ esc(c) + '"></i>'; }).join('') + '</div>'+
+  '<p class="try-effect">'+ esc(skinEffectText(item) || '') + '</p>'+
+  '<p class="center muted" style="font-weight:800;line-height:1.65">このスキンを装備すると、盤面とピースがこの9色になります。</p>'+
+  '<div class="actions">'+
+  (owned && !equipped ? '<button class="btn green" data-act="skin-try-equip" data-arg="'+ esc(id) + '">このスキンを装備する</button>'
+   : (equipped ? '<button class="btn" disabled>装備中</button>' : '<button class="btn" data-act="shop-buy" data-arg="skin:'+ esc(id) + '">買って使う</button>')) +
+  '<button class="btn ghost" data-act="modal-close">閉じる</button></div>');
 }
 function shopPreview(catKey, id) {
  var item = itemById(catKey, id);
@@ -4260,8 +4576,10 @@ function renderMissions() {
  ensureMissions();
  var html = topbar(ico('flag', 26) + 'ミッション');
  var claimable = claimableCount();
- if (claimable) {
-  html += '<button class="claim-all-btn" data-act="claim-all-missions">一括受け取り！（'+ claimable + '件）</button>';
+ var achReady = claimableAchievementCount();
+ var claimAllN = claimable + achReady;
+ if (claimAllN) {
+  html += '<button class="claim-all-btn" data-act="claim-all-missions">一括受け取り！（'+ claimAllN + '件）</button>';
  }
  var dowNames = ['日曜', '月曜', '火曜', '水曜', '木曜', '金曜', '土曜'];
  var daily = currentMissions('daily');
@@ -4519,6 +4837,17 @@ function renderSettings() {
    '<button class="btn small" data-act="save-name">保存</button></div></div>'+
   '<div class="setting-row"><div><div class="lbl">効果音の音量</div><div class="sub" id="volumeLabel">'+ Math.round(st.volume * 100) + '%</div></div>'+
    '<input type="range" min="0" max="100" value="'+ Math.round(st.volume * 100) + '" data-setting="volume"></div>'+
+  '<div class="setting-row" style="display:block"><div class="lbl">効果音の種類（ON/OFF）</div>'+
+   '<div class="sub" style="margin-bottom:8px">鳴らす音を選べるよ。変更は自動でセーブされるよ</div>'+
+   '<div class="sfx-toggle-grid">'+ [
+    ['game', 'プレイ音（配置・消去・詰み）'],
+    ['ui', 'お知らせ音（購入・エラーなど）'],
+    ['gacha', 'ガチャ演出音']
+   ].map(function (row) {
+    var on = !(st.se && st.se[row[0]] === false);
+    return '<div class="sfx-toggle"><span>'+ esc(row[1]) + '</span>'+
+     '<button class="switch'+ (on ? ' on': '') + '" data-act="toggle-se" data-arg="'+ row[0] + '" aria-label="'+ esc(row[1]) + '"></button></div>';
+   }).join('') + '</div></div>'+
   '<div class="setting-row"><div><div class="lbl">ドラッグ時の浮き上がり</div>'+
    '<div class="sub" id="dragLiftLabel">'+ st.dragLift + 'px</div>'+
    '<div class="sub">ピースが指より上に浮く高さ。大きいほど盤面が見やすいよ</div></div>'+
@@ -4713,6 +5042,11 @@ function copyText(text, label) {
   navigator.clipboard.writeText(text).then(done).catch(function () { toast(label + '：'+ text); });
  } else toast(label + '：'+ text);
 }
+function inviteURL(code) {
+ if (!code) return '';
+ var base = location.origin + location.pathname;
+ return base + '?code=' + encodeURIComponent(code);
+}
 document.addEventListener('click', function (ev) {
  var el = ev.target.closest ? ev.target.closest('[data-act]') : null;
  if (!el) return;
@@ -4725,6 +5059,10 @@ document.addEventListener('click', function (ev) {
   case 'nav': {
    closeModal(true);
    if (G && G.mode === 'online'&& screen === 'play'&& arg === 'home') { onlineLeave(); break; }
+   if (G && screen === 'play' && !G.finished) {
+    recordScoreHistory(G.mode, G.me.score);
+    if (G.mode === 'solo') saveSolo();
+   }
    if (G) G.paused = false;
    show(arg);
    break;
@@ -4738,8 +5076,11 @@ document.addEventListener('click', function (ev) {
   }
   case 'currency-guide': openCurrencyGuide(); break;
   case 'claim-all-home':
+   closeModal(true);
+   if (claimAllMissions(['daily', 'weekly'])) show(screen);
+   break;
   case 'claim-all-missions':
-   if (claimAllMissions()) show(screen);
+   if (claimAllMissions(['daily', 'weekly', 'ach'])) show(screen);
    break;
   case 'claim-mission': {
    var parts = arg.split(':');
@@ -4788,7 +5129,7 @@ document.addEventListener('click', function (ev) {
    break;
   case 'solo-resume': resumeSolo(); break;
   case 'solo-restart': closeModal(true); if (G) G.paused = false; P.soloSave = null; save(); startGame('solo'); break;
-  case 'solo-save-home': saveSolo(); closeModal(true); if (G) G.paused = false; show('home'); toast('中断したよ。ホームから再開できるよ'); break;
+  case 'solo-save-home': if (G) recordScoreHistory('solo', G.me.score); saveSolo(); closeModal(true); if (G) G.paused = false; show('home'); toast('中断したよ。ホームから再開できるよ'); break;
   case 'play-time': closeModal(true); if (G) G.paused = false; startGame('time'); break;
   case 'pause': openPause(); break;
   case 'pause-resume': closePause(); break;
@@ -4839,6 +5180,16 @@ document.addEventListener('click', function (ev) {
   case 'online-join': onlineStart('join'); break;
   case 'online-cancel': onlineLeave(); break;
   case 'copy-code': if (ON && ON.code) copyText(ON.code, 'コード'); break;
+  case 'copy-invite': if (ON && ON.code) copyText(inviteURL(ON.code), '招待リンク'); break;
+  case 'share-invite': {
+   if (!ON || !ON.code) break;
+   var iurl = inviteURL(ON.code);
+   if (navigator.share) {
+    navigator.share({ title: 'ブロックブラスト 対戦のお誘い', text: '一緒にブロックブラストで対戦しよう！参加コード：'+ ON.code, url: iurl })
+     .catch(function () { /* キャンセルは無視 */ });
+   } else copyText(iurl, '招待リンク');
+   break;
+  }
   case 'online-rematch': {
    if (!ON) break;
    el.disabled = true;
@@ -4883,6 +5234,15 @@ document.addEventListener('click', function (ev) {
    break;
   }
   case 'shop-preview': { var pp = arg.split(':'); shopPreview(pp[0], pp.slice(1).join(':')); break; }
+  case 'skin-try': skinTryOn(arg); break;
+  case 'skin-try-equip': {
+   equipItem('skin', arg);
+   audioCall('buy');
+   closeModal(true);
+   toast('スキンを装備したよ');
+   show('shop');
+   break;
+  }
   case 'audio-preview': {
    ev.stopPropagation();
    var ap = arg.split(':');
@@ -4954,6 +5314,14 @@ document.addEventListener('click', function (ev) {
    else show(screen);
    break;
   }
+  case 'toggle-se': {
+   if (!P.settings.se) P.settings.se = { game: true, ui: true, gacha: true };
+   P.settings.se[arg] = !P.settings.se[arg];
+   save();
+   audioCall('uiTap');
+   show('settings');
+   break;
+  }
   case 'save-name': {
    var input = $('#nameInput');
    var name = input ? input.value.trim() : '';
@@ -5006,7 +5374,10 @@ document.addEventListener('keydown', function (ev) {
  if (ev.key === 'Escape') { closeDrawer(); }
 });
 document.addEventListener('visibilitychange', function () {
- if (document.hidden && P) { saveLocal(); syncProfile(); }
+ if (document.hidden && P) {
+  if (G && G.mode === 'solo' && !G.over) saveSolo();
+  saveLocal(); syncProfile();
+ }
 });
 window.addEventListener('beforeunload', function () { if (P) saveLocal(); });
 var _resizeTimer = null;
@@ -5024,6 +5395,12 @@ function boot() {
   ensureDailySet();
   applyEquipped();
   show('home');
+  if (inviteCode) {
+   setTimeout(function () {
+    toast('招待コード「'+ esc(inviteCode) + '」を入力したよ。参加を押してね', 3200);
+    show('versus', { anchor: 'versus-online' });
+   }, 400);
+  }
   checkDailyBonus(function () {
    if (!P.tourDone) setTimeout(startTour, 250);
   });

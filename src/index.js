@@ -582,7 +582,7 @@ function validateActionPayload(type, payload) {
     if (
       !Array.isArray(board) ||
       board.length !== 64 ||
-      !board.every((c) => Number.isInteger(c) && c >= 0 && c <= 9)
+      !board.every((c) => Number.isInteger(c) && c >= 0 && c <= 10) /* 1〜9=色, 10=おじゃま(JUNK) */
     ) {
       throw new HttpError(400, "boardが不正です");
     }

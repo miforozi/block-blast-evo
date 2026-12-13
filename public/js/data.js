@@ -313,8 +313,8 @@
     item('item_shuffle', 'シャッフル', 'R', C(600), '手持ちの3ピースを入れ替える。', 'shuffle', ['solo', 'stage', 'cpu', 'online', 'timeattack']),
     item('item_rotate', '回転', 'R', C(500), 'ピースを90度回転させる。', 'rotate', ['solo', 'stage', 'cpu', 'online', 'timeattack']),
     item('item_revive_feather', '復活の羽', 'SR', G(45), 'ゲームオーバーから1回復活する。', 'feather', ['solo', 'stage', 'timeattack']),
-    item('item_laser', 'ラインレーザー', 'SR', G(40), '好きな1ラインをまるごと消す。', 'flashlight', ['solo', 'stage', 'cpu', 'online', 'timeattack']),
-    item('item_paint', '色変えペイント', 'SR', C(2800), 'ピースの色を好きな色に変える。', 'palette', ['solo', 'stage', 'timeattack']),
+    item('item_laser', 'ラインレーザー', 'SR', G(40), 'タップしたマスのヨコ1ラインをまるごと消す。', 'flashlight', ['solo', 'stage', 'cpu', 'online', 'timeattack']),
+    item('item_paint', '色変えペイント', 'SR', C(2800), 'ピースの色をランダムな色に変える。', 'palette', ['solo', 'stage', 'timeattack']),
     item('item_score_drink', 'スコア2倍ドリンク', 'SSR', G(75), '30秒間スコアが2倍になる。', 'drink', ['solo', 'stage', 'timeattack']),
     item('item_golden_shield', '黄金のシールド', 'UR', null, 'ガチャ限定。おじゃまを完全に防ぐ黄金の盾。', 'shield', ['cpu', 'online'])
   ];
@@ -715,28 +715,28 @@
       availability: { type: 'always' }, costType: 'ten', pulls: 10, cost: { coin: 300, gem: 0 },
       rates: { N: 45, R: 38, SR: 14, SSR: 3, UR: 0 },
       guaranteedSlotRates: { N: 0, R: 0, SR: 91, SSR: 9, UR: 0 },
-      pickup: pickup([['skin', 'skin_candy'], ['background', 'bg_sky'], ['item', 'item_hammer']])
+      pickup: pickup([['skin', 'skin_candy'], ['skin', 'skin_soda'], ['skin', 'skin_sunset']])
     }),
     banner({
       id: 'gacha_weekly', name: 'ウィークリーガチャ', icon: 'calendar',
       desc: '週に1回だけ引ける特別な10連！SR以上1個確定で、デイリーより豪華だよ。',
       availability: { type: 'always' }, costType: 'ten', pulls: 10, cost: { coin: 0, gem: 60 },
       rates: { N: 45, R: 38, SR: 14, SSR: 0, UR: 3 },
-      pickup: pickup([['skin', 'skin_sakura'], ['font', 'font_mochiy_pop'], ['bgm', 'bgm_chiptune']])
+      pickup: pickup([['skin', 'skin_sakura'], ['skin', 'skin_cat'], ['skin', 'skin_panda']])
     }),
     banner({
       id: 'gacha_weekend', name: '土日限定ガチャ', icon: 'gift',
       desc: '土日だけ開催！週末はガチャ日和。10連でSR以上1個確定だよ。',
       availability: { type: 'weekend', weekdays: [0, 6] }, costType: 'ten', pulls: 10, cost: { coin: 700, gem: 0 },
       rates: { N: 35, R: 40, SR: 19, SSR: 6, UR: 0 },
-      pickup: pickup([['skin', 'skin_rainbow'], ['effect', 'effect_confetti'], ['background', 'bg_rainbow']])
+      pickup: pickup([['skin', 'skin_rainbow'], ['skin', 'skin_sunset'], ['skin', 'skin_ocean']])
     }),
     banner({
       id: 'gacha_holiday', name: '祝日限定ガチャ', icon: 'flag',
       desc: '祝日だけの特別ガチャ。URも出る！10連でSR以上1個確定だよ。',
       availability: { type: 'holiday' }, costType: 'ten', pulls: 10, cost: { coin: 0, gem: 80 },
       rates: { N: 30, R: 38, SR: 22, SSR: 8, UR: 2 },
-      pickup: pickup([['skin', 'skin_gold'], ['title', 'title_gacha_god_hand'], ['background', 'bg_gold_palace']])
+      pickup: pickup([['skin', 'skin_gold'], ['skin', 'skin_angel'], ['skin', 'skin_pirate']])
     }),
     banner({
       id: 'gacha_seasonal', name: '冬の雪ガチャ', icon: 'snow',
@@ -744,21 +744,21 @@
       availability: { type: 'season', seasons: ['spring', 'summer', 'autumn', 'winter'] },
       costType: 'ten', pulls: 10, cost: { coin: 0, gem: 80 },
       rates: { N: 42, R: 38, SR: 12, SSR: 6.5, UR: 1.5 },
-      pickup: pickup([['skin', 'skin_sakura'], ['skin', 'skin_gacha_aurora'], ['background', 'bg_sakura'], ['background', 'bg_snow']])
+      pickup: pickup([['skin', 'skin_gacha_aurora'], ['skin', 'skin_crystal'], ['skin', 'skin_phoenix']])
     }),
     banner({
       id: 'gacha_standard', name: '通常ガチャ', icon: 'dice',
       desc: 'いつでも引ける基本のガチャ。10連はSR以上1個確定だよ！',
       availability: { type: 'always' }, costType: 'single', cost: { coin: 100, gem: 0 },
       rates: { N: 55, R: 32, SR: 10, SSR: 2.5, UR: 0.5 },
-      pickup: pickup([['skin', 'skin_dragon'], ['skin', 'skin_wizard'], ['title', 'title_board_ruler']])
+      pickup: pickup([['skin', 'skin_dragon'], ['skin', 'skin_wizard'], ['skin', 'skin_ninja']])
     }),
     banner({
       id: 'gacha_high_rarity', name: '高レアガチャ', icon: 'gem',
       desc: 'SR以上が出やすい高レア特化ガチャ。UR3%！10連はSR以上1個確定だよ。',
       availability: { type: 'always' }, costType: 'single', cost: { coin: 0, gem: 10 },
       rates: { N: 10, R: 35, SR: 38, SSR: 14, UR: 3 },
-      pickup: pickup([['skin', 'skin_crystal'], ['skin', 'skin_gacha_god'], ['title', 'title_gacha_block_god'], ['font', 'font_gacha_zen_dots']])
+      pickup: pickup([['skin', 'skin_crystal'], ['skin', 'skin_gacha_god'], ['skin', 'skin_rainbow']])
     }),
     banner({
       id: 'gacha_ur3', name: 'UR3つ確定ガチャ', icon: 'crown',
@@ -766,7 +766,7 @@
       availability: { type: 'always' }, costType: 'ten', pulls: 10, guaranteedUR: 3,
       cost: { coin: 3000, gem: 100 },
       rates: { N: 20, R: 35, SR: 30, SSR: 12, UR: 3 },
-      pickup: pickup([['skin', 'skin_cosmos'], ['skin', 'skin_gacha_star'], ['title', 'title_gacha_fate_king'], ['item', 'item_golden_shield']])
+      pickup: pickup([['skin', 'skin_cosmos'], ['skin', 'skin_gacha_star'], ['skin', 'skin_gacha_aurora']])
     }),
     banner({
       id: 'gacha_daily_mission', name: 'デイリーミッション全クリアガチャ', icon: 'check',
@@ -774,7 +774,7 @@
       availability: { type: 'mission', condition: 'daily_missions_cleared' },
       costType: 'free', pulls: 10, cost: { coin: 0, gem: 0 }, free: true,
       rates: { N: 35, R: 40, SR: 19, SSR: 6, UR: 0 },
-      pickup: pickup([['skin', 'skin_cat'], ['icon', 'icon_panda'], ['item', 'item_bomb']])
+      pickup: pickup([['skin', 'skin_cat'], ['skin', 'skin_panda'], ['skin', 'skin_robot']])
     }),
     banner({
       id: 'gacha_weekly_mission', name: 'ウィークリーミッション全クリアガチャ', icon: 'medal',
@@ -782,7 +782,7 @@
       availability: { type: 'mission', condition: 'weekly_missions_cleared' },
       costType: 'free', pulls: 10, cost: { coin: 0, gem: 0 }, free: true,
       rates: { N: 25, R: 38, SR: 26, SSR: 11, UR: 0 },
-      pickup: pickup([['skin', 'skin_galaxy'], ['title', 'title_gacha_allclear_champ'], ['bgm', 'bgm_gacha_orchestra']])
+      pickup: pickup([['skin', 'skin_galaxy'], ['skin', 'skin_demon'], ['skin', 'skin_phoenix']])
     }),
     banner({
       id: 'gacha_level', name: 'レベルガチャ', icon: 'chart',
@@ -790,7 +790,7 @@
       availability: { type: 'always' }, costType: 'single', cost: { coin: 100, gem: 0 },
       rates: gachaRatesForLevel(1),
       ratesForLevel: gachaRatesForLevel,
-      pickup: pickup([['skin', 'skin_phoenix'], ['effect', 'effect_gacha_rainbow_blast'], ['background', 'bg_gacha_crystal']])
+      pickup: pickup([['skin', 'skin_phoenix'], ['skin', 'skin_galaxy'], ['skin', 'skin_gacha_god']])
     })
   ];
 
@@ -806,10 +806,10 @@
       winter: '冬だけの雪景色ピックアップ！UR1.5%、10連でSR以上1個確定だよ。'
     };
     var pickups = {
-      spring: [['skin','skin_sakura'],['background','bg_sakura'],['skin','skin_gacha_aurora'],['background','bg_sky']],
-      summer: [['skin','skin_ocean'],['background','bg_sky'],['skin','skin_rainbow'],['background','bg_rainbow']],
-      autumn: [['skin','skin_forest'],['background','bg_sakura'],['skin','skin_gacha_aurora'],['item','item_bomb']],
-      winter: [['skin','skin_gacha_aurora'],['background','bg_snow'],['skin','skin_crystal'],['background','bg_sakura']]
+      spring: [['skin','skin_sakura'],['skin','skin_candy'],['skin','skin_angel']],
+      summer: [['skin','skin_ocean'],['skin','skin_rainbow'],['skin','skin_soda']],
+      autumn: [['skin','skin_forest'],['skin','skin_sunset'],['skin','skin_dragon']],
+      winter: [['skin','skin_gacha_aurora'],['skin','skin_crystal'],['skin','skin_phoenix']]
     };
     GACHA_BANNERS.forEach(function (b) {
       if (b.id !== 'gacha_seasonal') return;

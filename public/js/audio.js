@@ -315,35 +315,36 @@
    * 構成: 鋭い破裂音（高域ノイズ、短い）＋胴鳴り（低域ノイズ）＋低音のうなり。
    * 連射はしない。減衰は最長でも約0.55秒で、サーという持続音にはならない。
    */
-  function gunshot(t, weight, ch, gainScale) {
+  function gunshot(t, weight, ch, gainScale, pitchScale) {
     var w = Math.max(0, Math.min(1, weight));
+    var ps = (typeof pitchScale === 'number' && pitchScale > 0) ? pitchScale : 1;
     var gain = (gainScale || 1) * (ch.soft ? 0.75 : 1);
     // 破裂音
     noiseBurst(t, {
       filterType: 'highpass',
-      freq: (2600 - w * 1400) * ch.bright,
+      freq: Math.min(9000, (2600 - w * 1400) * ch.bright * ps),
       dur: (0.07 + w * 0.06) * ch.decay,
       gain: 0.55 * gain, attack: 0.001, rate: 1.1 - w * 0.25
     });
     // 胴鳴り
     noiseBurst(t, {
       filterType: 'lowpass',
-      freq: (1500 - w * 800) * ch.bright * ch.pitch,
-      freqEnd: 160,
+      freq: Math.min(9000, (1500 - w * 800) * ch.bright * ch.pitch * ps),
+      freqEnd: 160 * ps,
       dur: (0.18 + w * 0.30) * ch.decay,
       gain: (0.65 + w * 0.3) * gain, attack: 0.002, rate: 0.9 - w * 0.2
     });
     // 低音の芯
     thump(t, {
-      from: (170 - w * 60) * ch.pitch,
-      to: 40,
+      from: (170 - w * 60) * ch.pitch * ps,
+      to: 40 * ps,
       dur: (0.20 + w * 0.30) * ch.decay,
       gain: (0.55 + w * 0.4) * gain
     });
     if (ch.wave !== 'sine') {
       // レトロ／レーザー系パックは電子音を少し混ぜる
-      tone(t, 720 * ch.pitch, 0.12 * ch.decay, {
-        wave: ch.wave, freqEnd: 180 * ch.pitch,
+      tone(t, 720 * ch.pitch * ps, 0.12 * ch.decay, {
+        wave: ch.wave, freqEnd: 180 * ch.pitch * ps,
         gain: 0.10 * gain, lowpass: 3600
       });
     }
@@ -379,19 +380,33 @@
     gunshot(now(), weight, ch, 0.9);
   }
 
-  // ライン消去: 重い一発（連射音なし）。ライン数・コンボで少し重くなる。
+  // ライン消去: 重い一発（連射音なし）。コンボとライン数で基音が半音ずつ上がる。
   function clear(lines, combo) {
     if (!ready()) return;
     var ch = sfxCharacter(sfxPack);
     var l = Math.max(1, lines | 0);
     var c = Math.max(0, combo | 0);
     var weight = Math.min(1, 0.45 + l * 0.16 + Math.min(c, 6) * 0.03);
-    gunshot(now(), weight, ch, 1.05);
+    /* 半音エスカレート: コンボ1ごとに+1半音、2ライン目以降は1ラインごとに+2半音（上限+12半音） */
+    var semis = Math.min(12, c + Math.max(0, l - 1) * 2);
+    var ps = Math.pow(2, semis / 12);
+    var t = now();
+    gunshot(t, weight, ch, 1.05, ps);
     if (l >= 2) {
       // 複数ラインは金属的な余韻を少しだけ
-      tone(now() + 0.02, 1560 * ch.pitch, 0.22 * ch.decay, {
+      tone(t + 0.02, 1560 * ch.pitch * ps, 0.22 * ch.decay, {
         wave: 'triangle', gain: 0.07
       });
+    }
+    if (c >= 3) {
+      // コンボ中はキラキラした上昇アルペジオを重ねる（音程はコンボに追従）
+      var sparkle = [1046.5, 1318.5, 1568, 2093];
+      var n = Math.min(4, 1 + Math.floor(c / 3));
+      for (var i = 0; i < n; i++) {
+        tone(t + 0.05 + i * 0.055, sparkle[i] * ch.pitch * ps, 0.18 * ch.decay, {
+          wave: ch.soft ? 'sine' : 'triangle', gain: 0.055
+        });
+      }
     }
   }
 
