@@ -3156,6 +3156,9 @@ function finishLocal(winnerIdx, reason) {
   { sticky: true });
 }
 
+/* ================= オンライン対戦クライアント ================= */
+var ON = null; /* オンライン対戦の進行状態（未接続時は null） */
+
 function renderOnlineMenu() { return renderVersusMenu(); }
 
 function onlineBaseBody(mode) {
