@@ -455,7 +455,7 @@
     frameLike('boardframe_hologram', 'ホログラム', 'SSR', G(95), '七色に変わる未来的なフレーム。', 'prism', '#b388ff', '4px solid #b388ff', { gradient: 'linear-gradient(140deg,#b388ff,#4dd0e1,#ff80ab)', glow: '#b388ff', fxClass: 'fx-holo' }),
     frameLike('boardframe_platinum', 'プラチナ', 'SSR', G(85), '白銀に輝く高級フレーム。', 'medal', '#e6edf5', '4px solid #e6edf5', { gradient: 'linear-gradient(160deg,#cfd8dc,#8e9aa6)', glow: '#ffffff', fxClass: 'fx-shimmer' }),
     frameLike('boardframe_rainbow_neon', '虹色ネオン', 'SSR', G(98), '虹色のネオンが盤面を照らす。', 'rainbow', '#ec407a', '4px solid #ec407a', { gradient: 'linear-gradient(140deg,#ff2d95,#ffe066,#4dd0e1)', glow: '#ec407a', fxClass: 'fx-rainbow' }),
-    frameLike('boardframe_gacha_holiday', '祝日ゴールド', 'SSR', null, '祝日限定ガチャ限定。祝日の光を形にした金のフレーム。', 'crown', '#ffd54f', '5px solid #ffd54f', { gachaSources: ['gacha_holiday'], gradient: 'linear-gradient(140deg,#ffd54f,#ff8a3d)', glow: '#ffd54f', fxClass: 'fx-gold' })
+    frameLike('boardframe_gacha_holiday', '祝日ゴールド', 'SSR', null, '祝日ガチャ限定。祝日の光を形にした金のフレーム。', 'crown', '#ffd54f', '5px solid #ffd54f', { gachaSources: ['gacha_holiday'], gradient: 'linear-gradient(140deg,#ffd54f,#ff8a3d)', glow: '#ffd54f', fxClass: 'fx-gold' })
   ];
 
   // ---------- アイテム 9種（消費アイテム） ----------
