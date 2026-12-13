@@ -1214,6 +1214,9 @@ function previewHTML(cat, item, big) {
  if (cat === 'title') {
   return '<div class="'+ cls + '" style="background:'+ grad + ';font-size:'+ (big ? 25 : 17) + 'px;font-weight:800;color:#fff;padding:8px;text-align:center;line-height:1.4">'+ esc(item.name) + '</div>';
  }
+ if (cat === 'item') {
+  return '<div class="'+ cls + '" style="background:'+ grad + '">'+ itemIcon(item, big ? 60 : 44) + '</div>';
+ }
  if (cat === 'bgm'|| cat === 'sfx') {
   return '<div class="'+ cls + '" style="background:'+ grad + '">'+ ico(cat === 'bgm'? 'music': 'sound', big ? 60 : 44) + '</div>';
  }
@@ -3951,6 +3954,10 @@ function gachaSourceLabel(item) {
    開催外なら、どのバナーの限定かを具体的に案内する。 */
 function gachaHunt(catKey, id) {
  var item = itemById(catKey, id);
+ if (!item) {
+  var any = findAnyItem(id);
+  if (any) { item = any.item; catKey = any.cat; }
+ }
  if (!item) return;
  var sources = gachaSourcesForItem(item);
  var open = sources.filter(bannerOpenNow);
