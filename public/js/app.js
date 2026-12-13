@@ -4330,18 +4330,22 @@ function renderShopBuy() {
    var ia = ITEM_ORDER.indexOf(a.id), ib = ITEM_ORDER.indexOf(b.id);
    return (ia < 0 ? 99 : ia) - (ib < 0 ? 99 : ib);
   }).map(function (item) {
-   var price = priceOf(item) || { coin: 200, gem: 0 };
+   var price = priceOf(item);
    var count = Number(P.items[item.id] || 0);
-   var priceLabel = price.coin && !price.gem ? 'コイン'+ fmt(price.coin) + 'で買う'
-    : price.gem && !price.coin ? 'ジェム'+ fmt(price.gem) + 'で買う' : null;
+   var priceLabel = price && price.coin && !price.gem ? 'コイン'+ fmt(price.coin) + 'で買う'
+    : price && price.gem && !price.coin ? 'ジェム'+ fmt(price.gem) + 'で買う' : null;
    return '<div class="shop-card item-shop-card"><span class="rarity-pos">'+ rarityBadge(item) + '</span>'+
     '<div class="preview" style="background:'+ RARITY_GRAD[rarityOf(item)] + '">'+ itemIcon(item, 46) + '</div>'+
     '<div class="sc-name">'+ esc(itemDisplayName(item)) + '</div>'+
     '<div class="owned-count">所持 ×'+ count + '</div>'+
     (item.desc ? '<div class="sc-desc">'+ esc(item.desc) + '</div>' : '') +
-    '<div class="sc-actions item-actions"><button class="buy-btn" data-act="item-buy" data-arg="'+ esc(item.id) + ':1">'+
-    (priceLabel ? esc(priceLabel) : priceHTML(price) + 'で買う') + '</button>'+
-    '<button class="buy-btn bundle" data-act="item-buy" data-arg="'+ esc(item.id) + ':5">×5まとめ買い</button></div></div>';
+    '<div class="sc-actions item-actions">'+
+    (price
+     ? '<button class="buy-btn" data-act="item-buy" data-arg="'+ esc(item.id) + ':1">'+
+       (priceLabel ? esc(priceLabel) : priceHTML(price) + 'で買う') + '</button>'+
+       '<button class="buy-btn bundle" data-act="item-buy" data-arg="'+ esc(item.id) + ':5">×5まとめ買い</button>'
+     : '<button class="gacha-only-btn" disabled>ガチャ限定</button>') +
+    '</div></div>';
   }).join('') + '</div>';
  var exchanges = [
   { from: { coin: 1500 }, to: { gem: 1 } },
@@ -4497,7 +4501,8 @@ function buyItem(id, count) {
  var item = null;
  arr(D.ITEMS).forEach(function (x) { if (String(x.id) === String(id)) item = x; });
  if (!item) return;
- var base = priceOf(item) || { coin: 200, gem: 0 };
+ var base = priceOf(item);
+ if (!base) { toast('「'+ itemDisplayName(item) + '」はガチャでのみ入手できるよ'); audioCall('error'); return; }
  var discount = skinMods(false).itemDiscount;
  var price = {
   coin: Math.floor(base.coin * count * (1 - discount)),
