@@ -268,7 +268,7 @@ var audioReady = false;
 var currentBgmScene = null;
 var SFX_CATEGORY = {
  grab: 'game', place: 'game', clear: 'game', allClear: 'game', newTray: 'game', dryFire: 'game',
- gachaStar: 'gacha',
+ gachaStar: 'gacha', gachaBuild: 'gacha', gachaBurst: 'gacha', gachaCardFlip: 'gacha',
  buy: 'ui', error: 'ui', uiTap: 'ui'
 };
 function audioCall(name) {
@@ -1217,9 +1217,10 @@ function previewHTML(cat, item, big) {
  if (cat === 'bgm'|| cat === 'sfx') {
   return '<div class="'+ cls + '" style="background:'+ grad + '">'+ ico(cat === 'bgm'? 'music': 'sound', big ? 60 : 44) + '</div>';
  }
- if (cat === 'frame') {
-  var fStyle = (item.css ? cssDecl(item.css) : 'border:6px solid '+ (item.color || '#ffd83d')) + ';background:'+ (item.gradient || 'rgba(0,25,70,.35)');
-  return '<div class="'+ cls + '"><span style="width:64px;height:64px;border-radius:18px;display:flex;align-items:center;justify-content:center;'+ esc(fStyle) + '">'+ ico('cube', 40) + '</span></div>';
+  if (cat === 'frame') {
+  var fStyle = (item.css ? cssDecl(item.css) : 'border:6px solid '+ (item.color || '#ffd83d')) + ';background:'+ (item.gradient || 'rgba(0,25,70,.35)') +
+   (item.glow ? ';box-shadow:0 0 16px '+ item.glow + ',inset 0 0 10px '+ item.glow : '');
+  return '<div class="'+ cls + '"><span class="cos-demo '+(item.fxClass || '')+'" style="width:64px;height:64px;border-radius:18px;display:flex;align-items:center;justify-content:center;'+ esc(fStyle) + '">'+ ico(item.icon || 'cube', 38) + '</span></div>';
  }
  if (cat === 'nameplate') {
   var pStyle = item.css || ('background:'+ (item.gradient || item.color || grad));
@@ -1233,8 +1234,8 @@ function previewHTML(cat, item, big) {
   return '<div class="'+ cls + '" style="background:rgba(0,20,60,.55)"><span>'+ dots + '<div style="font-size:24px"></div></span></div>';
  }
  if (cat === 'boardframe') {
-  var bStyle = (item.css ? cssDecl(item.css) : 'border:6px solid '+ (item.color || '#7cc4ff')) + ';box-shadow:0 0 16px '+ (item.color || '#7cc4ff');
-  return '<div class="'+ cls + '"><span style="width:70px;height:70px;border-radius:13px;background:rgba(6,32,84,.7);display:grid;grid-template-columns:repeat(3,1fr);gap:3px;padding:6px;'+ esc(bStyle) + '">'+
+  var bStyle = (item.css ? cssDecl(item.css) : 'border:6px solid '+ (item.color || '#7cc4ff')) + ';box-shadow:0 0 16px '+ (item.color || '#7cc4ff') + (item.glow ? ',0 0 26px '+ item.glow : '');
+  return '<div class="'+ cls + '"><span class="cos-demo '+(item.fxClass || '')+'" style="width:70px;height:70px;border-radius:13px;background:'+ (item.gradient || 'rgba(6,32,84,.7)') + ';display:grid;grid-template-columns:repeat(3,1fr);gap:3px;padding:6px;'+ esc(bStyle) + '">'+
    '<i class="blk" style="--c:#ff5252"></i><i class="blk" style="--c:#ffd83d"></i><i></i><i class="blk" style="--c:#3ddc84"></i><i></i><i class="blk" style="--c:#42a5f5"></i><i></i><i class="blk" style="--c:#ec407a"></i><i></i></span></div>';
  }
  return '<div class="'+ cls + '" style="background:'+ grad + '">'+ ico(CAT_BY_KEY[cat].ico, big ? 60 : 44) + '</div>';
@@ -1328,6 +1329,9 @@ function renderVersusMenu() {
   return '<button class="cpu-filter'+ (t === cpuTierFilter ? ' active' : '') + '" data-act="cpu-tier" data-arg="'+ esc(t) + '">'+
    esc(t) + '（'+ (counts[t] || 0) + '）</button>';
  }).join('') + '</div>';
+ html += '<div class="cpu-list-hint">'+ ico('swords', 15) + '一覧はこの枠の中でスクロールできるよ（'+ chars.filter(function (c) {
+  return cpuTierFilter === '全部' || c.tier === cpuTierFilter;
+ }).length + '人）</div>';
  html += '<div class="cpu-list">'+ chars.filter(function (c) {
   return cpuTierFilter === '全部' || c.tier === cpuTierFilter;
  }).map(cpuRowHTML).join('') + '</div>';
@@ -3233,8 +3237,8 @@ function openPause() {
  var versus = isVersus();
  var html = '<h2>ポーズ</h2>'+
   '<div class="setting-row"><div><div class="lbl">音量</div></div><input type="range" min="0" max="100" value="'+ Math.round(P.settings.volume * 100) + '" data-setting="volume"></div>'+
-  '<div class="setting-row"><div><div class="lbl">BGM</div></div><button class="switch'+ (P.settings.bgm ? ' on': '') + '" data-act="toggle-setting" data-arg="bgm"></button></div>'+
-  '<div class="setting-row"><div><div class="lbl">振動</div></div><button class="switch'+ (P.settings.vibration ? ' on': '') + '" data-act="toggle-setting" data-arg="vibration"></button></div>'+
+  '<div class="setting-row"><div><div class="lbl">BGM</div></div>'+ switchHTML('toggle-setting', 'bgm', P.settings.bgm, 'BGM') +'</div>'+
+  '<div class="setting-row"><div><div class="lbl">振動</div></div>'+ switchHTML('toggle-setting', 'vibration', P.settings.vibration, '振動') +'</div>'+
   '<div class="actions" style="flex-direction:column;align-items:stretch">'+
   '<button class="btn big" data-act="pause-resume">'+ ico('play', 22) + 'つづける</button>';
  if (G.mode === 'solo') {
@@ -3870,6 +3874,119 @@ function gachaFreeAvailable() {
   return (kind === 'missionDaily'|| kind === 'missionWeekly') && bannerState(b).canPull;
  });
 }
+
+/* ---- ガチャ限定アイテムの入手先（ショップからの導線） ---- */
+function bannerById(id) {
+ var found = null;
+ arr(D.GACHA_BANNERS).forEach(function (b) { if (String(b.id) === String(id)) found = b; });
+ return found;
+}
+/* 開催期間中か（開催待ちだけを外す）。デイリーを引いた後もバナー自体は開催中 */
+function bannerOpenNow(b) {
+ return bannerState(b).group !== 'waiting';
+}
+/* そのアイテムを排出するガチャ。item.gachaSources が無ければ ピックアップ → レア度の順で推定 */
+function gachaSourcesForItem(item) {
+ if (!item) return [];
+ var out = [];
+ arr(item.gachaSources).forEach(function (id) {
+  var b = bannerById(id);
+  if (b) out.push(b);
+ });
+ if (out.length) return out;
+ arr(D.GACHA_BANNERS).forEach(function (b) {
+  var inPickup = arr(b.pickup).some(function (p) { return String(p && p.id) === String(item.id); });
+  if (inPickup) out.push(b);
+ });
+ if (out.length) return out;
+ var rar = rarityOf(item);
+ arr(D.GACHA_BANNERS).forEach(function (b) {
+  if (Number(bannerRates(b)[rar] || 0) > 0) out.push(b);
+ });
+ return out;
+}
+/* 1回の抽選でそのレア度からこのアイテムが選ばれる割合（ピックアップ枠を考慮） */
+function pickupChanceWithin(item, b, rar) {
+ var pool = gachaPool(rar, b);
+ var poolSize = Math.max(1, pool.length);
+ var pids = arr(b.pickup).map(function (p) { return String(p && p.id != null ? p.id : p); });
+ if (!pids.length) return 1 / poolSize;
+ var pickPool = pool.filter(function (x) { return pids.indexOf(String(x.item.id)) >= 0; });
+ if (!pickPool.length) return 1 / poolSize;
+ return 0.5 * (1 / pickPool.length) + 0.5 * (1 / poolSize);
+}
+function chanceFromRates(item, b, rates) {
+ var rar = rarityOf(item);
+ var p = Number(rates[rar] || 0) / 100;
+ if (p <= 0) return 0;
+ return p * pickupChanceWithin(item, b, rar);
+}
+/* 1回あたりの期待排出率。10連バナーは最後の確定枠・UR確定枠も含めて平均する */
+function itemChancePerPull(item, b) {
+ var rates = bannerRates(b);
+ var pNormal = chanceFromRates(item, b, rates);
+ if (b.costType !== 'ten') return pNormal;
+ var g = b.guaranteedSlotRates || D.GUARANTEED_SLOT_RATES || { N: 0, R: 0, SR: 90, SSR: 9, UR: 1 };
+ var pLast = chanceFromRates(item, b, g);
+ var forced = Math.min(10, Number(b.guaranteedUR || 0));
+ var pForced = chanceFromRates(item, b, { N: 0, R: 0, SR: 0, SSR: 0, UR: 100 });
+ var normalSlots = Math.max(0, 10 - forced - 1);
+ return (normalSlots * pNormal + forced * pForced + pLast) / 10;
+}
+function chanceText(p) {
+ var pct = p * 100;
+ if (pct >= 1) return pct.toFixed(1) + '%';
+ if (pct >= 0.1) return pct.toFixed(2) + '%';
+ if (pct >= 0.01) return pct.toFixed(3) + '%';
+ if (pct > 0) return '0.01%未満';
+ return '0%';
+}
+function gachaSourceLabel(item) {
+ var src = gachaSourcesForItem(item);
+ if (!src.length) return 'ガチャ限定';
+ var names = src.slice(0, 2).map(function (b) { return b.name; });
+ return '入手: '+ names.join('・') + (src.length > 2 ? ' など' : '');
+}
+/* ガチャ限定アイテムをタップしたとき: 開催中なら一番出やすいバナーへ直接ジャンプ。
+   開催外なら、どのバナーの限定かを具体的に案内する。 */
+function gachaHunt(catKey, id) {
+ var item = itemById(catKey, id);
+ if (!item) return;
+ var sources = gachaSourcesForItem(item);
+ var open = sources.filter(bannerOpenNow);
+ if (open.length) {
+  var bestBanner = null;
+  var bestChance = -1;
+  open.forEach(function (b) {
+   var c = itemChancePerPull(item, b);
+   if (c > bestChance) { bestChance = c; bestBanner = b; }
+  });
+  if (bestBanner) {
+   selectedBannerId = bestBanner.id;
+   var st = bannerState(bestBanner);
+   if ($('#modalRoot') && $('#modalRoot').innerHTML) closeModal(true);
+   show('gacha');
+   audioCall('uiTap');
+   toast('「'+ item.name + '」は「'+ bestBanner.name + '」がいちばん出やすいよ（1回あたり約'+ chanceText(bestChance) + '）'+
+    (st.canPull ? '' : '。今は'+ st.label), 5600);
+   return;
+  }
+ }
+ var names = sources.map(function (b) { return '「'+ b.name + '」'; }).join('・');
+ var labels = sources.map(function (b) { return bannerState(b).label; }).join('／');
+ openModal('<h2>ガチャ限定アイテム</h2>' +
+  previewHTML(catKey, item, true) +
+  '<div class="center" style="font-weight:900;font-size:19px;margin-top:8px">'+ esc(item.name) + '　'+ rarityBadge(item) + '</div>' +
+  (item.desc ? '<p class="center muted" style="margin-top:7px;line-height:1.6">'+ esc(item.desc) + '</p>' : '') +
+  '<div class="gacha-src-box"><div class="gsb-title">入手できるガチャ</div>'+
+  (names ? '<p class="gsb-line">'+ esc(names) + ' の限定アイテムだよ</p>'
+         : '<p class="gsb-line">ガチャでしか手に入らないアイテムだよ</p>') +
+  (labels ? '<p class="gsb-line dim">現在の状態：'+ esc(labels) + '</p>' : '') +
+  (open.length ? '' : '<p class="gsb-line dim">今は開催外だから、開催されたらこの画面から一番出やすいガチャへ直接飛べるよ。</p>') +
+  '</div>' +
+  '<div class="actions"><button class="btn" data-act="nav" data-arg="gacha">ガチャ画面を見る</button>'+
+  '<button class="btn ghost" data-act="modal-close">閉じる</button></div>');
+}
 var selectedBannerId = null;
 function bannerGrad(b) {
  var kind = bannerKind(b);
@@ -4210,58 +4327,177 @@ function pullGacha(count) {
  });
 }
 function gachaPerformance(results, onDone) {
- var best = 'N';
  var order = { N: 0, R: 1, SR: 2, SSR: 3, UR: 4 };
- results.forEach(function (r) { if (order[rarityOf(r.item)] >order[best]) best = rarityOf(r.item); });
- var colors = { N: '#b8c4d4', R: '#5ec2ff', SR: '#d18cff', SSR: '#ffd83d', UR: '#ffd83d'};
- var fx = document.createElement('div');
- fx.className = 'gacha-fx';
- var stars = '';
- for (var i = 0; i < 7; i++) {
-  var top = 4 + Math.random() * 30;
-  var left = 55 + Math.random() * 45;
-  stars += '<div class="shooting-star" style="top:'+ top + '%;left:'+ left + '%;'+
-   'background:linear-gradient(90deg,transparent,'+ colors[best] + ',#ffffff);'+
-   'box-shadow:0 0 18px 4px '+ colors[best] + ';animation-delay:'+ (i * 0.13) + 's"></div>';
- }
- var rings = '';
- for (var j = 0; j < ((best === 'SR' || best === 'SSR' || best === 'UR') ? 3 : 0); j++) {
-  rings += '<div class="explosion-ring" style="border-color:'+ colors[best] + ';animation-delay:'+ (0.75 + j * 0.22) + 's"></div>';
- }
- var cutin = (best === 'SSR'|| best === 'UR') ? '<div class="cutin">金色の流れ星…！！！</div>'
-  : best === 'SR' ? '<div class="cutin purple">紫の流れ星…！</div>' : '';
+ var best = 'N';
+ results.forEach(function (r) { if (r && order[rarityOf(r.item)] > order[best]) best = rarityOf(r.item); });
  var isHigh = (best === 'SSR' || best === 'UR');
- /* SSR/URは「0.35秒の完全無音の間」を挟んでから爆発・カットイン */
- if (isHigh) {
-  fx.innerHTML = '<div class="speed-lines"></div>'+ stars + '<div class="fx-skip">タップでスキップ</div>';
- } else {
-  fx.innerHTML = '<div class="speed-lines"></div>'+ stars + rings + cutin + '<div class="fx-skip">タップでスキップ</div>';
+ /* N/R=12秒・SR=13.2秒・SSR/UR=15秒。スキップを押さなければ最後まで流れる */
+ var totalMs = isHigh ? 15000 : best === 'SR' ? 13200 : 12000;
+ var PALS = {
+  N: ['#8fa8c8', '#e6f1ff'],
+  R: ['#2f9fe8', '#a8ecff'],
+  SR: ['#a25bff', '#f2c4ff'],
+  SSR: ['#ffc93f', '#fff6b8'],
+  UR: ['#ff7a2f', '#ffe066']
+ };
+ var pal = PALS[best] || PALS.N;
+ var fx = document.createElement('div');
+ fx.className = 'gacha-fx gfx';
+ fx.style.setProperty('--gx', pal[0]);
+ fx.style.setProperty('--gx2', pal[1]);
+
+ /* 周りから吸い込まれる光の粒 */
+ var parts = '';
+ for (var i = 0; i < 44; i++) {
+  var ang = (i / 44) * Math.PI * 2 + Math.random() * 0.3;
+  var rad = 26 + Math.random() * 34;
+  var px = Math.cos(ang) * rad;
+  var py = Math.sin(ang) * rad * 0.9;
+  parts += '<i style="--px:'+ px.toFixed(1) + 'vmin;--py:'+ py.toFixed(1) + 'vmin;--d:'+
+   (Math.random() * 1.2).toFixed(2) + 's;--s:'+ (1.5 + Math.random() * 1.6).toFixed(2) + 's"></i>';
  }
+
+ /* 結果カード（裏向きで先に作っておく） */
+ var cardCount = results.length;
+ var cards = '';
+ results.forEach(function (r, ci) {
+  var it = (r && r.item) ? r.item : null;
+  var rar = rarityOf(it);
+  cards += '<div class="gfx-card'+ (cardCount === 1 ? ' one': '') + '" style="--d:'+ (ci * 95) + 'ms">'+
+   '<div class="gfx-card-inner">'+
+    '<div class="gfx-card-back">'+ ico('dice', cardCount === 1 ? 44 : 26) + '</div>'+
+    '<div class="gfx-card-face" style="background:'+ esc(RARITY_GRAD[rar] || RARITY_GRAD.N) + '">'+
+     '<span class="gcf-ico">'+ (it ? itemIcon(it, cardCount === 1 ? 52 : 28) : '') + '</span>'+
+     '<span class="gcf-name">'+ esc(it ? it.name : '') + '</span>'+
+     '<span class="gcf-rar '+ rar + '">'+ rar + '</span>'+
+    '</div>'+
+   '</div></div>';
+ });
+
+ var shards = '';
+ for (var si = 0; si < 18; si++) {
+  var sa = (si / 18) * 360 + (Math.random() * 12 - 6);
+  shards += '<i style="--sa:'+ sa.toFixed(0) + 'deg;--sr:'+ (90 + Math.random() * 120).toFixed(0) + 'px;--sd:'+
+   (Math.random() * 0.18).toFixed(2) + 's;--ss:'+ (0.7 + Math.random() * 0.7).toFixed(2) + '"></i>';
+ }
+
+ fx.innerHTML =
+  '<div class="gfx-bg"></div>'+
+  '<div class="gfx-vortex"><i></i><i></i><i></i></div>'+
+  '<div class="gfx-rays"></div>'+
+  '<div class="gfx-particles">'+ parts + '</div>'+
+  '<div class="gfx-bolts"><i style="--a:-28deg;--d:.10s"></i><i style="--a:16deg;--d:.26s"></i><i style="--a:158deg;--d:.05s"></i><i style="--a:-146deg;--d:.36s"></i></div>'+
+  '<div class="gfx-lasers"><i style="--a:18deg;--d:.20s"></i><i style="--a:-22deg;--d:.45s"></i><i style="--a:74deg;--d:.60s"></i><i style="--a:-96deg;--d:.30s"></i></div>'+
+  '<div class="gfx-orb"><span class="gfx-orb-body"><span class="gfx-orb-core"></span></span></div>'+
+  '<div class="gfx-shock"><i></i><i></i><i></i></div>'+
+  '<div class="gfx-shards">'+ shards + '</div>'+
+  '<div class="gfx-flash"></div>'+
+  '<div class="gfx-stage-text"></div>'+
+  '<div class="gfx-cards">'+ cards + '</div>'+
+  '<button class="gfx-skip" type="button">スキップ</button>';
  document.body.appendChild(fx);
- var done = false;
- var soundTimer = null;
- if (isHigh) {
-  soundTimer = setTimeout(function () {
-   if (done) return;
-   fx.insertAdjacentHTML('beforeend', rings + cutin);
-   audioCall('gachaStar', best);
-   vibrate([40, 50, 40, 50, 120]);
-  }, 350);
- } else {
-  audioCall('gachaStar', best);
-  vibrate(best === 'SR' ? 55 : 40);
+
+ var timers = [];
+ var finished = false;
+ var textEl = $('.gfx-stage-text', fx);
+ function at(ms, fn) {
+  timers.push(setTimeout(function () {
+   if (finished) return;
+   try { fn(); } catch (e) { /* 演出の一部が失敗しても止めない */ }
+  }, ms));
  }
+ function stage(cls) { fx.classList.add(cls); }
+ function say(text, cls) {
+  if (!textEl) return;
+  textEl.className = 'gfx-stage-text show'+ (cls ? ' '+ cls : '');
+  textEl.textContent = text;
+  timers.push(setTimeout(function () { if (textEl) textEl.className = 'gfx-stage-text'; }, 1450));
+ }
+ function cutin(text, cls) {
+  var el = document.createElement('div');
+  el.className = 'gfx-cutin'+ (cls ? ' '+ cls : '');
+  el.textContent = text;
+  fx.appendChild(el);
+  timers.push(setTimeout(function () { el.remove(); }, 1900));
+ }
+ function shake() {
+  fx.classList.add('shake');
+  timers.push(setTimeout(function () { fx.classList.remove('shake'); }, 2800));
+ }
+ function bump(pattern) { try { vibrate(pattern); } catch (e) { /* noop */ } }
+
+ var T1 = 120;
+ var T2 = Math.round(totalMs * 0.13);
+ var T3 = Math.round(totalMs * 0.29);
+ var T4 = Math.round(totalMs * 0.45);
+ var T5 = Math.round(totalMs * 0.60);
+ var T6 = Math.round(totalMs * 0.70);
+ var T7 = Math.round(totalMs * 0.735);
+ var T8 = Math.round(totalMs * 0.83);
+
+ /* 音の溜め（上昇アルペジオ＋ドラムロール→無音ブレイク） */
+ audioCall('gachaBuild', totalMs);
+
+ stage('s1');
+ at(T1, function () { say('ガチャ、いくよ…'); });
+ at(T2, function () {
+  stage('s2');
+  say('光が集まってきた…！');
+  bump(18);
+ });
+ at(T3, function () {
+  stage('s3');
+  fx.style.setProperty('--gx', isHigh ? '#ffe066' : best === 'SR' ? '#c07bff' : '#7fd4ff');
+  say(isHigh ? '色が変わった…！！' : best === 'SR' ? '紫色に変わった…！' : 'おっ、なにか光った…！', 'cool');
+  bump(32);
+ });
+ at(T4, function () {
+  stage('s4');
+  shake();
+  say('来る…来る…！');
+ });
+ at(T5, function () {
+  stage('s5');
+  fx.style.setProperty('--gx', pal[1]);
+  say(isHigh ? '金色の気配…！！' : best === 'SR' ? '紫が濃くなってきた…！' : 'まだまだ…！');
+  bump([22, 30, 22]);
+ });
+ at(T6, function () {
+  stage('s6');
+  say('');
+ });
+ at(T7, function () {
+  stage('s7');
+  audioCall('gachaBurst', best);
+  bump([0, 32, 40, 32, 90]);
+  cutin(best === 'UR' ? 'UR降臨！！！' : best === 'SSR' ? 'SSR降臨！！！' : best === 'SR' ? 'SRおめでとう！！' : 'キタァ！！',
+   best === 'UR' ? 'ur' : best === 'SSR' ? 'ssr' : best === 'SR' ? 'sr' : 'n');
+  confetti(isHigh ? 70 : best === 'SR' ? 40 : 22);
+ });
+ at(T8, function () {
+  stage('s8');
+  for (var ci = 0; ci < cardCount; ci++) { (function (idx) {
+   at(30 + idx * 95, function () { audioCall('gachaCardFlip', idx); });
+  })(ci); }
+ });
+
+ var onKey = function (ev) { if (ev.key === 'Escape') finish(); };
  function finish() {
-  if (done) return;
-  done = true;
-  if (soundTimer) clearTimeout(soundTimer);
-  fx.remove();
-  if (best === 'SSR'|| best === 'UR') { confetti(90); setTimeout(function () { confetti(70); }, 300); }
-  else if (best === 'SR') confetti(55);
+  if (finished) return;
+  finished = true;
+  timers.forEach(function (id) { clearTimeout(id); });
+  timers = [];
+  document.removeEventListener('keydown', onKey);
+  fx.classList.add('out');
+  setTimeout(function () { fx.remove(); }, 260);
+  if (isHigh) { confetti(90); setTimeout(function () { confetti(60); }, 320); }
+  else if (best === 'SR') confetti(45);
   onDone();
  }
- fx.addEventListener('pointerdown', finish);
- setTimeout(finish, (isHigh ? 2100 : 1500) + (isHigh ? 350 : 0));
+ var skipBtn = $('.gfx-skip', fx);
+ if (skipBtn) skipBtn.addEventListener('click', function (ev) { ev.stopPropagation(); finish(); });
+ document.addEventListener('keydown', onKey);
+ at(totalMs, finish);
 }
 var pendingEquipAsks = [];
 function showGachaResults(banner, count, results, newEquips) {
@@ -4323,7 +4559,7 @@ var shopTab = 'buy';
 function renderShop() {
  var html = '<div class="topbar">'+ menuButtonHTML() +
   '<div class="top-title">ショップ＆コレクション</div><div class="spacer"></div>'+ currencyChips() + '</div>';
- html += '<p class="shop-intro">買うのも着せ替えもここで全部できるよ。値段が付いてるものは、その場で買ってすぐ使える！グレーに透けてるのは未所持（色は見えるよ）。タップすると入手方法が分かる。「ガチャ限定」はガチャでしか手に入らない！</p>';
+ html += '<p class="shop-intro">買うのも着せ替えもここで全部できるよ。値段が付いてるものは、その場で買ってすぐ使える！グレーに透けてるのは未所持（色は見えるよ）。「ガチャ限定」をタップすると、今開催中で一番出やすいガチャへ直接飛べるよ（開催外ならどのガチャの限定か教えるね）。</p>';
  var tabs = [{ key: 'buy', label: 'お買い物', sub: '今日のセット'}].concat(CATS.map(function (c) {
   var items = catItems(c.key);
   var owned = items.filter(function (it) { return isOwned(c.key, it.id); }).length;
@@ -4417,7 +4653,7 @@ function renderShopBuy() {
      ? '<button class="buy-btn" data-act="item-buy" data-arg="'+ esc(item.id) + ':1">'+
        (priceLabel ? esc(priceLabel) : priceHTML(price) + 'で買う') + '</button>'+
        '<button class="buy-btn bundle" data-act="item-buy" data-arg="'+ esc(item.id) + ':5">×5まとめ買い</button>'
-     : '<button class="gacha-only-btn" disabled>ガチャ限定</button>') +
+     : '<button class="gacha-only-btn" data-act="gacha-hunt" data-arg="item:'+ esc(item.id) + '">ガチャ限定（入手先を見る）</button>') +
     '</div></div>';
   }).join('') + '</div>';
  var exchanges = [
@@ -4486,7 +4722,7 @@ function renderCollection(catKey) {
    actions += '<button class="buy-btn" data-act="shop-buy" data-arg="'+ catKey + ':'+ esc(item.id) + '">'+
     (buyLabel ? esc(buyLabel) : priceHTML(price) + 'で買う') + '</button>';
   } else {
-   actions += '<button class="gacha-only-btn" data-act="shop-card" data-arg="'+ catKey + ':'+ esc(item.id) + '">ガチャでのみ入手可能</button>';
+   actions += '<button class="gacha-only-btn" data-act="gacha-hunt" data-arg="'+ catKey + ':'+ esc(item.id) + '">'+ ico('dice', 15) + '入手先を見る</button>';
   }
   return '<div class="shop-card collection-card cat-'+ catKey + (equipped ? ' equipped' : '') + '" data-act="shop-card" data-arg="'+ catKey + ':'+ esc(item.id) + '">'+
    '<span class="rarity-pos">'+ rarityBadge(item) + '</span>'+
@@ -4496,6 +4732,7 @@ function renderCollection(catKey) {
    '<div class="collection-main"><div class="sc-name">'+ esc(item.name) + '</div>'+
    (desc ? '<div class="sc-desc">'+ esc(desc) + '</div>' : '') +
    (catKey === 'skin' && skinEffectText(item) && item.desc ? '<div class="sc-desc skin-effect">'+ esc(skinEffectText(item)) + '</div>' : '') +
+   (price ? '' : '<div class="sc-desc gacha-src-line">'+ esc(gachaSourceLabel(item)) + '</div>') +
    '</div><div class="sc-actions">'+ actions + '</div>'+
    (owned ? '' : '<div class="veil"></div>') +
    '</div>';
@@ -4507,8 +4744,7 @@ function shopCardTap(catKey, id) {
  var item = itemById(catKey, id);
  if (!item || isOwned(catKey, id)) return;
  if (isGachaOnly(item)) {
-  toast('「'+ item.name + '」はガチャでのみ入手可能です');
-  audioCall('error');
+  gachaHunt(catKey, id);
   return;
  }
  var price = priceOf(item);
@@ -4909,6 +5145,11 @@ function renderStats() {
  return html;
 }
 
+/* ON/OFFスイッチ。中身は空で、見た目はCSS(.switch)が描く */
+function switchHTML(act, arg, on, label) {
+ return '<button type="button" class="switch'+ (on ? ' on': '') + '" role="switch" aria-checked="'+ (on ? 'true': 'false') + '"'+
+  ' data-act="'+ act + '" data-arg="'+ esc(arg) + '"' + (label ? ' aria-label="'+ esc(label) + '"' : '') + '></button>';
+}
 function renderSettings() {
  var st = P.settings;
  var html = topbar(ico('gear', 26) + '設定');
@@ -4929,17 +5170,14 @@ function renderSettings() {
     ['gacha', 'ガチャ演出音']
    ].map(function (row) {
     var on = !(st.se && st.se[row[0]] === false);
-    return '<div class="sfx-toggle"><span>'+ esc(row[1]) + '</span>'+
-     '<button class="switch'+ (on ? ' on': '') + '" data-act="toggle-se" data-arg="'+ row[0] + '" aria-label="'+ esc(row[1]) + '"></button></div>';
+    return '<div class="sfx-toggle"><span class="st-label">'+ esc(row[1]) + '</span>'+ switchHTML('toggle-se', row[0], on, row[1]) + '</div>';
    }).join('') + '</div></div>'+
   '<div class="setting-row"><div><div class="lbl">ドラッグ時の浮き上がり</div>'+
    '<div class="sub" id="dragLiftLabel">'+ st.dragLift + 'px</div>'+
    '<div class="sub">ピースが指より上に浮く高さ。大きいほど盤面が見やすいよ</div></div>'+
    '<input type="range" min="0" max="140" value="'+ st.dragLift + '" data-setting="dragLift"></div>'+
-  '<div class="setting-row"><div><div class="lbl">BGM</div><div class="sub">場面で曲が変わるよ</div></div>'+
-   '<button class="switch'+ (st.bgm ? ' on' : '') + '" data-act="toggle-setting" data-arg="bgm" aria-label="BGM"></button></div>'+
-  '<div class="setting-row"><div><div class="lbl">振動</div><div class="sub">スマホのバイブレーション</div></div>'+
-   '<button class="switch'+ (st.vibration ? ' on' : '') + '" data-act="toggle-setting" data-arg="vibration" aria-label="振動"></button></div>'+
+  '<div class="setting-row"><div class="lbl">BGM</div>'+ switchHTML('toggle-setting', 'bgm', st.bgm, 'BGM') +'</div>'+
+  '<div class="setting-row"><div class="lbl">振動</div>'+ switchHTML('toggle-setting', 'vibration', st.vibration, '振動') +'</div>'+
   '<div class="setting-row"><div><div class="lbl">エフェクトの量</div><div class="sub">紙吹雪や光の量</div></div>'+
    '<div class="segmented">'+ [['low', '少なめ'], ['normal', 'ふつう'], ['high', 'ド派手']].map(function (o) {
     var active = st.effects === o[0] || (st.effects === 'off' && o[0] === 'low');
@@ -5295,6 +5533,11 @@ document.addEventListener('click', function (ev) {
   case 'shop-card': {
    var cp = arg.split(':');
    shopCardTap(cp[0], cp.slice(1).join(':'));
+   break;
+  }
+  case 'gacha-hunt': {
+   var gp = arg.split(':');
+   gachaHunt(gp[0], gp.slice(1).join(':'));
    break;
   }
   case 'shop-buy': {

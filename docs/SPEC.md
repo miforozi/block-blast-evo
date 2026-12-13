@@ -95,8 +95,9 @@ CREATE INDEX IF NOT EXISTS idx_rooms_match ON rooms(mode, kind, status, updated_
 純データ＋生成関数。最低限以下を公開:
 - `SHAPES`: 37形状。各 `{id, cells:[[x,y],...]}`（プラス/十字型は含めない）。1マス、2〜5マス直線(縦横)、2x2、3x2、2x3、3x3、小L(3マス)4方向、大L(5マス)4方向、中L/中J(4マス)各4方向=計8方向、T字(4マス)4方向、S/Z字4方向。本家Block Blast準拠（架空の5マス大T・5マス階段は廃止）。
 - `COLORS`: 9色パレット（hex配列）。
-- `SKINS`(25) `BACKGROUNDS`(19) `TITLES`(20) `FONTS`(15) `BGMS`(12) `SFXS`(13) `ICONS`(12: 立方体・クリスタル・ジェム・金塊・星屑などブロックパズル系。スマイリー廃止) `FRAMES`(7) `NAMEPLATES`(7) `EFFECTS`(7) `BOARDFRAMES`(7) `ITEMS`(9種: ハンマー/ボム/シャッフル/回転/復活の羽 ほか)
+- `SKINS`(25) `BACKGROUNDS`(19) `TITLES`(20) `FONTS`(15) `BGMS`(25) `SFXS`(25) `ICONS`(25: 立方体・クリスタル・ジェム・金塊・星屑・王冠・剣・盾・チップなどブロックパズル系。絵文字・スマイリー廃止) `FRAMES`(22) `NAMEPLATES`(22) `EFFECTS`(22) `BOARDFRAMES`(22) `ITEMS`(9種: ハンマー/ボム/シャッフル/回転/復活の羽 ほか)
   - 共通形式: `{id, name, rarity:"N"|"R"|"SR"|"SSR"|"UR", price:{coin:n}|{gem:n}|null, gachaOnly:boolean, desc, ...カテゴリ固有}`。price null = ガチャ限定等で購入不可。各カテゴリにガチャ限定品を最低1つ（称号は4種、例「神の手UR」）。
+  - ガチャ限定品は `gachaSources:[bannerId...]`（そのアイテムを排出するガチャ）を持つ。ショップでタップすると、開催中のバナーの中から1回あたりの排出率が最も高いものへ直接ジャンプし、開催外なら「〇〇ガチャ限定（現在は開催外）」と案内する（確率は `rates`・確定枠・ピックアップ枠から計算）。
   - SKINSは `effect` フィールド（装備中のみ有効な特殊効果の説明と効果キー）。15種はMuse版由来＋10種追加、全てに効果。各スキンは `fx`（`SKIN_FX`: fam/a/b/glow）を持ち、`BB_ENGINE.blockHTML` が fam 別の質感（クリスタルファセット／ネオン回路／金粉／ゼリー光沢／星屑／和紙／黒曜エッジ／ホログラム等）をSVGで描く。
   - FONTSは `{family, google:"Rampart+One" 等, category:"かわいい"|"かっこいい"|...}`。Rampart One / Dela Gothic One / Reggae One を含む。
 - `SETS`(50種): 日替わりセット定義 `{id, name, rarity, price, contents:[{kind,id|amount}...]}`。「ドパガキセット！」「かわいいセット！」「初心者セット！」を含む。

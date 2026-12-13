@@ -84,12 +84,14 @@
   // effectKey: score_up/coin_up/combo_grace/hp_up/guard/junk_cut/damage_up/
   //            item_discount/exp_up/gacha_discount/revive/clear_bonus
   // effectValue: ratio系は小数（0.05=+5%）、count/hp系は整数。effectUnit で区別。
-  function skin(id, name, rarity, price, desc, icon, effectKey, effectValue, effectUnit, effectDesc, colors) {
-    return it(id, name, rarity, price, desc, {
+  function skin(id, name, rarity, price, desc, icon, effectKey, effectValue, effectUnit, effectDesc, colors, extra) {
+    var o = it(id, name, rarity, price, desc, {
       icon: icon, colors: colors,
       effectKey: effectKey, effectValue: effectValue, effectUnit: effectUnit, effectDesc: effectDesc,
       effect: { key: effectKey, value: effectValue, unit: effectUnit, desc: effectDesc }
     });
+    if (extra) for (var k in extra) o[k] = extra[k];
+    return o;
   }
   var SKINS = [
     skin('skin_classic', 'クラシック', 'N', C(200), '本家そのままのカラフルブロック。', 'brick', 'score_up', 0.05, 'ratio', '装備中スコア+5%', ['#42a5f5', '#ef5350']),
@@ -114,9 +116,9 @@
     skin('skin_crystal', 'クリスタル', 'UR', G(230), '透き通る水晶ブロック。', 'gem', 'score_up', 0.20, 'ratio', '装備中スコア+20%', ['#80deea', '#e1f5fe']),
     skin('skin_phoenix', 'ふしちょう', 'UR', G(270), '炎からよみがえる不死鳥ブロック。', 'flame', 'revive', 1, 'count', 'ゲームオーバー時に1回復活（HPも回復）', ['#ff5722', '#ffeb3b']),
     skin('skin_cosmos', 'うちゅうの王', 'UR', G(320), '宇宙を統べる王のブロック。', 'planet', 'damage_up', 0.30, 'ratio', '対戦ダメージ+30%', ['#1a237e', '#ffd54f']),
-    skin('skin_gacha_star', 'ほしくず', 'UR', null, 'ガチャ限定。流れ星のかけら。', 'star', 'gacha_discount', 0.10, 'ratio', 'ガチャ価格-10%', ['#fff59d', '#42a5f5']),
-    skin('skin_gacha_aurora', 'オーロラ', 'UR', null, 'ガチャ限定。極地の光のカーテン。', 'comet', 'exp_up', 0.25, 'ratio', '装備中経験値+25%', ['#69f0ae', '#7e57c2']),
-    skin('skin_gacha_god', 'かみのブロック', 'UR', null, 'ガチャ限定。神々しく輝く伝説のブロック。', 'sparkle', 'score_up', 0.30, 'ratio', '装備中スコア+30%', ['#ffffff', '#ffd54f'])
+    skin('skin_gacha_star', 'ほしくず', 'UR', null, 'ガチャ限定。流れ星のかけら。', 'star', 'gacha_discount', 0.10, 'ratio', 'ガチャ価格-10%', ['#fff59d', '#42a5f5'], { gachaSources: ['gacha_standard', 'gacha_high_rarity', 'gacha_ur3'] }),
+    skin('skin_gacha_aurora', 'オーロラ', 'UR', null, 'ガチャ限定。極地の光のカーテン。', 'comet', 'exp_up', 0.25, 'ratio', '装備中経験値+25%', ['#69f0ae', '#7e57c2'], { gachaSources: ['gacha_seasonal', 'gacha_ur3'] }),
+    skin('skin_gacha_god', 'かみのブロック', 'UR', null, 'ガチャ限定。神々しく輝く伝説のブロック。', 'sparkle', 'score_up', 0.30, 'ratio', '装備中スコア+30%', ['#ffffff', '#ffd54f'], { gachaSources: ['gacha_high_rarity', 'gacha_ur3'] })
   ];
 
   // ---------- スキン質感エフェクト定義（25スキン） ----------
@@ -155,8 +157,10 @@
   function skinFxOf(id) { return SKIN_FX[id] || SKIN_FX.skin_classic; }
 
   // ---------- 背景 19種 ----------
-  function bg(id, name, rarity, price, desc, icon, gradient, dark) {
-    return it(id, name, rarity, price, desc, { icon: icon, gradient: gradient, css: gradient, dark: !!dark });
+  function bg(id, name, rarity, price, desc, icon, gradient, dark, extra) {
+    var o = it(id, name, rarity, price, desc, { icon: icon, gradient: gradient, css: gradient, dark: !!dark });
+    if (extra) for (var k in extra) o[k] = extra[k];
+    return o;
   }
   var BACKGROUNDS = [
     bg('bg_classic_blue', 'クラシックブルー', 'N', C(200), '本家のプレーンな青背景。', 'board', 'linear-gradient(180deg,#1e88e5,#1565c0)', true),
@@ -176,13 +180,15 @@
     bg('bg_volcano', 'かざん', 'SSR', G(95), 'マグマが流れる火山。', 'volcano', 'linear-gradient(180deg,#4e342e,#bf360c)', true),
     bg('bg_gold_palace', 'きんの宮殿', 'SSR', G(120), '金ぴかの宮殿ホール。', 'castle', 'linear-gradient(180deg,#fff8e1,#ffb300)', false),
     bg('bg_aurora', 'オーロラの空', 'UR', G(220), 'オーロラが揺れる極地の空。', 'aurora', 'linear-gradient(180deg,#00695c,#2e7d32 45%,#69f0ae 75%,#1b5e20)', true),
-    bg('bg_gacha_crystal', 'クリスタル洞窟', 'UR', null, 'ガチャ限定。水晶が輝く洞窟。', 'gem', 'linear-gradient(180deg,#80deea,#4527a0)', true),
-    bg('bg_gacha_heaven', 'てんごく', 'UR', null, 'ガチャ限定。雲の上の天国。', 'cloud', 'linear-gradient(180deg,#ffffff,#fff9c4)', false)
+    bg('bg_gacha_crystal', 'クリスタル洞窟', 'UR', null, 'ガチャ限定。水晶が輝く洞窟。', 'gem', 'linear-gradient(180deg,#80deea,#4527a0)', true, { gachaSources: ['gacha_seasonal', 'gacha_ur3'] }),
+    bg('bg_gacha_heaven', 'てんごく', 'UR', null, 'ガチャ限定。雲の上の天国。', 'cloud', 'linear-gradient(180deg,#ffffff,#fff9c4)', false, { gachaSources: ['gacha_holiday', 'gacha_ur3'] })
   ];
 
   // ---------- 称号 20種（うちガチャ限定4種） ----------
-  function title(id, name, rarity, price, desc, color) {
-    return it(id, name, rarity, price, desc, { text: name, color: color, icon: 'tag' });
+  function title(id, name, rarity, price, desc, color, extra) {
+    var o = it(id, name, rarity, price, desc, { text: name, color: color, icon: 'tag' });
+    if (extra) for (var k in extra) o[k] = extra[k];
+    return o;
   }
   var TITLES = [
     title('title_beginner', 'ブロック初心者', 'N', C(300), 'はじめの一歩の証。', '#9e9e9e'),
@@ -201,19 +207,21 @@
     title('title_online_star', 'オンラインの星', 'SSR', G(100), 'オンライン対戦のスター。', '#42a5f5'),
     title('title_legend', 'レジェンド', 'SSR', G(130), '伝説と呼ばれる存在。', '#ffa726'),
     title('title_king', 'ブロック王', 'UR', G(240), 'ブロック界の王様。', '#ffd54f'),
-    title('title_gacha_god_hand', '神の手UR', 'UR', null, 'ガチャ限定。神の手を授かりし者。', '#ef5350'),
-    title('title_gacha_block_god', 'ブロック神', 'UR', null, 'ガチャ限定。ブロックの神そのもの。', '#ffffff'),
-    title('title_gacha_allclear_champ', '全消しの覇者', 'UR', null, 'ガチャ限定。全消しを極めし覇者。', '#26c6da'),
-    title('title_gacha_fate_king', '運命のガチャ王', 'UR', null, 'ガチャ限定。運命すら味方につける王。', '#ab47bc')
+    title('title_gacha_god_hand', '神の手UR', 'UR', null, 'ガチャ限定。神の手を授かりし者。', '#ef5350', { gachaSources: ['gacha_ur3', 'gacha_high_rarity'] }),
+    title('title_gacha_block_god', 'ブロック神', 'UR', null, 'ガチャ限定。ブロックの神そのもの。', '#ffffff', { gachaSources: ['gacha_ur3'] }),
+    title('title_gacha_allclear_champ', '全消しの覇者', 'UR', null, 'ガチャ限定。全消しを極めし覇者。', '#26c6da', { gachaSources: ['gacha_weekly', 'gacha_high_rarity'] }),
+    title('title_gacha_fate_king', '運命のガチャ王', 'UR', null, 'ガチャ限定。運命すら味方につける王。', '#ab47bc', { gachaSources: ['gacha_high_rarity', 'gacha_ur3'] })
   ];
 
   // ---------- フォント 15種（Google Fonts） ----------
-  function font(id, name, rarity, price, desc, family, google, category) {
-    return it(id, name, rarity, price, desc, {
+  function font(id, name, rarity, price, desc, family, google, category, extra) {
+    var o = it(id, name, rarity, price, desc, {
       family: family, fontFamily: "'" + family + "', sans-serif",
       google: google, googleUrl: 'https://fonts.googleapis.com/css2?family=' + google + '&display=swap',
       category: category, icon: 'font'
     });
+    if (extra) for (var k in extra) o[k] = extra[k];
+    return o;
   }
   var FONTS = [
     font('font_mplus_rounded', 'M PLUS Rounded 1c', 'N', C(300), 'まるくて読みやすい定番フォント。', 'M PLUS Rounded 1c', 'M+PLUS+Rounded+1c:wght@400;700;800', 'かわいい'),
@@ -230,12 +238,14 @@
     font('font_kaisei_decol', 'Kaisei Decol', 'SR', G(50), '上品でかわいい明朝風。', 'Kaisei Decol', 'Kaisei+Decol:wght@500;700', 'おしゃれ'),
     font('font_shippori_mincho', 'Shippori Mincho', 'SR', G(55), '和風で落ち着いた明朝体。', 'Shippori Mincho', 'Shippori+Mincho:wght@500;700;800', 'おしゃれ'),
     font('font_noto_sans_jp', 'Noto Sans JP', 'N', C(400), 'シンプルで読みやすい標準フォント。', 'Noto Sans JP', 'Noto+Sans+JP:wght@400;700;900', 'シンプル'),
-    font('font_gacha_zen_dots', 'Zen Dots', 'UR', null, 'ガチャ限定。近未来ドット文字。', 'Zen Dots', 'Zen+Dots', 'かっこいい')
+    font('font_gacha_zen_dots', 'Zen Dots', 'UR', null, 'ガチャ限定。近未来ドット文字。', 'Zen Dots', 'Zen+Dots', 'かっこいい', { gachaSources: ['gacha_weekly', 'gacha_high_rarity'] })
   ];
 
   // ---------- BGM 12種 ----------
-  function bgm(id, name, rarity, price, desc, icon, tempo, mood) {
-    return it(id, name, rarity, price, desc, { icon: icon, tempo: tempo, mood: mood });
+  function bgm(id, name, rarity, price, desc, icon, tempo, mood, extra) {
+    var o = it(id, name, rarity, price, desc, { icon: icon, tempo: tempo, mood: mood });
+    if (extra) for (var k in extra) o[k] = extra[k];
+    return o;
   }
   var BGMS = [
     bgm('bgm_pop', 'デフォルトポップ', 'N', C(300), '明るく元気な基本BGM。', 'music', 128, 'pop'),
@@ -249,12 +259,27 @@
     bgm('bgm_dance', 'ダンスビート', 'SR', G(55), 'ノリノリのダンスミュージック。', 'mirror', 132, 'dance'),
     bgm('bgm_boss', 'ボス戦', 'SSR', G(90), '緊迫感あふれるボス戦BGM。', 'ogre', 160, 'boss'),
     bgm('bgm_festival', 'お祭り騒ぎ', 'SSR', G(100), '太鼓と笛のお祭りBGM。', 'balloon', 138, 'festival'),
-    bgm('bgm_gacha_orchestra', '神々のオーケストラ', 'UR', null, 'ガチャ限定。壮大なオーケストラ。', 'music', 96, 'orchestra')
+    bgm('bgm_gacha_orchestra', '神々のオーケストラ', 'UR', null, 'ガチャ限定。壮大なオーケストラ。', 'music', 96, 'orchestra', { gachaSources: ['gacha_holiday', 'gacha_ur3'] }),
+    bgm('bgm_pico_cute', 'ぴこぴこかわいい', 'R', C(1100), 'レトロゲーム風の甘いチップチューン。', 'gamepad', 150, 'retro cute'),
+    bgm('bgm_cyber_punk', 'サイバーパンク', 'SR', G(42), 'ネオンが走る電脳シンセ。', 'chip_cyber', 126, 'cyber'),
+    bgm('bgm_lofi_chill', 'ローファイ・チル', 'R', C(1400), '夜の勉強部屋みたいなチルな曲。', 'headphone', 82, 'lofi chill'),
+    bgm('bgm_edm_rave', 'EDM・レイブ', 'SR', G(55), '四つ打ちで盛り上がるEDM。', 'bulb', 128, 'edm dance'),
+    bgm('bgm_ambient_room', 'アンビエント', 'SR', G(48), '静かに広がる音の空間。', 'moon', 70, 'ambient calm'),
+    bgm('bgm_battle_cry', 'バトルクライ', 'SSR', G(86), '戦闘開始の高揚感。', 'swords', 152, 'battle boss'),
+    bgm('bgm_metal_drive', 'メタルドライブ', 'R', C(1500), '速いギターの刻みが気持ちいい。', 'bolt', 168, 'metal heavy'),
+    bgm('bgm_funk_groove', 'ファンクグルーヴ', 'R', C(1500), 'ノれるベースラインのファンク。', 'music', 108, 'funk groove'),
+    bgm('bgm_tropical', 'トロピカルビーチ', 'R', C(1400), '南国気分の明るい1曲。', 'beach', 116, 'tropical summer'),
+    bgm('bgm_hiphop_beat', 'ヒップホップビート', 'R', C(1300), '重めのキックとスネア。', 'sound', 90, 'hiphop dark groove'),
+    bgm('bgm_sakura_mai', 'さくら舞う', 'SR', G(45), '琴の音色が流れる和風の調べ。', 'flower', 96, 'japanese 和'),
+    bgm('bgm_space_float', '宇宙遊泳', 'SSR', G(95), '無重力に浮かぶような幻想的な音。', 'planet_ring', 66, 'space ambient'),
+    bgm('bgm_gold_fanfare', '黄金のファンファーレ', 'SSR', G(100), '勝った瞬間に鳴らしたい盛大な曲。', 'crown_royal', 120, 'orchestra festival')
   ];
 
   // ---------- SFX 13種 ----------
-  function sfx(id, name, rarity, price, desc, icon, style) {
-    return it(id, name, rarity, price, desc, { icon: icon, style: style });
+  function sfx(id, name, rarity, price, desc, icon, style, extra) {
+    var o = it(id, name, rarity, price, desc, { icon: icon, style: style });
+    if (extra) for (var k in extra) o[k] = extra[k];
+    return o;
   }
   var SFXS = [
     sfx('sfx_gun', 'けんじゅう', 'N', C(300), '単発の重い銃声。小さいピースはピストル、大きいピースはショットガン。', 'target', 'gun'),
@@ -269,7 +294,19 @@
     sfx('sfx_wadaiko', '和太鼓', 'SR', G(55), '腹に響く和太鼓。', 'sound', 'japanese'),
     sfx('sfx_piano', 'ピアノ', 'SSR', G(85), 'ピアノの美しい一音。', 'piano', 'piano'),
     sfx('sfx_space', 'うちゅう', 'SSR', G(95), '宇宙空間の不思議な音。', 'rocket', 'space'),
-    sfx('sfx_gacha_god', '神の音', 'UR', null, 'ガチャ限定。天から響く神の音。', 'sparkle', 'god')
+    sfx('sfx_gacha_god', '神の音', 'UR', null, 'ガチャ限定。天から響く神の音。', 'sparkle', 'god', { gachaSources: ['gacha_holiday', 'gacha_ur3'] }),
+    sfx('sfx_8bit_jump', '8bitジャンプ', 'N', C(350), 'ピコッと跳ねるレトロ音。', 'gamepad', 'retro 8bit chip'),
+    sfx('sfx_crystal', 'クリスタル', 'N', C(500), '澄んだクリスタルのきらめき。', 'gem_diamond', 'crystal bell'),
+    sfx('sfx_mecha_on', 'メカ起動', 'R', C(1000), 'ギュインと動き出すメカ音。', 'chip_cyber', 'robot laser'),
+    sfx('sfx_awa', 'あわ', 'N', C(400), 'ぷくぷく弾ける泡の音。', 'bubble', 'cute bubble'),
+    sfx('sfx_taiko_roll', '太鼓ロール', 'R', C(1100), 'ドドドッと鳴る和太鼓の連打。', 'sound', 'taiko drum 和'),
+    sfx('sfx_laser_beam', 'レーザービーム', 'R', C(1000), 'ピシュッと鋭いビーム音。', 'bolt', 'laser beam'),
+    sfx('sfx_piano_high', 'ピアノ高音', 'SR', G(35), 'コロコロ転がる高いピアノ。', 'piano', 'piano bell'),
+    sfx('sfx_gold_bell', '黄金ベル', 'SR', G(45), 'ゴージャスに響く金の鈴。', 'bell', 'bell crystal'),
+    sfx('sfx_glass_break', 'ガラス割れ', 'SR', G(40), 'シャリーンと砕ける音。', 'gem_sapphire', 'crystal explosion'),
+    sfx('sfx_thunder', '雷鳴', 'SSR', G(85), 'ドゴォンと響く雷の一撃。', 'bolt', 'thunder explosion heavy'),
+    sfx('sfx_coin_rain', 'コインシャワー', 'SSR', G(90), 'チャリチャリ降り注ぐコイン。', 'coin', 'coin bell'),
+    sfx('sfx_orchestra_hit', 'オーケストラヒット', 'SSR', G(95), 'バーンと鳴る壮大な一撃。', 'music', 'orchestra god')
   ];
 
   // ---------- アイコン 12種（ブロックパズルテーマ。にこにこ廃止） ----------
@@ -285,13 +322,28 @@
     it('icon_crown_block', '王冠ブロック', 'SR', G(50), '王冠を戴いた格上のブロック。', { icon: 'cube_crown' }),
     it('icon_prism_block', 'プリズムブロック', 'SSR', G(85), '光を七色に分ける虹彩キューブ。', { icon: 'cube_prism' }),
     it('icon_obsidian_block', '黒曜ブロック', 'SSR', G(95), '黒曜石の鋭いエッジが光る。', { icon: 'cube_obsidian' }),
-    it('icon_star_block', 'スターブロック', 'UR', null, 'ガチャ限定。星を宿した伝説のブロック。', { icon: 'block_star' }),
-    it('icon_rainbow_shard', 'レインボーシャード', 'UR', null, 'ガチャ限定。虹色に砕けたかけら。', { icon: 'shard_rainbow' })
+    it('icon_star_block', 'スターブロック', 'UR', null, 'ガチャ限定。星を宿した伝説のブロック。', { icon: 'block_star', gachaSources: ['gacha_ur3', 'gacha_high_rarity'] }),
+    it('icon_rainbow_shard', 'レインボーシャード', 'UR', null, 'ガチャ限定。虹色に砕けたかけら。', { icon: 'shard_rainbow', gachaSources: ['gacha_weekend', 'gacha_high_rarity'] }),
+    it('icon_diamond_gem', 'ダイヤモンドジェム', 'R', C(1300), 'カットがきれいな透明の宝石。', { icon: 'gem_diamond' }),
+    it('icon_emerald_gem', 'エメラルド', 'R', C(1400), '深い緑がきれいな六角の結晶。', { icon: 'gem_emerald' }),
+    it('icon_sapphire_gem', 'サファイア', 'SR', G(38), '青く透ける高級宝石のカット。', { icon: 'gem_sapphire' }),
+    it('icon_plasma_cube', 'プラズマキューブ', 'SR', G(42), '電気を閉じ込めた光るキューブ。', { icon: 'cube_plasma' }),
+    it('icon_neon_cube', 'ネオンキューブ', 'SR', G(45), 'ネオンの線が走る暗いキューブ。', { icon: 'cube_neon' }),
+    it('icon_heart_block', 'ハートブロック', 'R', C(1500), 'ハート形に組まれたかわいいブロック。', { icon: 'block_heart' }),
+    it('icon_bomb_block', 'ボムブロック', 'SR', G(40), '導火線つきの爆弾ブロック。', { icon: 'block_bomb' }),
+    it('icon_royal_crown', 'ロイヤルクラウン', 'SSR', G(85), '宝石を散らした王冠。', { icon: 'crown_royal' }),
+    it('icon_energy_sword', 'エナジーソード', 'SSR', G(90), '光の刃を持つ剣。', { icon: 'sword_energy' }),
+    it('icon_cyber_shield', 'サイバーシールド', 'SSR', G(88), '回路が光る未来的な盾。', { icon: 'shield_cyber' }),
+    it('icon_nova_star', 'ノヴァスター', 'SSR', G(95), 'はじけた星の光。', { icon: 'star_nova' }),
+    it('icon_cyber_chip', 'サイバーチップ', 'SR', G(50), 'データを司るCPUチップ。', { icon: 'chip_cyber' }),
+    it('icon_planet_ring', 'リングプラネット', 'SSR', G(92), '輪を持つ星のアイコン。', { icon: 'planet_ring' })
   ];
 
   // ---------- アイコンフレーム 7種 ----------
-  function frameLike(id, name, rarity, price, desc, icon, color, css) {
-    return it(id, name, rarity, price, desc, { icon: icon, color: color, css: css, border: css });
+  function frameLike(id, name, rarity, price, desc, icon, color, css, extra) {
+    var o = it(id, name, rarity, price, desc, { icon: icon, color: color, css: css, border: css });
+    if (extra) for (var k in extra) o[k] = extra[k];
+    return o;
   }
   var FRAMES = [
     frameLike('frame_simple', 'シンプル', 'N', C(250), 'すっきりした基本フレーム。', 'frame', '#bdbdbd', '3px solid #bdbdbd'),
@@ -300,12 +352,29 @@
     frameLike('frame_rainbow', 'にじいろ', 'SR', G(55), '虹色グラデーションフレーム。', 'rainbow', '#ec407a', '4px solid #ec407a'),
     frameLike('frame_fire', 'ほのお', 'SSR', G(85), '燃え上がる炎のフレーム。', 'flame', '#ff5722', '4px solid #ff5722'),
     frameLike('frame_ice', 'こおり', 'SSR', G(85), '凍てつく氷のフレーム。', 'ice', '#80deea', '4px solid #80deea'),
-    frameLike('frame_gacha_space', 'うちゅう', 'UR', null, 'ガチャ限定。星雲のフレーム。', 'aurora', '#7e57c2', '4px solid #7e57c2')
+    frameLike('frame_gacha_space', 'うちゅう', 'UR', null, 'ガチャ限定。星雲のフレーム。', 'aurora', '#7e57c2', '4px solid #7e57c2', { gachaSources: ['gacha_seasonal', 'gacha_ur3'], gradient: 'radial-gradient(circle at 40% 30%,#311b92,#0a0524)', glow: '#b388ff', fxClass: 'fx-aurora' }),
+    frameLike('frame_pixel', 'ドット絵', 'N', C(300), 'カクカクしたドットのフレーム。', 'gamepad', '#8bc34a', '4px dashed #8bc34a', { gradient: 'linear-gradient(160deg,#0b1e12,#1f4d2c)', glow: '#8bc34a', fxClass: 'fx-pixel' }),
+    frameLike('frame_bubble', 'バブル', 'N', C(400), 'つやつやの泡に包まれたフレーム。', 'bubble', '#4dd0e1', '4px solid #4dd0e1', { gradient: 'radial-gradient(circle at 35% 30%,#e0ffff,#4dd0e1 60%,#0277bd)', glow: '#4dd0e1', fxClass: 'fx-bubble' }),
+    frameLike('frame_neon_pink', 'ネオンピンク', 'R', C(900), 'ピンクのネオンが光るフレーム。', 'heart', '#ff2d95', '4px solid #ff2d95', { gradient: 'radial-gradient(circle at 50% 50%,#3b0030,#12001c)', glow: '#ff2d95', fxClass: 'fx-neon' }),
+    frameLike('frame_sakura', 'さくら', 'R', C(1000), '薄桃色のやさしいフレーム。', 'flower', '#f48fb1', '4px solid #f48fb1', { gradient: 'linear-gradient(160deg,#fce4ec,#f8bbd0)', glow: '#f48fb1', fxClass: 'fx-soft' }),
+    frameLike('frame_moon', 'つきあかり', 'R', C(1100), '月明かりに照らされたフレーム。', 'moon', '#cfd8dc', '4px solid #cfd8dc', { gradient: 'linear-gradient(160deg,#0d1b3e,#26365e)', glow: '#cfd8dc', fxClass: 'fx-shimmer' }),
+    frameLike('frame_circuit', '回路', 'SR', G(38), '基盤の回路が走るフレーム。', 'chip_cyber', '#35e0ff', '4px dashed #35e0ff', { gradient: 'linear-gradient(160deg,#04121f,#0b3550)', glow: '#35e0ff', fxClass: 'fx-circuit' }),
+    frameLike('frame_dark', 'ダークマター', 'SR', G(45), '光を吸い込む黒いフレーム。', 'moon', '#241a3a', '4px solid #241a3a', { gradient: 'radial-gradient(circle at 50% 40%,#2b1d4a,#0a0714)', glow: '#7c4dff', fxClass: 'fx-dark' }),
+    frameLike('frame_emerald', 'エメラルド', 'SR', G(48), '深緑の宝石みたいなフレーム。', 'gem_emerald', '#2ee08b', '4px solid #2ee08b', { gradient: 'linear-gradient(160deg,#042a1c,#0f6b45)', glow: '#2ee08b', fxClass: 'fx-shimmer' }),
+    frameLike('frame_star', 'ほしぞら', 'SR', G(52), '星がきらめく夜空のフレーム。', 'star_nova', '#ffe066', '4px solid #ffe066', { gradient: 'radial-gradient(circle at 30% 25%,#1b2a6b,#0a0f2e)', glow: '#ffe066', fxClass: 'fx-stars' }),
+    frameLike('frame_platinum', 'プラチナ', 'SSR', G(88), '艶やかな白銀の高級フレーム。', 'medal', '#e6edf5', '4px solid #e6edf5', { gradient: 'linear-gradient(160deg,#cfd8dc,#8e9aa6)', glow: '#ffffff', fxClass: 'fx-shimmer' }),
+    frameLike('frame_aurora', 'オーロラ', 'SSR', G(90), '極地の光がゆれるフレーム。', 'aurora', '#69f0ae', '4px solid #69f0ae', { gradient: 'linear-gradient(140deg,#0b3d2e,#1d7a6b,#4a2b7a)', glow: '#69f0ae', fxClass: 'fx-aurora' }),
+    frameLike('frame_blaze', '業火', 'SSR', G(95), '燃え上がる炎のフレーム。', 'flame', '#ff5a1f', '4px solid #ff5a1f', { gradient: 'linear-gradient(160deg,#4a0c00,#ff5a1f)', glow: '#ff5a1f', fxClass: 'fx-flame' }),
+    frameLike('frame_frost', '氷晶', 'SSR', G(92), '氷の結晶がはりついたフレーム。', 'ice', '#a5f3ff', '4px solid #a5f3ff', { gradient: 'linear-gradient(160deg,#0a2740,#a5f3ff)', glow: '#a5f3ff', fxClass: 'fx-ice' }),
+    frameLike('frame_hologram', 'ホログラム', 'SSR', G(100), '七色に揺れる、はかないフレーム。', 'prism', '#b388ff', '4px solid #b388ff', { gradient: 'linear-gradient(140deg,#b388ff,#4dd0e1,#ff80ab)', glow: '#b388ff', fxClass: 'fx-holo' }),
+    frameLike('frame_gacha_eclipse', 'エクリプス', 'UR', null, 'ガチャ限定。日食の輪が輝く最高級フレーム。', 'sun', '#ffb300', '5px solid #ffb300', { gachaSources: ['gacha_high_rarity', 'gacha_ur3'], gradient: 'radial-gradient(circle at 50% 50%,#000 30%,#ffb300 33%,#ff5722 46%,#1a0b00 82%)', glow: '#ffb300', fxClass: 'fx-gold' })
   ];
 
   // ---------- ネームプレート 7種 ----------
-  function plate(id, name, rarity, price, desc, icon, gradient) {
-    return it(id, name, rarity, price, desc, { icon: icon, gradient: gradient, css: gradient });
+  function plate(id, name, rarity, price, desc, icon, gradient, extra) {
+    var o = it(id, name, rarity, price, desc, { icon: icon, gradient: gradient, css: gradient });
+    if (extra) for (var k in extra) o[k] = extra[k];
+    return o;
   }
   var NAMEPLATES = [
     plate('plate_simple', 'シンプル', 'N', C(250), '基本のネームプレート。', 'tag', 'linear-gradient(90deg,#eceff1,#cfd8dc)'),
@@ -314,12 +383,29 @@
     plate('plate_gold', 'ゴールド', 'SR', G(40), '金色に輝くプレート。', 'crown', 'linear-gradient(90deg,#ffd54f,#ff9800)'),
     plate('plate_neon', 'ネオン', 'SR', G(55), 'ネオンが光るプレート。', 'heart', 'linear-gradient(90deg,#12005e,#d500f9)'),
     plate('plate_rainbow', 'にじいろ', 'SSR', G(90), '虹色グラデーションプレート。', 'rainbow', 'linear-gradient(90deg,#ef5350,#ffeb3b,#66bb6a,#42a5f5)'),
-    plate('plate_gacha_galaxy', 'ぎんが', 'UR', null, 'ガチャ限定。銀河のプレート。', 'aurora', 'linear-gradient(90deg,#311b92,#ec407a)')
+    plate('plate_gacha_galaxy', 'ぎんが', 'UR', null, 'ガチャ限定。銀河のプレート。', 'aurora', 'linear-gradient(90deg,#311b92,#ec407a)', { gachaSources: ['gacha_weekly', 'gacha_high_rarity'] }),
+    plate('plate_mint', 'ミント', 'N', C(300), 'すーっとするミント色のプレート。', 'leaf', 'linear-gradient(90deg,#b2dfdb,#e0f2f1)'),
+    plate('plate_lemon', 'レモン', 'N', C(350), '元気なレモン色のプレート。', 'sun', 'linear-gradient(90deg,#fff59d,#fffde7)'),
+    plate('plate_lavender', 'ラベンダー', 'N', C(400), '落ち着いた紫のプレート。', 'flower', 'linear-gradient(90deg,#d1c4e9,#ede7f6)'),
+    plate('plate_sunset', 'サンセット', 'R', C(1100), '夕日のような暖色グラデ。', 'sun', 'linear-gradient(90deg,#ff7043,#ffca28)'),
+    plate('plate_ocean', '海', 'R', C(1000), '青から水色へ流れるグラデ。', 'wave', 'linear-gradient(90deg,#0288d1,#4dd0e1)'),
+    plate('plate_forest', '森', 'R', C(1000), '深緑の落ち着いたプレート。', 'tree', 'linear-gradient(90deg,#1b5e20,#66bb6a)'),
+    plate('plate_candy', 'キャンディ', 'R', C(900), 'あまいビビッドカラー。', 'candy', 'linear-gradient(90deg,#f48fb1,#ffe082)'),
+    plate('plate_checker', 'チェッカー', 'R', C(1100), '市松模様のクールなプレート。', 'board', 'repeating-conic-gradient(#1e2a4a 0% 25%,#2f4373 0% 50%)'),
+    plate('plate_metal', 'メタリック', 'SR', G(45), '金属光沢のプレート。', 'medal', 'linear-gradient(90deg,#b0bec5,#eceff1,#90a4ae)'),
+    plate('plate_cyber', 'サイバー', 'SR', G(50), 'シアンに発光する電脳プレート。', 'chip_cyber', 'linear-gradient(90deg,#0b1f3a,#00e5ff)'),
+    plate('plate_washi', '和紙', 'SR', G(55), 'ざらっとした和紙の風合い。', 'book', 'linear-gradient(90deg,#f5efe0,#e8dfc8)'),
+    plate('plate_nebula', '星雲', 'SSR', G(90), '紫とピンクが混ざる星雲。', 'planet_ring', 'linear-gradient(90deg,#311b92,#7c4dff,#ec407a)'),
+    plate('plate_gold_black', '黒金', 'SSR', G(95), '黒と金の高級コンビ。', 'crown_royal', 'linear-gradient(90deg,#0d0d0d,#ffd54f)'),
+    plate('plate_pastel_rainbow', 'パステルレインボー', 'SSR', G(95), 'やさしい色の虹グラデ。', 'rainbow', 'linear-gradient(90deg,#ffd1dc,#fff3b0,#c8f7c5,#bde0fe)'),
+    plate('plate_gacha_prism', 'プリズム', 'UR', null, 'ガチャ限定。光を分ける虹色のプレート。', 'prism', 'linear-gradient(90deg,#7df0ff,#b388ff,#ff80ab,#ffe066)', { gachaSources: ['gacha_standard', 'gacha_high_rarity'] })
   ];
 
   // ---------- エフェクト 7種 ----------
-  function effectItem(id, name, rarity, price, desc, icon, particle) {
-    return it(id, name, rarity, price, desc, { icon: icon, particle: particle });
+  function effectItem(id, name, rarity, price, desc, icon, particle, colors, extra) {
+    var o = it(id, name, rarity, price, desc, { icon: icon, particle: particle, colors: colors || null });
+    if (extra) for (var k in extra) o[k] = extra[k];
+    return o;
   }
   var EFFECTS = [
     effectItem('effect_sparkle', 'キラキラ', 'N', C(300), '基本のキラキラ演出。', 'sparkle', 'sparkle'),
@@ -328,7 +414,22 @@
     effectItem('effect_bubble', 'あわ', 'SR', G(35), 'シャボン玉がふわふわ。', 'bubble', 'bubble'),
     effectItem('effect_fire', 'ほのお', 'SR', G(50), '炎が燃え上がる演出。', 'flame', 'fire'),
     effectItem('effect_snow', 'ゆき', 'SSR', G(85), '雪の結晶が舞い散る。', 'snow', 'snow'),
-    effectItem('effect_gacha_rainbow_blast', 'にじの爆発', 'UR', null, 'ガチャ限定。虹色の大爆発。', 'rainbow', 'rainbow_blast')
+    effectItem('effect_gacha_rainbow_blast', 'にじの爆発', 'UR', null, 'ガチャ限定。虹色の大爆発。', 'rainbow', 'rainbow_blast', ['#ff5252', '#ffeb3b', '#66bb6a', '#42a5f5', '#b388ff', '#ec407a'], { gachaSources: ['gacha_weekend', 'gacha_ur3'] }),
+    effectItem('effect_8bit', 'ドットパーティクル', 'N', C(300), 'ドットが飛び散るレトロな演出。', 'gamepad', 'pixel', ['#8bc34a', '#ffeb3b', '#42a5f5', '#ffffff']),
+    effectItem('effect_crystal', 'クリスタル', 'N', C(500), '水晶のかけらが光る。', 'gem_diamond', 'crystal', ['#a5f3ff', '#e0ffff', '#4dd0e1']),
+    effectItem('effect_bubblegum', 'ガム', 'R', C(900), 'ピンクの泡がはじける。', 'candy', 'bubble', ['#ff80ab', '#f8bbd0', '#ffd1dc']),
+    effectItem('effect_sakura_fubuki', 'さくら吹雪', 'R', C(1000), '桜の花びらが舞い散る。', 'flower', 'petal', ['#f8bbd0', '#fce4ec', '#f48fb1']),
+    effectItem('effect_electric', '雷光', 'R', C(1100), 'ピリッと光る電気の粒。', 'bolt', 'bolt', ['#ffe066', '#fff59d', '#7df0ff']),
+    effectItem('effect_leaf_fall', '木の葉', 'SR', G(35), '葉っぱがひらひら降ってくる。', 'leaf', 'leaf', ['#66bb6a', '#a5d6a7', '#ffcc80']),
+    effectItem('effect_deep_bubble', '深海の泡', 'SR', G(40), '青い泡がゆっくり昇る。', 'wave', 'bubble', ['#4dd0e1', '#0288d1', '#e0f7fa']),
+    effectItem('effect_laser_show', 'レーザーショー', 'SR', G(45), 'レーザーが交差する演出。', 'chip_cyber', 'laser', ['#00e5ff', '#ff2bd6', '#ffffff']),
+    effectItem('effect_starfall', '流れ星', 'SR', G(50), '星が尾を引いて流れる。', 'comet', 'star', ['#fff59d', '#7df0ff', '#b388ff']),
+    effectItem('effect_heart_burst', 'ハートバースト', 'SR', G(42), 'ハートがいっぱい飛ぶ。', 'block_heart', 'heart', ['#ff5252', '#ff80ab', '#ffffff']),
+    effectItem('effect_gold_dust', '金粉', 'SSR', G(85), '金の粉がきらきら舞う。', 'crown_royal', 'gold', ['#ffd54f', '#ffe9a8', '#c98708']),
+    effectItem('effect_galaxy', '銀河', 'SSR', G(90), '星雲が渦を巻いて広がる。', 'planet_ring', 'galaxy', ['#7c4dff', '#4dd0e1', '#ffffff']),
+    effectItem('effect_thunder', '雷鳴', 'SSR', G(92), '紫色の雷が落ちる。', 'bolt', 'bolt', ['#e3f2fd', '#90caf9', '#ffe066']),
+    effectItem('effect_neon_grid', 'ネオン', 'SSR', G(88), 'ネオンのグリッドが走る。', 'cube_neon', 'neon', ['#ff2bd6', '#00e5ff', '#ffffff']),
+    effectItem('effect_gacha_daily_candy', 'デイリーキャンディ', 'SR', null, 'デイリーガチャ限定。あめ玉のように弾ける演出。', 'candy', 'candy', ['#ff80ab', '#fff59d', '#4dd0e1'], { gachaSources: ['gacha_daily'] })
   ];
 
   // ---------- 盤面フレーム 7種 ----------
@@ -339,12 +440,29 @@
     frameLike('boardframe_gold', 'ゴールド', 'SR', G(45), '金色に輝く盤面フレーム。', 'crown', '#ffd54f', '5px solid #ffd54f'),
     frameLike('boardframe_neon', 'ネオン', 'SR', G(55), 'ネオンが光る盤面フレーム。', 'heart', '#d500f9', '5px solid #d500f9'),
     frameLike('boardframe_ice', 'こおり', 'SSR', G(90), '氷の結晶フレーム。', 'ice', '#80deea', '5px solid #80deea'),
-    frameLike('boardframe_gacha_crystal', 'クリスタル', 'UR', null, 'ガチャ限定。水晶の盤面フレーム。', 'gem', '#80deea', '6px solid #b2ebf2')
+    frameLike('boardframe_gacha_crystal', 'クリスタル', 'UR', null, 'ガチャ限定。水晶の盤面フレーム。', 'gem', '#80deea', '6px solid #b2ebf2', { gachaSources: ['gacha_seasonal', 'gacha_ur3'], gradient: 'linear-gradient(160deg,#e0ffff,#4dd0e1)', glow: '#b2ebf2', fxClass: 'fx-ice' }),
+    frameLike('boardframe_pixel', 'ドット絵', 'N', C(300), 'ドットで縁取った懐かしフレーム。', 'gamepad', '#8bc34a', '4px dashed #8bc34a', { gradient: 'linear-gradient(160deg,#0b1e12,#1f4d2c)', glow: '#8bc34a', fxClass: 'fx-pixel' }),
+    frameLike('boardframe_bubble', 'バブル', 'N', C(450), '泡に包まれたやわらかいフレーム。', 'bubble', '#4dd0e1', '4px solid #4dd0e1', { gradient: 'radial-gradient(circle at 35% 30%,#e0ffff,#4dd0e1 60%,#0277bd)', glow: '#4dd0e1', fxClass: 'fx-bubble' }),
+    frameLike('boardframe_neon_pink', 'ネオンピンク', 'R', C(950), '盤面の周りがピンクに光る。', 'heart', '#ff2d95', '4px solid #ff2d95', { gradient: 'radial-gradient(circle at 50% 50%,#3b0030,#12001c)', glow: '#ff2d95', fxClass: 'fx-neon' }),
+    frameLike('boardframe_sakura_bloom', '桜吹雪', 'R', C(1000), '桜色のやさしい盤面フレーム。', 'flower', '#f48fb1', '4px solid #f48fb1', { gradient: 'linear-gradient(160deg,#fce4ec,#f8bbd0)', glow: '#f48fb1', fxClass: 'fx-soft' }),
+    frameLike('boardframe_circuit', '回路', 'SR', G(40), '盤面を回路が囲む。', 'chip_cyber', '#35e0ff', '4px dashed #35e0ff', { gradient: 'linear-gradient(160deg,#04121f,#0b3550)', glow: '#35e0ff', fxClass: 'fx-circuit' }),
+    frameLike('boardframe_emerald', 'エメラルド', 'SR', G(45), '深緑の宝石フレーム。', 'gem_emerald', '#2ee08b', '4px solid #2ee08b', { gradient: 'linear-gradient(160deg,#042a1c,#0f6b45)', glow: '#2ee08b', fxClass: 'fx-shimmer' }),
+    frameLike('boardframe_star', '星屑', 'SR', G(50), '星屑が散らばる盤面フレーム。', 'star_nova', '#ffe066', '4px solid #ffe066', { gradient: 'radial-gradient(circle at 30% 25%,#1b2a6b,#0a0f2e)', glow: '#ffe066', fxClass: 'fx-stars' }),
+    frameLike('boardframe_dark', '漆黒', 'SR', G(48), '黒く光る硬質なフレーム。', 'moon', '#241a3a', '4px solid #241a3a', { gradient: 'radial-gradient(circle at 50% 40%,#2b1d4a,#0a0714)', glow: '#7c4dff', fxClass: 'fx-dark' }),
+    frameLike('boardframe_aurora', 'オーロラ', 'SSR', G(88), '極光が映える娜かなフレーム。', 'aurora', '#69f0ae', '4px solid #69f0ae', { gradient: 'linear-gradient(140deg,#0b3d2e,#1d7a6b,#4a2b7a)', glow: '#69f0ae', fxClass: 'fx-aurora' }),
+    frameLike('boardframe_blaze', '業火', 'SSR', G(92), '盤面の周りが燃える。', 'flame', '#ff5a1f', '4px solid #ff5a1f', { gradient: 'linear-gradient(160deg,#4a0c00,#ff5a1f)', glow: '#ff5a1f', fxClass: 'fx-flame' }),
+    frameLike('boardframe_frost', '氷河', 'SSR', G(90), '冷気が漂う氷のフレーム。', 'ice', '#a5f3ff', '4px solid #a5f3ff', { gradient: 'linear-gradient(160deg,#0a2740,#a5f3ff)', glow: '#a5f3ff', fxClass: 'fx-ice' }),
+    frameLike('boardframe_hologram', 'ホログラム', 'SSR', G(95), '七色に変わる未来的なフレーム。', 'prism', '#b388ff', '4px solid #b388ff', { gradient: 'linear-gradient(140deg,#b388ff,#4dd0e1,#ff80ab)', glow: '#b388ff', fxClass: 'fx-holo' }),
+    frameLike('boardframe_platinum', 'プラチナ', 'SSR', G(85), '白銀に輝く高級フレーム。', 'medal', '#e6edf5', '4px solid #e6edf5', { gradient: 'linear-gradient(160deg,#cfd8dc,#8e9aa6)', glow: '#ffffff', fxClass: 'fx-shimmer' }),
+    frameLike('boardframe_rainbow_neon', '虹色ネオン', 'SSR', G(98), '虹色のネオンが盤面を照らす。', 'rainbow', '#ec407a', '4px solid #ec407a', { gradient: 'linear-gradient(140deg,#ff2d95,#ffe066,#4dd0e1)', glow: '#ec407a', fxClass: 'fx-rainbow' }),
+    frameLike('boardframe_gacha_holiday', '祝日ゴールド', 'SSR', null, '祝日限定ガチャ限定。祝日の光を形にした金のフレーム。', 'crown', '#ffd54f', '5px solid #ffd54f', { gachaSources: ['gacha_holiday'], gradient: 'linear-gradient(140deg,#ffd54f,#ff8a3d)', glow: '#ffd54f', fxClass: 'fx-gold' })
   ];
 
   // ---------- アイテム 9種（消費アイテム） ----------
-  function item(id, name, rarity, price, desc, icon, usableIn) {
-    return it(id, name, rarity, price, desc, { icon: icon, consumable: true, usableIn: usableIn });
+  function item(id, name, rarity, price, desc, icon, usableIn, extra) {
+    var o = it(id, name, rarity, price, desc, { icon: icon, consumable: true, usableIn: usableIn });
+    if (extra) for (var k in extra) o[k] = extra[k];
+    return o;
   }
   var ITEMS = [
     item('item_hammer', 'ハンマー', 'N', C(350), '盤面のブロックを1マス壊す。', 'hammer', ['solo', 'stage', 'cpu', 'online', 'timeattack']),
@@ -355,7 +473,7 @@
     item('item_laser', 'ラインレーザー', 'SR', G(40), 'タップしたマスのヨコ1ラインをまるごと消す。', 'flashlight', ['solo', 'stage', 'cpu', 'online', 'timeattack']),
     item('item_paint', '色変えペイント', 'SR', C(2800), 'ピースの色をランダムな色に変える。', 'palette', ['solo', 'stage', 'timeattack']),
     item('item_score_drink', 'スコア2倍ドリンク', 'SSR', G(75), '30秒間スコアが2倍になる。', 'drink', ['solo', 'stage', 'timeattack']),
-    item('item_golden_shield', '黄金のシールド', 'UR', null, 'ガチャ限定。おじゃまを完全に防ぐ黄金の盾。', 'shield', ['cpu', 'online'])
+    item('item_golden_shield', '黄金のシールド', 'UR', null, 'ガチャ限定。おじゃまを完全に防ぐ黄金の盾。', 'shield', ['cpu', 'online'], { gachaSources: ['gacha_standard', 'gacha_high_rarity', 'gacha_ur3'] })
   ];
 
   // ---------- カタログ一覧メタデータ（ショップタブ用） ----------

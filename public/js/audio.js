@@ -176,14 +176,18 @@
       wave: 'sine',
       soft: false
     };
-    if (/cute|kawaii|pop|bubble|poyon|ぷに|ぽよん|かわいい/.test(s)) {
+    if (/cute|kawaii|pop|bubble|poyon|ぷに|ぽよん|かわいい|泡|awa/.test(s)) {
       ch.pitch = 1.35; ch.bright = 0.7; ch.decay = 0.75; ch.soft = true;
     } else if (/retro|8bit|chip|game|レトロ/.test(s)) {
       ch.pitch = 1.15; ch.wave = 'square'; ch.decay = 0.8;
-    } else if (/laser|beam|sf|future|robot|space|レーザー/.test(s)) {
+    } else if (/laser|beam|sf|future|robot|space|レーザー|mecha|メカ/.test(s)) {
       ch.pitch = 1.5; ch.wave = 'sawtooth'; ch.bright = 1.3;
     } else if (/bell|chime|crystal|magic|piano|gacha_god|ベル|鈴/.test(s)) {
       ch.pitch = 1.2; ch.decay = 1.5; ch.soft = true;
+    } else if (/thunder|雷|glass|ガラス|割れ/.test(s)) {
+      ch.pitch = 0.95; ch.bright = 1.35; ch.decay = 1.5;
+    } else if (/orchestra|オーケストラ|god|神/.test(s)) {
+      ch.pitch = 0.9; ch.wave = 'triangle'; ch.decay = 1.7; ch.soft = true;
     } else if (/gun|shot|heavy|boom|explosion|銃|重|爆発/.test(s)) {
       ch.pitch = 0.75; ch.bright = 0.85; ch.decay = 1.25;
     } else if (/wood|taiko|daiko|drum|和|太鼓/.test(s)) {
@@ -211,6 +215,18 @@
       ch.tempo = 1.08; ch.transpose = 3; ch.wave = 'square';
     } else if (/retro|8bit|chip|レトロ/.test(s)) {
       ch.wave = 'square'; ch.bassWave = 'square'; ch.tempo = 1.05;
+    } else if (/cyber|neon|電脳|サイバー/.test(s)) {
+      ch.tempo = 1.16; ch.transpose = -1; ch.wave = 'sawtooth'; ch.bassWave = 'square';
+    } else if (/edm|rave|techno|dance/.test(s)) {
+      ch.tempo = 1.2; ch.transpose = 2; ch.wave = 'square'; ch.bassWave = 'sawtooth';
+    } else if (/ambient|space|宇宙|drone/.test(s)) {
+      ch.tempo = 0.78; ch.transpose = -3; ch.wave = 'sine'; ch.bassWave = 'sine';
+    } else if (/battle|metal|heavy|戦|バトル/.test(s)) {
+      ch.tempo = 1.12; ch.transpose = -2; ch.wave = 'sawtooth'; ch.bassWave = 'sawtooth';
+    } else if (/funk|groove|hiphop/.test(s)) {
+      ch.tempo = 1.0; ch.transpose = -1; ch.wave = 'triangle'; ch.bassWave = 'square';
+    } else if (/tropical|summer|南国/.test(s)) {
+      ch.tempo = 1.06; ch.transpose = 2; ch.wave = 'triangle';
     } else if (/dark|boss|heavy|ダーク/.test(s)) {
       ch.tempo = 0.9; ch.transpose = -3; ch.wave = 'sawtooth'; ch.bassWave = 'sawtooth';
     } else if (/chill|lofi|calm|cafe|jazz|piano|ゆったり/.test(s)) {
@@ -515,6 +531,120 @@
   }
 
   /* ------------------------------------------------------------------ */
+  /* ガチャ演出用の音（溜め・無音ブレイク・爆発ファンファーレ）          */
+  /* ------------------------------------------------------------------ */
+
+  // 溜め: 上がっていくドローン＋加速するアルペジオ＋ドラムロール。
+  // totalMs は演出全体の長さ。音は無音ブレイクの直前（68%）で終わる。
+  function gachaBuild(totalMs) {
+    if (!ready()) return;
+    var ch = sfxCharacter(sfxPack);
+    var pitch = ch.pitch || 1;
+    var total = Math.max(4000, Number(totalMs) || 12000) / 1000;
+    var buildDur = total * 0.68;
+    var t0 = now() + 0.03;
+
+    // 低いドローン（じわじわ上がる）
+    var osc = ctx.createOscillator();
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(58, t0);
+    osc.frequency.exponentialRampToValueAtTime(132, t0 + buildDur);
+    var og = ctx.createGain();
+    og.gain.setValueAtTime(0.0001, t0);
+    og.gain.exponentialRampToValueAtTime(0.085, t0 + buildDur * 0.75);
+    og.gain.exponentialRampToValueAtTime(0.0001, t0 + buildDur);
+    osc.connect(og);
+    og.connect(sfxGain);
+    osc.start(t0);
+    osc.stop(t0 + buildDur + 0.1);
+
+    // 上昇アルペジオ（だんだん速く・高く）
+    var seq = [0, 3, 5, 7, 10, 12, 15, 17, 19, 22, 24, 27];
+    var t = t0 + 0.10;
+    var iv = 0.24;
+    var i = 0;
+    while (t < t0 + buildDur - 0.25 && i < 120) {
+      var semi = seq[Math.min(seq.length - 1, Math.floor(i / 2.2))];
+      tone(t, 523.25 * Math.pow(2, semi / 12) * pitch, Math.max(0.07, iv * 1.1), {
+        wave: 'triangle', gain: 0.035 + 0.02 * Math.min(1, i / 30)
+      });
+      t += iv;
+      iv = Math.max(0.06, iv * 0.945);
+      i++;
+    }
+
+    // ドラムロール（加速しながら大きくなる）
+    var td = t0 + 0.55;
+    var div = 0.17;
+    while (td < t0 + buildDur - 0.06) {
+      var amp = 0.05 + 0.16 * Math.min(1, (td - t0) / buildDur);
+      thump(td, { from: 190, to: 92, dur: 0.10, gain: amp });
+      noiseBurst(td, {
+        filterType: 'bandpass', freq: 1900 * (ch.bright || 1), q: 0.8,
+        dur: 0.05, gain: amp * 0.55, attack: 0.001
+      });
+      td += div;
+      div = Math.max(0.048, div * 0.955);
+    }
+
+    // 最後のライザー（無音ブレイクの直前で切れる）
+    tone(t0 + buildDur - 0.85, 240 * pitch, 0.85, {
+      wave: 'sawtooth', freqEnd: 1900 * pitch, gain: 0.09, lowpass: 4200
+    });
+  }
+
+  // 無音ブレイク明け: 爆発＋レア度に応じたファンファーレ
+  function gachaBurst(rarity) {
+    if (!ready()) return;
+    var ch = sfxCharacter(sfxPack);
+    var rank = { N: 0, R: 1, SR: 2, SSR: 3, UR: 4 };
+    var r = (typeof rarity === 'number')
+      ? Math.max(0, Math.min(4, rarity | 0))
+      : (rank[String(rarity || 'N').toUpperCase()] || 0);
+    var t = now();
+    var base = 523.25 * (ch.pitch || 1);
+    noiseBurst(t, { filterType: 'lowpass', freq: 5200, freqEnd: 380, dur: 0.55, gain: 0.5, attack: 0.001, rate: 1.15 });
+    thump(t, { from: 140, to: 34, dur: 0.6, gain: 0.6 });
+    if (r >= 2) thump(t + 0.02, { from: 90, to: 40, dur: 0.9, gain: 0.35 });
+
+    // ファンファーレ
+    var chord = r >= 3 ? [0, 4, 7, 12, 16, 19, 24] : r === 2 ? [0, 4, 7, 12, 16] : [0, 7, 12];
+    chord.forEach(function (semi, i) {
+      tone(t + 0.04 + i * 0.075, base * Math.pow(2, semi / 12), 0.9, {
+        wave: 'triangle', gain: 0.10 + r * 0.012
+      });
+    });
+    // 高いきらめき
+    if (r >= 2) {
+      var n = 6 + r * 2;
+      for (var j = 0; j < n; j++) {
+        tone(t + 0.25 + j * 0.085, base * 2 * (1 + Math.random() * 0.6), 0.28, {
+          wave: 'sine', gain: 0.035
+        });
+      }
+    }
+    // 余韻の和音
+    if (r >= 3) {
+      [0, 7, 12, 19].forEach(function (semi) {
+        tone(t + 0.55, base * Math.pow(2, semi / 12), 1.6, { wave: 'sine', gain: 0.06 });
+      });
+      thump(t + 0.55, { from: 80, to: 40, dur: 1.2, gain: 0.3 });
+    }
+  }
+
+  // 結果カードが1枚めくれる音
+  function gachaCardFlip(index) {
+    if (!ready()) return;
+    var ch = sfxCharacter(sfxPack);
+    var i = Math.max(0, Math.min(20, Number(index) || 0));
+    var t = now();
+    tone(t, 880 * Math.pow(2, (i % 7) / 12) * (ch.pitch || 1), 0.18, {
+      wave: 'triangle', gain: 0.06
+    });
+    noiseBurst(t, { filterType: 'highpass', freq: 4200, dur: 0.05, gain: 0.10, attack: 0.001 });
+  }
+
+  /* ------------------------------------------------------------------ */
   /* BGM: 簡易ステップシーケンサ                                         */
   /* 16ステップ（1小節）をループ。場面ごとにテンポ・音階・波形・          */
   /* パターンが変わる。切替は小節頭で行い、音量をなめらかに移す。        */
@@ -788,6 +918,9 @@
     newTray: newTray,
     dryFire: dryFire,
     gachaStar: gachaStar,
+    gachaBuild: gachaBuild,
+    gachaBurst: gachaBurst,
+    gachaCardFlip: gachaCardFlip,
     buy: buy,
     error: error,
     uiTap: uiTap,
