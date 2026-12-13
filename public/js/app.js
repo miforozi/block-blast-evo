@@ -1188,13 +1188,14 @@ function previewHTML(cat, item, big) {
   var cols = skinPalette9(item);
   var fxd = skinFxOfItem(item);
   var cells = '';
-  var shapeCells = [[0, 0], [1, 0], [2, 0], [0, 1], [1, 1], [1, 2]];
+  /* 2×3の6マスをミニ盤面として見せる（本家のブロックセットらしい見た目） */
+  var shapeCells = [[0, 0], [1, 0], [2, 0], [0, 1], [1, 1], [2, 1]];
   shapeCells.forEach(function (c, i) {
-   var svg = (E && typeof E.blockHTML === 'function') ? E.blockHTML(i, 24, cols, item.id) : '';
-   cells += '<span class="blk-svg" style="position:absolute;left:'+ (c[0] * 26) + 'px;top:'+ (c[1] * 26) + 'px;width:24px;height:24px">'+ svg + '</span>';
+   var svg = (E && typeof E.blockHTML === 'function') ? E.blockHTML(i, 28, cols, item.id) : '';
+   cells += '<span class="blk-svg" style="position:absolute;left:'+ (c[0] * 30) + 'px;top:'+ (c[1] * 30) + 'px;width:29px;height:29px">'+ svg + '</span>';
   });
   var strip = cols.slice(0, 9).map(function (c) { return '<i style="background:'+ esc(c) + '"></i>'; }).join('');
-  return '<div class="'+ cls + ' skin-preview'+ skinEffectClass(item) +'" data-fx="'+ fxd.fam +'" style="background:'+ grad +';--skin-glow:'+ esc(fxd.glow) +'"><span style="position:relative;width:78px;height:78px;display:block">'+ cells + '</span><span class="skin-strip">'+ strip + '</span></div>';
+  return '<div class="'+ cls + ' skin-preview'+ skinEffectClass(item) +'" data-fx="'+ fxd.fam +'" style="background:'+ grad +';--skin-glow:'+ esc(fxd.glow) +'"><span class="skin-blocks" style="position:relative;width:90px;height:60px;display:block">'+ cells + '</span><span class="skin-strip">'+ strip + '</span></div>';
  }
  if (cat === 'background') {
   var bg = item.css || item.gradient || item.background || item.color || item.bg || grad;
