@@ -148,7 +148,8 @@ function defaultProfile() {
    bestCombo: 0, wins: 0, losses: 0, draws: 0, cpuWins: 0, cpuLosses: 0,
    onlineWins: 0, onlineLosses: 0, localGames: 0, stageClears: 0, gachaPulls: 0,
    coinsEarned: 0, gemsEarned: 0, itemsUsed: 0, timeBest: 0, damage: 0, junk: 0,
-   purchases: 0, revives: 0, dailyBonus: 0, winStreak: 0, bestWinStreak: 0, soloGames: 0, timeGames: 0
+   purchases: 0, revives: 0, dailyBonus: 0, winStreak: 0, bestWinStreak: 0, soloGames: 0, timeGames: 0,
+   scoreHistory: []
   },
   missions: {
    date: '', dailyIds: [], dailyCounters: {}, dailyClaimed: [],
@@ -1745,7 +1746,11 @@ function updateBoardUI(popCells) {
  var ghost = $('#ghostLayer');
  if (ghost) ghost.innerHTML = '';
 }
-function trayCellSize() { return clamp(Math.floor(window.innerWidth / 17), 15, 23); }
+function trayCellSize() {
+ var tray = $('#tray');
+ var slotW = tray && tray.clientWidth ? (tray.clientWidth - 26) / 3 : window.innerWidth / 3.4;
+ return clamp(Math.floor(Math.min(slotW / 5.2, window.innerWidth / 16.5)), 14, 24);
+}
 function updateTrayUI() {
  var tray = $('#tray');
  if (!tray || !G) return;
@@ -1951,11 +1956,20 @@ function onPieceDown(ev, el) {
  var cell = rect.width / 8;
  var clone = pieceEl(piece, cell);
  clone.classList.add('drag-piece');
+ /* pieceElement のインライン position:relative が .drag-piece の fixed を上書きし、
+    クローンが本文末尾に置かれて大きく下にズレていた。ここで明示的に固定する */
+ clone.style.position = 'fixed';
+ clone.style.left = '0';
+ clone.style.top = '0';
+ clone.style.margin = '0';
+ clone.style.zIndex = '90';
+ clone.style.pointerEvents = 'none';
+ clone.style.transformOrigin = '0 0';
  document.body.appendChild(clone);
  el.classList.add('dragging-src');
  drag = {
   pointerId: ev.pointerId, idx: idx, piece: piece, clone: clone, srcEl: el,
-  cell: cell, gx: null, gy: null, valid: false, hoverValid: false, moved: false
+  cell: cell, baseCell: cell, gx: null, gy: null, valid: false, hoverValid: false, moved: false
  };
  audioCall('grab');
  vibrate(12);
@@ -1986,7 +2000,9 @@ function onDragMove(ev) {
 }
 function moveDrag(ev) {
  var pos = dragCellFromEvent(ev);
- drag.clone.style.transform = 'translate('+ pos.left + 'px,'+ pos.top + 'px)';
+ /* 盤面サイズが変わっても（回転・リサイズ）ゴーストと実物が同じ大きさになるよう拡縮 */
+ var scale = drag.baseCell ? pos.cell / drag.baseCell : 1;
+ drag.clone.style.transform = 'translate('+ pos.left + 'px,'+ pos.top + 'px) scale('+ scale + ')';
  drag.clone.style.left = '0'; drag.clone.style.top = '0';
  var side = activeSide();
  var gx = pos.gx, gy = pos.gy;
@@ -2612,6 +2628,11 @@ function finishRewards(baseCoin, baseGem, exp, fair) {
  grant({ coin: baseCoin, gem: baseGem, exp: exp }, { silent: true, fair: fair });
  return { coin: Math.floor(baseCoin * skinMods(fair).coinMul * (fair ? 1 : todaysEvent().coinMul)), gem: baseGem, exp: exp };
 }
+function recordScoreHistory(mode, score) {
+ if (!Array.isArray(P.stats.scoreHistory)) P.stats.scoreHistory = [];
+ P.stats.scoreHistory.push({ mode: mode, score: Math.max(0, Math.floor(score || 0)), at: Date.now() });
+ if (P.stats.scoreHistory.length > 30) P.stats.scoreHistory = P.stats.scoreHistory.slice(-30);
+}
 function updateBest() {
  if (!G) return;
  if (G.mode === 'solo'|| G.mode === 'stage') {
@@ -2629,6 +2650,7 @@ function soloGameOver() {
  if (G.finished) return;
  G.over = true; G.finished = true;
  updateBest();
+ recordScoreHistory('solo', G.me.score);
  P.soloSave = null;
  var isBest = G.me.score >= P.bestScore && G.me.score >0;
  var reward = finishRewards(Math.floor(G.me.score / 25) + 30, G.me.score >= 3000 ? 3 : G.me.score >= 1500 ? 1 : 0,
@@ -2698,6 +2720,7 @@ function finishTimeAttack() {
  G.over = true; G.finished = true;
  stopDrag();
  var isBest = G.me.score >(P.stats.timeBest || 0);
+ recordScoreHistory('time', G.me.score);
  track('timeBest', G.me.score, true);
  updateBest();
  var reward = finishRewards(Math.floor(G.me.score / 20) + 50, G.me.score >= 4000 ? 5 : G.me.score >= 2000 ? 2 : 0,
@@ -2790,6 +2813,7 @@ function stageClear() {
  P.stageProgress.cleared[stage.id] = true;
  P.stageProgress.best[stage.id] = Math.max(P.stageProgress.best[stage.id] || 0, G.me.score);
  track('stageClears', 1);
+ recordScoreHistory('stage', G.me.score);
  updateBest();
  var r = stage.reward || {};
  var reward = finishRewards(first ? (r.coin || r.coins || 100) : Math.floor((r.coin || 100) * 0.3),
@@ -2815,6 +2839,7 @@ function stageClear() {
 function stageFail() {
  if (G.finished) return;
  G.over = true; G.finished = true;
+ recordScoreHistory('stage', G.me.score);
  updateBest();
  var reward = finishRewards(30, 0, 10);
  save();
@@ -3061,6 +3086,7 @@ function finishVersus(won, reason) {
  if (!G || G.finished) return;
  G.over = true; G.finished = true;
  stopDrag();
+ recordScoreHistory(G.mode, G.me.score);
  updateBest();
  var coinBase, gemBase, expBase;
  if (G.mode === 'cpu') {
@@ -3584,7 +3610,7 @@ function pickupPreviewHTML(found) {
 }
 function pickupHTML(b) {
  var frameCols = { N: '#8fa3ba', R: '#42a5f5', SR: '#f0a13a', SSR: '#f0a13a', UR: '#ff7ab8' };
- var starCounts = { N: 1, R: 2, SR: 3, SSR: 4, UR: 5 };
+ var starCounts = { N: 5, R: 5, SR: 5, SSR: 5, UR: 5 };
  var order = { N: 0, R: 1, SR: 2, SSR: 3, UR: 4 };
  var list = arr(b.pickup).map(function (pk) {
   return findAnyItem(pk && pk.id != null ? pk.id : pk);
@@ -3666,7 +3692,7 @@ function renderGacha() {
  var html = '<div class="topbar">'+ menuButtonHTML() +
   '<div class="top-title">'+ ico('sparkle', 27) + 'ガチャ</div><div class="spacer"></div>'+ currencyChips() + '</div>';
  html += '<div class="gacha-layout"><div class="gacha-main">';
- html += '<div class="banner-hero kind-'+ kind + '" style="background:'+ esc(bannerGrad(b)) + '"><span class="hero-sparkles" aria-hidden="true"></span>'+
+ html += '<div class="banner-hero kind-'+ kind + '" style="--banner-grad:'+ esc(bannerGrad(b)) + '"><span class="hero-sparkles" aria-hidden="true"></span>'+
   (kind === 'level' ? '<span class="level-hero-badge">Lv'+ P.level + '</span>' : '') +
   (discountPct >0 && !free ? '<span class="off-badge">'+ discountPct + '%OFF！</span>': '') +
   '<div class="b-kicker">'+ esc(kicker) + '</div>'+
@@ -4307,6 +4333,72 @@ function winRing(label, wins, total, color) {
   '<text x="52" y="58" text-anchor="middle" font-size="24" font-weight="900" fill="#fff">'+ rate + '%</text></svg>'+
   '<div class="wr-label">'+ label + '</div><div class="wr-sub">'+ wins + '勝/'+ total + '戦</div></div>';
 }
+function scoreChartHTML() {
+ var hist = Array.isArray(P.stats.scoreHistory) ? P.stats.scoreHistory.slice(-20) : [];
+ if (!hist.length) {
+  return '<div class="chart-empty">まだ記録がないよ。ソロや対戦を1回終わらせると、ここにスコアの推移グラフが出るよ。</div>';
+ }
+ var W = 640, H = 220, padL = 14, padR = 14, padT = 30, padB = 26;
+ var max = Math.max.apply(null, hist.map(function (h) { return h.score; }).concat([100]));
+ var avg = Math.round(hist.reduce(function (a, h) { return a + h.score; }, 0) / hist.length);
+ function X(i) { return hist.length === 1 ? W / 2 : padL + (W - padL - padR) * i / (hist.length - 1); }
+ function Y(v) { return padT + (H - padT - padB) * (1 - v / max); }
+ var pts = hist.map(function (h, i) { return X(i).toFixed(1) + ',' + Y(h.score).toFixed(1); }).join(' ');
+ var area = 'M' + X(0).toFixed(1) + ',' + (H - padB) + ' L' + pts.split(' ').join(' L') +
+  ' L' + X(hist.length - 1).toFixed(1) + ',' + (H - padB) + ' Z';
+ var modeCols = { solo: '#3ddc84', time: '#ffb03a', stage: '#b388ff', cpu: '#ff5252', online: '#42a5f5', local: '#7cc4ff' };
+ var dots = hist.map(function (h, i) {
+  return '<circle cx="' + X(i).toFixed(1) + '" cy="' + Y(h.score).toFixed(1) + '" r="6" fill="' +
+   (modeCols[h.mode] || '#ffd83d') + '" stroke="#0a2653" stroke-width="2.5"><title>' + fmt(h.score) + '</title></circle>';
+ }).join('');
+ var grid = [0.25, 0.5, 0.75, 1].map(function (f) {
+  var y = Y(max * f);
+  return '<line x1="' + padL + '" y1="' + y.toFixed(1) + '" x2="' + (W - padR) + '" y2="' + y.toFixed(1) +
+   '" stroke="rgba(255,255,255,.16)" stroke-width="1.5" stroke-dasharray="5 6"/>' +
+   '<text x="' + (W - padR) + '" y="' + (y - 5).toFixed(1) + '" text-anchor="end" font-size="17" font-weight="800" fill="rgba(255,255,255,.65)">' +
+   fmt(Math.round(max * f)) + '</text>';
+ }).join('');
+ var last = hist[hist.length - 1];
+ return '<svg class="score-chart" viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="スコア推移グラフ">' + grid +
+  '<path d="' + area + '" fill="rgba(61,220,132,.22)"/>' +
+  '<polyline points="' + pts + '" fill="none" stroke="#3ddc84" stroke-width="4.5" stroke-linejoin="round" stroke-linecap="round"/>' +
+  '<line x1="' + padL + '" y1="' + Y(avg).toFixed(1) + '" x2="' + (W - padR) + '" y2="' + Y(avg).toFixed(1) +
+  '" stroke="#ffd83d" stroke-width="2.5" stroke-dasharray="8 6"/>' + dots + '</svg>' +
+  '<div class="chart-legend"><span>直近' + hist.length + '回</span><span class="lg-avg">平均 ' + fmt(avg) + '</span>' +
+  '<span>最高 ' + fmt(max) + '</span><span>直近 ' + fmt(last.score) + '</span></div>' +
+  '<div class="chart-legend mode-legend">' +
+  [['solo', 'ソロ'], ['time', 'タイム'], ['stage', 'ステージ'], ['cpu', 'CPU'], ['online', 'オンライン'], ['local', 'ローカル']]
+   .map(function (m) { return '<span><i style="background:' + modeCols[m[0]] + '"></i>' + m[1] + '</span>'; }).join('') + '</div>';
+}
+function modeChartHTML(s) {
+ var rows = [
+  { label: 'ソロ', count: s.soloGames || 0, color: '#3ddc84' },
+  { label: 'タイムアタック', count: s.timeGames || 0, color: '#ffb03a' },
+  { label: 'ステージクリア', count: Object.keys(P.stageProgress.cleared || {}).length, color: '#b388ff' },
+  { label: 'CPU対戦', count: (s.cpuWins || 0) + (s.cpuLosses || 0), wins: s.cpuWins || 0, losses: s.cpuLosses || 0, color: '#ff5252' },
+  { label: 'オンライン', count: (s.onlineWins || 0) + (s.onlineLosses || 0), wins: s.onlineWins || 0, losses: s.onlineLosses || 0, color: '#42a5f5' },
+  { label: 'ローカル', count: s.localGames || 0, color: '#7cc4ff' }
+ ];
+ var max = Math.max(1, Math.max.apply(null, rows.map(function (r) { return r.count; })));
+ var total = rows.reduce(function (a, r) { return a + r.count; }, 0);
+ return rows.map(function (r) {
+  var pct = total ? Math.round(r.count / total * 100) : 0;
+  var bar;
+  if (r.wins != null && r.count > 0) {
+   bar = '<div class="mode-bar stacked"><i class="win" style="width:' + (r.wins / max * 100) + '%"></i>' +
+    '<i class="lose" style="width:' + (r.losses / max * 100) + '%"></i></div>';
+  } else {
+   bar = '<div class="mode-bar"><i style="width:' + (r.count / max * 100) + '%;background:' + r.color + '"></i></div>';
+  }
+  var sub = r.wins != null
+   ? r.wins + '勝' + r.losses + '敗・勝率' + (r.count ? Math.round(r.wins / r.count * 100) : 0) + '%'
+   : '全体の' + pct + '%';
+  return '<div class="mode-row"><span class="mode-label">' + r.label + '</span>' + bar +
+   '<span class="mode-val"><b>' + fmt(r.count) + '回</b><small>' + sub + '</small></span></div>';
+ }).join('') +
+  '<div class="chart-legend"><span><i style="background:#3ddc84"></i>勝ち</span><span><i style="background:#ff5252"></i>負け</span>' +
+  '<span>合計 ' + fmt(total) + '回</span></div>';
+}
 function renderStats() {
  var s = P.stats;
  var collection = collectionProgress();
@@ -4338,6 +4430,8 @@ function renderStats() {
   return '<div class="stat-tile"><div class="st-ico">'+ ico(t[0], 32) + '</div><div class="st-val">'+ t[1] +
    '</div><div class="st-lbl">'+ t[2] + '</div><div class="st-sub">'+ t[3] + '</div></div>';
  }).join('') + '</div>';
+ html += '<h3 class="section-title">スコア推移</h3><div class="card chart-card">' + scoreChartHTML() + '</div>';
+ html += '<h3 class="section-title">モード別プレイ</h3><div class="card chart-card">' + modeChartHTML(s) + '</div>';
  html += '<h3 class="section-title">対戦成績</h3><div class="card win-rings">'+
   winRing('対戦勝率', versusWins, versusTotal, '#3ddc84') +
   winRing('CPU勝率', s.cpuWins || 0, (s.cpuWins || 0) + (s.cpuLosses || 0), '#ff8a3d') +
@@ -4366,9 +4460,13 @@ function renderStats() {
  html += '<h3 class="section-title">ステージ＆コレクション</h3><div class="card progress-card">'+
   '<div class="balance-row"><span>ステージ</span><div class="progress"><i style="width:'+ clamp(cleared / 300 * 100, 0, 100) + '%"></i></div><b>'+ cleared + '/300</b></div>'+
   '<div class="progress-sub">次はステージ'+ (nextStage ? nextStage.id : 300) + '・星 '+ stars + '/900</div>'+
-  collection.rows.map(function (r) {
+  '<div class="balance-row collection-total"><span>コレクション全体</span><div class="progress"><i style="width:'+
+   collection.pct + '%;background:linear-gradient(90deg,#ffb703,#ff7ab8)"></i></div><b>'+ collection.pct + '%</b></div>'+
+  collection.rows.map(function (r, i) {
+   var cols = ['#ff7ab8', '#42a5f5', '#ffd83d', '#b388ff', '#3ddc84', '#ff8a3d', '#57d7f2', '#ff5252', '#7cc4ff', '#a7f3c9', '#f0a13a'];
+   var pct = r.total ? Math.round(r.owned / r.total * 100) : 0;
    return '<div class="balance-row"><span>'+ esc(r.label) + '</span><div class="progress"><i style="width:'+
-    clamp(r.total ? r.owned / r.total * 100 : 0, 0, 100) + '%"></i></div><b>'+ r.owned + '/'+ r.total + '</b></div>';
+    pct + '%;background:'+ cols[i % cols.length] + '"></i></div><b>'+ r.owned + '/'+ r.total + '（'+ pct + '%）</b></div>';
   }).join('') + '</div>';
  var goals = currentMissions('ach').filter(function (m) { return !missionClaimed(m, 'ach'); })
   .map(function (m) { return { m: m, ratio: missionProgress(m, 'ach') / missionTarget(m) }; })
@@ -4389,17 +4487,19 @@ function renderStats() {
   ['与えたダメージ', fmt(s.damage || 0)], ['送ったおじゃま', fmt(s.junk || 0) + '個'],
   ['購入回数', fmt(s.purchases || 0) + '回'], ['ログイン日数', fmt(s.loginDays || 0) + '日']
  ];
- html += '<h3 class="section-title">くわしい記録</h3><div class="card detail-card">'+
+ html += '<h3 class="section-title">くわしい記録</h3><div class="card detail-card"><div class="detail-grid">'+
   detailRows.map(function (r) {
-   return '<div class="detail-row"><span>'+ r[0] + '</span><b>'+ r[1] + '</b></div>';
-  }).join('') + '</div>';
+   return '<div class="detail-cell"><span>'+ r[0] + '</span><b>'+ r[1] + '</b></div>';
+  }).join('') + '</div></div>';
 
  html += '<h3 class="section-title">CPUリーグ順位（あなたは '+ (myRank + 1) + '位 / '+ league.length + '人中）</h3>'+
   '<div class="league-list">';
+ var leagueMax = Math.max.apply(null, league.map(function (e) { return e.rating; }).concat([1]));
  league.forEach(function (e, i) {
   html += '<div class="league-row'+ (e.me ? ' me' : '') + '"><span class="rank-num">'+ (i + 1) + '位</span>'+
-   '<span class="league-name">'+ ico(e.icon || 'robot', 24) + ' '+ esc(e.name) + '</span>'+
-   '<span class="lg-rating">レート '+ fmt(e.rating) + '</span>'+
+   '<span class="league-name">'+ ico(e.icon || 'robot', 24) + ' '+ esc(e.name) +
+   '<span class="league-bar"><i style="width:'+ clamp(e.rating / leagueMax * 100, 0, 100) + '%"></i></span></span>'+
+   '<span class="lg-rating">'+ fmt(e.rating) + '</span>'+
    (e.cpu ? '<button class="league-challenge" data-act="cpu-play" data-arg="'+ esc(e.cpu.id) + '">挑戦</button>' : '') +
    '</div>';
  });
@@ -4909,8 +5009,12 @@ document.addEventListener('visibilitychange', function () {
  if (document.hidden && P) { saveLocal(); syncProfile(); }
 });
 window.addEventListener('beforeunload', function () { if (P) saveLocal(); });
+var _resizeTimer = null;
 window.addEventListener('resize', function () {
- if (screen === 'play'&& G && !drag) updateTrayUI();
+ if (_resizeTimer) clearTimeout(_resizeTimer);
+ _resizeTimer = setTimeout(function () {
+  if (screen === 'play' && G && !drag) updateTrayUI();
+ }, 120);
 });
 
 /* ================= 起動 ================= */

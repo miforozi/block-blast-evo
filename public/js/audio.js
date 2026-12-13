@@ -129,6 +129,13 @@
   function setBgmPack(id) {
     bgmPack = id || 'default';
     previewBgmPack = null;
+    restartBgmNow();
+  }
+  function restartBgmNow() {
+    if (!ctx || !bgmTimer || !currentScene) return;
+    bgmStep = 0;
+    bgmNextTime = ctx.currentTime + 0.03;
+    sequencerTick();
   }
   function getBgmPack() { return bgmPack; }
 
@@ -644,7 +651,7 @@
 
   function sequencerTick() {
     if (!ctx || !currentScene) return;
-    var ahead = 0.18;
+    var ahead = 0.12;
     while (bgmNextTime < ctx.currentTime + ahead) {
       if (bgmStep === 0 && pendingScene) {
         currentScene = pendingScene;
@@ -669,7 +676,7 @@
     bgmNextTime = ctx.currentTime + 0.06;
     rampBgmGain();
     sequencerTick();
-    bgmTimer = setInterval(sequencerTick, 90);
+    bgmTimer = setInterval(sequencerTick, 40);
   }
 
   function stopSequencer() {
@@ -682,7 +689,7 @@
 
   /*
    * playBgm(scene): scene = lobby/game/versus/strongCpu/boss/pinch/gacha
-   * 再生中なら次の小節頭でなめらかに切り替える。init 前でも場面を覚えておく。
+   * 再生中でも待たずにその場で切り替える（短いフェード付き）。init 前でも場面を覚えておく。
    */
   function playBgm(scene) {
     previewBgmPack = null;
@@ -697,7 +704,20 @@
       return;
     }
     if (bgmTimer && currentScene !== name) {
-      pendingScene = name;
+      /* 小節頭まで待たず、その場で切り替える（画面遷移に即追従） */
+      currentScene = name;
+      pendingScene = null;
+      bgmStep = 0;
+      bgmNextTime = ctx.currentTime + 0.03;
+      if (bgmGain) {
+        var cfgNow = sceneConfig(name);
+        var tNow = ctx.currentTime;
+        bgmGain.gain.cancelScheduledValues(tNow);
+        bgmGain.gain.setValueAtTime(Math.max(bgmGain.gain.value, 0.0001), tNow);
+        bgmGain.gain.linearRampToValueAtTime(Math.max(cfgNow.gain * 0.25, 0.0001), tNow + 0.04);
+        bgmGain.gain.setTargetAtTime(cfgNow.gain, tNow + 0.04, 0.07);
+      }
+      sequencerTick();
     } else {
       currentScene = name;
       pendingScene = null;
@@ -726,7 +746,7 @@
     if (!currentScene) currentScene = 'lobby';
     if (bgmEnabled) {
       rampBgmGain();
-      startSequencer();
+      if (bgmTimer) restartBgmNow(); else startSequencer();
     }
   }
 

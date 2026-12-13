@@ -1032,3 +1032,267 @@ button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid 
 .drawer-item .badge{margin-left:auto}
 .drawer-item .here{margin-left:6px}
 .drawer-item .badge + .here{margin-left:6px}
+
+/* ============================================================
+   2026-12-13 画面サイズ適合パス（UI崩れ修理）
+   スマホ縦を基準に、横画面・タブレット・PCまで崩れないよう
+   固定pxを流体サイズへ寄せ、はみ出し・重なりを潰す最終上書き
+   ============================================================ */
+html{-webkit-text-size-adjust:100%;text-size-adjust:100%}
+body{overflow-x:hidden}
+img,svg{max-width:100%}
+#app{
+  width:100%;max-width:580px;
+  padding-top:calc(10px + env(safe-area-inset-top));
+  padding-left:calc(clamp(10px,3vw,16px) + env(safe-area-inset-left));
+  padding-right:calc(clamp(10px,3vw,16px) + env(safe-area-inset-right));
+}
+.card,.banner-card,.missions-card,.tips-card,.player-card,.hp-panel,.versus-card{max-width:100%}
+button{min-height:40px}
+.btn{max-width:100%;white-space:normal;text-align:center;line-height:1.35}
+
+/* トップバー：メニュー＋タイトル＋通貨が必ず1行に収まる */
+.topbar{flex-wrap:nowrap;min-width:0}
+.topbar .title,.top-title{min-width:0;flex:0 1 auto;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.topbar .spacer{flex:1 1 2px;min-width:2px}
+.currency-row{flex:0 1 auto;flex-wrap:nowrap;min-width:0}
+.currency-chip{white-space:nowrap}
+.menu-btn{width:clamp(54px,15vw,66px);height:clamp(54px,15vw,66px);flex:0 0 clamp(54px,15vw,66px)}
+@media (max-width:460px){
+  .topbar{gap:7px}
+  .topbar .title,.top-title{font-size:clamp(18px,5.4vw,24px)}
+  .currency-row{gap:6px}
+  .currency-chip{font-size:14.5px;padding:7px 10px;gap:4px}
+}
+@media (max-width:360px){
+  .topbar .title,.top-title{font-size:17px}
+  .currency-chip{font-size:13px;padding:6px 8px}
+  .menu-btn{font-size:10.5px}
+}
+
+/* ホーム */
+.player-card{gap:clamp(10px,3vw,14px);padding:clamp(13px,3.6vw,17px)}
+.avatar{width:clamp(58px,16vw,76px);height:clamp(58px,16vw,76px);flex-basis:clamp(58px,16vw,76px)}
+.player-name{font-size:clamp(17px,5vw,22px);max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.player-title{font-size:clamp(12.5px,3.6vw,14.5px);white-space:nowrap}
+.player-stats{gap:8px 14px;font-size:clamp(14px,4.2vw,16px)}
+.banner-card{padding:clamp(14px,4vw,17px)}
+.banner-card .b-ico{width:clamp(50px,14vw,62px);height:clamp(50px,14vw,62px);flex-basis:clamp(50px,14vw,62px)}
+.banner-card .b-title{font-size:clamp(17px,5vw,20px)}
+.banner-card .b-head{min-width:0}
+.banner-card .b-head>div{min-width:0}
+.play-buttons{gap:clamp(9px,2.8vw,13px)}
+.play-btn{min-height:clamp(98px,27vw,118px);padding:clamp(13px,3.8vw,17px) clamp(12px,3.6vw,16px);font-size:clamp(19px,5.8vw,23px);min-width:0}
+.play-btn .sub{font-size:clamp(12.5px,3.7vw,14.5px)}
+.play-subrow{gap:clamp(9px,2.8vw,13px)}
+.play-sub-btn{min-height:clamp(92px,25vw,104px);font-size:clamp(15px,4.6vw,18px);min-width:0;padding:12px 6px}
+.missions-head .m-title{font-size:clamp(18px,5.2vw,21px)}
+.mission-mini-item .m-name{min-width:0;overflow-wrap:anywhere}
+
+/* プレイ画面：盤面は親幅いっぱい（96vwはみ出しを廃止） */
+.play{width:100%;max-width:560px;min-width:0}
+.play>*{min-width:0}
+.board-wrap{width:100%;max-width:540px;margin:0 auto}
+.hud-top{min-width:0}
+.pause-btn{width:clamp(48px,13vw,56px);height:clamp(48px,13vw,56px);flex-basis:clamp(48px,13vw,56px)}
+.hud-mode{min-width:0;overflow-wrap:anywhere}
+.hud-coin{flex:0 0 auto;font-size:clamp(14.5px,4.4vw,17px);padding:7px 13px;white-space:nowrap}
+.score-row{min-width:0}
+.best-box,.combo-best{min-width:0;flex:0 1 96px;font-size:clamp(15px,4.8vw,19px);white-space:nowrap}
+.score-big{min-width:0;font-size:clamp(40px,12vw,58px)}
+.skin-chip{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.status-line{font-size:clamp(14.5px,4.4vw,16.5px);overflow-wrap:anywhere}
+.tray{gap:clamp(8px,2.8vw,13px)}
+.tray-slot{min-width:0;min-height:clamp(94px,27vw,116px)}
+.item-bar{gap:clamp(7px,2.4vw,11px)}
+.item-btn{min-width:0;font-size:clamp(11.5px,3.5vw,13.5px);padding:10px 2px 8px}
+.item-btn .item-label{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.hp-panel{gap:clamp(9px,3vw,13px);padding:clamp(10px,3vw,12px)}
+.hp-panel .mini-board{width:clamp(82px,25vw,118px);flex:0 0 clamp(82px,25vw,118px)}
+.hp-main{min-width:0}
+.panel-meta{font-size:clamp(12.5px,3.8vw,15px)}
+.turn-line{font-size:clamp(14.5px,4.4vw,16.5px);overflow-wrap:anywhere}
+.battle-log{overflow-wrap:anywhere}
+.drag-piece{position:fixed!important;left:0;top:0;margin:0;transform-origin:0 0}
+
+/* 横画面プレイ：全要素にグリッド領域を割り当て、自動配置の崩れを防ぐ */
+@media (orientation:landscape) and (min-width:820px){
+  .play{
+    max-width:1100px;display:grid;grid-template-columns:minmax(0,auto) minmax(260px,320px);
+    grid-template-areas:"hud hud" "board target" "board log" "board tray" "board items" "board hint";
+    column-gap:18px;align-items:start;
+  }
+  .hud-all{grid-area:hud;min-width:0}
+  #targetBanner{grid-area:target;min-width:0}
+  .play-main{grid-area:board;min-width:0}
+  .battle-log{grid-area:log;min-width:0}
+  .board-side{display:none!important}
+  .tray{grid-area:tray;min-width:0}
+  .item-bar{grid-area:items;min-width:0}
+  .drag-hint{grid-area:hint;min-width:0}
+  .board-wrap{width:min(74dvh,540px,100%)}
+  .item-bar.versus-items{grid-template-columns:repeat(3,1fr)}
+}
+@media (orientation:landscape) and (min-width:760px){
+  #app{max-width:1280px}
+  .home-grid{grid-template-columns:minmax(300px,5fr) minmax(0,6fr);height:auto;min-height:calc(100dvh - 110px)}
+  .home-info,.home-play{min-width:0}
+}
+
+/* ガチャ：参考画面の比率（左カード約63%・右レール約27%）を画面幅に追従させる */
+.gacha-layout{grid-template-columns:minmax(0,1fr) clamp(104px,29vw,132px);gap:clamp(8px,2.6vw,11px)}
+.gacha-main{min-width:0;container-type:inline-size}
+.banner-hero{padding:clamp(16px,5cqw,24px) clamp(8px,3cqw,14px) clamp(14px,4.5cqw,20px);
+  background:
+    radial-gradient(ellipse 90% 46% at 50% 108%,rgba(255,190,90,.34) 0%,transparent 62%),
+    repeating-conic-gradient(from -90deg at 50% 122%,rgba(255,235,200,.11) 0deg 5deg,transparent 5deg 12deg),
+    radial-gradient(ellipse at 50% 118%,rgba(122,70,196,.55) 0%,rgba(70,41,126,.35) 48%,rgba(34,16,74,.25) 100%),
+    var(--banner-grad,linear-gradient(150deg,#7b3fe4,#4a1d9e));
+}
+.banner-hero .off-badge{top:12px;right:10px;font-size:clamp(13px,4.6cqw,16px);padding:6px 13px}
+.banner-hero .b-kicker{font-size:clamp(13px,5.4cqw,16px);padding:0 22cqw;line-height:1.5;min-height:1.5em}
+.banner-hero .b-name{font-size:clamp(27px,13.5cqw,46px);overflow-wrap:anywhere}
+.banner-hero .b-desc{font-size:clamp(14px,5.6cqw,16.5px);padding:0 2cqw}
+.banner-hero .b-pity-line{font-size:clamp(13.5px,5.4cqw,15.5px);padding:0 2cqw}
+.pickup-stage{margin:16px -3cqw 2px;padding:0}
+.pickup{min-width:0}
+.pickup .pk-blocks{grid-template-columns:repeat(2,11cqw);gap:1.4cqw;padding:2.6cqw;border-radius:4.5cqw}
+.pickup.pk-center .pk-blocks{grid-template-columns:repeat(2,15cqw);gap:1.6cqw;padding:3cqw;border-radius:5cqw}
+.pickup .pk-blocks i{width:11cqw;height:11cqw}
+.pickup.pk-center .pk-blocks i{width:15cqw;height:15cqw}
+.pickup.pk-left{margin-right:-6.5cqw;transform:translateY(4.5cqw)}
+.pickup.pk-right{margin-left:-6.5cqw;transform:translateY(4.5cqw)}
+.pickup .pk-tile{width:29cqw;height:29cqw}
+.pickup.pk-center .pk-tile{width:37cqw;height:37cqw}
+.pickup .pk-stars svg{width:4.8cqw;height:4.8cqw}
+.pickup .pk-name{font-size:clamp(12.5px,5.2cqw,16px)}
+.pickup.pk-center .pk-name{font-size:clamp(14px,5.8cqw,17.5px)}
+.pickup .pk-tag{font-size:clamp(11.5px,4.8cqw,14px)}
+.pickup-stage.count-4 .pk-blocks{grid-template-columns:repeat(2,9cqw)}
+.pickup-stage.count-4 .pk-blocks i{width:9cqw;height:9cqw}
+.pickup-stage.count-4 .pk-center .pk-blocks{grid-template-columns:repeat(2,12cqw)}
+.pickup-stage.count-4 .pk-center .pk-blocks i{width:12cqw;height:12cqw}
+.pickup-stage.count-1 .pk-center .pk-blocks{grid-template-columns:repeat(2,17cqw)}
+.pickup-stage.count-1 .pk-center .pk-blocks i{width:17cqw;height:17cqw}
+.pity-panel{margin:15px 1cqw 0;padding:clamp(12px,4.5cqw,16px)}
+.pity-panel .pp-head{font-size:clamp(13.5px,5.4cqw,16.5px);gap:8px;flex-wrap:wrap}
+.rate-pills{gap:6px}
+.rate-pill{font-size:clamp(12.5px,5cqw,15px);padding:5px 12px;white-space:nowrap}
+.gacha-actions{gap:clamp(8px,3.5cqw,14px);margin:16px 1cqw 0}
+.gacha-pull-btn{min-width:0;min-height:clamp(96px,34cqw,126px);padding:12px 6px}
+.gacha-pull-btn .gp-title{font-size:clamp(17px,7.6cqw,25px);white-space:nowrap}
+.gacha-pull-btn .gp-cost{font-size:clamp(12px,5cqw,15.5px)}
+.gacha-pull-btn.wide{min-height:clamp(84px,26cqw,104px)}
+.gacha-locked{font-size:clamp(14.5px,5.4cqw,17px);overflow-wrap:anywhere}
+.banner-list{min-width:0;max-height:calc(100dvh - 120px)}
+.banner-item{padding:12px 10px;min-width:0}
+.banner-item .bn-row{gap:8px;min-width:0}
+.banner-item .bn-ico{width:clamp(34px,10vw,44px);height:clamp(34px,10vw,44px);flex-basis:clamp(34px,10vw,44px)}
+.banner-item .bn{font-size:clamp(14px,4.3vw,16.5px);overflow-wrap:anywhere}
+.banner-item .bs{font-size:clamp(12px,3.8vw,13.5px);overflow-wrap:anywhere}
+.banner-group-head{font-size:clamp(13.5px,4.2vw,15px)}
+.gacha-results{grid-template-columns:repeat(auto-fill,minmax(min(128px,42vw),1fr))}
+@media (min-width:820px){
+  .gacha-layout{grid-template-columns:minmax(0,1fr) 280px}
+  #app:has(.gacha-layout){max-width:980px}
+}
+
+/* ショップ＆コレクション */
+.tabs{gap:clamp(7px,2.4vw,11px)}
+.tab-btn{min-width:0;font-size:clamp(13.5px,4.4vw,16.5px);padding:11px 2px;overflow-wrap:anywhere}
+.shop-grid{grid-template-columns:repeat(auto-fill,minmax(min(158px,44vw),1fr));gap:clamp(9px,2.8vw,13px)}
+.collection-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:clamp(9px,2.8vw,13px)}
+.shop-card{min-width:0;padding:13px 10px}
+.shop-card .sc-name{overflow-wrap:anywhere}
+.shop-card .sc-desc{overflow-wrap:anywhere}
+.collection-list .collection-card{grid-template-columns:clamp(76px,24vw,104px) minmax(0,1fr)}
+.collection-list .sc-actions button{flex:1 1 104px;min-width:0}
+.set-card{padding:clamp(15px,4.4vw,19px)}
+.set-card .set-top{min-width:0}
+.set-card .set-ico{width:clamp(56px,16vw,74px);height:clamp(56px,16vw,74px);flex-basis:clamp(56px,16vw,74px)}
+.set-card .set-name{overflow-wrap:anywhere}
+.exchange-grid{grid-template-columns:repeat(auto-fit,minmax(min(210px,100%),1fr))}
+@media (min-width:820px){#app:has(.tabs){max-width:980px}}
+
+/* 対戦メニュー・CPU一覧・リーグ */
+.cpu-row{gap:10px;padding:11px 12px;min-width:0}
+.cpu-row-main{min-width:0}
+.cpu-row-name{font-size:clamp(15.5px,4.8vw,18px);overflow-wrap:anywhere}
+.cpu-quote{overflow-wrap:anywhere}
+.cpu-meta{gap:6px 12px;font-size:clamp(13px,4vw,14.5px)}
+.cpu-fight-btn{padding:12px clamp(13px,4vw,22px);font-size:clamp(15px,4.6vw,17px);white-space:nowrap}
+.versus-card.local-card{flex-wrap:wrap}
+.vc-btn{min-width:0}
+.versus-actions .btn{flex:1 1 140px;min-width:0}
+.join-row{min-width:0}
+.join-row input{min-width:0;flex:1 1 auto}
+.join-row .btn{flex:0 0 auto}
+.league-row{gap:8px;padding:10px 12px;min-width:0}
+.league-row .rank-num{width:44px;flex-basis:44px}
+.league-name{flex:1 1 auto;min-width:0}
+.league-bar{display:block;height:6px;background:rgba(0,14,45,.45);border-radius:99px;overflow:hidden;margin-top:4px}
+.league-bar i{display:block;height:100%;background:linear-gradient(90deg,#3ddc84,#ffd83d);border-radius:99px}
+.league-row.me .league-bar i{background:linear-gradient(90deg,#e83a2a,#ff8a3d)}
+.lg-rating{flex:0 0 auto;font-variant-numeric:tabular-nums}
+.league-challenge{flex:0 0 auto;padding:8px 13px;white-space:nowrap}
+.cpu-grid{grid-template-columns:repeat(auto-fill,minmax(min(148px,44vw),1fr))}
+.stage-grid{grid-template-columns:repeat(auto-fill,minmax(min(96px,28vw),1fr));gap:9px}
+.mode-cards{grid-template-columns:repeat(auto-fit,minmax(min(220px,100%),1fr))}
+.room-code{letter-spacing:clamp(3px,2vw,8px);overflow-wrap:anywhere}
+
+/* ミッション・統計・設定・ガイド */
+.mission-item{min-width:0}
+.mi-top{min-width:0}
+.mi-name{min-width:0;overflow-wrap:anywhere}
+.mi-reward{overflow-wrap:anywhere}
+.claim-btn{flex:0 0 auto;white-space:nowrap}
+.stat-tiles{grid-template-columns:repeat(auto-fill,minmax(min(148px,44vw),1fr))}
+.main-tiles{grid-template-columns:repeat(2,minmax(0,1fr))}
+.win-rings{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
+.win-ring{min-width:0}
+.win-ring svg{width:min(104px,26vw);height:auto}
+.balance-row{grid-template-columns:minmax(0,118px) minmax(0,1fr) auto;gap:9px}
+.balance-row>span{overflow-wrap:anywhere}
+.balance-row>b{white-space:nowrap;font-variant-numeric:tabular-nums}
+@media (max-width:560px){.balance-row{grid-template-columns:minmax(0,92px) minmax(0,1fr) auto}}
+.stats-player-card{gap:12px;padding:clamp(14px,4.4vw,18px)}
+.spc-crown{width:clamp(56px,16vw,72px);height:clamp(56px,16vw,72px);flex-basis:clamp(56px,16vw,72px)}
+.spc-name{font-size:clamp(19px,5.8vw,24px);overflow-wrap:anywhere}
+.setting-row{flex-wrap:wrap}
+.setting-row input[type=text]{width:min(150px,44vw)}
+.setting-row input[type=range]{flex:1 1 140px;min-width:120px}
+.segmented{flex-wrap:wrap;justify-content:center}
+.guide-table td,.guide-table th{overflow-wrap:anywhere}
+.guide-table td:last-child{white-space:normal}
+.help-sec{padding:15px clamp(13px,4vw,18px);overflow-wrap:anywhere}
+.drawer{width:min(348px,88vw)}
+.drawer-item{min-width:0}
+.drawer-item .d-title{font-size:clamp(18px,5.6vw,21px)}
+.modal{padding:clamp(16px,5vw,22px);max-width:min(560px,100%)}
+.modal.wide{max-width:min(820px,100%)}
+.modal .actions .btn{min-width:min(128px,42%);flex:1 1 auto}
+.result-score{font-size:clamp(40px,12vw,52px)}
+
+/* 統計グラフ */
+.chart-card{padding:clamp(13px,4vw,17px)}
+.score-chart{width:100%;height:auto;display:block}
+.chart-empty{font-weight:800;line-height:1.7;color:var(--ink-dim);text-align:center;padding:14px 6px}
+.chart-legend{display:flex;flex-wrap:wrap;gap:6px 16px;justify-content:center;margin-top:10px;font-weight:800;font-size:13.5px}
+.chart-legend i{display:inline-block;width:11px;height:11px;border-radius:3px;margin-right:5px;vertical-align:-1px}
+.chart-legend .lg-avg{color:#ffd83d}
+.mode-row{display:grid;grid-template-columns:minmax(0,104px) minmax(0,1fr) auto;align-items:center;gap:10px;padding:7px 0;border-bottom:1px solid rgba(255,255,255,.12)}
+.mode-row:last-of-type{border-bottom:none}
+.mode-label{font-weight:900;font-size:14.5px;overflow-wrap:anywhere}
+.mode-bar{height:18px;background:rgba(0,14,45,.6);border-radius:99px;overflow:hidden;display:flex}
+.mode-bar i{display:block;height:100%;border-radius:99px;min-width:0;transition:width .5s ease}
+.mode-bar.stacked i.win{background:linear-gradient(90deg,#17b964,#3ddc84);border-radius:99px 0 0 99px}
+.mode-bar.stacked i.lose{background:linear-gradient(90deg,#ff8a7a,#e83a2a);border-radius:0 99px 99px 0}
+.mode-val{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+.mode-val b{font-size:15.5px}
+.mode-val small{display:block;color:var(--ink-dim);font-weight:800;font-size:12px}
+@media (max-width:430px){.mode-row{grid-template-columns:minmax(0,82px) minmax(0,1fr) auto;gap:8px}.mode-label{font-size:13px}}
+.detail-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}
+.detail-cell{background:rgba(0,20,60,.42);border-radius:14px;padding:11px 13px;display:flex;flex-direction:column;gap:2px;min-width:0}
+.detail-cell span{font-size:12.5px;font-weight:800;color:var(--ink-dim)}
+.detail-cell b{font-size:18px;font-weight:900;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+.collection-total{border-bottom:1.5px solid rgba(255,255,255,.22);padding-bottom:11px;margin-bottom:2px}
