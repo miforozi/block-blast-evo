@@ -313,10 +313,11 @@
   /*  - なければ「消えるライン数 → 盤面の綺麗さ（埋まり・穴の少なさ）」 */
   /*    が最大の組み合わせを選ぶ。ほぼ同点の候補からは rng で選び、      */
   /*    同じトレイばかりにならないようにする。                           */
-  /*  - 約5トレイに1回、2個を計画外のランダム形状に差し替える            */
-  /*    （盤面がきつくても。救済交換はしない）。                         */
-  /*  - 候補は全37形状。計画外ピースは全形状から一様に選ぶので、         */
-  /*    どの形状も必ず出現しうる。                                       */
+  /*  - 約3トレイに1回、1個を「いらないブロック」に差し替える            */
+  /*    （単マス・2マス等の救済ピースは除く3〜9マスから選ぶ）。          */
+  /*  - opts.forceRandom === true のときは探索せず3個とも完全ランダムに   */
+  /*    配る（全消し直後の2ターン用）。                                   */
+  /*  - 候補は全37形状。計画外ピースも通常形状プールから選ぶ。            */
   /* ------------------------------------------------------------------ */
 
   var ROW_MASK = []; // {lo, hi}
@@ -561,10 +562,51 @@
     return a;
   }
 
+  // 3個分の色を決める（3個全部同じ色だけは避ける）。
+  function trayColors(rng) {
+    var colors = [0, 1, 2].map(function () { return Math.floor(rng() * 9); });
+    if (colors[0] === colors[1] && colors[1] === colors[2]) {
+      colors[2] = (colors[2] + 1 + Math.floor(rng() * 8)) % 9;
+    }
+    return colors;
+  }
+
+  // 探索なしの完全ランダム配布（全消し直後の猶予ターン用）。
+  function randomTray(metas, rng) {
+    var ids = [0, 1, 2].map(function () {
+      return metas[Math.floor(rng() * metas.length)].id;
+    });
+    var colors = trayColors(rng);
+    return ids.map(function (id, i) {
+      return { shapeId: id, colorIdx: colors[i] };
+    });
+  }
+
+  /*
+   * 「いらないブロック」を1つ選ぶ。単マス・2マスの救済ピースは除外し、
+   * 3〜9マスの通常形状から選ぶ（4マス以上を優先）。可能なら元の計画ピースとは
+   * 別の形状にする。
+   */
+  function pickBlocker(metas, avoidId, rng) {
+    var preferred = [], fallback = [];
+    for (var i = 0; i < metas.length; i++) {
+      var m = metas[i];
+      if (!m || m.id === avoidId) continue;
+      var n = m.size;
+      if (n < 3 || n > 9) continue;
+      fallback.push(m);
+      if (n >= 4) preferred.push(m);
+    }
+    var pool = preferred.length ? preferred : fallback;
+    if (!pool.length) return null;
+    return pool[Math.floor(rng() * pool.length)];
+  }
+
   /*
    * dealTray(board, rng?, opts?) -> [{shapeId, colorIdx} x3]
    * opts.shapes で形状リストを差し替え可能（テスト・特殊モード用）。
-   * opts.offPlanRate で計画外率を変更可能（デフォルト 0.2 = 約5回に1回）。
+   * opts.offPlanRate で計画外率を変更可能（デフォルト 1/3 = 約3回に1回・1個だけ）。
+   * opts.forceRandom === true で探索せず3個とも完全ランダムに配る。
    */
   function dealTray(board, rng, opts) {
     rng = normalizeRng(rng);
@@ -578,7 +620,9 @@
       var m = shapeMeta(s);
       if (m) metas.push(m);
     });
-    var offPlanRate = (typeof opts.offPlanRate === 'number') ? opts.offPlanRate : 0.2;
+    if (opts.forceRandom === true) return randomTray(metas, rng);
+
+    var offPlanRate = (typeof opts.offPlanRate === 'number') ? opts.offPlanRate : (1 / 3);
     var offPlan = rng() < offPlanRate;
 
     var bits = boardToBits(board || createBoard());
@@ -685,22 +729,16 @@
       });
     }
 
-    // --- 約5回に1回: 2個を計画外ランダム形状に差し替える ---
+    // --- 約3回に1回: 1個だけ「いらないブロック」に差し替える ---
     var ids = plannedIds.slice(0, 3);
     if (offPlan) {
-      var keep = Math.floor(rng() * 3);
-      for (var i2 = 0; i2 < 3; i2++) {
-        if (i2 !== keep) {
-          ids[i2] = metas[Math.floor(rng() * metas.length)].id;
-        }
-      }
+      var slot = Math.floor(rng() * 3);
+      var blocker = pickBlocker(metas, ids[slot], rng);
+      if (blocker) ids[slot] = blocker.id;
     }
 
     // --- 色決め（3個全部同じ色は避ける） ---
-    var colors = [0, 1, 2].map(function () { return Math.floor(rng() * 9); });
-    if (colors[0] === colors[1] && colors[1] === colors[2]) {
-      colors[2] = (colors[2] + 1 + Math.floor(rng() * 8)) % 9;
-    }
+    var colors = trayColors(rng);
     return ids.map(function (id, i) {
       return { shapeId: id, colorIdx: colors[i] };
     });

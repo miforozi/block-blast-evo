@@ -1534,11 +1534,14 @@ function normalizePiece(p) {
  var h = Math.max.apply(null, cells.map(function (c) { return c[1]; })) + 1;
  return { shape: shape, shapeId: shape.id, cells: cells, color: colorVal, w: w, h: h };
 }
-function dealTray(board) {
+function dealTray(board, side) {
+ /* side.randomTurnsLeft >0 の間は探索なしの完全ランダム配布。1回配るごとに減らす。 */
+ var forceRandom = !!(side && side.randomTurnsLeft > 0);
  var pieces = null;
  if (typeof E.dealTray === 'function') {
-  try { pieces = E.dealTray(board.slice(), Math.random); } catch (e) { pieces = null; }
+  try { pieces = E.dealTray(board.slice(), Math.random, { forceRandom: forceRandom }); } catch (e) { pieces = null; }
  }
+ if (forceRandom) side.randomTurnsLeft -= 1;
  var out = arr(pieces).map(normalizePiece).filter(Boolean);
  var shapes = arr(D.SHAPES);
  while (out.length < 3) {
@@ -1675,12 +1678,15 @@ function pieceEl(piece, cell) {
 
 /* ================= ゲーム状態 ================= */
 var G = null; /* 現在の対局 */
+var RANDOM_TURNS_AFTER_CLEAR = 2; /* 全消し（と開始の空盤面）から完全ランダムにするトレイ数 */
 function newSide(name, icon, mods) {
  return {
   name: name, icon: icon || 'cube_classic',
   board: emptyBoard(), tray: null, score: 0, combo: 0, grace: 3,
   hp: 100 + (mods ? mods.maxHpBonus : 0), maxHp: 100 + (mods ? mods.maxHpBonus : 0),
-  guard: mods ? mods.guard : 0, pendingJunk: 0
+  guard: mods ? mods.guard : 0, pendingJunk: 0,
+  /* 全消し直後〜2ターンは完全ランダム配布（開始直後も同じ）。 */
+  randomTurnsLeft: RANDOM_TURNS_AFTER_CLEAR
  };
 }
 function startGame(mode, opts) {
@@ -1696,19 +1702,22 @@ function startGame(mode, opts) {
   cpu: opts.cpu || null, online: opts.online || null, onlineMode: opts.onlineMode || null, battleLog: [],
   local: null, turn: 0, placedThisTurn: 0, clearedThisTurn: false
  };
- if (mode === 'stage'&& G.stage) prefillStageBoard(G.me.board, G.stage);
- G.me.tray = dealTray(G.me.board);
+ if (mode === 'stage'&& G.stage) {
+  prefillStageBoard(G.me.board, G.stage);
+  if (G.me.board.some(function (v) { return v !== 0; })) G.me.randomTurnsLeft = 0;
+ }
+ G.me.tray = dealTray(G.me.board, G.me);
  if (mode === 'cpu'&& G.cpu) {
   var cpuMods = { maxHpBonus: clamp(Math.floor((G.cpu.levelNorm || 0) * 0.4), 0, 40), guard: 0 };
   G.opp = newSide(G.cpu.name, G.cpu.icon || 'robot', cpuMods);
-  G.opp.tray = dealTray(G.opp.board);
+  G.opp.tray = dealTray(G.opp.board, G.opp);
   G.opp.combo = 0; G.opp.grace = 3;
  }
  if (mode === 'local') {
   var names = opts.names || ['1P', '2P'];
   var p1 = newSide(names[0], 'people', null);
   var p2 = newSide(names[1], 'people', null);
-  p1.tray = dealTray(p1.board); p2.tray = dealTray(p2.board);
+  p1.tray = dealTray(p1.board, p1); p2.tray = dealTray(p2.board, p2);
   G.local = { players: [p1, p2] };
   G.me = p1; G.opp = p2;
  }
@@ -2542,6 +2551,7 @@ function doPlace(idx, gx, gy) {
   track('lines', sim.lines);
   track('bestCombo', side.combo, true);
   if (sim.allClear) track('allClears', 1);
+  if (sim.allClear) side.randomTurnsLeft = RANDOM_TURNS_AFTER_CLEAR;
  } else if (side.combo >0) {
   if (G.comboProtect) { G.comboProtect = false; toast('コンボ守った！'); }
   else {
@@ -2599,7 +2609,7 @@ function doPlace(idx, gx, gy) {
  /* トレイ補充 */
  var trayEmpty = side.tray.every(function (p) { return !p; });
  if (trayEmpty) {
-  side.tray = dealTray(side.board);
+  side.tray = dealTray(side.board, side);
   G._trayPop = true;
   audioCall('newTray');
  }
@@ -2637,6 +2647,7 @@ function saveSolo() {
   board: G.me.board.slice(),
   tray: G.me.tray.map(function (p) { return p ? { shapeId: p.shapeId, cells: p.cells, color: p.color } : null; }),
   score: G.me.score, combo: G.me.combo, grace: G.me.grace,
+  randomTurnsLeft: G.me.randomTurnsLeft || 0,
   linesTotal: G.linesTotal, placements: G.placements, bestComboRun: G.bestComboRun
  };
  save();
@@ -2648,10 +2659,11 @@ function resumeSolo() {
  G.me.board = flatBoard(s.board);
  G.me.tray = arr(s.tray).map(function (p) { return p ? normalizePiece(p) : null; });
  while (G.me.tray.length < 3) G.me.tray.push(null);
- if (G.me.tray.every(function (p) { return !p; })) G.me.tray = dealTray(G.me.board);
+ if (G.me.tray.every(function (p) { return !p; })) G.me.tray = dealTray(G.me.board, G.me);
  G.me.score = s.score || 0;
  G.me.combo = s.combo || 0;
  G.me.grace = s.grace != null ? s.grace : 3;
+ G.me.randomTurnsLeft = s.randomTurnsLeft != null ? s.randomTurnsLeft : 0;
  G.linesTotal = s.linesTotal || 0;
  G.placements = s.placements || 0;
  G.bestComboRun = s.bestComboRun || 0;
@@ -2662,7 +2674,7 @@ function versusJam(side, label) {
  if (!G || G.over || G.finished) return true;
  var before = side.hp;
  applyDamage(side, 18);
- side.tray = dealTray(side.board);
+ side.tray = dealTray(side.board, side);
  side.combo = 0;
  side.grace = 3 + G.mods.graceBonus;
  G._trayPop = true;
@@ -2692,7 +2704,7 @@ function handleJam() {
   G.me.board.forEach(function (v, i) { if (v) filledCells.push(i); });
   shuffle(filledCells);
   filledCells.slice(0, Math.ceil(filledCells.length * 0.55)).forEach(function (i) { G.me.board[i] = 0; });
-  G.me.tray = dealTray(G.me.board);
+  G.me.tray = dealTray(G.me.board, G.me);
   confetti(60);
   audioCall('allClear');
   toast('スキン効果で復活したよ！');
@@ -2719,7 +2731,7 @@ function gameOverJam() {
  if (G.mode === 'time') {
   /* タイムアタックは盤面リセット＋時間ペナルティで続行 */
   G.me.board = emptyBoard();
-  G.me.tray = dealTray(G.me.board);
+  G.me.tray = dealTray(G.me.board, G.me);
   G.me.combo = 0; G.me.grace = 3;
   G.timeLeft = Math.max(0, G.timeLeft - 10);
   toast('詰んだ！盤面リセット＆−10秒', 2400);
@@ -2753,7 +2765,7 @@ function useRevive() {
  G.me.board.forEach(function (v, i) { if (v) filled.push(i); });
  shuffle(filled);
  filled.slice(0, Math.ceil(filled.length * 0.55)).forEach(function (i) { G.me.board[i] = 0; });
- G.me.tray = dealTray(G.me.board);
+ G.me.tray = dealTray(G.me.board, G.me);
  closeModal(true);
  confetti(60);
  audioCall('allClear');
@@ -2810,7 +2822,7 @@ function useItem(id) {
    break;
   case 'shuffle':
    consumeItem(item);
-   side.tray = dealTray(side.board);
+   side.tray = dealTray(side.board, side);
    toast('ピースを引き直したよ！');
    updateTrayUI();
    if (!anyPlaceable(side.board, side.tray)) handleJam();
@@ -3304,7 +3316,7 @@ function startCpuLoop() {
 }
 function cpuMove() {
  var cpu = G.opp;
- if (!cpu.tray || cpu.tray.every(function (p) { return !p; })) cpu.tray = dealTray(cpu.board);
+ if (!cpu.tray || cpu.tray.every(function (p) { return !p; })) cpu.tray = dealTray(cpu.board, cpu);
  var skill = cpuSkill(G.cpu);
  var candidates = [];
  cpu.tray.forEach(function (piece, idx) {
@@ -3360,7 +3372,7 @@ function cpuMove() {
    if (cpu.grace < 0) { cpu.combo = 0; cpu.grace = 3; }
   }
  }
- if (cpu.tray.every(function (p) { return !p; })) cpu.tray = dealTray(cpu.board);
+ if (cpu.tray.every(function (p) { return !p; })) cpu.tray = dealTray(cpu.board, cpu);
  updateSideUI();
  updateVersusBgm();
  if (!checkVersusEnd() && !anyPlaceable(G.me.board, G.me.tray)) handleJam();
@@ -3436,7 +3448,7 @@ function advanceLocalTurn() {
   updateBoardUI(); updateTrayUI(); updateHudUI(); updateSideUI();
   return;
  }
- side.tray = dealTray(side.board);
+ side.tray = dealTray(side.board, side);
  var extra = G.clearedThisTurn;
  G.placedThisTurn = 0;
  G.clearedThisTurn = false;
@@ -5459,6 +5471,31 @@ window.addEventListener('resize', function () {
   if (screen === 'play' && G && !drag) updateTrayUI();
  }, 120);
 });
+
+/* ================= 誤操作防止（右クリック・文字選択・ドラッグ） ================= */
+/* 入力欄（INPUT/TEXTAREA/SELECT）とその中身だけは通常どおり編集・選択できる。 */
+function isEditableTarget(target) {
+ var el = target;
+ while (el && el.nodeType === 1) {
+  var tag = String(el.tagName || '').toUpperCase();
+  if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return true;
+  if (el.isContentEditable) return true;
+  el = el.parentNode;
+ }
+ return false;
+}
+function installInputGuards() {
+ document.addEventListener('contextmenu', function (ev) {
+  if (!isEditableTarget(ev.target)) ev.preventDefault();
+ }, { capture: true });
+ document.addEventListener('selectstart', function (ev) {
+  if (!isEditableTarget(ev.target)) ev.preventDefault();
+ }, { capture: true });
+ document.addEventListener('dragstart', function (ev) {
+  ev.preventDefault();
+ }, { capture: true });
+}
+installInputGuards();
 
 /* ================= 起動 ================= */
 function boot() {
