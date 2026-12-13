@@ -105,7 +105,20 @@
     aurora: '<path d="M4 18c3.5-6 6-9.5 8-13 .8 3.6 2.4 6.4 5 8.6 1.2 1 2.4 1.6 3.5 1.9"/><path d="M4 21c4-1.6 12-1.6 16 0"/>',
     prism: '<path d="M12 4 4.5 19h15z"/><path d="M12 4v15M4.5 19l7.5-6 7.5 6"/>',
     mirror: '<circle cx="12" cy="10" r="6.5"/><path d="M12 16.5V20M8.8 20.5h6.4"/>',
-    ribbon: '<circle cx="12" cy="10" r="5"/><path d="m9.3 14.2-2 6.3 4.7-2.6 4.7 2.6-2-6.3"/>',
+    ribbon: '<circle cx="12" cy="10" r="5"/><path d="m9.3 14.2-2 6.3 4.7-2.6 4.7 2.6-2-6.3"/>'
+  };
+  // fill系アイコン（色はCSS変数/指定色）
+  var F = {
+    coin: '<circle cx="12" cy="12" r="8.6" fill="#ffcf3f" stroke="#d99a16" stroke-width="1.8"/><circle cx="12" cy="12" r="5.4" fill="none" stroke="#d99a16" stroke-width="1.8"/>',
+    gem: '<path d="M7 4.5h10l3.4 5L12 20 3.6 9.5z" fill="#57d7f2" stroke="#1e9ec4" stroke-width="1.4" stroke-linejoin="round"/><path d="M3.6 9.5h16.8M7 4.5 9.8 9.5 12 20M17 4.5 14.2 9.5 12 20" fill="none" stroke="#c9f3ff" stroke-width="1.2"/>',
+    jewel: '<path d="M7 4.5h10l3.4 5L12 20 3.6 9.5z" fill="currentColor" opacity=".92"/><path d="M3.6 9.5h16.8M7 4.5 9.8 9.5 12 20M17 4.5 14.2 9.5 12 20" fill="none" stroke="rgba(255,255,255,.75)" stroke-width="1.2"/>',
+    crown: '<path d="M4 17.5 3.2 8.5l5.3 3.6L12 6l3.5 6.1 5.3-3.6L20 17.5z" fill="#ffcf3f" stroke="#d99a16" stroke-width="1.2" stroke-linejoin="round"/><path d="M4.5 20h15" stroke="#d99a16" stroke-width="2.4" stroke-linecap="round"/>',
+    flame: '<path d="M12.6 3.2c.4 3.2-.8 4.8-2.2 6.4-1.2 1.4-2.2 2.7-2.2 4.6a4.6 4.6 0 0 0 9.2 0c0-1.7-.8-3-1.8-4.3-.4 1-1 1.7-1.9 2.2.3-3.4-.1-6.4-1.1-8.9z" fill="#ff8a2a"/><path d="M12 21a3 3 0 0 1-3-3c0-1.4.9-2.4 1.8-3.4.7-.8 1.2-1.6 1.2-2.8 1.6 1.2 3 3.2 3 5.2a3 3 0 0 1-3 3z" fill="#ffc93f"/>',
+    heart: '<path d="M12 20.3C6.4 16.6 3.8 13.4 3.8 9.9A4.6 4.6 0 0 1 12 7a4.6 4.6 0 0 1 8.2 2.9c0 3.5-2.6 6.7-8.2 10.4z" fill="currentColor"/>',
+    star: '<path d="m12 3.8 2.5 5.2 5.7.8-4.1 4 1 5.6-5.1-2.7-5.1 2.7 1-5.6-4.1-4 5.7-.8z" fill="currentColor"/>',
+    sparkle: '<path d="M11 3.5 12.6 9 18 10.6 12.6 12.2 11 17.6 9.4 12.2 4 10.6 9.4 9z" fill="currentColor"/><path d="M18 14.5l.9 2.6 2.6.9-2.6.9-.9 2.6-.9-2.6-2.6-.9 2.6-.9z" fill="currentColor"/>',
+    dice: '<rect x="4" y="4" width="16" height="16" rx="3.6" fill="currentColor"/><circle cx="8.6" cy="8.6" r="1.7" fill="#223"/><circle cx="15.4" cy="8.6" r="1.7" fill="#223"/><circle cx="8.6" cy="15.4" r="1.7" fill="#223"/><circle cx="15.4" cy="15.4" r="1.7" fill="#223"/>',
+    cube: '<path d="M12 3.2 20 7.6v8.8L12 20.8 4 16.4V7.6z" fill="#35b6f2"/><path d="M12 3.2 20 7.6 12 12 4 7.6z" fill="#8fe0ff"/><path d="M12 12v8.8L4 16.4V7.6z" fill="#1e8fd6"/><path d="M12 12v8.8l8-4.4V7.6z" fill="#1273b8"/>',
     /* --- ブロック／ジュエル系（スキン・アイコン用のリッチSVG） --- */
     cube_classic: '<path d="M12 2.2 21.4 7v10L12 21.8 2.6 17V7z" fill="#0f5aa8"/><path d="M12 2.2 21.4 7 12 11.8 2.6 7z" fill="#9adcff"/><path d="M2.6 7 12 11.8v10L2.6 17z" fill="#39a6f5"/><path d="M21.4 7 12 11.8v10l9.4-4.8z" fill="#0c4f9c"/><path d="M12 2.2 21.4 7 12 11.8 2.6 7z" fill="none" stroke="#eaf9ff" stroke-width=".8" opacity=".9"/><path d="M3.4 7.7 11.4 12v8.6" stroke="#bfe9ff" stroke-width=".8" opacity=".45" fill="none"/><path d="M20.6 7.7 12.6 12v8.6" stroke="#042e63" stroke-width=".9" opacity=".5" fill="none"/><path d="M4.6 8.6v6.2l5.4 2.8v-6.2z" fill="#fff" opacity=".22"/><circle cx="8.6" cy="6.5" r=".85" fill="#fff" opacity=".95"/>',
     cube_gem: '<path d="M12 2.2 21.4 7v10L12 21.8 2.6 17V7z" fill="#0d2f78"/><path d="M12 2.2 21.4 7 12 11.8 2.6 7z" fill="#b8f9ff"/><path d="M2.6 7 12 11.8v10L2.6 17z" fill="#2fc4ff"/><path d="M21.4 7 12 11.8v10l9.4-4.8z" fill="#1550c8"/><path d="M12 11.8 21.4 7 12 2.2 2.6 7z" fill="none" stroke="#e9ffff" stroke-width=".7" opacity=".85"/><path d="M12 11.8 18.4 8.3v6.4L12 18.2 5.6 14.7V8.3z" fill="none" stroke="#d2fbff" stroke-width=".7" opacity=".65"/><path d="M12 11.8 18.4 8.3v6.4L12 18.2z" fill="#fff" opacity=".16"/><path d="M5 8.9 9.4 6.3 12 11.8 7.2 14.1z" fill="#fff" opacity=".22"/><path d="M8.3 5.6 9.7 9.3 12 7.5z" fill="#fff" opacity=".85"/>',
@@ -121,19 +134,6 @@
   };
   /* 旧名 cube は新しいクラシックキューブに揃える */
   F.cube = F.cube_classic;
-  // fill系アイコン（色はCSS変数/指定色）
-  var F = {
-    coin: '<circle cx="12" cy="12" r="8.6" fill="#ffcf3f" stroke="#d99a16" stroke-width="1.8"/><circle cx="12" cy="12" r="5.4" fill="none" stroke="#d99a16" stroke-width="1.8"/>',
-    gem: '<path d="M7 4.5h10l3.4 5L12 20 3.6 9.5z" fill="#57d7f2" stroke="#1e9ec4" stroke-width="1.4" stroke-linejoin="round"/><path d="M3.6 9.5h16.8M7 4.5 9.8 9.5 12 20M17 4.5 14.2 9.5 12 20" fill="none" stroke="#c9f3ff" stroke-width="1.2"/>',
-    jewel: '<path d="M7 4.5h10l3.4 5L12 20 3.6 9.5z" fill="currentColor" opacity=".92"/><path d="M3.6 9.5h16.8M7 4.5 9.8 9.5 12 20M17 4.5 14.2 9.5 12 20" fill="none" stroke="rgba(255,255,255,.75)" stroke-width="1.2"/>',
-    crown: '<path d="M4 17.5 3.2 8.5l5.3 3.6L12 6l3.5 6.1 5.3-3.6L20 17.5z" fill="#ffcf3f" stroke="#d99a16" stroke-width="1.2" stroke-linejoin="round"/><path d="M4.5 20h15" stroke="#d99a16" stroke-width="2.4" stroke-linecap="round"/>',
-    flame: '<path d="M12.6 3.2c.4 3.2-.8 4.8-2.2 6.4-1.2 1.4-2.2 2.7-2.2 4.6a4.6 4.6 0 0 0 9.2 0c0-1.7-.8-3-1.8-4.3-.4 1-1 1.7-1.9 2.2.3-3.4-.1-6.4-1.1-8.9z" fill="#ff8a2a"/><path d="M12 21a3 3 0 0 1-3-3c0-1.4.9-2.4 1.8-3.4.7-.8 1.2-1.6 1.2-2.8 1.6 1.2 3 3.2 3 5.2a3 3 0 0 1-3 3z" fill="#ffc93f"/>',
-    heart: '<path d="M12 20.3C6.4 16.6 3.8 13.4 3.8 9.9A4.6 4.6 0 0 1 12 7a4.6 4.6 0 0 1 8.2 2.9c0 3.5-2.6 6.7-8.2 10.4z" fill="currentColor"/>',
-    star: '<path d="m12 3.8 2.5 5.2 5.7.8-4.1 4 1 5.6-5.1-2.7-5.1 2.7 1-5.6-4.1-4 5.7-.8z" fill="currentColor"/>',
-    sparkle: '<path d="M11 3.5 12.6 9 18 10.6 12.6 12.2 11 17.6 9.4 12.2 4 10.6 9.4 9z" fill="currentColor"/><path d="M18 14.5l.9 2.6 2.6.9-2.6.9-.9 2.6-.9-2.6-2.6-.9 2.6-.9z" fill="currentColor"/>',
-    dice: '<rect x="4" y="4" width="16" height="16" rx="3.6" fill="currentColor"/><circle cx="8.6" cy="8.6" r="1.7" fill="#223"/><circle cx="15.4" cy="8.6" r="1.7" fill="#223"/><circle cx="8.6" cy="15.4" r="1.7" fill="#223"/><circle cx="15.4" cy="15.4" r="1.7" fill="#223"/>',
-    cube: '<path d="M12 3.2 20 7.6v8.8L12 20.8 4 16.4V7.6z" fill="#35b6f2"/><path d="M12 3.2 20 7.6 12 12 4 7.6z" fill="#8fe0ff"/><path d="M12 12v8.8L4 16.4V7.6z" fill="#1e8fd6"/><path d="M12 12v8.8l8-4.4V7.6z" fill="#1273b8"/>'
-  };
   function ico(name, size) {
     size = size || 22;
     var body = F[name] || P[name] || F.cube;
