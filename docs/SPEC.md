@@ -93,11 +93,11 @@ CREATE INDEX IF NOT EXISTS idx_rooms_match ON rooms(mode, kind, status, updated_
 
 ### window.BB_DATA（public/js/data.js）
 純データ＋生成関数。最低限以下を公開:
-- `SHAPES`: 39形状。各 `{id, cells:[[x,y],...]}`（プラス/十字型は含めない）。1マス、2マス直線(縦横)、3マス直線、4マス、5マス、2x2、2x3、3x3、L字各種、T字各種、階段など本家準拠の39種。
+- `SHAPES`: 37形状。各 `{id, cells:[[x,y],...]}`（プラス/十字型は含めない）。1マス、2〜5マス直線(縦横)、2x2、3x2、2x3、3x3、小L(3マス)4方向、大L(5マス)4方向、中L/中J(4マス)各4方向=計8方向、T字(4マス)4方向、S/Z字4方向。本家Block Blast準拠（架空の5マス大T・5マス階段は廃止）。
 - `COLORS`: 9色パレット（hex配列）。
-- `SKINS`(25) `BACKGROUNDS`(19) `TITLES`(20) `FONTS`(15) `BGMS`(12) `SFXS`(13) `ICONS`(7) `FRAMES`(7) `NAMEPLATES`(7) `EFFECTS`(7) `BOARDFRAMES`(7) `ITEMS`(9種: ハンマー/ボム/シャッフル/回転/復活の羽 ほか)
+- `SKINS`(25) `BACKGROUNDS`(19) `TITLES`(20) `FONTS`(15) `BGMS`(12) `SFXS`(13) `ICONS`(12: 立方体・クリスタル・ジェム・金塊・星屑などブロックパズル系。スマイリー廃止) `FRAMES`(7) `NAMEPLATES`(7) `EFFECTS`(7) `BOARDFRAMES`(7) `ITEMS`(9種: ハンマー/ボム/シャッフル/回転/復活の羽 ほか)
   - 共通形式: `{id, name, rarity:"N"|"R"|"SR"|"SSR"|"UR", price:{coin:n}|{gem:n}|null, gachaOnly:boolean, desc, ...カテゴリ固有}`。price null = ガチャ限定等で購入不可。各カテゴリにガチャ限定品を最低1つ（称号は4種、例「神の手UR」）。
-  - SKINSは `effect` フィールド（装備中のみ有効な特殊効果の説明と効果キー）。15種はMuse版由来＋10種追加、全てに効果。
+  - SKINSは `effect` フィールド（装備中のみ有効な特殊効果の説明と効果キー）。15種はMuse版由来＋10種追加、全てに効果。各スキンは `fx`（`SKIN_FX`: fam/a/b/glow）を持ち、`BB_ENGINE.blockHTML` が fam 別の質感（クリスタルファセット／ネオン回路／金粉／ゼリー光沢／星屑／和紙／黒曜エッジ／ホログラム等）をSVGで描く。
   - FONTSは `{family, google:"Rampart+One" 等, category:"かわいい"|"かっこいい"|...}`。Rampart One / Dela Gothic One / Reggae One を含む。
 - `SETS`(50種): 日替わりセット定義 `{id, name, rarity, price, contents:[{kind,id|amount}...]}`。「ドパガキセット！」「かわいいセット！」「初心者セット！」を含む。
 - `CPU_CHARS`(100): `{id, name, icon, level(強さ数値), tier:"やさしい"|"ふつう"|"つよい"|"鬼"|"不可能" 等, speed, skill}`。全員強さが少しずつ違い、ふつう〜不可能が90人。
@@ -117,7 +117,7 @@ WebAudio合成のみ（外部ファイルなし）。
 ### window.BB_ENGINE（public/js/engine.js）
 - 盤面: 8x8、セルは0=空、1..9=色index+1。
 - `createBoard()`, `canPlace(board, shape, x, y)`, `place(board, shape, x, y, color)` → `{board, clearedLines, clearedCells, allClear}`, `anyPlaceable(board, pieces)`, `findPlacements(...)`。
-- `dealTray(board, rng)`: 超簡単な計画配布。全消し可能な組み合わせがあればそれを配る。なければ最もラインが消えて盤面が綺麗になる組み合わせをシミュレーションで選ぶ。39形状全部が候補。約5トレイに1回、2個を計画外ピースにする（盤面がきつくても）。救済交換なし。
+- `dealTray(board, rng)`: 超簡単な計画配布。全消し可能な組み合わせがあればそれを配る。なければ最もラインが消えて盤面が綺麗になる組み合わせをシミュレーションで選ぶ。37形状全部が候補。約5トレイに1回、2個を計画外ピースにする（盤面がきつくても）。救済交換なし。
 - スコア計算: 配置マス数 + ライン消去ボーナス × コンボ倍率（詳細はapp側と整合）。
 - 描画部品: `renderBoard(el, board, opts)`, ブロック描画は「平らな面＋4辺の台形ベベル（上最明・下最暗）・小さい角丸」をCSS/SVGで再現。`pieceElement(shape, color, cellSize)`。
 

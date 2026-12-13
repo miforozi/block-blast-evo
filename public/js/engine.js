@@ -315,7 +315,7 @@
   /*    同じトレイばかりにならないようにする。                           */
   /*  - 約5トレイに1回、2個を計画外のランダム形状に差し替える            */
   /*    （盤面がきつくても。救済交換はしない）。                         */
-  /*  - 候補は全39形状。計画外ピースは全形状から一様に選ぶので、         */
+  /*  - 候補は全37形状。計画外ピースは全形状から一様に選ぶので、         */
   /*    どの形状も必ず出現しうる。                                       */
   /* ------------------------------------------------------------------ */
 
@@ -735,13 +735,240 @@
 
   var clipSeq = 0;
 
+  /* ================================================================== */
+  /* スキン質感エフェクト                                                */
+  /* ================================================================== */
+
+  var currentSkin = 'skin_classic';
+  function setSkin(id) { currentSkin = String(id || 'skin_classic'); }
+  function getSkin() { return currentSkin; }
+
+  function skinFx(id) {
+    var d = getData();
+    var map = d && d.SKIN_FX;
+    if (map && map[id]) return map[id];
+    if (map && map.skin_classic) return map.skin_classic;
+    return { fam: 'classic', a: '#ffffff', b: '#9fd8ff', glow: 'rgba(140,200,255,.35)' };
+  }
+
+  // 4方向に伸びるキラメキ（星形）のパス。r は半径。
+  function sparklePath(x, y, r) {
+    var k = Math.round(r * 0.22 * 10) / 10;
+    return 'M' + x + ' ' + (y - r)
+      + 'L' + (x + k) + ' ' + (y - k) + 'L' + (x + r) + ' ' + y
+      + 'L' + (x + k) + ' ' + (y + k) + 'L' + x + ' ' + (y + r)
+      + 'L' + (x - k) + ' ' + (y + k) + 'L' + (x - r) + ' ' + y
+      + 'L' + (x - k) + ' ' + (y - k) + 'Z';
+  }
+
   /*
-   * blockHTML(colorIdx, size?, palette?) -> SVG文字列
-   * 本家風ブロック: 平らな面＋4辺の台形ベベル（上=最明、下=最暗、左右=中間）、
-   * 小さい角丸。size は px（省略時は 100%）。
-   * palette は9色hex配列（スキン用）。省略時は BB_DATA.COLORS。
+   * skinLayers(fam, a, b, gid) -> SVG文字列
+   * ブロック面の上に重ねる質感レイヤー。<defs> を含む場合がある。
+   * gid は呼び出しごとに一意な接頭辞（グラデーションIDの衝突防止）。
    */
-  function blockHTML(colorIdx, size, palette) {
+  function skinLayers(fam, a, b, gid) {
+    var g;
+    switch (fam) {
+      case 'crystal':
+        g = '<linearGradient id="' + gid + 'c" x1="0" y1="0" x2="1" y2="1">'
+          + '<stop offset="0" stop-color="#ffffff" stop-opacity=".92"/>'
+          + '<stop offset=".42" stop-color="' + a + '" stop-opacity=".28"/>'
+          + '<stop offset="1" stop-color="' + b + '" stop-opacity=".08"/></linearGradient>';
+        return '<defs>' + g + '</defs>'
+          + '<polygon points="18,18 50,50 82,18" fill="url(#' + gid + 'c)" opacity=".5"/>'
+          + '<polygon points="0,0 46,0 18,18" fill="#fff" opacity=".5"/>'
+          + '<path d="M18 18 50 50 82 82" stroke="#fff" stroke-opacity=".5" stroke-width="2" fill="none"/>'
+          + '<path d="M82 18 50 50 18 82" stroke="' + b + '" stroke-opacity=".45" stroke-width="1.6" fill="none"/>'
+          + '<path d="M12 30 30 12" stroke="#fff" stroke-width="4" stroke-opacity=".35" stroke-linecap="round"/>'
+          + '<path d="' + sparklePath(72, 28, 9) + '" fill="#fff" opacity=".85"/>'
+          + '<path d="' + sparklePath(30, 74, 6) + '" fill="#fff" opacity=".6"/>';
+      case 'neon':
+        g = '<linearGradient id="' + gid + 'n" x1="0" y1="0" x2="0" y2="1">'
+          + '<stop offset="0" stop-color="' + a + '" stop-opacity=".5"/>'
+          + '<stop offset=".5" stop-color="' + a + '" stop-opacity="0"/>'
+          + '<stop offset="1" stop-color="' + b + '" stop-opacity=".45"/></linearGradient>';
+        return '<defs>' + g + '</defs>'
+          + '<rect x="0" y="0" width="100" height="100" fill="url(#' + gid + 'n)" opacity=".7"/>'
+          + '<path d="M30 14v72M70 14v72M14 30h72M14 70h72" stroke="' + a + '" stroke-width="1.6" stroke-opacity=".6"/>'
+          + '<circle cx="30" cy="30" r="3.2" fill="' + a + '"/>'
+          + '<circle cx="70" cy="70" r="3.2" fill="' + b + '"/>'
+          + '<circle cx="30" cy="70" r="2.2" fill="' + b + '" opacity=".9"/>'
+          + '<circle cx="70" cy="30" r="2.2" fill="' + a + '" opacity=".9"/>'
+          + '<rect x="2" y="2" width="96" height="96" rx="14" fill="none" stroke="' + a + '" stroke-width="2" stroke-opacity=".8"/>'
+          + '<path d="' + sparklePath(20, 20, 6) + '" fill="#fff" opacity=".8"/>';
+      case 'gold':
+        g = '<linearGradient id="' + gid + 'g" x1="0" y1="0" x2="1" y2="1">'
+          + '<stop offset="0" stop-color="#fffdf0" stop-opacity=".95"/>'
+          + '<stop offset=".22" stop-color="' + a + '" stop-opacity=".5"/>'
+          + '<stop offset=".5" stop-color="' + b + '" stop-opacity=".14"/>'
+          + '<stop offset=".74" stop-color="#fff" stop-opacity=".6"/>'
+          + '<stop offset="1" stop-color="' + b + '" stop-opacity=".32"/></linearGradient>';
+        return '<defs>' + g + '</defs>'
+          + '<rect width="100" height="100" fill="url(#' + gid + 'g)" opacity=".62"/>'
+          + '<polygon points="10,0 32,0 18,100 -2,100" fill="#fff" opacity=".22"/>'
+          + '<polygon points="46,0 56,0 42,100 32,100" fill="#fff" opacity=".16"/>'
+          + '<circle cx="78" cy="20" r="1.8" fill="#fff" opacity=".7"/>'
+          + '<circle cx="24" cy="64" r="1.5" fill="#fff" opacity=".55"/>'
+          + '<circle cx="66" cy="82" r="1.4" fill="#fff" opacity=".5"/>'
+          + '<path d="' + sparklePath(74, 26, 9) + '" fill="#fff" opacity=".9"/>';
+      case 'jelly':
+        g = '<radialGradient id="' + gid + 'j" cx=".35" cy=".28" r=".6">'
+          + '<stop offset="0" stop-color="#fff" stop-opacity=".78"/>'
+          + '<stop offset=".55" stop-color="' + a + '" stop-opacity=".26"/>'
+          + '<stop offset="1" stop-color="' + b + '" stop-opacity="0"/></radialGradient>';
+        return '<defs>' + g + '</defs>'
+          + '<rect width="100" height="100" fill="url(#' + gid + 'j)"/>'
+          + '<ellipse cx="36" cy="23" rx="24" ry="9.5" transform="rotate(-18 36 23)" fill="#fff" opacity=".58"/>'
+          + '<circle cx="73" cy="34" r="4" fill="#fff" opacity=".42"/>'
+          + '<circle cx="66" cy="76" r="3" fill="#fff" opacity=".34"/>'
+          + '<circle cx="24" cy="68" r="2.4" fill="#fff" opacity=".3"/>'
+          + '<rect x="0" y="76" width="100" height="24" fill="' + b + '" opacity=".16"/>';
+      case 'cosmic':
+        g = '<radialGradient id="' + gid + 's" cx=".34" cy=".34" r=".75">'
+          + '<stop offset="0" stop-color="' + a + '" stop-opacity=".55"/>'
+          + '<stop offset=".55" stop-color="' + b + '" stop-opacity=".24"/>'
+          + '<stop offset="1" stop-color="#0a0620" stop-opacity=".55"/></radialGradient>';
+        return '<defs>' + g + '</defs>'
+          + '<rect width="100" height="100" fill="url(#' + gid + 's)"/>'
+          + '<path d="M8 80C34 64 58 42 92 16" stroke="' + a + '" stroke-width="3" stroke-opacity=".3" fill="none" stroke-linecap="round"/>'
+          + '<circle cx="22" cy="26" r="1.3" fill="#fff" opacity=".95"/>'
+          + '<circle cx="56" cy="18" r="1" fill="#fff" opacity=".8"/>'
+          + '<circle cx="80" cy="46" r="1.2" fill="#fff" opacity=".85"/>'
+          + '<circle cx="34" cy="58" r=".9" fill="#fff" opacity=".7"/>'
+          + '<circle cx="66" cy="72" r="1.1" fill="#fff" opacity=".8"/>'
+          + '<path d="' + sparklePath(70, 30, 8) + '" fill="#fff" opacity=".9"/>';
+      case 'washi':
+        g = '<linearGradient id="' + gid + 'w" x1="0" y1="0" x2="0" y2="1">'
+          + '<stop offset="0" stop-color="#fff" stop-opacity=".2"/>'
+          + '<stop offset=".5" stop-color="#fff" stop-opacity="0"/>'
+          + '<stop offset="1" stop-color="' + b + '" stop-opacity=".16"/></linearGradient>';
+        return '<defs>' + g + '</defs>'
+          + '<rect width="100" height="100" fill="url(#' + gid + 'w)"/>'
+          + '<path d="M14 24h18M44 20h12M62 34h20M20 52h22M50 60h18M28 78h26" stroke="' + a + '" stroke-width="1.2" stroke-opacity=".26"/>'
+          + '<path d="M10 42h10M70 46h14M40 86h14" stroke="' + b + '" stroke-width="1" stroke-opacity=".22"/>'
+          + '<circle cx="30" cy="36" r="1.2" fill="#fff" opacity=".32"/>'
+          + '<circle cx="68" cy="68" r="1" fill="#fff" opacity=".26"/>';
+      case 'obsidian':
+        g = '<linearGradient id="' + gid + 'o" x1="0" y1="0" x2="1" y2="1">'
+          + '<stop offset="0" stop-color="#000" stop-opacity=".5"/>'
+          + '<stop offset=".5" stop-color="' + a + '" stop-opacity=".1"/>'
+          + '<stop offset="1" stop-color="#000" stop-opacity=".55"/></linearGradient>';
+        return '<defs>' + g + '</defs>'
+          + '<rect width="100" height="100" fill="url(#' + gid + 'o)"/>'
+          + '<path d="M6 6 50 50 6 94" stroke="' + a + '" stroke-width="2" stroke-opacity=".85" fill="none"/>'
+          + '<path d="M94 6 50 50 94 94" stroke="' + b + '" stroke-width="1.4" stroke-opacity=".5" fill="none"/>'
+          + '<path d="M16 16 34 34" stroke="#fff" stroke-width="5" stroke-opacity=".22" stroke-linecap="round"/>'
+          + '<path d="' + sparklePath(76, 26, 6) + '" fill="' + a + '" opacity=".9"/>';
+      case 'holo':
+        g = '<linearGradient id="' + gid + 'h" x1="0" y1="0" x2="1" y2="1">'
+          + '<stop offset="0" stop-color="#ff7ad9" stop-opacity=".55"/>'
+          + '<stop offset=".25" stop-color="#ffe98a" stop-opacity=".45"/>'
+          + '<stop offset=".5" stop-color="#7df0ff" stop-opacity=".5"/>'
+          + '<stop offset=".75" stop-color="#a7ff9e" stop-opacity=".4"/>'
+          + '<stop offset="1" stop-color="' + a + '" stop-opacity=".5"/></linearGradient>';
+        return '<defs>' + g + '</defs>'
+          + '<rect width="100" height="100" fill="url(#' + gid + 'h)" opacity=".55"/>'
+          + '<polygon points="0,60 40,0 58,0 12,100 0,100" fill="#fff" opacity=".28"/>'
+          + '<polygon points="52,0 64,0 28,100 16,100" fill="#fff" opacity=".18"/>'
+          + '<polygon points="80,0 92,0 64,100 52,100" fill="#fff" opacity=".12"/>'
+          + '<path d="' + sparklePath(74, 26, 7) + '" fill="#fff" opacity=".85"/>';
+      case 'aqua':
+        g = '<linearGradient id="' + gid + 'a" x1="0" y1="0" x2="0" y2="1">'
+          + '<stop offset="0" stop-color="' + a + '" stop-opacity=".45"/>'
+          + '<stop offset=".6" stop-color="' + b + '" stop-opacity=".14"/>'
+          + '<stop offset="1" stop-color="#023a5a" stop-opacity=".35"/></linearGradient>';
+        return '<defs>' + g + '</defs>'
+          + '<rect width="100" height="100" fill="url(#' + gid + 'a)"/>'
+          + '<path d="M-4 30c18-11 32 11 50 0s32 11 58 0" stroke="#fff" stroke-width="2.4" stroke-opacity=".3" fill="none"/>'
+          + '<path d="M-4 58c18-11 32 11 50 0s32 11 58 0" stroke="#fff" stroke-width="2" stroke-opacity=".2" fill="none"/>'
+          + '<path d="M-4 84c18-11 32 11 50 0s32 11 58 0" stroke="#fff" stroke-width="1.8" stroke-opacity=".15" fill="none"/>'
+          + '<circle cx="66" cy="22" r="3" fill="#fff" opacity=".35"/>'
+          + '<circle cx="30" cy="72" r="2.2" fill="#fff" opacity=".3"/>'
+          + '<circle cx="78" cy="64" r="1.6" fill="#fff" opacity=".3"/>';
+      case 'soft':
+        g = '<radialGradient id="' + gid + 'f" cx=".38" cy=".3" r=".62">'
+          + '<stop offset="0" stop-color="#fff" stop-opacity=".5"/>'
+          + '<stop offset="1" stop-color="' + b + '" stop-opacity="0"/></radialGradient>';
+        return '<defs>' + g + '</defs>'
+          + '<rect width="100" height="100" fill="url(#' + gid + 'f)"/>'
+          + '<ellipse cx="38" cy="26" rx="26" ry="12" transform="rotate(-16 38 26)" fill="#fff" opacity=".24"/>'
+          + '<circle cx="24" cy="62" r="1.6" fill="#fff" opacity=".2"/>'
+          + '<circle cx="72" cy="38" r="1.4" fill="#fff" opacity=".18"/>'
+          + '<circle cx="58" cy="76" r="1.8" fill="#fff" opacity=".16"/>'
+          + '<rect width="100" height="100" fill="' + b + '" opacity=".07"/>';
+      case 'arcane':
+        g = '<radialGradient id="' + gid + 'm" cx=".5" cy=".5" r=".7">'
+          + '<stop offset="0" stop-color="' + a + '" stop-opacity=".6"/>'
+          + '<stop offset=".6" stop-color="' + b + '" stop-opacity=".16"/>'
+          + '<stop offset="1" stop-color="#1a0b3a" stop-opacity=".3"/></radialGradient>';
+        return '<defs>' + g + '</defs>'
+          + '<rect width="100" height="100" fill="url(#' + gid + 'm)"/>'
+          + '<circle cx="50" cy="50" r="27" fill="none" stroke="' + a + '" stroke-width="1.6" stroke-opacity=".5"/>'
+          + '<path d="M50 22 58 46 82 50 58 54 50 78 42 54 18 50 42 46z" fill="' + b + '" opacity=".32"/>'
+          + '<path d="' + sparklePath(50, 50, 9) + '" fill="#fff" opacity=".8"/>'
+          + '<circle cx="22" cy="24" r="1.4" fill="#fff" opacity=".8"/>'
+          + '<circle cx="78" cy="76" r="1.2" fill="#fff" opacity=".7"/>';
+      case 'scale':
+        g = '<linearGradient id="' + gid + 'q" x1="0" y1="0" x2="0" y2="1">'
+          + '<stop offset="0" stop-color="' + a + '" stop-opacity=".4"/>'
+          + '<stop offset="1" stop-color="' + b + '" stop-opacity=".25"/></linearGradient>';
+        return '<defs>' + g + '</defs>'
+          + '<rect width="100" height="100" fill="url(#' + gid + 'q)"/>'
+          + '<path d="M0 34c0 9 7 16 16 16s16-7 16-16" stroke="' + a + '" stroke-width="2" stroke-opacity=".55" fill="none"/>'
+          + '<path d="M34 34c0 9 7 16 16 16s16-7 16-16" stroke="' + a + '" stroke-width="2" stroke-opacity=".55" fill="none"/>'
+          + '<path d="M68 34c0 9 7 16 16 16s16-7 16-16" stroke="' + a + '" stroke-width="2" stroke-opacity=".55" fill="none"/>'
+          + '<path d="M-16 66c0 9 7 16 16 16s16-7 16-16M18 66c0 9 7 16 16 16s16-7 16-16M52 66c0 9 7 16 16 16s16-7 16-16M86 66c0 9 7 16 16 16s16-7 16-16" stroke="' + b + '" stroke-width="1.8" stroke-opacity=".45" fill="none"/>'
+          + '<path d="M12 20 22 28" stroke="#fff" stroke-width="3" stroke-opacity=".25" stroke-linecap="round"/>';
+      case 'radiant':
+        g = '<radialGradient id="' + gid + 'r" cx=".5" cy=".46" r=".62">'
+          + '<stop offset="0" stop-color="#fff" stop-opacity=".8"/>'
+          + '<stop offset=".5" stop-color="' + a + '" stop-opacity=".26"/>'
+          + '<stop offset="1" stop-color="' + b + '" stop-opacity=".1"/></radialGradient>';
+        return '<defs>' + g + '</defs>'
+          + '<rect width="100" height="100" fill="url(#' + gid + 'r)"/>'
+          + '<path d="M50 8v22M50 70v22M8 50h22M70 50h22M20 20l14 14M66 66l14 14M80 20 66 34M34 66 20 80" stroke="#fff" stroke-width="2" stroke-opacity=".35"/>'
+          + '<circle cx="50" cy="50" r="13" fill="#fff" opacity=".3"/>'
+          + '<path d="' + sparklePath(50, 50, 10) + '" fill="#fff" opacity=".95"/>';
+      case 'ember':
+        g = '<radialGradient id="' + gid + 'e" cx=".5" cy=".88" r=".85">'
+          + '<stop offset="0" stop-color="' + a + '" stop-opacity=".85"/>'
+          + '<stop offset=".5" stop-color="' + b + '" stop-opacity=".45"/>'
+          + '<stop offset="1" stop-color="#2a0600" stop-opacity=".35"/></radialGradient>';
+        return '<defs>' + g + '</defs>'
+          + '<rect width="100" height="100" fill="url(#' + gid + 'e)"/>'
+          + '<path d="M50 58c8 8 12 12 12 18a12 12 0 0 1-24 0c0-6 4-10 12-18z" fill="#fff" opacity=".22"/>'
+          + '<circle cx="30" cy="34" r="1.8" fill="' + a + '" opacity=".9"/>'
+          + '<circle cx="70" cy="26" r="1.3" fill="' + a + '" opacity=".8"/>'
+          + '<circle cx="78" cy="52" r="1.6" fill="' + b + '" opacity=".8"/>'
+          + '<circle cx="22" cy="58" r="1.2" fill="' + b + '" opacity=".7"/>'
+          + '<path d="' + sparklePath(64, 34, 7) + '" fill="#fff" opacity=".85"/>';
+      case 'aurora':
+        g = '<linearGradient id="' + gid + 'u" x1="0" y1="0" x2="0" y2="1">'
+          + '<stop offset="0" stop-color="' + a + '" stop-opacity=".55"/>'
+          + '<stop offset=".35" stop-color="#fff" stop-opacity=".2"/>'
+          + '<stop offset=".65" stop-color="' + b + '" stop-opacity=".45"/>'
+          + '<stop offset="1" stop-color="' + a + '" stop-opacity=".3"/></linearGradient>';
+        return '<defs>' + g + '</defs>'
+          + '<rect width="100" height="100" fill="url(#' + gid + 'u)" opacity=".8"/>'
+          + '<path d="M-4 30c20 18 30-18 50 0s30 18 58 0" stroke="#fff" stroke-width="4" stroke-opacity=".3" fill="none"/>'
+          + '<path d="M-4 56c20 18 30-18 50 0s30 18 58 0" stroke="' + a + '" stroke-width="3.4" stroke-opacity=".25" fill="none"/>'
+          + '<path d="M-4 82c20 18 30-18 50 0s30 18 58 0" stroke="' + b + '" stroke-width="3" stroke-opacity=".22" fill="none"/>'
+          + '<circle cx="24" cy="18" r="1.2" fill="#fff" opacity=".85"/>'
+          + '<circle cx="74" cy="70" r="1.4" fill="#fff" opacity=".8"/>';
+      default:
+        return '';
+    }
+  }
+
+  /*
+   * blockHTML(colorIdx, size?, palette?, skinId?) -> SVG文字列
+   * 本家風ブロック: 平らな面＋4辺の台形ベベル（上=最明、下=最暗、左右=中間）、
+   * 小さい角丸。その上にスキン固有の質感（ファセット／ネオン／金粉／
+   * ゼリー光沢／星屑／和紙／黒曜エッジ／ホログラム…）を重ねる。
+   * size は px（省略時は 100%）。palette は9色hex配列（スキン用）。
+   * skinId を省くと BB_ENGINE.setSkin() で設定中のスキンを使う。
+   */
+  function blockHTML(colorIdx, size, palette, skinId) {
     var colors = getColors(palette);
     var base = colors[((colorIdx | 0) % colors.length + colors.length) % colors.length];
     var top = shadeColor(base, 0.45);
@@ -749,6 +976,13 @@
     var right = shadeColor(base, -0.18);
     var bottom = shadeColor(base, -0.38);
     var clipId = 'bbclip' + (++clipSeq);
+    var fx = skinFx(skinId || currentSkin);
+    var extra = skinLayers(fx.fam, fx.a || '#ffffff', fx.b || '#9fd8ff', 'bbg' + clipSeq);
+    var edge = (fx.fam === 'neon' || fx.fam === 'obsidian' || fx.fam === 'arcane' || fx.fam === 'aurora')
+      ? '<rect x="1" y="1" width="98" height="98" rx="14" fill="none" stroke="' + (fx.a || '#fff') + '"'
+        + ' stroke-width="2.4" stroke-opacity=".55"/>'
+      : '<rect x="1" y="1" width="98" height="98" rx="14" fill="none"'
+        + ' stroke="rgba(0,0,0,0.22)" stroke-width="2"/>';
     var dim = (typeof size === 'number' && size > 0)
       ? ' width="' + size + '" height="' + size + '"'
       : ' width="100%" height="100%"';
@@ -764,18 +998,18 @@
       + '<polygon points="100,0 100,100 82,82 82,18" fill="' + right + '"/>'
       + '<rect x="18" y="18" width="64" height="64" fill="' + base + '"/>'
       + '<rect x="18" y="18" width="64" height="64" fill="rgba(255,255,255,0.08)"/>'
+      + extra
       + '</g>'
-      + '<rect x="1" y="1" width="98" height="98" rx="14" fill="none"'
-      + ' stroke="rgba(0,0,0,0.22)" stroke-width="2"/>'
+      + edge
       + '</svg>';
   }
 
-  function blockElement(colorIdx, size, palette) {
+  function blockElement(colorIdx, size, palette, skinId) {
     var el = document.createElement('div');
     el.className = 'bb-block';
     el.style.width = size + 'px';
     el.style.height = size + 'px';
-    el.innerHTML = blockHTML(colorIdx, size, palette);
+    el.innerHTML = blockHTML(colorIdx, size, palette, skinId);
     return el;
   }
 
@@ -810,7 +1044,7 @@
       cell.style.top = (c[1] * cellSize + gap / 2) + 'px';
       cell.style.width = (cellSize - gap) + 'px';
       cell.style.height = (cellSize - gap) + 'px';
-      cell.innerHTML = blockHTML(colorIdx, null, opts.palette);
+      cell.innerHTML = blockHTML(colorIdx, null, opts.palette, opts.skin);
       el.appendChild(cell);
     });
     return el;
@@ -893,13 +1127,14 @@
     }
 
     var paletteKey = palette.join(',');
+    var skinId = opts.skin || currentSkin;
     for (var j = 0; j < CELLS; j++) {
       var x = j % SIZE, y = Math.floor(j / SIZE);
       var value = board ? (board[j] | 0) : 0;
       var isGhost = !!ghostSet[j] && value === 0;
       var highlighted = !!(hlRows[y] || hlCols[x]);
       var sig = value + '|' + (isGhost ? ghostColor + (ghostValid ? 'v' : 'x') : '-')
-        + '|' + (highlighted ? 'h' : '-') + '|' + paletteKey + '|' + emptyColor;
+        + '|' + (highlighted ? 'h' : '-') + '|' + paletteKey + '|' + emptyColor + '|' + skinId;
       if (el._bbSigs[j] === sig) continue;
       el._bbSigs[j] = sig;
       var cellEl = el._bbCells[j];
@@ -912,7 +1147,7 @@
         cellEl.style.boxShadow = highlighted
           ? '0 0 0 2px rgba(255,255,255,0.9), 0 0 12px rgba(255,255,255,0.7)'
           : '';
-        cellEl.innerHTML = blockHTML(value - 1, null, palette);
+        cellEl.innerHTML = blockHTML(value - 1, null, palette, skinId);
       } else if (isGhost) {
         cellEl.style.background = highlighted
           ? 'rgba(255,255,255,0.35)' : emptyColor;
@@ -921,7 +1156,7 @@
         cellEl.innerHTML = '<div style="position:absolute;inset:0;opacity:'
           + (ghostValid ? '0.55' : '0.35') + ';'
           + (ghostValid ? '' : 'filter:grayscale(0.8) sepia(1) hue-rotate(-40deg);')
-          + '">' + blockHTML(ghostColor, null, palette) + '</div>';
+          + '">' + blockHTML(ghostColor, null, palette, skinId) + '</div>';
       } else {
         cellEl.style.background = highlighted
           ? 'rgba(255,255,255,0.38)' : emptyColor;
@@ -1159,9 +1394,12 @@
     scoreFor: scoreFor,
     scoreBreakdown: scoreBreakdown,
     shadeColor: shadeColor,
-    blockHTML: blockHTML,
     blockElement: blockElement,
     pieceElement: pieceElement,
+    blockHTML: blockHTML,
+    setSkin: setSkin,
+    getSkin: getSkin,
+    skinFx: skinFx,
     renderBoard: renderBoard,
     burst: burst,
     confetti: confetti,

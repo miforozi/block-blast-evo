@@ -21,8 +21,9 @@
   // 標準的な排出ウェイト（通常ガチャ相当。バナー個別の rates が優先）
   var RARITY_WEIGHTS = { N: 40, R: 40, SR: 16, SSR: 4, UR: 0 };
 
-  // ---------- 形状 39種（プラス/十字型は含めない） ----------
+  // ---------- 形状 37種（本家Block Blast準拠・プラス/十字型は含めない） ----------
   // cells は [x, y]（x=列, y=行）。全て 8x8 盤面に収まる。
+  // 架空の5マス大T・5マス階段は廃止し、4マスL/J字は回転4方向＋反転4方向の計8種を完備。
   function sh(id, cells) { return { id: id, cells: cells }; }
   var SHAPES = [
     sh('single', [[0, 0]]),                                                        // 1: 1マス
@@ -48,29 +49,26 @@
     sh('bigL_b', [[0, 0], [1, 0], [2, 0], [0, 1], [0, 2]]),                        // 19
     sh('bigL_c', [[0, 0], [1, 0], [2, 0], [2, 1], [2, 2]]),                        // 20
     sh('bigL_d', [[2, 0], [2, 1], [0, 2], [1, 2], [2, 2]]),                        // 21
-    // 中L（3+1）4方向
+    // 中L（3+1・テトリスL）4方向
     sh('midL_a', [[0, 0], [0, 1], [0, 2], [1, 2]]),                                // 22
-    sh('midL_b', [[0, 0], [1, 0], [2, 0], [0, 1]]),                                // 23
-    sh('midL_c', [[0, 0], [1, 0], [2, 0], [2, 1]]),                                // 24
-    sh('midL_d', [[0, 0], [1, 0], [1, 1], [1, 2]]),                                // 25
+    sh('midL_b', [[0, 1], [1, 1], [2, 0], [2, 1]]),                                // 23
+    sh('midL_c', [[0, 0], [1, 0], [1, 1], [1, 2]]),                                // 24
+    sh('midL_d', [[0, 0], [0, 1], [1, 0], [2, 0]]),                                // 25
+    // 中J（3+1・テトリスJ／Lの左右反転）4方向
+    sh('midJ_a', [[0, 0], [1, 0], [2, 0], [2, 1]]),                                // 26
+    sh('midJ_b', [[0, 0], [0, 1], [0, 2], [1, 0]]),                                // 27
+    sh('midJ_c', [[0, 0], [0, 1], [1, 1], [2, 1]]),                                // 28
+    sh('midJ_d', [[0, 2], [1, 0], [1, 1], [1, 2]]),                                // 29
     // T字（4マス）4方向
-    sh('tee_a', [[0, 0], [1, 0], [2, 0], [1, 1]]),                                 // 26: 下向き
-    sh('tee_b', [[1, 0], [0, 1], [1, 1], [2, 1]]),                                 // 27: 上向き
-    sh('tee_c', [[0, 0], [0, 1], [1, 1], [0, 2]]),                                 // 28: 右向き
-    sh('tee_d', [[1, 0], [0, 1], [1, 1], [1, 2]]),                                 // 29: 左向き
-    // 階段・ジグザグ 4方向
-    sh('zig_h_a', [[1, 0], [2, 0], [0, 1], [1, 1]]),                               // 30: S横
-    sh('zig_h_b', [[0, 0], [1, 0], [1, 1], [2, 1]]),                               // 31: Z横
-    sh('zig_v_a', [[0, 0], [0, 1], [1, 1], [1, 2]]),                               // 32: S縦
-    sh('zig_v_b', [[1, 0], [0, 1], [1, 1], [0, 2]]),                               // 33: Z縦
-    // 大T（5マス）4方向 ※プラス型ではない（腕が1本欠けている）
-    sh('bigT_a', [[0, 0], [1, 0], [2, 0], [1, 1], [1, 2]]),                        // 34
-    sh('bigT_b', [[1, 0], [1, 1], [0, 2], [1, 2], [2, 2]]),                        // 35
-    sh('bigT_c', [[0, 0], [0, 1], [1, 1], [2, 1], [0, 2]]),                        // 36
-    sh('bigT_d', [[2, 0], [0, 1], [1, 1], [2, 1], [2, 2]]),                        // 37
-    // 階段（5マス）2方向
-    sh('stair_a', [[0, 2], [0, 1], [1, 1], [1, 0], [2, 0]]),                       // 38: 右上がり
-    sh('stair_b', [[0, 0], [0, 1], [1, 1], [1, 2], [2, 2]])                        // 39: 右下がり
+    sh('tee_a', [[0, 0], [1, 0], [2, 0], [1, 1]]),                                 // 30: 下向き
+    sh('tee_b', [[1, 0], [0, 1], [1, 1], [2, 1]]),                                 // 31: 上向き
+    sh('tee_c', [[0, 0], [0, 1], [1, 1], [0, 2]]),                                 // 32: 右向き
+    sh('tee_d', [[1, 0], [0, 1], [1, 1], [1, 2]]),                                 // 33: 左向き
+    // S字・Z字（4マス）4方向
+    sh('zig_h_a', [[1, 0], [2, 0], [0, 1], [1, 1]]),                               // 34: S横
+    sh('zig_h_b', [[0, 0], [1, 0], [1, 1], [2, 1]]),                               // 35: Z横
+    sh('zig_v_a', [[0, 0], [0, 1], [1, 1], [1, 2]]),                               // 36: S縦
+    sh('zig_v_b', [[1, 0], [0, 1], [1, 1], [0, 2]])                                // 37: Z縦
   ];
   SHAPES.forEach(function (s) {
     var mx = 0, my = 0;
@@ -120,6 +118,41 @@
     skin('skin_gacha_aurora', 'オーロラ', 'UR', null, 'ガチャ限定。極地の光のカーテン。', 'comet', 'exp_up', 0.25, 'ratio', '装備中経験値+25%', ['#69f0ae', '#7e57c2']),
     skin('skin_gacha_god', 'かみのブロック', 'UR', null, 'ガチャ限定。神々しく輝く伝説のブロック。', 'sparkle', 'score_up', 0.30, 'ratio', '装備中スコア+30%', ['#ffffff', '#ffd54f'])
   ];
+
+  // ---------- スキン質感エフェクト定義（25スキン） ----------
+  // fam: engine.js の blockHTML が描き分ける質感ファミリー
+  //   classic / crystal / neon / gold / jelly / cosmic / washi / obsidian /
+  //   holo / aqua / soft / arcane / scale / radiant / ember / aurora
+  // a / b: アクセント2色（ハイライト・影・グロー用） / glow: 盤面・トレイの周囲光
+  var SKIN_FX = {
+    skin_classic:      { fam: 'classic',  a: '#ffffff', b: '#8fd0ff', glow: 'rgba(120,190,255,.35)' },
+    skin_candy:        { fam: 'jelly',    a: '#ffb3dd', b: '#ffe27a', glow: 'rgba(255,140,200,.45)' },
+    skin_soda:         { fam: 'jelly',    a: '#a8f7ff', b: '#b6ffcf', glow: 'rgba(90,230,255,.48)' },
+    skin_forest:       { fam: 'washi',    a: '#a8e89a', b: '#c8a97e', glow: 'rgba(120,200,120,.32)' },
+    skin_sunset:       { fam: 'holo',     a: '#ffb36b', b: '#ff7ab8', glow: 'rgba(255,140,90,.45)' },
+    skin_ocean:        { fam: 'aqua',     a: '#a8ecff', b: '#4fc3f7', glow: 'rgba(80,200,240,.48)' },
+    skin_sakura:       { fam: 'washi',    a: '#ffc2d8', b: '#f48fb1', glow: 'rgba(255,170,200,.40)' },
+    skin_cat:          { fam: 'soft',     a: '#ffd9a8', b: '#b98a5e', glow: 'rgba(255,200,150,.38)' },
+    skin_panda:        { fam: 'soft',     a: '#ffffff', b: '#5a5a5a', glow: 'rgba(255,255,255,.32)' },
+    skin_robot:        { fam: 'neon',     a: '#6fe7ff', b: '#4f8cff', glow: 'rgba(90,200,255,.58)' },
+    skin_ninja:        { fam: 'obsidian', a: '#ff5a5a', b: '#7df0ff', glow: 'rgba(255,90,90,.40)' },
+    skin_wizard:       { fam: 'arcane',   a: '#c9a2ff', b: '#ffe06a', glow: 'rgba(170,120,255,.55)' },
+    skin_dragon:       { fam: 'scale',    a: '#ffb03a', b: '#e2402a', glow: 'rgba(255,110,50,.50)' },
+    skin_pirate:       { fam: 'gold',     a: '#ffe27a', b: '#b07a2a', glow: 'rgba(255,200,80,.45)' },
+    skin_galaxy:       { fam: 'cosmic',   a: '#c9a2ff', b: '#ff7ad9', glow: 'rgba(150,90,255,.55)' },
+    skin_angel:        { fam: 'radiant',  a: '#ffffff', b: '#ffe98a', glow: 'rgba(255,245,190,.58)' },
+    skin_demon:        { fam: 'obsidian', a: '#ff4a3a', b: '#b14cff', glow: 'rgba(255,60,50,.48)' },
+    skin_rainbow:      { fam: 'holo',     a: '#ff7ad9', b: '#7df0ff', glow: 'rgba(255,150,255,.52)' },
+    skin_gold:         { fam: 'gold',     a: '#fff3a8', b: '#c98a12', glow: 'rgba(255,215,90,.62)' },
+    skin_crystal:      { fam: 'crystal',  a: '#d8fbff', b: '#57d7f2', glow: 'rgba(130,235,255,.62)' },
+    skin_phoenix:      { fam: 'ember',    a: '#ffca5a', b: '#ff5a2a', glow: 'rgba(255,120,50,.60)' },
+    skin_cosmos:       { fam: 'cosmic',   a: '#ffd54f', b: '#7a5cff', glow: 'rgba(120,90,255,.62)' },
+    skin_gacha_star:   { fam: 'cosmic',   a: '#fff59d', b: '#6fa8ff', glow: 'rgba(255,240,150,.58)' },
+    skin_gacha_aurora: { fam: 'aurora',   a: '#69f0ae', b: '#b388ff', glow: 'rgba(110,240,190,.55)' },
+    skin_gacha_god:    { fam: 'crystal',  a: '#fff8c8', b: '#ffd54f', glow: 'rgba(255,235,140,.70)' }
+  };
+  SKINS.forEach(function (s) { s.fx = SKIN_FX[s.id] || SKIN_FX.skin_classic; });
+  function skinFxOf(id) { return SKIN_FX[id] || SKIN_FX.skin_classic; }
 
   // ---------- 背景 19種 ----------
   function bg(id, name, rarity, price, desc, icon, gradient, dark) {
@@ -239,15 +272,21 @@
     sfx('sfx_gacha_god', '神の音', 'UR', null, 'ガチャ限定。天から響く神の音。', 'sparkle', 'god')
   ];
 
-  // ---------- アイコン 7種 ----------
+  // ---------- アイコン 12種（ブロックパズルテーマ。にこにこ廃止） ----------
+  // すべて icons.js のブロック／クリスタル／ジュエル系SVGに紐づく。
   var ICONS = [
-    it('icon_smile', 'にこにこ', 'N', C(200), '基本のにこにこアイコン。', { icon: 'smile' }),
-    it('icon_cat', 'ねこ', 'N', C(500), 'かわいい猫アイコン。', { icon: 'cat' }),
-    it('icon_panda', 'ぱんだ', 'R', C(1000), 'もふもふパンダ。', { icon: 'panda' }),
-    it('icon_dragon', 'ドラゴン', 'SR', G(35), '強そうなドラゴン。', { icon: 'dragon' }),
-    it('icon_crown', '王冠', 'SR', G(50), '王様の証の王冠。', { icon: 'crown' }),
-    it('icon_star', 'スター', 'SSR', G(85), '輝くスターアイコン。', { icon: 'star' }),
-    it('icon_gacha_diamond', 'ダイヤモンド', 'UR', null, 'ガチャ限定。まばゆいダイヤ。', { icon: 'gem' })
+    it('icon_block_classic', 'クラシックブロック', 'N', C(200), '本家を思わせる立体温キューブ。最初から使える。', { icon: 'cube_classic' }),
+    it('icon_blocks_trio', 'ブロックトレイ', 'N', C(500), 'ピースが並ぶトレイアイコン。', { icon: 'three_blocks' }),
+    it('icon_gem_cube', 'ジェムキューブ', 'N', C(800), '宝石を削り出した六面体。', { icon: 'cube_gem' }),
+    it('icon_crystal_block', 'クリスタルブロック', 'R', C(1200), '透き通る水晶のブロック。', { icon: 'cube_crystal' }),
+    it('icon_gold_block', 'ゴールドブロック', 'R', C(1500), '純金を鋳込んだような重厚ブロック。', { icon: 'cube_gold' }),
+    it('icon_puzzle_piece', 'パズルピース', 'R', C(1000), 'かみ合うパズルピース。', { icon: 'puzzle' }),
+    it('icon_galaxy_drop', 'ギャラクシードロップ', 'SR', G(35), '星雲を閉じ込めた雫型ジェム。', { icon: 'drop_galaxy' }),
+    it('icon_crown_block', '王冠ブロック', 'SR', G(50), '王冠を戴いた格上のブロック。', { icon: 'cube_crown' }),
+    it('icon_prism_block', 'プリズムブロック', 'SSR', G(85), '光を七色に分ける虹彩キューブ。', { icon: 'cube_prism' }),
+    it('icon_obsidian_block', '黒曜ブロック', 'SSR', G(95), '黒曜石の鋭いエッジが光る。', { icon: 'cube_obsidian' }),
+    it('icon_star_block', 'スターブロック', 'UR', null, 'ガチャ限定。星を宿した伝説のブロック。', { icon: 'block_star' }),
+    it('icon_rainbow_shard', 'レインボーシャード', 'UR', null, 'ガチャ限定。虹色に砕けたかけら。', { icon: 'shard_rainbow' })
   ];
 
   // ---------- アイコンフレーム 7種 ----------
@@ -327,7 +366,7 @@
     { kind: 'font', key: 'FONTS', label: 'フォント', icon: 'font', items: FONTS },
     { kind: 'bgm', key: 'BGMS', label: 'BGM', icon: 'music', items: BGMS },
     { kind: 'sfx', key: 'SFXS', label: '効果音', icon: 'sound', items: SFXS },
-    { kind: 'icon', key: 'ICONS', label: 'アイコン', icon: 'smile', items: ICONS },
+    { kind: 'icon', key: 'ICONS', label: 'アイコン', icon: 'cube_classic', items: ICONS },
     { kind: 'frame', key: 'FRAMES', label: 'フレーム', icon: 'frame', items: FRAMES },
     { kind: 'nameplate', key: 'NAMEPLATES', label: 'ネームプレート', icon: 'tag', items: NAMEPLATES },
     { kind: 'effect', key: 'EFFECTS', label: 'エフェクト', icon: 'sparkle', items: EFFECTS },
@@ -483,7 +522,7 @@
     '絶対神ピヨ','絶対神もち','絶対神ぷに','絶対神ころ','絶対神ふわ','絶対神まる','絶対神ブラスト∞'
   ];
   var CPU_ICONS = [
-    'egg','smile','heart','smile','heart','sparkle','moon','star','sun','snow',
+    'cube_classic','cube_gem','cube_gold','cube_crystal','three_blocks','cube_prism','moon','star','sun','snow',
     'brick','hammer','backpack','gamepad','people','drink','people','bolt','drink','cart',
     'puzzle','heart','map','gamepad','trophy','chart','puzzle','people','gamepad','book',
     'book','book','candy','leaf','medal','swords','target','flame','sparkle','wizard',
@@ -987,7 +1026,7 @@
   var DEFAULT_EQUIPMENT = {
     skin: 'skin_classic', background: 'bg_classic_blue', title: 'title_beginner',
     font: 'font_mplus_rounded', bgm: 'bgm_pop', sfx: 'sfx_gun',
-    icon: 'icon_smile', frame: 'frame_simple', nameplate: 'plate_simple',
+    icon: 'icon_block_classic', frame: 'frame_simple', nameplate: 'plate_simple',
     effect: 'effect_sparkle', boardframe: 'boardframe_classic'
   };
 
@@ -1001,6 +1040,7 @@
     RARITIES: RARITIES, RARITY_ORDER: RARITY_ORDER, RARITY_LABELS: RARITY_LABELS,
     RARITY_COLORS: RARITY_COLORS, RARITY_WEIGHTS: RARITY_WEIGHTS, rarityWeights: RARITY_WEIGHTS,
     SKINS: SKINS, BACKGROUNDS: BACKGROUNDS, TITLES: TITLES, FONTS: FONTS,
+    SKIN_FX: SKIN_FX, skinFxOf: skinFxOf,
     BGMS: BGMS, SFXS: SFXS, ICONS: ICONS, FRAMES: FRAMES, NAMEPLATES: NAMEPLATES,
     EFFECTS: EFFECTS, BOARDFRAMES: BOARDFRAMES, ITEMS: ITEMS,
     CATALOGS: CATALOGS, CATALOG_BY_KIND: CATALOG_BY_KIND,

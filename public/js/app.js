@@ -52,7 +52,7 @@ var CATS = [
  { key: 'font', label: 'フォント', data: 'FONTS', ico: 'font'},
  { key: 'bgm', label: 'BGM', data: 'BGMS', ico: 'music'},
  { key: 'sfx', label: '効果音', data: 'SFXS', ico: 'sound'},
- { key: 'icon', label: 'アイコン', data: 'ICONS', ico: 'smile'},
+ { key: 'icon', label: 'アイコン', data: 'ICONS', ico: 'cube_classic'},
  { key: 'frame', label: 'フレーム', data: 'FRAMES', ico: 'frame'},
  { key: 'nameplate', label: 'ネームプレート', data: 'NAMEPLATES', ico: 'tag'},
  { key: 'effect', label: 'エフェクト', data: 'EFFECTS', ico: 'effect'},
@@ -392,6 +392,40 @@ function applyEquipped() {
  applyFont();
  applyBackground();
  applyAudioSettings();
+ syncSkinEngine();
+}
+/* ---- スキンの質感（画像効果）まわり ---- */
+var SKIN_FX_LABELS = {
+ classic: '本家フラット', crystal: 'クリスタルファセット', neon: 'ネオン回路',
+ gold: 'メタリックゴールド', jelly: 'ゼリーグロス', cosmic: '星雲・星屑',
+ washi: '和紙マット', obsidian: '黒曜エッジ発光', holo: 'ホログラムシマー',
+ aqua: '水面コースティック', soft: 'しっとりマット', arcane: '魔法のルーン',
+ scale: '竜鑑スケイル', radiant: '光輪の輝き', ember: '炎の残り火', aurora: 'オーロラ光帯'
+};
+function equippedSkinId() {
+ var s = (typeof P !== 'undefined' && P) ? equippedItem('skin') : null;
+ return s ? String(s.id) : 'skin_classic';
+}
+function skinFxOfItem(item) {
+ var map = D.SKIN_FX || {};
+ return (item && map[item.id]) || (item && item.fx) || map.skin_classic || { fam: 'classic', glow: 'rgba(120,190,255,.35)' };
+}
+function equippedSkinFx() { var s = (typeof P !== 'undefined' && P) ? equippedItem('skin') : null; return skinFxOfItem(s); }
+function skinFxLabel(item) { var f = skinFxOfItem(item); return SKIN_FX_LABELS[f.fam] || ''; }
+function skinEffectClass(item) {
+ var id = typeof item === 'string' ? item : (item && item.id);
+ var f = skinFxOfItem(typeof item === 'string' ? { id: item } : item);
+ return ' skin-effect-'+ id +' skin-fx-'+ f.fam;
+}
+function syncSkinEngine() {
+ var id = equippedSkinId();
+ var fx = equippedSkinFx();
+ if (E && typeof E.setSkin === 'function') E.setSkin(id);
+ try {
+  document.body.setAttribute('data-skin', id);
+  document.body.setAttribute('data-fx', fx.fam);
+  document.body.style.setProperty('--skin-glow', fx.glow || 'rgba(120,190,255,.35)');
+ } catch (e) { /* noop */ }
 }
 /* スキンの見た目（パレット）と特殊効果 */
 function hexToRgb(hex) {
@@ -469,6 +503,7 @@ function skinPalette9(item) {
  return out2;
 }
 function skinPalette() {
+ syncSkinEngine();
  var skin = equippedItem('skin');
  /* クラシックは「本家そのままのカラフルブロック」なので既定の9色のまま */
  if (skin && String(skin.id) === 'skin_classic') return COLORS.slice(0, 9);
@@ -1034,6 +1069,7 @@ function show(next, params) {
    if (target) target.scrollIntoView({ block: 'start', behavior: 'smooth' });
   }, 60);
  }
+ syncSkinEngine();
  if (next === 'play') afterRenderPlay();
  if (next === 'shop') afterRenderShop();
 }
@@ -1080,7 +1116,7 @@ function playerCardHTML(compact) {
  }
  var need = expForLevel(P.level);
  return '<div class="player-card" data-tour="player">'+
-  '<div class="avatar" style="'+ esc(frameStyle) + '">'+ ico(icon ? (icon.icon || 'cube') : 'cube', 52) + '</div>'+
+  '<div class="avatar" style="'+ esc(frameStyle) + '">'+ ico(icon ? (icon.icon || 'cube_classic') : 'cube_classic', 52) + '</div>'+
   '<div class="player-main">'+
    '<div class="player-name-row"><span class="player-name" style="'+ esc(plateStyle + ';color:'+ plateTxt.color + ';text-shadow:'+ plateTxt.shadow) + '">'+ esc(P.name) + '</span>'+
    (title ? '<span class="player-title">'+ esc(title.name) + '</span>': '') + '</div>'+
@@ -1150,13 +1186,15 @@ function previewHTML(cat, item, big) {
  var grad = RARITY_GRAD[rarityOf(item)];
  if (cat === 'skin') {
   var cols = skinPalette9(item);
+  var fxd = skinFxOfItem(item);
   var cells = '';
   var shapeCells = [[0, 0], [1, 0], [2, 0], [0, 1], [1, 1], [1, 2]];
   shapeCells.forEach(function (c, i) {
-   cells += '<span class="blk" style="position:absolute;left:'+ (c[0] * 26) + 'px;top:'+ (c[1] * 26) + 'px;width:24px;height:24px;--c:'+ esc(cols[i % cols.length]) + '"></span>';
+   var svg = (E && typeof E.blockHTML === 'function') ? E.blockHTML(i, 24, cols, item.id) : '';
+   cells += '<span class="blk-svg" style="position:absolute;left:'+ (c[0] * 26) + 'px;top:'+ (c[1] * 26) + 'px;width:24px;height:24px">'+ svg + '</span>';
   });
   var strip = cols.slice(0, 9).map(function (c) { return '<i style="background:'+ esc(c) + '"></i>'; }).join('');
-  return '<div class="'+ cls + ' skin-preview" style="background:'+ grad + '"><span style="position:relative;width:78px;height:78px;display:block">'+ cells + '</span><span class="skin-strip">'+ strip + '</span></div>';
+  return '<div class="'+ cls + ' skin-preview'+ skinEffectClass(item) +'" data-fx="'+ fxd.fam +'" style="background:'+ grad +';--skin-glow:'+ esc(fxd.glow) +'"><span style="position:relative;width:78px;height:78px;display:block">'+ cells + '</span><span class="skin-strip">'+ strip + '</span></div>';
  }
  if (cat === 'background') {
   var bg = item.css || item.gradient || item.background || item.color || item.bg || grad;
@@ -1168,7 +1206,7 @@ function previewHTML(cat, item, big) {
   return '<div class="'+ cls + '" style="background:'+ grad + ';font-family:\''+ esc(fam) + '\',sans-serif;font-size:'+ (big ? 40 : 27) + 'px;font-weight:900;color:#fff;text-shadow:0 2px 5px rgba(0,0,0,.45)">あA<br><span style="font-size:.52em">ブロックブラスト 12345</span></div>';
  }
  if (cat === 'icon') {
-  return '<div class="'+ cls + '" style="background:'+ grad + '">'+ ico(item.icon || 'smile', big ? 64 : 46) + '</div>';
+  return '<div class="'+ cls + '" style="background:'+ grad + '">'+ ico(item.icon || 'cube_classic', big ? 64 : 46) + '</div>';
  }
  if (cat === 'title') {
   return '<div class="'+ cls + '" style="background:'+ grad + ';font-size:'+ (big ? 25 : 17) + 'px;font-weight:800;color:#fff;padding:8px;text-align:center;line-height:1.4">'+ esc(item.name) + '</div>';
@@ -1555,7 +1593,8 @@ function enginePlace(board, piece, gx, gy, sim) {
 /* 描画: BB_ENGINE.renderBoard に統一（おじゃまも灰色ベベルで描く） */
 function ownBoardHTML(board) {
  var palette = boardPalette();
- var html = '<div class="board-grid">';
+ var fxNow = equippedSkinFx();
+ var html = '<div class="board-grid'+ skinEffectClass(equippedSkinId()) +'" data-fx="'+ fxNow.fam +'">';
  for (var i = 0; i < 64; i++) {
   var v = board[i];
   if (v === JUNK) html += '<div class="cell filled junk" data-i="'+ i + '"></div>';
@@ -1586,7 +1625,7 @@ function renderBoardInto(el, board, mini) {
     resetBoardEl(el);
     el.dataset.renderMode = 'engine';
    }
-   E.renderBoard(el, board.slice(), { mini: !!mini, palette: palette });
+   E.renderBoard(el, board.slice(), { mini: !!mini, palette: palette, skin: equippedSkinId() });
    if (el.children.length > 0) return;
    resetBoardEl(el);
    el.dataset.renderMode = 'own';
@@ -1614,6 +1653,9 @@ function ownPieceEl(piece, cell) {
   b.style.width = (cell - 2) + 'px';
   b.style.height = (cell - 2) + 'px';
   b.style.setProperty('--c', palette[(piece.color - 1) % 9]);
+  if (E && typeof E.blockHTML === 'function') {
+   b.innerHTML = E.blockHTML(piece.color - 1, Math.max(8, cell - 2), palette, equippedSkinId());
+  }
   el.appendChild(b);
  });
  return el;
@@ -1621,7 +1663,7 @@ function ownPieceEl(piece, cell) {
 function pieceEl(piece, cell) {
  if (typeof E.pieceElement === 'function') {
   try {
-   var el = E.pieceElement(piece.shape, piece.color - 1, cell, { palette: skinPalette() }); /* colorIdx 0始まり */
+   var el = E.pieceElement(piece.shape, piece.color - 1, cell, { palette: skinPalette(), skin: equippedSkinId() }); /* colorIdx 0始まり */
    if (el && el.nodeType === 1) return el;
   } catch (e) { /* fallthrough */ }
  }
@@ -1632,7 +1674,7 @@ function pieceEl(piece, cell) {
 var G = null; /* 現在の対局 */
 function newSide(name, icon, mods) {
  return {
-  name: name, icon: icon || 'smile',
+  name: name, icon: icon || 'cube_classic',
   board: emptyBoard(), tray: null, score: 0, combo: 0, grace: 3,
   hp: 100 + (mods ? mods.maxHpBonus : 0), maxHp: 100 + (mods ? mods.maxHpBonus : 0),
   guard: mods ? mods.guard : 0, pendingJunk: 0
@@ -1644,7 +1686,7 @@ function startGame(mode, opts) {
  var mods = skinMods(fair);
  G = {
   mode: mode, fair: fair, mods: mods, over: false, paused: false, finished: false,
-  me: newSide(P.name, (equippedItem('icon') || {}).icon || 'smile', mods),
+  me: newSide(P.name, (equippedItem('icon') || {}).icon || 'cube_classic', mods),
   opp: null, linesTotal: 0, placements: 0, bestComboRun: 0, clearsTotal: 0,
   startAt: Date.now(), usedRevive: false, scoreBoost: 1, comboProtect: false,
   targeting: null, stage: opts.stage || null, timeLeft: mode === 'time'? 120 : null,
@@ -1814,13 +1856,16 @@ function renderPlayScreen() {
  html += '</div>';
  html += '<div id="targetBanner"></div>';
  html += '<div class="play-main">';
- html += '<div class="board-wrap" id="boardWrap" style="'+ esc(bfStyle) + '">'+
+ var fxNow = equippedSkinFx();
+ var skinCls = skinEffectClass(equippedSkinId());
+ html += '<div class="board-wrap'+ skinCls +'" id="boardWrap" data-fx="'+ fxNow.fam +'" style="'+ esc(bfStyle) +';--skin-glow:'+ esc(fxNow.glow) +'">'+
   (G.mode === 'local' ? '<div class="board-tag" id="boardTag"></div>' : '') +
   '<div id="board"></div><div class="ghost-layer" id="ghostLayer"></div><div class="fx-layer" id="fxLayer"></div></div>';
+
  html += '</div>';
  if (versus) html += '<div class="battle-log" id="battleLog"></div>';
  html += '<aside class="board-side" id="boardSide" style="display:none"></aside>';
- html += '<div class="tray" id="tray"></div>';
+ html += '<div class="tray'+ skinCls +'" id="tray" data-fx="'+ fxNow.fam +'" style="--skin-glow:'+ esc(fxNow.glow) +'"></div>';
  html += '<div class="drag-hint">ドラッグで置く／タップで選んで盤面タップでもOK</div>';
  html += '<div class="item-bar" id="itemBar"></div>';
  html += '</div>';
@@ -3851,10 +3896,12 @@ function costHTML(cost) {
 function pickupPreviewHTML(found) {
  var cat = found.cat, item = found.item, r = rarityOf(item);
  if (cat === 'skin') {
-  /* 2×3の6マスを、そのスキンの9色パレットで塗って「盤面っぽく」見せる */
+  /* 2×3の6マスを、そのスキンの9色パレット＋質感で「盤面っぽく」見せる */
   var cols = skinPalette9(item);
-  return '<div class="pk-blocks pk-grid6">'+ [0, 1, 2, 3, 4, 5].map(function (i) {
-   return '<i style="--c:'+ esc(cols[i % cols.length]) + '"></i>';
+  var fxd = skinFxOfItem(item);
+  return '<div class="pk-blocks pk-grid6'+ skinEffectClass(item) +'" data-fx="'+ fxd.fam +'" style="--skin-glow:'+ esc(fxd.glow) +'">'+ [0, 1, 2, 3, 4, 5].map(function (i) {
+   var svg = (E && typeof E.blockHTML === 'function') ? E.blockHTML(i, null, cols, item.id) : '';
+   return '<i style="--c:'+ esc(cols[i % cols.length]) + '">'+ svg + '</i>';
   }).join('') + '</div>';
  }
  if (cat === 'background') {
@@ -4240,6 +4287,17 @@ function showGachaResults(banner, count, results, newEquips) {
 function previewIconOnly(cat, item) {
  if (!item) return ico('gift', 44);
  if (cat === 'item') return itemIcon(item, 46);
+ if (cat === 'skin') {
+  var cols = skinPalette9(item);
+  var fxd = skinFxOfItem(item);
+  var cells = [[0, 0], [1, 0], [0, 1], [1, 1]];
+  var s0 = '';
+  cells.forEach(function (c, i) {
+   var svg = (E && typeof E.blockHTML === 'function') ? E.blockHTML(i, 26, cols, item.id) : '';
+   s0 += '<span style="position:absolute;left:'+ (c[0] * 28) + 'px;top:'+ (c[1] * 28) + 'px;width:26px;height:26px">'+ svg + '</span>';
+  });
+  return '<span class="gacha-skin-prev'+ skinEffectClass(item) +'" data-fx="'+ fxd.fam +'">'+ s0 + '</span>';
+ }
  if (cat === 'font') { loadGoogleFont(item); return '<span style="font-family:\''+ esc(fontFamilyOf(item) || 'sans-serif') + '\',sans-serif;font-size:30px;font-weight:900">あA</span>'; }
  if (item.icon && ICO_NAMES.indexOf(item.icon) >= 0) return ico(item.icon, 46);
  return ico(CAT_BY_KEY[cat] ? CAT_BY_KEY[cat].ico : 'gift', 46);
@@ -4450,13 +4508,19 @@ function skinTryOn(id) {
  var item = itemById('skin', id);
  if (!item) return;
  var cols = skinPalette9(item);
+ var fxd = skinFxOfItem(item);
  var owned = isOwned('skin', id);
  var equipped = String(P.equipped.skin) === String(id);
  openModal('<h2>試着プレビュー</h2>'+
   '<p class="center" style="font-weight:900;font-size:19px;margin-bottom:10px">'+ esc(item.name) + '　'+ rarityBadge(item) + '</p>'+
-  '<div class="try-board">'+ cols.map(function (c) { return '<i style="--c:'+ esc(c) + '"></i>'; }).join('') + '</div>'+
+  '<div class="try-board skin-effect-anim'+ skinEffectClass(item) +'" data-fx="'+ fxd.fam +'" style="--skin-glow:'+ esc(fxd.glow) +'">'+
+   cols.map(function (c, i) {
+    var svg = (E && typeof E.blockHTML === 'function') ? E.blockHTML(i, null, cols, item.id) : '';
+    return '<i style="--c:'+ esc(c) + '">'+ svg + '</i>';
+   }).join('') + '</div>'+
+  '<p class="try-fx-label">質感：'+ esc(skinFxLabel(item)) + '</p>'+
   '<p class="try-effect">'+ esc(skinEffectText(item) || '') + '</p>'+
-  '<p class="center muted" style="font-weight:800;line-height:1.65">このスキンを装備すると、盤面とピースがこの9色になります。</p>'+
+  '<p class="center muted" style="font-weight:800;line-height:1.65">このスキンを装備すると、盤面とピースがこの9色＋'+ esc(skinFxLabel(item)) + 'の質感になります。ドラッグ中やトレイでも同じ見た目だよ。</p>'+
   '<div class="actions">'+
   (owned && !equipped ? '<button class="btn green" data-act="skin-try-equip" data-arg="'+ esc(id) + '">このスキンを装備する</button>'
    : (equipped ? '<button class="btn" disabled>装備中</button>' : '<button class="btn" data-act="shop-buy" data-arg="skin:'+ esc(id) + '">買って使う</button>')) +
@@ -4642,7 +4706,7 @@ function cpuLeagueEntries() {
  var league = cpuChars().map(function (c) {
   return { cpu: c, name: c.name, icon: c.icon, rating: 965 + c.no * 4, me: false };
  });
- league.push({ cpu: null, name: P.name + '（あなた）', icon: (equippedItem('icon') || {}).icon || 'smile', rating: P.rating, me: true });
+ league.push({ cpu: null, name: P.name + '（あなた）', icon: (equippedItem('icon') || {}).icon || 'cube_classic', rating: P.rating, me: true });
  league.sort(function (a, b) { return b.rating - a.rating || a.name.localeCompare(b.name); });
  return league;
 }
