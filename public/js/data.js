@@ -449,7 +449,7 @@
     frameLike('boardframe_emerald', 'エメラルド', 'SR', G(45), '深緑の宝石フレーム。', 'gem_emerald', '#2ee08b', '4px solid #2ee08b', { gradient: 'linear-gradient(160deg,#042a1c,#0f6b45)', glow: '#2ee08b', fxClass: 'fx-shimmer' }),
     frameLike('boardframe_star', '星屑', 'SR', G(50), '星屑が散らばる盤面フレーム。', 'star_nova', '#ffe066', '4px solid #ffe066', { gradient: 'radial-gradient(circle at 30% 25%,#1b2a6b,#0a0f2e)', glow: '#ffe066', fxClass: 'fx-stars' }),
     frameLike('boardframe_dark', '漆黒', 'SR', G(48), '黒く光る硬質なフレーム。', 'moon', '#241a3a', '4px solid #241a3a', { gradient: 'radial-gradient(circle at 50% 40%,#2b1d4a,#0a0714)', glow: '#7c4dff', fxClass: 'fx-dark' }),
-    frameLike('boardframe_aurora', 'オーロラ', 'SSR', G(88), '極光が映える娜かなフレーム。', 'aurora', '#69f0ae', '4px solid #69f0ae', { gradient: 'linear-gradient(140deg,#0b3d2e,#1d7a6b,#4a2b7a)', glow: '#69f0ae', fxClass: 'fx-aurora' }),
+    frameLike('boardframe_aurora', 'オーロラ', 'SSR', G(88), '極光が映える華やかなフレーム。', 'aurora', '#69f0ae', '4px solid #69f0ae', { gradient: 'linear-gradient(140deg,#0b3d2e,#1d7a6b,#4a2b7a)', glow: '#69f0ae', fxClass: 'fx-aurora' }),
     frameLike('boardframe_blaze', '業火', 'SSR', G(92), '盤面の周りが燃える。', 'flame', '#ff5a1f', '4px solid #ff5a1f', { gradient: 'linear-gradient(160deg,#4a0c00,#ff5a1f)', glow: '#ff5a1f', fxClass: 'fx-flame' }),
     frameLike('boardframe_frost', '氷河', 'SSR', G(90), '冷気が漂う氷のフレーム。', 'ice', '#a5f3ff', '4px solid #a5f3ff', { gradient: 'linear-gradient(160deg,#0a2740,#a5f3ff)', glow: '#a5f3ff', fxClass: 'fx-ice' }),
     frameLike('boardframe_hologram', 'ホログラム', 'SSR', G(95), '七色に変わる未来的なフレーム。', 'prism', '#b388ff', '4px solid #b388ff', { gradient: 'linear-gradient(140deg,#b388ff,#4dd0e1,#ff80ab)', glow: '#b388ff', fxClass: 'fx-holo' }),

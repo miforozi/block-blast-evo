@@ -3986,7 +3986,7 @@ function gachaHunt(catKey, id) {
   '<div class="center" style="font-weight:900;font-size:19px;margin-top:8px">'+ esc(item.name) + '　'+ rarityBadge(item) + '</div>' +
   (item.desc ? '<p class="center muted" style="margin-top:7px;line-height:1.6">'+ esc(item.desc) + '</p>' : '') +
   '<div class="gacha-src-box"><div class="gsb-title">入手できるガチャ</div>'+
-  (names ? '<p class="gsb-line">'+ esc(names) + ' の限定アイテムだよ</p>'
+  (names ? '<p class="gsb-line">'+ esc(names) + ' で手に入るアイテムだよ</p>'
          : '<p class="gsb-line">ガチャでしか手に入らないアイテムだよ</p>') +
   (labels ? '<p class="gsb-line dim">現在の状態：'+ esc(labels) + '</p>' : '') +
   (open.length ? '' : '<p class="gsb-line dim">今は開催外だから、開催されたらこの画面から一番出やすいガチャへ直接飛べるよ。</p>') +
@@ -4384,7 +4384,7 @@ function gachaPerformance(results, onDone) {
  var shards = '';
  for (var si = 0; si < 18; si++) {
   var sa = (si / 18) * 360 + (Math.random() * 12 - 6);
-  shards += '<i style="--sa:'+ sa.toFixed(0) + 'deg;--sr:'+ (90 + Math.random() * 120).toFixed(0) + 'px;--sd:'+
+  shards += '<i style="--sa:'+ sa.toFixed(0) + 'deg;--sr:'+ (140 + Math.random() * 180).toFixed(0) + 'px;--sd:'+
    (Math.random() * 0.18).toFixed(2) + 's;--ss:'+ (0.7 + Math.random() * 0.7).toFixed(2) + '"></i>';
  }
 
