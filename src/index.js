@@ -6,6 +6,7 @@
 // 楽観ロック＋リトライで行うため、両者の同時攻撃も両方適用される。
 
 const ROOM_TTL_MS = 30 * 60 * 1000; // ルーム失効: 最終更新から30分
+const TRANSFER_TTL_MS = 5 * 60 * 1000; // 引き継ぎコード有効期限: 5分
 const PROFILE_MAX_BYTES = 200 * 1024; // プロフィールJSON上限 200KB
 const BODY_MAX_BYTES = 512 * 1024;
 const SMALL_BODY_MAX_BYTES = 64 * 1024;
@@ -225,24 +226,31 @@ async function handleSaveProfile(env, request) {
 }
 
 async function handleTransfer(env, request) {
+  await ensureTransferTable(env);
   const body = await readJsonBody(request);
-  if (typeof body.code !== "string") {
+  const code = normalizeTicketCode(typeof body.code === "string" ? body.code : "");
+  if (!code) {
     return errorResponse(400, "codeが不正です");
   }
-  let code = body.code.trim().toUpperCase();
-  // "XXXXXXXX" 形式で入力されたら BB-XXXX-XXXX に補完する
-  if (/^[A-Z0-9]{8}$/.test(code)) {
-    code = "BB-" + code.slice(0, 4) + "-" + code.slice(4);
-  }
-  if (!/^BB-[A-Z0-9]{4}-[A-Z0-9]{4}$/.test(code)) {
-    return errorResponse(400, "codeが不正です");
-  }
+  const now = Date.now();
   const row = await env.DB.prepare(
-    "SELECT player_id, transfer_code, data, updated_at FROM profiles WHERE transfer_code = ?"
+    "SELECT code, player_id, data, expires_at, consumed FROM transfer_tickets WHERE code = ?"
   )
     .bind(code)
     .first();
-  if (!row) return errorResponse(404, "引き継ぎコードが見つかりません");
+  if (!row) return errorResponse(404, "コードが見つかりません（期限切れかも）");
+  if (row.consumed) return errorResponse(409, "このコードはもう使われています");
+  if (row.expires_at <= now) {
+    await env.DB.prepare("DELETE FROM transfer_tickets WHERE code = ?").bind(code).run();
+    return errorResponse(410, "コードの有効期限が切れました");
+  }
+  // 消費は条件付きUPDATEで1回だけ成立させる（同時に使われても二重に渡さない）
+  const consumed = await env.DB.prepare(
+    "UPDATE transfer_tickets SET consumed = 1, consumed_at = ? WHERE code = ? AND consumed = 0 AND expires_at > ?"
+  )
+    .bind(now, code, now)
+    .run();
+  if (changesOf(consumed) === 0) return errorResponse(409, "このコードはもう使われています");
   let profile = null;
   try {
     profile = JSON.parse(row.data);
@@ -253,8 +261,103 @@ async function handleTransfer(env, request) {
     ok: true,
     playerId: row.player_id,
     profile,
-    transferCode: row.transfer_code,
+    transferCode: code,
   });
+}
+
+// --------------------------------------------------- transfer tickets
+// 5分だけ有効なワンタイム引き継ぎコード。
+// 発行時にスナップショットを保存し、使われたら consumed=1 にする。
+// 発行した端末は status を見て、使われたことを知ったら自分のデータを消す。
+
+const TRANSFER_TABLE_SQL =
+  "CREATE TABLE IF NOT EXISTS transfer_tickets (" +
+  "code TEXT PRIMARY KEY, player_id TEXT NOT NULL, token TEXT NOT NULL, " +
+  "data TEXT NOT NULL, created_at INTEGER NOT NULL, expires_at INTEGER NOT NULL, " +
+  "consumed INTEGER NOT NULL DEFAULT 0, consumed_at INTEGER)";
+let transferSchemaReady = false;
+
+async function ensureTransferTable(env) {
+  if (transferSchemaReady) return;
+  await env.DB.prepare(TRANSFER_TABLE_SQL).run();
+  await env.DB.prepare(
+    "CREATE INDEX IF NOT EXISTS idx_transfer_tickets_player ON transfer_tickets(player_id, created_at)"
+  ).run();
+  transferSchemaReady = true;
+}
+
+function normalizeTicketCode(input) {
+  let code = String(input || "").trim().toUpperCase().replace(/\s+/g, "");
+  if (/^[A-Z0-9]{8}$/.test(code)) code = "BB-" + code.slice(0, 4) + "-" + code.slice(4);
+  if (!/^BB-[A-Z0-9]{4}-[A-Z0-9]{4}$/.test(code)) return null;
+  return code;
+}
+
+function validToken(v) {
+  return typeof v === "string" && v.length >= 8 && v.length <= 128 && /^[A-Za-z0-9._-]+$/.test(v);
+}
+
+async function handleTransferIssue(env, request) {
+  await ensureTransferTable(env);
+  const body = await readJsonBody(request, BODY_MAX_BYTES);
+  const playerId = requirePlayerId(body);
+  let serialized = null;
+  if (isPlainObject(body.data)) {
+    serialized = JSON.stringify(body.data);
+    if (byteLength(serialized) > PROFILE_MAX_BYTES) {
+      return errorResponse(413, "プロフィールが大きすぎます");
+    }
+  } else {
+    const existing = await getProfileRow(env, playerId);
+    if (!existing) {
+      return errorResponse(400, "まだサーバーにデータが保存されていません。少し待ってからもう一度お試しください");
+    }
+    serialized = existing.data;
+  }
+  const now = Date.now();
+  const expiresAt = now + TRANSFER_TTL_MS;
+  const token = randomString(28);
+  // 古いチケットを掃除（1日以上前のもの）
+  await env.DB.prepare("DELETE FROM transfer_tickets WHERE expires_at < ?")
+    .bind(now - 24 * 60 * 60 * 1000)
+    .run();
+  for (let attempt = 0; attempt < 8; attempt++) {
+    const code = "BB-" + randomString(4) + "-" + randomString(4);
+    try {
+      await env.DB.prepare(
+        "INSERT INTO transfer_tickets (code, player_id, token, data, created_at, expires_at, consumed) " +
+          "VALUES (?, ?, ?, ?, ?, ?, 0)"
+      )
+        .bind(code, playerId, token, serialized, now, expiresAt)
+        .run();
+      return jsonResponse({ ok: true, code, token, expiresAt, ttlMs: TRANSFER_TTL_MS });
+    } catch (e) {
+      // code衝突なら別コードで再試行
+    }
+  }
+  return errorResponse(409, "コードを発行できませんでした。もう一度お試しください");
+}
+
+async function handleTransferStatus(env, url) {
+  await ensureTransferTable(env);
+  const code = normalizeTicketCode(url.searchParams.get("code") || "");
+  const token = String(url.searchParams.get("token") || "");
+  if (!code) return errorResponse(400, "codeが不正です");
+  const row = await env.DB.prepare(
+    "SELECT code, token, expires_at, consumed FROM transfer_tickets WHERE code = ?"
+  )
+    .bind(code)
+    .first();
+  if (!row || !validToken(token) || row.token !== token) {
+    return jsonResponse({ ok: true, state: "invalid" });
+  }
+  if (row.consumed) {
+    return jsonResponse({ ok: true, state: "consumed", expiresAt: row.expires_at });
+  }
+  if (row.expires_at <= Date.now()) {
+    return jsonResponse({ ok: true, state: "expired", expiresAt: row.expires_at });
+  }
+  return jsonResponse({ ok: true, state: "active", expiresAt: row.expires_at });
 }
 
 // ------------------------------------------------------------------ rooms
@@ -783,8 +886,13 @@ async function handleApi(request, env, url) {
     if (method === "POST") return handleSaveProfile(env, request);
     return errorResponse(405, "メソッドが許可されていません");
   }
+  if (path === "/api/transfer/status") {
+    if (method === "GET") return handleTransferStatus(env, url);
+    return errorResponse(405, "メソッドが許可されていません");
+  }
   const postRoutes = {
     "/api/transfer": handleTransfer,
+    "/api/transfer/issue": handleTransferIssue,
     "/api/room/create": handleRoomCreate,
     "/api/room/join": handleRoomJoin,
     "/api/room/random": handleRoomRandom,

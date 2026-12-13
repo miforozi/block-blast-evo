@@ -1,7 +1,7 @@
 # ブロックブラスト 超絶進化版 — Cloudflare Workers 設定
 # 無料プランでそのまま動きます（有料機能は使っていません）。
 
-name = "block-blast-evo"
+name = "block"
 main = "src/index.js"
 compatibility_date = "2025-01-01"
 

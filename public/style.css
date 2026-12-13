@@ -1897,3 +1897,40 @@ button{min-height:40px}
 .gsb-line.dim{color:rgba(255,255,255,.78);font-size:13.5px;margin-top:4px}
 .gacha-src-line{color:#ffe9a8;font-weight:800}
 .gacha-only-btn{display:inline-flex;align-items:center;justify-content:center;gap:5px}
+
+/* ---------- パニックボタン（右下・ドラッグ移動） ---------- */
+.panic-btn{
+  position:fixed;z-index:120;width:46px;height:46px;border-radius:50%;
+  display:flex;align-items:center;justify-content:center;color:#eaf4ff;
+  background:linear-gradient(160deg,rgba(24,50,96,.94),rgba(11,28,60,.94));
+  border:2.5px solid rgba(150,190,255,.6);
+  box-shadow:0 6px 18px rgba(0,8,30,.5);
+  opacity:.8;transition:opacity .2s,transform .15s;
+  touch-action:none;user-select:none;-webkit-user-select:none;cursor:grab;
+}
+.panic-btn:hover{opacity:1}
+.panic-btn.dragging{opacity:1;transform:scale(1.08);cursor:grabbing}
+.panic-btn svg{pointer-events:none}
+
+/* ---------- 今日は何の日 ---------- */
+.event-theme-chip{
+  display:inline-block;margin-top:5px;padding:3px 10px;border-radius:999px;
+  background:rgba(255,216,61,.2);border:1.5px solid rgba(255,216,61,.7);
+  color:#ffe9a8;font-size:12.5px;font-weight:900;
+}
+
+/* ---------- 引き継ぎコード（5分有効） ---------- */
+.transfer-code{font-size:clamp(20px,5.6vw,30px);letter-spacing:3px}
+.transfer-remain{text-align:center;font-weight:800;color:rgba(255,255,255,.78);margin-top:-2px;font-size:13.5px}
+.transfer-remain b{color:#ffe9a8;font-size:16px;letter-spacing:1px}
+.transfer-expired{font-weight:800;color:#ffb3b3;margin:6px 0 10px;line-height:1.6}
+
+/* ---------- ツアー: パニックボタンの発動キー設定 ---------- */
+.tour-card.tour-red{background:linear-gradient(160deg,#ff6b6b,#c92a2a)}
+.tour-key-box{margin-top:11px;background:rgba(4,16,44,.55);border:2px solid rgba(255,255,255,.3);border-radius:16px;padding:11px 12px}
+.tour-key-now{font-weight:800;font-size:14px;margin-bottom:8px}
+.tour-key-now b{color:#ffe9a8;font-size:17px;letter-spacing:1px}
+.tour-key-btn{width:100%;padding:11px;border-radius:12px;background:#fff;color:#123a77;font-weight:900;font-size:15px}
+.tour-key-btn.waiting,.btn.capturing{animation:pulseKey 1.4s ease-in-out infinite}
+.tour-key-hint{font-size:12.5px;font-weight:800;color:rgba(255,255,255,.88);margin-top:7px;line-height:1.5}
+@keyframes pulseKey{0%,100%{box-shadow:0 0 0 0 rgba(255,216,61,.75)}50%{box-shadow:0 0 0 9px rgba(255,216,61,0)}}
