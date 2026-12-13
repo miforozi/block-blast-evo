@@ -17,6 +17,7 @@ const ACTION_TYPES = new Set([
   "update",
   "attack",
   "consumeJunk",
+  "jam",
   "surrender",
   "rematch",
   "leave",
@@ -597,6 +598,11 @@ function validateActionPayload(type, payload) {
         throw new HttpError(400, key + "が不正です");
       }
     }
+  } else if (type === "jam") {
+    const v = payload.damage;
+    if (v !== undefined && (typeof v !== "number" || !Number.isFinite(v) || v < 0)) {
+      throw new HttpError(400, "damageが不正です");
+    }
   } else if (type === "consumeJunk") {
     const v = payload.count;
     if (v !== undefined && (typeof v !== "number" || !Number.isFinite(v) || v < 0)) {
@@ -676,6 +682,21 @@ async function handleRoomAction(env, request) {
         if (opponent.hp <= 0) {
           state.status = "finished";
           state.winner = role;
+        }
+        consumeSeq();
+        return { kind: "apply", value: { applied: true } };
+      }
+      case "jam": {
+        if (state.status !== "playing") {
+          return { kind: "noop", value: { applied: false } };
+        }
+        const damage = 18;
+        const absorbed = Math.min(me.guard || 0, damage);
+        me.guard = (me.guard || 0) - absorbed;
+        me.hp = Math.max(0, me.hp - (damage - absorbed));
+        if (me.hp <= 0 && opponent) {
+          state.status = "finished";
+          state.winner = opponentRole;
         }
         consumeSeq();
         return { kind: "apply", value: { applied: true } };

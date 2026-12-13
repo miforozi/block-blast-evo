@@ -94,7 +94,7 @@
     });
   }
   var SKINS = [
-    skin('skin_classic', 'クラシック', 'N', C(200), '本家そのままのカラフルブロック。', 'brick', 'score_up', 0.02, 'ratio', '装備中スコア+2%', ['#42a5f5', '#ef5350']),
+    skin('skin_classic', 'クラシック', 'N', C(200), '本家そのままのカラフルブロック。', 'brick', 'score_up', 0.05, 'ratio', '装備中スコア+5%', ['#42a5f5', '#ef5350']),
     skin('skin_candy', 'キャンディ', 'N', C(450), 'あまくてカラフルな飴玉ブロック。', 'candy', 'coin_up', 0.03, 'ratio', '装備中コイン獲得+3%', ['#ec407a', '#ffeb3b']),
     skin('skin_soda', 'ソーダ', 'N', C(450), 'シュワシュワ弾けるソーダ色。', 'drink', 'exp_up', 0.03, 'ratio', '装備中経験値+3%', ['#26c6da', '#66bb6a']),
     skin('skin_forest', 'もりのブロック', 'N', C(600), '森の木と葉っぱのブロック。', 'tree', 'guard', 5, 'hp', '対戦開始時ガード+5', ['#66bb6a', '#8d6e63']),
@@ -132,7 +132,7 @@
     bg('bg_forest', 'もり', 'N', C(500), '緑いっぱいの森。', 'tree', 'linear-gradient(180deg,#a5d6a7,#2e7d32)', false),
     bg('bg_night', 'よぞら', 'R', C(1000), '星が瞬く夜空。', 'moon', 'linear-gradient(180deg,#1a237e,#000000)', true),
     bg('bg_ocean', 'うみ', 'R', C(1100), '透き通る海の中。', 'fish', 'linear-gradient(180deg,#4fc3f7,#01579b)', true),
-    bg('bg_sakura', 'さくら並木', 'R', C(1400), '桜吹雪の並木道。', 'flower', 'linear-gradient(180deg,#fce4ec,#f8bbd0)', false),
+    bg('bg_sakura', '桜の国', 'R', C(1400), '桜吹雪の並木道。', 'flower', 'linear-gradient(180deg,#f48fb1,#f8bbd0 55%,#fce4ec)', false),
     bg('bg_snow', 'ゆきげしき', 'R', C(1400), '真っ白な雪景色。', 'snow', 'linear-gradient(180deg,#eceff1,#b0bec5)', false),
     bg('bg_desert', 'さばく', 'R', C(1500), '砂丘と太陽の砂漠。', 'beach', 'linear-gradient(180deg,#ffe082,#ff9800)', false),
     bg('bg_candy', 'おかしの国', 'SR', G(35), 'キャンディとケーキの国。', 'candy', 'linear-gradient(180deg,#f8bbd0,#ce93d8)', false),
@@ -142,7 +142,7 @@
     bg('bg_underwater', 'しんかい', 'SSR', G(85), '光る魚が泳ぐ深海。', 'fish', 'linear-gradient(180deg,#006064,#000d1a)', true),
     bg('bg_volcano', 'かざん', 'SSR', G(95), 'マグマが流れる火山。', 'volcano', 'linear-gradient(180deg,#4e342e,#bf360c)', true),
     bg('bg_gold_palace', 'きんの宮殿', 'SSR', G(120), '金ぴかの宮殿ホール。', 'castle', 'linear-gradient(180deg,#fff8e1,#ffb300)', false),
-    bg('bg_aurora', 'オーロラの空', 'UR', G(220), 'オーロラが揺れる極地の空。', 'aurora', 'linear-gradient(180deg,#004d40,#311b92)', true),
+    bg('bg_aurora', 'オーロラの空', 'UR', G(220), 'オーロラが揺れる極地の空。', 'aurora', 'linear-gradient(180deg,#00695c,#2e7d32 45%,#69f0ae 75%,#1b5e20)', true),
     bg('bg_gacha_crystal', 'クリスタル洞窟', 'UR', null, 'ガチャ限定。水晶が輝く洞窟。', 'gem', 'linear-gradient(180deg,#80deea,#4527a0)', true),
     bg('bg_gacha_heaven', 'てんごく', 'UR', null, 'ガチャ限定。雲の上の天国。', 'cloud', 'linear-gradient(180deg,#ffffff,#fff9c4)', false)
   ];
@@ -365,7 +365,7 @@
   var SET_GEM = { N: 0, R: 5, SR: 20, SSR: 45, UR: 90 };
   var SET_DEFS = [
     ['set_dopagaki', 'ドパガキセット！', 'SSR', 'ドーパミン全開！派手な演出と大量コインで脳汁ブシャー！'],
-    ['set_kawaii', 'かわいいセット！', 'SR', 'かわいいものでそろえた癒しのセット。'],
+    ['set_kawaii', 'かわいいセット', 'SR', 'かわいいものでそろえた癒しのセット。'],
     ['set_beginner', '初心者セット！', 'N', '始めたばかりの人にぴったりのお得セット。'],
     ['set_oshare', 'おしゃれセット！', 'SR', 'センスが光るおしゃれアイテム詰め合わせ。'],
     ['set_iyashi', 'いやしセット！', 'R', 'ほっとする癒しアイテムのセット。'],
@@ -397,7 +397,7 @@
     ['set_honoo', '炎セット！', 'SR', '燃える炎テーマのセット。'],
     ['set_koori', '氷セット！', 'SR', '凍てつく氷テーマのセット。'],
     ['set_niji', '虹セット！', 'SSR', '虹色に輝くセット。'],
-    ['set_kinpika', '金ぴかセット！', 'UR', '金ぴかの豪華絢爛セット。'],
+    ['set_kinpika', '金ぴかセット', 'UR', '金ぴかの豪華絢爛セット。'],
     ['set_neko', 'ねこセット！', 'R', 'ねこ好きのためのセット。'],
     ['set_panda', 'ぱんだセット！', 'R', 'ぱんだづくしのセット。'],
     ['set_dragon', 'ドラゴンセット！', 'SSR', 'ドラゴンの力を手に入れろ。'],
@@ -412,7 +412,7 @@
     ['set_speed', 'スピードセット！', 'R', 'タイムアタック向けスピードセット。'],
     ['set_combo', 'コンボセット！', 'SR', 'コンボを伸ばすためのセット。'],
     ['set_allclear', '全消しセット！', 'SSR', '全消しを狙う人のためのセット。'],
-    ['set_ouja', '王者セット！', 'UR', '王者の風格、最高級セット。'],
+    ['set_ouja', '皇帝セット', 'UR', '王者の風格、最高級セット。'],
     ['set_legend', '伝説セット！', 'UR', '伝説級のアイテムが詰まったセット。']
   ];
   var SETS = SET_DEFS.map(function (def, idx) {
@@ -458,68 +458,93 @@
   });
 
   // ---------- CPUキャラ 100人 ----------
-  // やさしい10人＋ふつう30人＋つよい30人＋鬼20人＋不可能10人（ふつう〜不可能で90人）
-  // level は全員少しずつ違う強さ数値（1〜100）。speed=1手にかけるms、skill=配置の上手さ0..1。
+  // よわい5・かんたん5・ふつう25・つよい25・げきつよ20・鬼13・不可能7。
+  // No.が上がるほど速く・上手くなり、報酬も増える。
   var CPU_NAMES = [
-    // やさしい (1-10)
-    'ぴよこ', 'もちもちうさぎ', 'のんびりかめ', 'ひよこ大将', 'ふわふわ羊',
-    'おっとりパンダ', 'ねむねむコアラ', 'ちびっこペンギン', 'ほのぼのハムスター', 'ゆっくりナマケモノ',
-    // ふつう (11-40)
-    'ブロック見習い', 'まちの職人', '元気な小学生', '放課後プレイヤー', '近所のお兄さん',
-    'ゲーム好きOL', '休日のお父さん', '部活帰りの高校生', 'カフェ店員', '配達員タロウ',
-    'ブロック部員', 'パズル好き主婦', '電車通勤マン', '週末ゲーマー', '町内会チャンピオン',
-    'そろばん名人', '将棋クラブ員', '囲碁おじいちゃん', 'テトリス老人', 'スマホマスター',
-    'ブロック先生', '塾の講師', '図書館司書', 'パン屋のおばちゃん', '八百屋の大将',
-    '駅前の占い師', '公園の常連', 'ゲーセン通い', '配信者みならい', 'クラスの一番',
-    // つよい (41-70)
-    'ブロック騎士', 'ライン消しの達人', 'コンボマスター', '全消し職人', '盤面の魔術師',
-    'スピードスター', '冷静な戦略家', '読みの天才', 'ブロック剣士', 'パズル王子の弟',
-    '全国大会出場者', 'ランキング常連', 'プロゲーマー見習い', 'eスポーツ選手', 'ブロック博士',
-    '数学オリンピック選手', 'チェスマスター', 'プロ棋士', 'AI研究者', '天才プログラマー',
-    'ブロック忍者', '影の実力者', '無敗の挑戦者', '鉄壁の守護者', '攻撃の鬼才',
-    'ブロック海賊王', '空の覇者', '大地の王者', '海の支配者', '炎の皇帝',
-    // 鬼 (71-90)
-    '鬼ブロック', '赤鬼', '青鬼', '黒鬼', '白鬼',
-    '鬼の頭領', '地獄の門番', '闇の帝王', '破壊神', '絶望の使者',
-    'ブロック魔王', '魔界の王子', '冥界の支配者', '死神', '終焉の騎士',
-    'カオスドラゴン', '古代の巨神', '宇宙の覇者', '銀河皇帝', '次元の支配者',
-    // 不可能 (91-100)
-    '神の右手', '全知全能', 'ブロックの神', '運命そのもの', '宇宙の創造主',
-    '無限の存在', '絶対零度', '光速の思考', '時空の管理者', '不可能を可能にする者'
+    'ぴよまる','もちまる','ぷにまる','ころまる','ふわまる',
+    'まるまる','ねむまる','ちびまる','ほのまる','ゆきまる',
+    'ブロック見習い','まちの職人','元気な小学生','放課後プレイヤー','近所のお兄さん',
+    'ゲーム好きOL','休日のお父さん','部活帰りの高校生','カフェ店員','配達員タロウ',
+    'ブロック部員','パズル好き主婦','電車通勤マン','週末ゲーマー','町内会チャンピオン',
+    'そろばん名人','将棋クラブ員','囲碁おじいちゃん','スマホマスター','ブロック先生',
+    '塾の講師','図書館司書','パン屋のおばちゃん','八百屋の大将','クラスの一番',
+    'ブロック騎士','ライン消しの達人','コンボマスター','全消し職人','盤面の魔術師',
+    'スピードスター','冷静な戦略家','読みの天才','ブロック剣士','パズル王子の弟',
+    '全国大会出場者','ランキング常連','プロゲーマー見習い','eスポーツ選手','ブロック博士',
+    '数学の天才','チェスマスター','プロ棋士','AI研究者','天才プログラマー',
+    'ブロック忍者','影の実力者','無敗の挑戦者','鉄壁の守護者','攻撃の鬼才',
+    'ほのおザウルス','こおりザウルス','いかずちザウルス','どくザウルス','いわザウルス',
+    'うみザウルス','そらザウルス','もりザウルス','すなザウルス','ゆきザウルス',
+    'やみザウルス','ひかりザウルス','ほしザウルス','つきザウルス','たいようザウルス',
+    'あらしザウルス','じしんザウルス','かざんザウルス','こんとんザウルス','かみなりザウルス',
+    'ピヨゴッド','もちゴッド','ぷにゴッド','ころゴッド','ふわゴッド',
+    'まるゴッド','ねむゴッド','ちびゴッド','ほのゴッド','ゆきゴッド',
+    'ほのおゴッド','こおりゴッド','やみゴッド',
+    '絶対神ピヨ','絶対神もち','絶対神ぷに','絶対神ころ','絶対神ふわ','絶対神まる','絶対神ブラスト∞'
   ];
-  var CPU_ICONS = ['egg', 'smile', 'smile', 'egg', 'smile', 'panda', 'smile', 'smile', 'smile', 'smile',
-    'people', 'people', 'people', 'backpack', 'people', 'people', 'people', 'bolt', 'drink', 'cart',
-    'brick', 'puzzle', 'map', 'gamepad', 'trophy', 'chart', 'puzzle', 'people', 'gamepad', 'gamepad',
-    'book', 'book', 'book', 'candy', 'leaf', 'prism', 'tree', 'gamepad', 'play', 'medal',
-    'swords', 'target', 'flame', 'sparkle', 'wizard', 'star', 'bulb', 'bulb', 'sword', 'crown',
-    'medal', 'chart', 'headphone', 'trophy', 'book', 'chart', 'puzzle', 'puzzle', 'robot', 'gear',
-    'ninja', 'moon', 'flame', 'shield', 'bolt', 'flag', 'feather', 'cat', 'fish', 'flame',
-    'ogre', 'ogre', 'ogre', 'devil', 'devil', 'ogre', 'lock', 'moon', 'skull', 'ghost',
-    'devil', 'crown', 'skull', 'skull', 'swords', 'dragon', 'mountain', 'aurora', 'crown', 'tornado',
-    'sparkle', 'prism', 'sparkle', 'dice', 'comet', 'aurora', 'ice', 'bolt', 'hourglass', 'star'];
+  var CPU_ICONS = [
+    'egg','smile','heart','smile','heart','sparkle','moon','star','sun','snow',
+    'brick','hammer','backpack','gamepad','people','drink','people','bolt','drink','cart',
+    'puzzle','heart','map','gamepad','trophy','chart','puzzle','people','gamepad','book',
+    'book','book','candy','leaf','medal','swords','target','flame','sparkle','wizard',
+    'star','bulb','bulb','sword','crown','medal','chart','headphone','trophy','book',
+    'chart','puzzle','puzzle','robot','gear','ninja','moon','flame','shield','bolt',
+    'dragon','dragon','dragon','dragon','dragon','dragon','dragon','dragon','dragon','dragon',
+    'dragon','dragon','dragon','dragon','dragon','dragon','dragon','dragon','dragon','bomb',
+    'flame','devil','bomb','flame','devil','sparkle','moon','star','sun','snow','flame','ice','devil',
+    'crown','crown','crown','crown','crown','crown','sparkle'
+  ];
+  var CPU_QUOTES = {
+    'よわい': ['ゆっくりやろうね〜','てかげんしてね…？','ブロックって、こう置くのかな？','勝てるかな…どきどき','のんびりいこうよ〜'],
+    'かんたん': ['勝てるかな…どきどき','ちょっとだけ本気出すよ','ライン消えたらうれしいな','まだまだ練習中だよ','がんばるぞー！'],
+    'ふつう': ['いい勝負にしよう！','盤面をよく見てね','コンボが決まると気持ちいい！','油断すると負けるよ','ここからが本番だ！'],
+    'つよい': ['読みは完璧だ。','コンボの流れは止められない。','盤面はもう支配した。','一手のミスが命取りだよ。','本気で来い！'],
+    'げきつよ': ['おじゃまの雨を降らせる…','逃げ場はないぞ。','圧倒的な力を見せよう。','HPが溶けていく…','覚悟はいいか？'],
+    '鬼': ['一瞬の隙が命取りだ。','容赦はしない。','HPが溶ける音が聞こえるか？','絶望を味わえ。','鬼の本気を見せてやる。'],
+    '不可能': ['勝つ未来は存在しない。','運命はもう決まっている。','不可能を前にひざまずけ。','全ては計算済みだ。','絶対の前では無力だ。']
+  };
   function cpuTier(level) {
-    if (level <= 10) return 'やさしい';
-    if (level <= 40) return 'ふつう';
-    if (level <= 70) return 'つよい';
-    if (level <= 90) return '鬼';
+    if (level <= 5) return 'よわい';
+    if (level <= 10) return 'かんたん';
+    if (level <= 35) return 'ふつう';
+    if (level <= 60) return 'つよい';
+    if (level <= 80) return 'げきつよ';
+    if (level <= 93) return '鬼';
     return '不可能';
   }
+  function cpuInterp(level, points) {
+    for (var i = 1; i < points.length; i++) {
+      if (level <= points[i][0]) {
+        var a = points[i - 1], b = points[i];
+        return a[1] + (b[1] - a[1]) * (level - a[0]) / (b[0] - a[0]);
+      }
+    }
+    return points[points.length - 1][1];
+  }
   var CPU_CHARS = CPU_NAMES.map(function (name, i) {
-    var level = i + 1; // 1..100 全員違う強さ
-    var t = (level - 1) / 99; // 0..1
+    var level = i + 1;
+    var tier = cpuTier(level);
+    var sec = cpuInterp(level, [[1,4.38],[3,4.21],[4,4.15],[5,4.07],[6,3.98],[35,2.55],[60,1.55],[80,0.92],[81,0.90],[82,0.89],[83,0.87],[84,0.85],[85,0.83],[93,0.55],[100,0.32]]);
+    var coin = Math.round(cpuInterp(level, [[1,58],[3,86],[4,100],[5,113],[6,127],[35,620],[60,1120],[80,1660],[81,1688],[82,1715],[83,1743],[84,1772],[85,1800],[93,2050],[100,2400]]));
+    var gem = level < 25 ? 0 : Math.floor((level - 4) / 9) + 1;
+    var quotes = CPU_QUOTES[tier];
     return {
       id: 'cpu_' + level,
+      no: level,
       name: name,
       icon: CPU_ICONS[i] || 'robot',
-      tier: cpuTier(level),
+      tier: tier,
       level: level,
       strength: level,
-      speed: Math.round(2600 - t * 2100),          // 2600ms → 500ms
-      skill: Math.round((0.12 + t * 0.87) * 1000) / 1000, // 0.12 → 0.99
-      desc: cpuTier(level) + 'レベルのCPU（強さ' + level + '）'
+      speed: Math.round(sec * 1000),
+      speedSec: Math.round(sec * 100) / 100,
+      skill: Math.round((0.08 + Math.pow((level - 1) / 99, 1.15) * 0.915) * 1000) / 1000,
+      quote: ({3:'ゆっくりやろうね〜',4:'てかげんしてね…？',5:'ブロックって、こう置くのかな？',6:'勝てるかな…どきどき',80:'おじゃまの雨を降らせる…',81:'一瞬の隙が命取りだ。',82:'容赦はしない。',83:'HPが溶ける音が聞こえるか？',84:'一瞬の隙が命取りだ。',85:'容赦はしない。'}[level] || quotes[i % quotes.length]),
+      reward: { coin: coin, gem: gem },
+      desc: tier + 'レベルのCPU（強さ' + level + '）'
     };
   });
-  var CPU_TIERS = ['やさしい', 'ふつう', 'つよい', '鬼', '不可能'];
+  var CPU_TIERS = ['よわい', 'かんたん', 'ふつう', 'つよい', 'げきつよ', '鬼', '不可能'];
 
   // ---------- ステージ 300（10ワールド×30） ----------
   var WORLD_NAMES = [
@@ -675,62 +700,62 @@
   // レベルガチャ: レベルが上がるほどSSR/UR率が上がる（合計100を維持）
   function gachaRatesForLevel(level) {
     var lv = Math.max(1, Math.min(100, level || 1));
-    var t = (lv - 1) / 99; // 0..1
-    var ur = Math.round(t * 2 * 10) / 10;          // 0 → 2.0
-    var ssr = Math.round((3 + t * 7) * 10) / 10;   // 3 → 10
-    var sr = Math.round((14 + t * 14) * 10) / 10;  // 14 → 28
-    var r = Math.round((38 - t * 3) * 10) / 10;    // 38 → 35
+    var t = Math.min(1, (lv - 1) / 49); // Lv50で最大
+    var ur = Math.round((0.5 + t * 2.5) * 10) / 10;
+    var ssr = Math.round((3 + t * 7) * 10) / 10;
+    var sr = Math.round((14.5 + t * 13.5) * 10) / 10;
+    var r = Math.round((38 - t * 3) * 10) / 10;
     var n = Math.round((100 - ur - ssr - sr - r) * 10) / 10;
     return { N: n, R: r, SR: sr, SSR: ssr, UR: ur };
   }
   var GACHA_BANNERS = [
     banner({
       id: 'gacha_daily', name: 'デイリーガチャ', icon: 'sun',
-      desc: '毎日引けるお手軽ガチャ。URは出ないけど安い！',
-      availability: { type: 'always' }, costType: 'single', cost: { coin: 30, gem: 0 },
+      desc: '毎日1回だけ引けるお得な10連！SR以上1個確定、URは出ないけどSSRは出るよ。',
+      availability: { type: 'always' }, costType: 'ten', pulls: 10, cost: { coin: 300, gem: 0 },
       rates: { N: 45, R: 38, SR: 14, SSR: 3, UR: 0 },
       guaranteedSlotRates: { N: 0, R: 0, SR: 91, SSR: 9, UR: 0 },
       pickup: pickup([['skin', 'skin_candy'], ['background', 'bg_sky'], ['item', 'item_hammer']])
     }),
     banner({
       id: 'gacha_weekly', name: 'ウィークリーガチャ', icon: 'calendar',
-      desc: '1週間に一度のお楽しみ。デイリーより豪華。',
-      availability: { type: 'always' }, costType: 'single', cost: { coin: 600, gem: 0 },
-      rates: { N: 38, R: 40, SR: 17, SSR: 5, UR: 0 },
+      desc: '週に1回だけ引ける特別な10連！SR以上1個確定で、デイリーより豪華だよ。',
+      availability: { type: 'always' }, costType: 'ten', pulls: 10, cost: { coin: 0, gem: 60 },
+      rates: { N: 45, R: 38, SR: 14, SSR: 0, UR: 3 },
       pickup: pickup([['skin', 'skin_sakura'], ['font', 'font_mochiy_pop'], ['bgm', 'bgm_chiptune']])
     }),
     banner({
       id: 'gacha_weekend', name: '土日限定ガチャ', icon: 'gift',
-      desc: '土日だけ開催！週末はガチャ日和。',
-      availability: { type: 'weekend', weekdays: [0, 6] }, costType: 'single', cost: { coin: 900, gem: 0 },
+      desc: '土日だけ開催！週末はガチャ日和。10連でSR以上1個確定だよ。',
+      availability: { type: 'weekend', weekdays: [0, 6] }, costType: 'ten', pulls: 10, cost: { coin: 700, gem: 0 },
       rates: { N: 35, R: 40, SR: 19, SSR: 6, UR: 0 },
       pickup: pickup([['skin', 'skin_rainbow'], ['effect', 'effect_confetti'], ['background', 'bg_rainbow']])
     }),
     banner({
       id: 'gacha_holiday', name: '祝日限定ガチャ', icon: 'flag',
-      desc: '祝日だけの特別ガチャ。URも出る！',
-      availability: { type: 'holiday' }, costType: 'single', cost: { coin: 0, gem: 30 },
+      desc: '祝日だけの特別ガチャ。URも出る！10連でSR以上1個確定だよ。',
+      availability: { type: 'holiday' }, costType: 'ten', pulls: 10, cost: { coin: 0, gem: 80 },
       rates: { N: 30, R: 38, SR: 22, SSR: 8, UR: 2 },
       pickup: pickup([['skin', 'skin_gold'], ['title', 'title_gacha_god_hand'], ['background', 'bg_gold_palace']])
     }),
     banner({
-      id: 'gacha_seasonal', name: '季節ガチャ', icon: 'leaf',
-      desc: '季節限定アイテムがピックアップ。UR1.5%！',
+      id: 'gacha_seasonal', name: '冬の雪ガチャ', icon: 'snow',
+      desc: '冬だけの雪景色ピックアップ！UR1.5%、10連でSR以上1個確定だよ。',
       availability: { type: 'season', seasons: ['spring', 'summer', 'autumn', 'winter'] },
-      costType: 'single', cost: { coin: 0, gem: 40 },
+      costType: 'ten', pulls: 10, cost: { coin: 0, gem: 80 },
       rates: { N: 42, R: 38, SR: 12, SSR: 6.5, UR: 1.5 },
       pickup: pickup([['skin', 'skin_sakura'], ['skin', 'skin_gacha_aurora'], ['background', 'bg_sakura'], ['background', 'bg_snow']])
     }),
     banner({
       id: 'gacha_standard', name: '通常ガチャ', icon: 'dice',
-      desc: 'いつでも引ける通常ガチャ。',
+      desc: 'いつでも引ける基本のガチャ。10連はSR以上1個確定だよ！',
       availability: { type: 'always' }, costType: 'single', cost: { coin: 100, gem: 0 },
       rates: { N: 55, R: 32, SR: 10, SSR: 2.5, UR: 0.5 },
       pickup: pickup([['skin', 'skin_dragon'], ['skin', 'skin_wizard'], ['title', 'title_board_ruler']])
     }),
     banner({
       id: 'gacha_high_rarity', name: '高レアガチャ', icon: 'gem',
-      desc: 'SR以上が出やすい高レア特化ガチャ。UR3%！',
+      desc: 'SR以上が出やすい高レア特化ガチャ。UR3%！10連はSR以上1個確定だよ。',
       availability: { type: 'always' }, costType: 'single', cost: { coin: 0, gem: 10 },
       rates: { N: 10, R: 35, SR: 38, SSR: 14, UR: 3 },
       pickup: pickup([['skin', 'skin_crystal'], ['skin', 'skin_gacha_god'], ['title', 'title_gacha_block_god'], ['font', 'font_gacha_zen_dots']])
@@ -744,30 +769,55 @@
       pickup: pickup([['skin', 'skin_cosmos'], ['skin', 'skin_gacha_star'], ['title', 'title_gacha_fate_king'], ['item', 'item_golden_shield']])
     }),
     banner({
-      id: 'gacha_daily_mission', name: 'デイリーミッション全クリア無料ガチャ', icon: 'check',
-      desc: 'デイリーミッションを全部クリアすると無料で引ける！',
+      id: 'gacha_daily_mission', name: 'デイリーミッション全クリアガチャ', icon: 'check',
+      desc: 'デイリーミッションを全部クリアすると、無料で10連が引けるごほうびガチャ！',
       availability: { type: 'mission', condition: 'daily_missions_cleared' },
-      costType: 'free', pulls: 1, cost: { coin: 0, gem: 0 }, free: true,
+      costType: 'free', pulls: 10, cost: { coin: 0, gem: 0 }, free: true,
       rates: { N: 35, R: 40, SR: 19, SSR: 6, UR: 0 },
       pickup: pickup([['skin', 'skin_cat'], ['icon', 'icon_panda'], ['item', 'item_bomb']])
     }),
     banner({
-      id: 'gacha_weekly_mission', name: 'ウィークリーミッション全クリア無料ガチャ', icon: 'medal',
-      desc: 'ウィークリーミッションを全部クリアすると無料で引ける！',
+      id: 'gacha_weekly_mission', name: 'ウィークリーミッション全クリアガチャ', icon: 'medal',
+      desc: 'ウィークリーミッションを全部クリアすると、無料で10連が引けるごほうびガチャ！',
       availability: { type: 'mission', condition: 'weekly_missions_cleared' },
-      costType: 'free', pulls: 1, cost: { coin: 0, gem: 0 }, free: true,
+      costType: 'free', pulls: 10, cost: { coin: 0, gem: 0 }, free: true,
       rates: { N: 25, R: 38, SR: 26, SSR: 11, UR: 0 },
       pickup: pickup([['skin', 'skin_galaxy'], ['title', 'title_gacha_allclear_champ'], ['bgm', 'bgm_gacha_orchestra']])
     }),
     banner({
       id: 'gacha_level', name: 'レベルガチャ', icon: 'chart',
-      desc: 'プレイヤーレベルが高いほどSSR・UR率アップ！',
+      desc: 'キミのレベルに合わせてレア率が上がるガチャ！レベルが上がるほど豪華になるよ。',
       availability: { type: 'always' }, costType: 'single', cost: { coin: 100, gem: 0 },
       rates: gachaRatesForLevel(1),
       ratesForLevel: gachaRatesForLevel,
       pickup: pickup([['skin', 'skin_phoenix'], ['effect', 'effect_gacha_rainbow_blast'], ['background', 'bg_gacha_crystal']])
     })
   ];
+
+  // 季節ガチャは季節で名前・ピックアップが変わる
+  (function () {
+    var _m = new Date().getMonth() + 1; var season = _m >= 3 && _m <= 5 ? 'spring' : _m >= 6 && _m <= 8 ? 'summer' : _m >= 9 && _m <= 11 ? 'autumn' : 'winter';
+    var names = { spring: '春の桜ガチャ', summer: '夏の海ガチャ', autumn: '秋の森ガチャ', winter: '冬の雪ガチャ' };
+    var icons = { spring: 'flower', summer: 'beach', autumn: 'leaf', winter: 'snow' };
+    var descs = {
+      spring: '春だけの桜ピックアップ！UR1.5%、10連でSR以上1個確定だよ。',
+      summer: '夏だけの海ピックアップ！UR1.5%、10連でSR以上1個確定だよ。',
+      autumn: '秋だけの森ピックアップ！UR1.5%、10連でSR以上1個確定だよ。',
+      winter: '冬だけの雪景色ピックアップ！UR1.5%、10連でSR以上1個確定だよ。'
+    };
+    var pickups = {
+      spring: [['skin','skin_sakura'],['background','bg_sakura'],['skin','skin_gacha_aurora'],['background','bg_sky']],
+      summer: [['skin','skin_ocean'],['background','bg_sky'],['skin','skin_rainbow'],['background','bg_rainbow']],
+      autumn: [['skin','skin_forest'],['background','bg_sakura'],['skin','skin_gacha_aurora'],['item','item_bomb']],
+      winter: [['skin','skin_gacha_aurora'],['background','bg_snow'],['skin','skin_crystal'],['background','bg_sakura']]
+    };
+    GACHA_BANNERS.forEach(function (b) {
+      if (b.id !== 'gacha_seasonal') return;
+      b.name = names[season]; b.icon = icons[season]; b.desc = descs[season];
+      b.pickup = pickup(pickups[season]);
+      b.pickupIds = b.pickup.map(function (p) { return p.id; });
+    });
+  })();
 
   // ---------- 日本の祝日 ----------
   // fixed: 固定日 / happyMonday: 第week月曜 / approx: 春分・秋分など年で前後する日（近似）
@@ -819,9 +869,12 @@
     { id: 'event_holiday', name: '祝日イベント', icon: 'flag', type: 'holiday',
       desc: '祝日はスコア1.5倍＆ガチャ10%オフ！',
       effects: { scoreMultiplier: 1.5, coinMultiplier: 1.2, gachaDiscount: 0.10, freeSkinId: null } },
-    { id: 'event_weekend', name: '週末イベント', icon: 'gift', type: 'weekend',
-      desc: '土日はコイン1.5倍！',
+    { id: 'event_saturday', name: '土曜コイン祭り', icon: 'gift', type: 'weekday', weekday: 6,
+      desc: '土曜はコイン1.5倍！土日限定ガチャも開催中だよ。',
       effects: { scoreMultiplier: 1.2, coinMultiplier: 1.5, gachaDiscount: 0, freeSkinId: null } },
+    { id: 'event_sunday_gacha', name: '日曜ガチャ祭り', icon: 'dice', type: 'weekday', weekday: 0,
+      desc: 'ガチャ30%OFF・ジェム5個プレゼント！',
+      effects: { scoreMultiplier: 1.2, coinMultiplier: 1.2, gachaDiscount: 0.30, freeSkinId: null, gemGift: 5 } },
     { id: 'event_monday_coin', name: '月曜コインデー', icon: 'coin', type: 'weekday', weekday: 1,
       desc: '月曜日はコイン獲得2倍で週の始まりを元気に！',
       effects: { scoreMultiplier: 1, coinMultiplier: 2, gachaDiscount: 0, freeSkinId: null } },
@@ -833,16 +886,16 @@
       effects: { scoreMultiplier: 1.5, coinMultiplier: 1, gachaDiscount: 0, freeSkinId: null } },
     { id: 'event_spring', name: '春イベント', icon: 'flower', type: 'season', season: 'spring',
       desc: '春は桜スキンが無料でもらえる！スコア1.2倍。',
-      effects: { scoreMultiplier: 1.2, coinMultiplier: 1.1, gachaDiscount: 0.05, freeSkinId: 'skin_sakura' } },
+      effects: { scoreMultiplier: 1.2, coinMultiplier: 1.1, gachaDiscount: 0, freeSkinId: 'skin_sakura' } },
     { id: 'event_summer', name: '夏イベント', icon: 'flower', type: 'season', season: 'summer',
       desc: '夏は海スキンが無料！コイン1.3倍。',
-      effects: { scoreMultiplier: 1.2, coinMultiplier: 1.3, gachaDiscount: 0.05, freeSkinId: 'skin_ocean' } },
+      effects: { scoreMultiplier: 1.2, coinMultiplier: 1.3, gachaDiscount: 0, freeSkinId: 'skin_ocean' } },
     { id: 'event_autumn', name: '秋イベント', icon: 'leaf', type: 'season', season: 'autumn',
       desc: '秋は森スキンが無料！スコア1.2倍。',
-      effects: { scoreMultiplier: 1.2, coinMultiplier: 1.1, gachaDiscount: 0.05, freeSkinId: 'skin_forest' } },
+      effects: { scoreMultiplier: 1.2, coinMultiplier: 1.1, gachaDiscount: 0, freeSkinId: 'skin_forest' } },
     { id: 'event_winter', name: '冬イベント', icon: 'snow', type: 'season', season: 'winter',
       desc: '冬はパンダスキンが無料！コイン1.2倍。',
-      effects: { scoreMultiplier: 1.2, coinMultiplier: 1.2, gachaDiscount: 0.05, freeSkinId: 'skin_panda' } },
+      effects: { scoreMultiplier: 1.2, coinMultiplier: 1.2, gachaDiscount: 0, freeSkinId: 'skin_panda' } },
     { id: 'event_new_year', name: 'お正月イベント', icon: 'tree', type: 'dateRange', from: [1, 1], to: [1, 3],
       desc: 'お正月はスコア2倍＆ガチャ30%オフ！',
       effects: { scoreMultiplier: 2, coinMultiplier: 1.5, gachaDiscount: 0.30, freeSkinId: 'skin_gold' } },
