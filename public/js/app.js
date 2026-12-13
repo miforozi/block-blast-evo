@@ -1398,7 +1398,7 @@ function renderHome() {
   '<div class="b-ico">'+ ico('calendar', 38) + '</div><div style="flex:1;min-width:0">'+
   '<div class="b-title">今日は何の日：'+ esc(ev.name) + '</div>'+
   (ev.themeLabel ? '<div class="event-theme-chip">'+ esc(ev.themeLabel) + '</div>' : '') +
-  '<div class="b-sub">'+ (evSub || evBonus.join('・')) + (evSub && evBonus.length ? '（'+ evBonus.join('・') + '）' : '') + '</div>' +
+  '<div class="b-sub">'+ (evSub || evBonus.join('・')) + '</div>' +
   '</div></div>'+
   (canClaimGemGift ? '<button class="btn pink b-action" data-act="event-gift">ジェム'+ ev.gemGift + '個プレゼントを受け取る</button>': '') +
   '</div>';
