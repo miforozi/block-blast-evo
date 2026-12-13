@@ -467,7 +467,7 @@
       contents = [
         { kind: 'coin', amount: 6000 }, { kind: 'gem', amount: 15 },
         { kind: 'skin', id: 'skin_cat' }, { kind: 'background', id: 'bg_sakura' },
-        { kind: 'icon', id: 'icon_cat' }, { kind: 'item', id: 'item_hammer', amount: 3 }
+        { kind: 'icon', id: 'icon_gem_cube' }, { kind: 'item', id: 'item_hammer', amount: 3 }
       ];
     } else if (id === 'set_beginner') {
       contents = [

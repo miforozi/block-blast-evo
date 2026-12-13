@@ -461,6 +461,8 @@ function hslToHex(h, s, l) {
 }
 /* 2〜数色のスキンカラーから、HSL補間で9色のパレットを作る */
 function skinPalette9(item) {
+ /* クラシックだけは本家の9色をそのまま見せる（盤面と同じ色） */
+ if (item && String(item.id) === 'skin_classic') return COLORS.slice(0, 9);
  var cols = item && (item.colors || item.palette);
  var base = arr(cols).filter(function (c) { return hexToRgb(c); });
  if (!base.length) return COLORS.slice(0, 9);
