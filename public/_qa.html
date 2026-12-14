@@ -1,0 +1,62 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<title>QA viewport</title>
+<style>
+  body{margin:0;background:#111;display:flex;gap:8px;align-items:flex-start}
+  iframe{border:2px solid #0f0;background:#fff}
+  #a{width:1366px;height:768px}
+  #b{width:1920px;height:1080px}
+</style>
+</head>
+<body>
+<iframe id="a" src="/"></iframe>
+<iframe id="b" src="/"></iframe>
+<script>
+function qaDoc(i){ return document.getElementById(i).contentDocument; }
+function qaWin(i){ return document.getElementById(i).contentWindow; }
+function qaSkip(i){
+  var d = qaDoc(i);
+  var s = d.getElementById('tourSkip');
+  if (s) s.click();
+  var r = d.getElementById('tourRoot');
+  if (r && r.parentNode) r.parentNode.removeChild(r);
+  return true;
+}
+function qaGo(i, arg){
+  var d = qaDoc(i);
+  var b = d.querySelector('[data-act="nav"][data-arg="' + arg + '"]');
+  if (b) b.click();
+  return !!b;
+}
+function qaMeasure(i){
+  var d = qaDoc(i), w = qaWin(i);
+  var overs = [];
+  var all = d.querySelectorAll('#app *');
+  for (var k = 0; k < all.length; k++) {
+    var el = all[k];
+    var st = w.getComputedStyle(el);
+    if (st.position === 'fixed' || st.position === 'absolute') continue;
+    if (st.display === 'none' || st.visibility === 'hidden') continue;
+    var r = el.getBoundingClientRect();
+    if (r.height <= 0) continue;
+    if (r.bottom > w.innerHeight + 1.5 || r.right > w.innerWidth + 1.5) {
+      overs.push(String(el.className || el.tagName).slice(0, 42) + '@' + Math.round(r.bottom) + ',' + Math.round(r.right));
+    }
+  }
+  var nav = d.querySelector('.nav-item.active');
+  return {
+    vw: w.innerWidth, vh: w.innerHeight,
+    docH: d.documentElement.scrollHeight, bodyH: d.body.scrollHeight,
+    screen: nav ? nav.textContent.trim() : '?',
+    overflowCount: overs.length, overflow: overs.slice(0, 10),
+    scrollY: w.scrollY
+  };
+}
+window.qaSkip = qaSkip;
+window.qaGo = qaGo;
+window.qaMeasure = qaMeasure;
+</script>
+</body>
+</html>
