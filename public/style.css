@@ -2125,15 +2125,14 @@ button{min-height:40px}
 @media (orientation:landscape) and (max-height:820px){
   #app:has(.gacha-layout) .banner-hero{padding-top:14px;padding-bottom:12px}
   #app:has(.gacha-layout) .b-name{font-size:clamp(24px,9.5cqw,38px)}
-  #app:has(.gacha-layout) .pickup .pk-tile{width:19cqw;height:19cqw}
-  #app:has(.gacha-layout) .pickup.pk-center .pk-tile{width:24cqw;height:24cqw}
-  #app:has(.gacha-layout) .pickup .pk-blocks{grid-template-columns:repeat(2,7.4cqw);gap:1cqw;padding:1.8cqw}
-  #app:has(.gacha-layout) .pickup .pk-blocks i{width:7.4cqw;height:7.4cqw}
-  #app:has(.gacha-layout) .pickup.pk-center .pk-blocks{grid-template-columns:repeat(2,9.6cqw)}
-  #app:has(.gacha-layout) .pickup.pk-center .pk-blocks i{width:9.6cqw;height:9.6cqw}
-  #app:has(.gacha-layout) .pickup .pk-name{font-size:clamp(11px,4.2cqw,14px)}
-  #app:has(.gacha-layout) .pickup-stage{margin-top:6px}
-  #app:has(.gacha-layout) .pity-panel{margin-top:8px;padding:8px 11px}
+  #app:has(.gacha-layout) .pickup .pk-tile{width:25cqw;height:25cqw}
+  #app:has(.gacha-layout) .pickup.pk-center .pk-tile{width:31cqw;height:31cqw}
+  #app:has(.gacha-layout) .pickup .pk-blocks{grid-template-columns:repeat(2,10cqw);gap:1.2cqw;padding:2.2cqw}
+  #app:has(.gacha-layout) .pickup .pk-blocks i{width:10cqw;height:10cqw}
+  #app:has(.gacha-layout) .pickup.pk-center .pk-blocks{grid-template-columns:repeat(2,13cqw)}
+  #app:has(.gacha-layout) .pickup.pk-center .pk-blocks i{width:13cqw;height:13cqw}
+  #app:has(.gacha-layout) .pickup-stage{margin-top:10px}
+  #app:has(.gacha-layout) .pity-panel{margin-top:10px;padding:10px 12px}
   #app:has(.gacha-layout) .gacha-actions{margin-top:10px}
   #app:has(.gacha-layout) .gacha-pull-btn{min-height:clamp(84px,24cqw,104px)}
   #app:has(.gacha-layout) .gacha-note{font-size:13px;margin-top:8px;line-height:1.6}
