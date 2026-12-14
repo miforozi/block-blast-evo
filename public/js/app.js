@@ -341,12 +341,99 @@ function closeModal(silent) {
  var cb = modalOnClose; modalOnClose = null;
  if (cb && !silent) cb();
 }
-function confirmModal(title, bodyHTML, okLabel, onOk, okClass) {
+/* holdMs を渡すと、OKボタンが「その秒数だけ押し続けないと実行されない」ボタンになる */
+function confirmModal(title, bodyHTML, okLabel, onOk, okClass, holdMs) {
+ var okBtn = holdMs
+  ? holdButtonHTML('confirm-ok', '', okLabel || 'OK', okClass || '', holdMs)
+  : '<button class="btn '+ (okClass || '') + '" data-act="confirm-ok">'+ esc(okLabel || 'OK') + '</button>';
  openModal('<h2>'+ esc(title) + '</h2><div class="center" style="line-height:1.7;font-weight:700">'+ bodyHTML + '</div>'+
-  '<div class="actions"><button class="btn ghost" data-act="modal-close">やめる</button>'+
-  '<button class="btn '+ (okClass || '') + '" data-act="confirm-ok">'+ esc(okLabel || 'OK') + '</button></div>');
+  '<div class="actions"><button class="btn ghost" data-act="modal-close">やめる</button>'+ okBtn +'</div>');
  confirmModal._cb = onOk;
 }
+
+/* ---- 長押しで実行するボタン（引き継ぎ・データリセットの誤操作防止） ---- */
+var HOLD_DEFAULT_MS = 5000;
+function holdButtonHTML(act, arg, label, cls, holdMs) {
+ var ms = Number(holdMs) > 0 ? Number(holdMs) : HOLD_DEFAULT_MS;
+ return '<button type="button" class="btn hold-btn '+ (cls || '') +'" data-hold-act="'+ esc(act) +'"'+
+  (arg ? ' data-hold-arg="'+ esc(arg) +'"' : '') +' data-hold-ms="'+ ms +'"'+
+  ' aria-label="'+ esc((label || '') + '（' + (ms / 1000).toFixed(1).replace(/\.0$/, '') + '秒長押し）') +'">'+
+  '<span class="hold-fill" aria-hidden="true"></span>'+
+  '<span class="hold-label" data-hold-label>'+ esc(label || '') + '</span></button>';
+}
+var holdState = null;
+function rafCall(fn) {
+ return (window.requestAnimationFrame ? window.requestAnimationFrame(fn) : setTimeout(fn, 16));
+}
+function rafCancel(id) {
+ if (window.cancelAnimationFrame) window.cancelAnimationFrame(id); else clearTimeout(id);
+}
+function beginHold(el) {
+ if (holdState) cancelHold();
+ var ms = Number(el.getAttribute('data-hold-ms')) > 0 ? Number(el.getAttribute('data-hold-ms')) : HOLD_DEFAULT_MS;
+ var label = el.querySelector('[data-hold-label]');
+ var st = {
+  el: el, act: el.getAttribute('data-hold-act') || '', arg: el.getAttribute('data-hold-arg') || '',
+  label: label, baseText: label ? label.textContent : '', raf: 0, done: false
+ };
+ holdState = st;
+ el.classList.add('holding');
+ el.setAttribute('aria-pressed', 'true');
+ var startAt = Date.now();
+ function tick() {
+  if (holdState !== st || st.done) return;
+  var p = Math.min(1, (Date.now() - startAt) / ms);
+  st.el.style.setProperty('--hold-p', (p * 100).toFixed(1) + '%');
+  if (st.label) st.label.textContent = '長押し中… あと'+ ((ms * (1 - p)) / 1000).toFixed(1) + '秒';
+  if (p >= 1) { finishHold(); return; }
+  st.raf = rafCall(tick);
+ }
+ tick();
+}
+function finishHold() {
+ if (!holdState) return;
+ var st = holdState;
+ holdState = null;
+ st.done = true;
+ rafCancel(st.raf);
+ st.el.classList.remove('holding');
+ st.el.classList.add('hold-done');
+ st.el.style.setProperty('--hold-p', '100%');
+ if (st.label) st.label.textContent = st.baseText;
+ st.el.setAttribute('aria-pressed', 'false');
+ if (st.act) {
+  st.el.setAttribute('data-act', st.act);
+  if (st.arg) st.el.setAttribute('data-arg', st.arg);
+  st.el.click();
+  st.el.removeAttribute('data-act');
+  st.el.removeAttribute('data-arg');
+ }
+}
+function cancelHold() {
+ if (!holdState) return;
+ var st = holdState;
+ holdState = null;
+ rafCancel(st.raf);
+ st.el.classList.remove('holding');
+ st.el.style.setProperty('--hold-p', '0%');
+ st.el.setAttribute('aria-pressed', 'false');
+ if (st.label) st.label.textContent = st.baseText;
+}
+document.addEventListener('pointerdown', function (ev) {
+ var el = ev.target && ev.target.closest ? ev.target.closest('.hold-btn') : null;
+ if (!el) return;
+ if (ev.button != null && ev.button !== 0) return;
+ ev.preventDefault();
+ beginHold(el);
+}, true);
+document.addEventListener('pointerup', function () { cancelHold(); }, true);
+document.addEventListener('pointercancel', function () { cancelHold(); }, true);
+document.addEventListener('pointermove', function (ev) {
+ if (!holdState) return;
+ var r = holdState.el.getBoundingClientRect();
+ if (ev.clientX < r.left - 6 || ev.clientX > r.right + 6 || ev.clientY < r.top - 6 || ev.clientY > r.bottom + 6) cancelHold();
+}, true);
+window.addEventListener('blur', function () { cancelHold(); });
 
 /* ================= 装備の適用（フォント・背景・パック） ================= */
 var loadedFonts = {};
@@ -5513,8 +5600,10 @@ function renderTransferBoxHTML() {
  }
  return '<div class="room-code transfer-code">'+ esc(transferTicket.code) + '</div>'+
   '<div class="transfer-remain">残り <b id="transferRemain">'+ fmtRemain(transferRemainMs()) + '</b> で自動的に無効になるよ</div>'+
-  '<div class="row center" style="justify-content:center"><button class="btn small blue" data-act="copy-transfer">コピー</button>'+
-  '<button class="btn small ghost" data-act="issue-transfer">発行しなおす</button></div>';
+  '<div class="row center transfer-actions" style="justify-content:center">'+
+  '<button class="btn small blue" data-act="copy-transfer">コピー</button>'+
+  '<button class="btn small ghost" data-act="issue-transfer">発行しなおす</button>'+
+  '<button class="btn small red" data-act="cancel-transfer">キャンセル</button></div>';
 }
 function paintTransferBox() {
  var box = $('#transferBox');
@@ -5562,6 +5651,35 @@ function checkTransferTicket() {
   }
  }).catch(function () { /* オフラインでは何もしない */ });
 }
+/* 引き継ぎで何が移るかを明記（発行・受け取りの両方に出す） */
+function transferWhatHTML() {
+ return '<div class="transfer-what">'+
+  '<div class="tw-title">引き継がれるもの</div>'+
+  '<ul class="tw-list">'+
+  '<li>プレイヤー名・レベル・経験値・コイン・ジェム・レート</li>'+
+  '<li>戦績（最高スコア・コンボ・勝敗など）と連続ログイン日数</li>'+
+  '<li>所持アイテム・スキン・アイコン・背景・フレーム・称号・BGM・効果音・エフェクト</li>'+
+  '<li>ステージの進捗・ミッション/実績の記録・設定（音量・振動・パニックボタンなど）</li>'+
+  '<li>プレイ中のセーブデータ（ソロ／ステージのつづき）</li>'+
+  '</ul>'+
+  '<div class="tw-note">引き継ぎが完了すると、元の端末のデータは削除されるよ。</div></div>';
+}
+/* 発行したコードをキャンセル: サーバー側で即無効化してポーリングを止める */
+function cancelTransfer() {
+ if (!transferTicket) { paintTransferBox(); return; }
+ var code = transferTicket.code, token = transferTicket.token;
+ api('/api/transfer/cancel', { code: code, token: token }).then(function () {
+  transferTicket = null;
+  saveTransferTicket();
+  if (transferWatchTimer) { clearInterval(transferWatchTimer); transferWatchTimer = null; }
+  paintTransferBox();
+  toast('引き継ぎコードをキャンセルしたよ。このコードはもう使えないよ');
+ }).catch(function (err) {
+  toast('キャンセルできなかったよ（'+ esc(err.message || '通信エラー') + '）');
+  audioCall('error');
+ });
+}
+
 /* 引き継がれた側の端末: 二重所持を防ぐため、この端末のデータを消して初期化する */
 function resetTransferredDevice() {
  transferTicket = null;
@@ -5755,6 +5873,7 @@ function renderSettings() {
   '</div>';
  html += '<div class="card" style="margin-top:13px"><h3 style="font-size:18px;font-weight:900;margin-bottom:9px">引き継ぎコード（5分だけ有効）</h3>'+
   '<p class="muted" style="font-weight:700;line-height:1.7">別の端末で続きを遊ぶときに使うよ。「発行する」を押したときだけコードができて、5分で自動的に消えるよ。引き継ぎが終わると、この端末のデータは自動で初期化されて二重に持たないようになるよ。</p>'+
+  transferWhatHTML()+
   '<div id="transferBox" style="margin:12px 0">'+ renderTransferBoxHTML() +'</div>'+
   '<div class="setting-row" style="border:none"><div class="lbl">コードで引き継ぐ</div>'+
    '<div class="row"><input type="text" id="transferInput" placeholder="BB-XXXX-XXXX" style="width:170px;text-transform:uppercase">'+
@@ -5768,8 +5887,10 @@ function applyTransfer() {
  var code = input ? input.value.trim().toUpperCase() : '';
  if (!code) { toast('コードを入力してね'); return; }
  confirmModal('引き継ぎする？',
-  '今のデータは上書きされて、コードのデータになるよ。<br>引き継ぎに成功すると、コードを発行した元の端末のデータは自動で初期化されるよ。本当にいい？',
-  '引き継ぐ', function () {
+  '今のデータは上書きされて、コードのデータになるよ。'+
+  transferWhatHTML()+
+  '引き継ぎに成功すると、コードを発行した元の端末のデータは自動で初期化（削除）されるよ。本当にいい？',
+  '引き継ぐ（5秒長押し）', function () {
    api('/api/transfer', { code: code }).then(function (res) {
     playerId = res.playerId;
     try { localStorage.setItem('bbe_player_id', playerId); } catch (e) { /* noop */ }
@@ -5788,7 +5909,7 @@ function applyTransfer() {
     toast('引き継げなかったよ（'+ esc(err.message || 'コードを確認してね') + '）');
     audioCall('error');
    });
-  });
+  }, 'green', 5000);
 }
 
 /* ================= 遊び方・通貨ガイド ================= */
@@ -6275,6 +6396,7 @@ document.addEventListener('click', function (ev) {
   case 'copy-transfer': if (transferTicket && transferTicket.code) copyText(transferTicket.code, '引き継ぎコード'); break;
   case 'issue-transfer': issueTransferCode(); break;
   case 'apply-transfer': applyTransfer(); break;
+  case 'cancel-transfer': cancelTransfer(); break;
   case 'panic-key-capture': startPanicCapture(); break;
   case 'save-panic-url': {
    var urlInput = $('#panicUrlInput');
@@ -6302,7 +6424,7 @@ document.addEventListener('click', function (ev) {
     toast('リセットしたよ');
     show('home');
     setTimeout(startTour, 150);
-   }, 'red');
+   }, 'red', 5000);
    break;
  }
 });

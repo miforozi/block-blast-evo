@@ -2249,3 +2249,43 @@ button{min-height:40px}
   .home-right .mission-mini-item .m-count{font-size:clamp(11.5px,1.45vh,14px)}
   .home-right .missions-card .btn.small{font-size:clamp(11.5px,1.45vh,13.5px);padding:6px 12px;min-height:0}
 }
+
+/* ============================================================
+   2026-12-14 v4: 引き継ぎコードの明記・キャンセル
+   ============================================================ */
+.transfer-what{
+  background:#0a2653;border-radius:14px;padding:12px 14px;margin:10px 0;
+  text-align:left;
+}
+.transfer-what .tw-title{font-weight:900;font-size:15px;color:#ffd83d;margin-bottom:6px}
+.transfer-what .tw-list{margin:0;padding-left:1.15em;font-weight:700;font-size:13.5px;line-height:1.6}
+.transfer-what .tw-list li{margin:2px 0;overflow-wrap:anywhere}
+.transfer-what .tw-note{
+  margin-top:8px;font-weight:800;font-size:13px;line-height:1.55;color:#ffd0d0;
+  border-top:1px dashed rgba(255,255,255,.28);padding-top:7px;
+}
+.transfer-actions{flex-wrap:wrap;gap:8px}
+.transfer-actions .btn{flex:0 1 auto;min-width:0}
+@media (max-width:520px){
+  .transfer-actions .btn{flex:1 1 0;padding:10px 6px;font-size:13.5px}
+  .transfer-what{padding:10px 11px}
+  .transfer-what .tw-list{font-size:12.5px}
+}
+
+/* ============================================================
+   2026-12-14 v4: 5秒長押しで実行（引き継ぎ・データリセット）
+   ============================================================ */
+.hold-btn{
+  position:relative;overflow:hidden;touch-action:manipulation;
+  -webkit-user-select:none;user-select:none;isolation:isolate;
+}
+.hold-btn .hold-fill{
+  position:absolute;left:0;top:0;bottom:0;width:var(--hold-p,0%);
+  background:linear-gradient(90deg,rgba(255,255,255,.12),rgba(255,255,255,.46));
+  pointer-events:none;transition:width .06s linear;z-index:0;
+}
+.hold-btn .hold-label{position:relative;z-index:1;display:inline-block;line-height:1.25}
+.hold-btn.holding{filter:brightness(1.07)}
+.hold-btn.hold-done{filter:brightness(1.2)}
+/* ホームのプレイヤーカードの通貨は、ヘッダー右のコイン/ジェムと同じなので重複を避ける */
+.player-card .player-currencies{display:none}

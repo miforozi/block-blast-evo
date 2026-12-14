@@ -269,6 +269,30 @@ async function handleTransfer(env, request) {
   });
 }
 
+// 発行した本人（コード＋トークン一致）だけが、未使用のコードを即座に無効化できる。
+async function handleTransferCancel(env, request) {
+  await ensureTransferTable(env);
+  const body = await readJsonBody(request);
+  const code = normalizeTicketCode(typeof body.code === "string" ? body.code : "");
+  const token = typeof body.token === "string" ? body.token : "";
+  if (!code) return errorResponse(400, "codeが不正です");
+  const row = await env.DB.prepare(
+    "SELECT code, token, consumed FROM transfer_tickets WHERE code = ?"
+  )
+    .bind(code)
+    .first();
+  if (!row || !validToken(token) || row.token !== token) {
+    return errorResponse(404, "コードが見つかりません（期限切れかも）");
+  }
+  if (row.consumed) {
+    return errorResponse(409, "このコードはもう使われています");
+  }
+  await env.DB.prepare("DELETE FROM transfer_tickets WHERE code = ? AND consumed = 0")
+    .bind(code)
+    .run();
+  return jsonResponse({ ok: true, cancelled: true, code });
+}
+
 // --------------------------------------------------- transfer tickets
 // 5分だけ有効なワンタイム引き継ぎコード。
 // 発行時にスナップショットを保存し、使われたら consumed=1 にする。
@@ -963,6 +987,7 @@ async function handleApi(request, env, url) {
   const postRoutes = {
     "/api/transfer": handleTransfer,
     "/api/transfer/issue": handleTransferIssue,
+    "/api/transfer/cancel": handleTransferCancel,
     "/api/room/create": handleRoomCreate,
     "/api/room/join": handleRoomJoin,
     "/api/room/random": handleRoomRandom,
