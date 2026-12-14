@@ -6948,6 +6948,33 @@ try {
 } catch (e) { /* noop */ }
 
 /* ================= 起動 ================= */
+/* 動作確認用（?debug=1 や ?season=... のときだけ）。演出の試し見と状態確認に使う */
+if (isDebugMode()) {
+ try {
+  window.__BB_DEBUG = {
+   season: function () { return activeSeason(); },
+   setSeason: function (s) { setSeasonOverride(s); return activeSeason(); },
+   dragState: function () { return drag ? { pointerId: drag.pointerId, idx: drag.idx, moved: !!drag.moved } : null; },
+   cancelDrag: function () { hardCancelDrag(); },
+   playing: function () { return !!G && !G.over; },
+   /* セーブデータを減らさずにガチャ演出だけを再生（スクショ確認用） */
+   playDemo: function (rarity, count) {
+    var want = SEASON_LABELS[rarity] ? 'UR' : String(rarity || 'UR').toUpperCase();
+    var pool = catItems('skin').filter(function (it) { return rarityOf(it) === want; });
+    var base = pool[0] || catItems('skin')[0];
+    var n = Math.max(1, Math.min(10, Number(count) || 1));
+    var list = [];
+    for (var i = 0; i < n; i++) {
+     var it = (i === 0) ? base : catItems('skin')[(i * 3) % catItems('skin').length];
+     list.push({ cat: 'skin', item: it, isNew: i % 3 === 0, dupCoin: 0 });
+    }
+    gachaPerformance(list, function () { /* デモなので何もしない */ });
+    return base ? base.name : '';
+   }
+  };
+ } catch (e) { /* noop */ }
+}
+
 function boot() {
  document.title = 'Goblockogle';
  loadTransferTicket();
