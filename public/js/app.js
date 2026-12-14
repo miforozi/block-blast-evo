@@ -5003,9 +5003,25 @@ function gfxBoltHTML() {
  return '<div class="gfx-lightning" aria-hidden="true">'+ out + '</div>';
 }
 function gfxCracksHTML() {
- return '<div class="gfx-cracks" aria-hidden="true"><svg viewBox="0 0 200 200" preserveAspectRatio="none">'+
-  '<path d="M100 100 L64 34 L58 8M100 100 L138 22 L152 2M100 100 L38 96 L4 86M100 100 L166 108 L198 120'+
-  'M100 100 L52 152 L24 190M100 100 L150 158 L186 196M100 100 L96 44 L108 6M100 100 L104 158 L96 198"/></svg></div>';
+ /* 中心からギザギザに走るひび（ジグザグを多めに入れて「割れ目」に見せる） */
+ var rnd = mulberry(0x5eed77);
+ var paths = '';
+ for (var i = 0; i < 9; i++) {
+  var a = (i / 9) * Math.PI * 2 + (rnd() * 0.22 - 0.11);
+  var len = 62 + rnd() * 34;
+  var pts = [];
+  var segs = 6;
+  for (var k = 0; k <= segs; k++) {
+   var t = k / segs;
+   var r = 3 + len * t;
+   var jit = (k === 0 ? 0 : (rnd() * 2 - 1) * 10 * t);
+   var x = 100 + Math.cos(a) * r + Math.cos(a + Math.PI / 2) * jit;
+   var y = 100 + Math.sin(a) * r + Math.sin(a + Math.PI / 2) * jit;
+   pts.push(x.toFixed(1) + ' ' + y.toFixed(1));
+  }
+  paths += '<path d="M'+ pts.join(' L') + '"/>';
+ }
+ return '<div class="gfx-cracks" aria-hidden="true"><svg viewBox="0 0 200 200" preserveAspectRatio="none">'+ paths + '</svg></div>';
 }
 function gfxBurstHTML(n, seed) {
  var rnd = mulberry(seed || 0x9e3779b9);
