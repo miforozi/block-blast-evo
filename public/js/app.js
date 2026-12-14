@@ -170,7 +170,7 @@ function defaultProfile() {
   settings: { volume: 0.8, dragLift: 64, bgm: true, vibration: true, effects: 'normal',
    se: { game: true, ui: true, gacha: true },
    panicKey: '', panicUrl: 'https://www.google.com', panicShow: true },
-  rating: 1000, soloSave: null, tourDone: false, updatedAt: 0
+  rating: 1000, soloSave: null, stageResume: null, tourDone: false, updatedAt: 0
  };
 }
 function mergeProfile(raw) {
@@ -1159,6 +1159,8 @@ function topNavHTML(opts) {
  }).join('');
  return '<div class="topnav" data-tour="nav">'+
   '<div class="nav-items">'+ items + '</div>'+
+  (opts.streak ? '<div class="nav-streak" title="連続ログイン">'+ ico('flame', 17) +
+   '<span class="ns-num">'+ (P.bonusStreak || 0) + '日連続</span><span class="ns-login">ログイン</span></div>' : '') +
   (opts.currencies === false ? '': '<div class="nav-cur">'+ currencyChips() + '</div>') +
   '</div>';
 }
@@ -1442,6 +1444,41 @@ function renderVersusMenu() {
  return html;
 }
 
+/* ホーム右カラムのミッション表示
+   ・今日のデイリーミッション5件をそのまま全部並べる
+   ・5件とも受け取り済みになったら「もうすぐ達成できそうなミッション」を進捗率の高い順に5件 */
+function missionEntryOf(m, kind) {
+ var target = missionTarget(m), raw = missionProgress(m, kind);
+ return {
+  m: m, kind: kind, target: target,
+  prog: Math.min(raw, target), ratio: target ? raw / target : 0,
+  done: missionDone(m, kind)
+ };
+}
+function homeMissionEntries() {
+ var daily = currentMissions('daily');
+ var claimedN = daily.filter(function (m) { return missionClaimed(m, 'daily'); }).length;
+ var allClaimed = daily.length > 0 && claimedN === daily.length;
+ if (!allClaimed) {
+  return {
+   mode: 'daily', title: '今日のデイリーミッション',
+   sub: '受取済み'+ claimedN + '/'+ daily.length,
+   list: daily.map(function (m) { return missionEntryOf(m, 'daily'); })
+  };
+ }
+ var pool = [];
+ ['weekly', 'ach'].forEach(function (kind) {
+  currentMissions(kind).forEach(function (m) {
+   if (missionClaimed(m, kind)) return;
+   pool.push(missionEntryOf(m, kind));
+  });
+ });
+ pool.sort(function (a, b) { return (b.ratio - a.ratio) || (b.done - a.done); });
+ return {
+  mode: 'near', title: 'もうすぐ達成できそうなミッション', sub: '進捗率が高い順',
+  list: pool.slice(0, 5)
+ };
+}
 function renderHome() {
  ensureMissions();
  var ev = todaysEvent();
@@ -1453,21 +1490,11 @@ function renderHome() {
  var dailyClaimed = dailyAll.filter(function (m) { return missionClaimed(m, 'daily'); }).length;
  var gachaBadgeN = 0;
  try { gachaBadgeN = sortedBanners().filter(function (e) { return e.state.canPull && e.state.group === 'limited'; }).length; } catch (e) { gachaBadgeN = 0; }
- var html = topNavHTML({ currencies: false });
+ var html = topNavHTML({ currencies: false, streak: true });
  html += '<div class="home-grid"><div class="home-col home-left">';
  html += playerCardHTML();
- html += '<div class="home-quick">'+
-  '<span class="streak-chip">'+ ico('flame', 18) + (P.bonusStreak || 0) + '日連続ログイン</span>'+
-  '<span class="streak-chip" style="background:linear-gradient(90deg,#4cc9f0,#2f9be8);color:#fff">'+
-  ico('calendar', 18) + '今日のミッション '+ dailyClaimed + '/'+ dailyAll.length + '</span>'+
-  (claimable ? '<button class="btn small green" data-act="claim-all-home">報酬を受け取る（'+ claimable + '件）</button>': '') +
-  '</div>';
- if (P.soloSave) {
-  html += '<div class="banner-card resume"><div class="b-head"><div style="flex:1;min-width:0">'+
-   '<div class="b-title">ソロのつづきがあるよ！</div>'+
-   '<div class="b-sub">スコア '+ fmt(P.soloSave.score) + '・コンボ '+ (P.soloSave.combo || 0) + 'から再開できるよ</div></div></div>'+
-   '<div class="resume-actions"><button class="btn green" data-act="solo-resume">つづきからあそぶ</button>'+
-   '<button class="btn ghost" data-act="play-solo">最初から</button></div></div>';
+ if (claimable) {
+  html += '<div class="home-quick"><button class="btn small green" data-act="claim-all-home">報酬を受け取る（'+ claimable + '件）</button></div>';
  }
  var evSub = esc(ev.desc || '');
  var evBonus = [];
@@ -1490,7 +1517,25 @@ function renderHome() {
    '</div>'+ (P.dailySet.bought ? '<button class="b-side-btn" disabled>購入済み</button>' : '<button class="b-side-btn" data-act="nav-shop-set">見てみる</button>') + '</div></div>';
  }
  html += '</div>'; /* home-left */
- html += '<div class="home-col home-mid"><div class="play-buttons" data-tour="play">'+
+ html += '<div class="home-col home-mid">';
+ if (P.soloSave) {
+  html += '<div class="banner-card resume" data-tour="resume"><div class="b-head"><div style="flex:1;min-width:0">'+
+   '<div class="b-title">ソロのつづきがあるよ！</div>'+
+   '<div class="b-sub">スコア '+ fmt(P.soloSave.score) + '・コンボ '+ (P.soloSave.combo || 0) + 'から再開できるよ</div></div></div>'+
+   '<div class="resume-actions"><button class="btn green" data-act="solo-resume">つづきからあそぶ</button>'+
+   '<button class="btn ghost" data-act="play-solo">最初から</button></div></div>';
+ }
+ if (P.stageResume) {
+  var srStageHome = null;
+  try { allStages().forEach(function (s) { if (Number(s.id) === Number(P.stageResume.stageId)) srStageHome = s; }); } catch (e) { srStageHome = null; }
+  var srSum = stageResumeSummary(P.stageResume);
+  html += '<div class="banner-card resume stage-resume"><div class="b-head"><div style="flex:1;min-width:0">'+
+   '<div class="b-title">ステージ'+ P.stageResume.stageId + 'のつづきがあるよ！</div>'+
+   '<div class="b-sub">'+ (srStageHome ? '目標：'+ esc(stageGoalText(srStageHome)) + (srSum ? '・': '') : '') + esc(srSum || '中断したところから再開できるよ') + '</div></div></div>'+
+   '<div class="resume-actions"><button class="btn green" data-act="stage-resume">つづきから</button>'+
+   '<button class="btn ghost" data-act="stage-fresh" data-arg="'+ P.stageResume.stageId + '">最初から</button></div></div>';
+ }
+ html += '<div class="play-buttons" data-tour="play">'+
   '<button class="play-btn solo wide" data-act="play-solo"><span class="ico">'+ ico('play', 34) + '</span>ソロ<span class="sub">いつものブロックブラスト</span></button>'+
   '<button class="play-btn time" data-act="play-time"><span class="ico">'+ ico('clock', 34) + '</span>タイムアタック<span class="sub">120秒・消すと時間延長</span></button>'+
   '<button class="play-btn stage" data-act="nav" data-arg="stages"><span class="ico">'+ ico('map', 34) + '</span>ステージ<span class="sub">全300ステージ・クリア'+ Object.keys(P.stageProgress.cleared || {}).length + '</span></button>'+
@@ -1503,17 +1548,18 @@ function renderHome() {
   '<button class="play-sub-btn mission" data-act="nav" data-arg="missions">'+ (claimable ? '<span class="badge">'+ claimable + '</span>': '') + ico('flag', 36) + 'ミッション</button>'+
   '<button class="play-sub-btn shop" data-act="nav" data-arg="shop" data-tour="shop">'+ ico('cart', 36) + 'ショップ＆コレクション</button>'+
   '</div></div>'; /* home-mid */
- /* デイリーミッション */
+ /* デイリーミッション（今日の5件／全部受け取り済みならもうすぐ達成の5件） */
+ var hm = homeMissionEntries();
  html += '<div class="home-col home-right">';
- html += '<div class="missions-card" data-tour="missions"><div class="missions-head">'+
-  '<span class="m-flag">'+ ico('flag', 30) + '</span><div>'+
-  '<div class="m-title">今日のデイリーミッション</div>'+
-  '<div class="m-sub">受取済み'+ dailyClaimed + '/'+ dailyAll.length + '</div></div>'+
+ html += '<div class="missions-card" data-tour="missions" data-mode="'+ hm.mode +'"><div class="missions-head">'+
+  '<span class="m-flag">'+ ico('flag', 30) + '</span><div class="m-head-txt">'+
+  '<div class="m-title">'+ hm.title + '</div>'+
+  '<div class="m-sub">'+ hm.sub + '</div></div>'+
   '<button class="all-btn" data-act="nav" data-arg="missions">全部見る</button></div>'+
   '<div class="mission-mini">';
- if (!near.length) html += '<div class="muted" style="font-weight:800">今日のミッションは全部終わったよ！すごい！</div>';
- near.forEach(function (entry) {
-  var m = entry.m, target = missionTarget(m), prog = Math.min(missionProgress(m, entry.kind), target);
+ if (!hm.list.length) html += '<div class="muted" style="font-weight:800">いまは出せるミッションがないよ。たくさん遊ぼう！</div>';
+ hm.list.forEach(function (entry) {
+  var m = entry.m, target = entry.target, prog = entry.prog;
   var r = missionReward(m);
   html += '<div class="mission-mini-item"><div class="m-row"><span class="m-name">'+ esc(m.name) + '</span>'+
    '<span class="m-reward">'+
@@ -1530,8 +1576,6 @@ function renderHome() {
  html += '</div>';
  if (claimable) html += '<button class="btn green" style="width:100%;margin-top:12px" data-act="claim-all-home">一括受け取り！（'+ claimable + '件）</button>';
  html += '</div>';
- html += '<div class="tips-card"><div class="t-title">'+ ico('sparkle', 24) + '遊び方のコツ</div>'+
-  '<p>ラインを消すとコンボが増えてスコア倍率アップ。コンボは3回まで消さなくても続くよ。対戦では2ライン以上・高コンボで大ダメージ＋おじゃまブロックを送れる！</p></div>';
  html += '</div></div>'; /* home-right / home-grid */
  return html;
 }
@@ -2717,6 +2761,7 @@ function doPlace(idx, gx, gy) {
  updateVersusBgm();
  /* モード別フック */
  if (G.mode === 'solo') saveSolo();
+ if (G.mode === 'stage') saveStage();
  if (G.mode === 'online') onlineSendUpdate();
  if (G.mode === 'stage'&& checkStageGoal()) return;
  if (isVersus() && checkVersusEnd()) return;
@@ -2749,6 +2794,56 @@ function saveSolo() {
   linesTotal: G.linesTotal, placements: G.placements, bestComboRun: G.bestComboRun
  };
  save();
+}
+/* --- ステージの途中保存（盤面・トレイ・スコア・進捗を P.stageResume に残す） --- */
+function saveStage() {
+ if (!G || G.mode !== 'stage' || !G.stage || G.over) return;
+ P.stageResume = {
+  stageId: G.stage.id,
+  board: G.me.board.slice(),
+  tray: G.me.tray.map(function (p) { return p ? { shapeId: p.shapeId, cells: p.cells, color: p.color } : null; }),
+  score: G.me.score, combo: G.me.combo, grace: G.me.grace,
+  randomTurnsLeft: G.me.randomTurnsLeft || 0,
+  linesTotal: G.linesTotal, placements: G.placements, bestComboRun: G.bestComboRun,
+  savedAt: Date.now()
+ };
+ save();
+}
+function clearStageResume(id) {
+ if (!P.stageResume) return;
+ if (id == null || Number(P.stageResume.stageId) === Number(id)) {
+  P.stageResume = null;
+  save();
+ }
+}
+function stageResumeSummary(s) {
+ if (!s) return '';
+ var parts = [];
+ if (s.score) parts.push('スコア '+ fmt(s.score));
+ if (s.linesTotal) parts.push('ライン '+ s.linesTotal);
+ if (s.bestComboRun) parts.push('最大コンボ '+ s.bestComboRun);
+ return parts.join('・');
+}
+function resumeStage() {
+ var s = P.stageResume;
+ if (!s) { show('stages'); return; }
+ var stages = allStages(), stage = null;
+ stages.forEach(function (st) { if (Number(st.id) === Number(s.stageId)) stage = st; });
+ if (!stage) { clearStageResume(); show('stages'); return; }
+ startGame('stage', { stage: stage });
+ G.me.board = flatBoard(s.board);
+ G.me.tray = arr(s.tray).map(function (p) { return p ? normalizePiece(p) : null; });
+ while (G.me.tray.length < 3) G.me.tray.push(null);
+ if (G.me.tray.every(function (p) { return !p; })) G.me.tray = dealTray(G.me.board, G.me);
+ G.me.score = s.score || 0;
+ G.me.combo = s.combo || 0;
+ G.me.grace = s.grace != null ? s.grace : 3;
+ G.me.randomTurnsLeft = s.randomTurnsLeft != null ? s.randomTurnsLeft : 0;
+ G.linesTotal = s.linesTotal || 0;
+ G.placements = s.placements || 0;
+ G.bestComboRun = s.bestComboRun || 0;
+ updateBoardUI(); updateTrayUI(); updateHudUI(); updateSideUI();
+ toast('ステージ'+ s.stageId + 'のつづきから再開！');
 }
 function resumeSolo() {
  var s = P.soloSave;
@@ -3217,6 +3312,7 @@ function stageClear() {
  stopDrag();
  var stage = G.stage;
  var first = !P.stageProgress.cleared[stage.id];
+ clearStageResume(stage.id);
  P.stageProgress.cleared[stage.id] = true;
  P.stageProgress.best[stage.id] = Math.max(P.stageProgress.best[stage.id] || 0, G.me.score);
  track('stageClears', 1);
@@ -3246,6 +3342,7 @@ function stageClear() {
 function stageFail() {
  if (G.finished) return;
  G.over = true; G.finished = true;
+ clearStageResume(G.stage ? G.stage.id : null);
  recordScoreHistory('stage', G.me.score);
  updateBest();
  var reward = finishRewards(30, 0, 10);
@@ -3291,6 +3388,17 @@ function renderStages() {
  var html = topbar(ico('map', 26) + 'ステージ');
  html += '<p class="stage-explain">全300ステージ・10ワールド！目標を達成するとクリアだよ。クリア済み '+ clearedCount + '/'+ stages.length +
   '・星 '+ starCount + '/'+ (stages.length * 3) + '</p>';
+ var sr = P.stageResume;
+ if (sr) {
+  var srStage = null;
+  stages.forEach(function (s) { if (Number(s.id) === Number(sr.stageId)) srStage = s; });
+  if (srStage) {
+   html += '<div class="stage-resume-card"><div class="src-main"><div class="src-title">ステージ'+ sr.stageId + 'のつづきがあるよ！</div>'+
+    '<div class="src-sub">目標：'+ esc(stageGoalText(srStage)) + (stageResumeSummary(sr) ? '<br>'+ esc(stageResumeSummary(sr)) : '') + '</div></div>'+
+    '<div class="src-actions"><button class="btn big" data-act="stage-resume">つづきから</button>'+
+    '<button class="btn ghost" data-act="stage-fresh" data-arg="'+ sr.stageId + '">最初から</button></div></div>';
+  }
+ }
  if (next) html += '<button class="stage-continue-btn" data-act="stage-play" data-arg="'+ next.id + '">続きから：ステージ'+ next.id + '</button>';
  html += '<div class="world-tabs">'+ worlds.map(function (w) {
   var total = stages.filter(function (s) { return s.world === w; }).length;
@@ -3321,6 +3429,17 @@ function playStage(id) {
  stages.forEach(function (s) { if (s.id === Number(id)) stage = s; });
  if (!stage) return;
  if (!stageUnlocked(stage)) { toast('前のステージをクリアしてね'); audioCall('error'); return; }
+ if (P.stageResume && Number(P.stageResume.stageId) === Number(stage.id)) {
+  var srSave = P.stageResume;
+  openModal('<h2>ステージ'+ stage.id + 'のつづきがあるよ！</h2>'+
+   '<p class="center" style="line-height:1.7;font-weight:800">目標：'+ esc(stageGoalText(stage)) +
+   (stageResumeSummary(srSave) ? '<br>'+ esc(stageResumeSummary(srSave)) : '') + '</p>'+
+   '<div class="actions" style="flex-direction:column;align-items:stretch">'+
+   '<button class="btn big" data-act="stage-resume">つづきから再開</button>'+
+   '<button class="btn ghost" data-act="stage-fresh" data-arg="'+ stage.id + '">最初から（つづきは消える）</button>'+
+   '<button class="btn ghost" data-act="modal-close">やめる</button></div>', { sticky: true });
+  return;
+ }
  startGame('stage', { stage: stage });
 }
 
@@ -3344,7 +3463,8 @@ function openPause() {
    '<button class="btn ghost" data-act="nav" data-arg="home">ホームへ</button>';
  } else if (G.mode === 'stage') {
   html += '<button class="btn blue" data-act="stage-retry">最初から</button>'+
-   '<button class="btn ghost" data-act="nav" data-arg="stages">ステージ選択へ</button>';
+   '<button class="btn green" data-act="stage-save-home">中断して保存（ホームへ）</button>'+
+   '<button class="btn ghost" data-act="stage-save-list">中断して保存（ステージ一覧へ）</button>';
  } else if (versus) {
   html += '<button class="btn red" data-act="surrender">降参する</button>';
  }
@@ -5860,6 +5980,7 @@ document.addEventListener('click', function (ev) {
    if (G && screen === 'play' && !G.finished) {
     recordScoreHistory(G.mode, G.me.score);
     if (G.mode === 'solo') saveSolo();
+    if (G.mode === 'stage') saveStage();
    }
    if (G) G.paused = false;
    show(arg);
@@ -5940,6 +6061,22 @@ document.addEventListener('click', function (ev) {
   case 'stage-world': stageWorldTab = Number(arg); show('stages'); break;
   case 'stage-play': playStage(arg); break;
   case 'stage-retry': closeModal(true); if (G && G.stage) playStage(G.stage.id); break;
+  case 'stage-resume': closeModal(true); if (G) G.paused = false; resumeStage(); break;
+  case 'stage-fresh': closeModal(true); if (G) G.paused = false; clearStageResume(arg); playStage(arg); break;
+  case 'stage-save-home': {
+   var stageIdHome = G && G.stage ? G.stage.id : null;
+   if (G) recordScoreHistory('stage', G.me.score);
+   saveStage(); closeModal(true); if (G) G.paused = false; show('home');
+   toast('ステージ'+ (stageIdHome || '') + 'のつづきを保存したよ');
+   break;
+  }
+  case 'stage-save-list': {
+   var stageIdList = G && G.stage ? G.stage.id : null;
+   if (G) recordScoreHistory('stage', G.me.score);
+   saveStage(); closeModal(true); if (G) G.paused = false; show('stages');
+   toast('ステージ'+ (stageIdList || '') + 'のつづきを保存したよ');
+   break;
+  }
   case 'stage-next': closeModal(true); playStage(arg); break;
   case 'cpu-tier': cpuTierFilter = arg; show('versus', { anchor: 'versus-cpu' }); break;
   case 'cpu-play': {
@@ -6223,6 +6360,7 @@ document.addEventListener('keydown', function (ev) {
 document.addEventListener('visibilitychange', function () {
  if (document.hidden && P) {
   if (G && G.mode === 'solo' && !G.over) saveSolo();
+  if (G && G.mode === 'stage' && !G.over) saveStage();
   saveLocal(); syncProfile();
  } else if (!document.hidden && P) {
   checkTransferTicket();
