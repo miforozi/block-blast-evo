@@ -1211,11 +1211,11 @@ button{min-height:40px}
     gap:clamp(9px,1.1vw,15px);align-items:stretch;
   }
   .home-left,.home-mid,.home-right{grid-column:auto;grid-row:auto}
-  .home-col{min-height:0;overflow:hidden;gap:clamp(8px,1.1vh,13px)}
+  .home-col{min-height:0;overflow:hidden;gap:12px}
   .home-right{display:flex;flex-direction:column}
 
-  /* 左カラム: プロフィール＋イベント＋今日のセットを高さに合わせて伸ばす */
-  .home-left{justify-content:space-between}
+  /* 左カラム: カードは上に揃えて自然な間隔（引き伸ばさない・余りは下へ） */
+  .home-left{justify-content:flex-start;gap:12px}
   .home-left .player-card{flex:0 1 auto;max-height:clamp(150px,26vh,230px);padding:clamp(9px,1.45vh,17px);gap:clamp(10px,1.4vh,14px)}
   .home-left .avatar{width:clamp(54px,7.6vh,84px);height:clamp(54px,7.6vh,84px);flex:0 0 clamp(54px,7.6vh,84px)}
   .player-name{font-size:clamp(18px,2.3vh,24px);padding:3px clamp(12px,1vw,18px)}
@@ -1231,10 +1231,10 @@ button{min-height:40px}
   .banner-card .b-sub{font-size:clamp(12px,1.6vh,15.5px);margin-top:2px}
   .event-theme-chip{margin-top:3px;font-size:clamp(11px,1.35vh,13px)}
 
-  /* 中央カラム: プレイボタンを高さで等分（余白を作らない） */
-  .home-mid{display:flex;flex-direction:column;gap:clamp(8px,1.1vh,13px)}
-  .home-mid .play-buttons{flex:1 1 auto;min-height:0;grid-template-rows:repeat(3,minmax(0,1fr));gap:clamp(8px,1.1vh,13px)}
-  .home-mid .play-btn.wide{grid-column:auto;min-height:0}
+  /* 中央カラム: プレイボタンは自然な高さのまま上に揃える */
+  .home-mid{display:flex;flex-direction:column;justify-content:flex-start;gap:12px}
+  .home-mid .play-buttons{flex:0 0 auto;min-height:0;grid-auto-rows:auto;gap:12px}
+  .home-mid .play-btn.wide{grid-column:auto;min-height:clamp(92px,12vh,112px)}
   .home-mid .play-btn{
     min-height:0;padding:clamp(8px,1.4vh,17px) clamp(11px,1vw,18px);
     font-size:clamp(18px,2.45vh,27px);border-radius:clamp(15px,2.1vh,21px);justify-content:center;
@@ -1246,14 +1246,14 @@ button{min-height:40px}
   .home-mid .play-sub-btn{min-height:clamp(70px,10.2vh,108px);font-size:clamp(14px,1.95vh,19px);gap:clamp(3px,0.7vh,6px);border-radius:clamp(15px,2.1vh,21px)}
   .home-mid .play-sub-btn svg{width:clamp(26px,3.4vh,36px);height:clamp(26px,3.4vh,36px)}
 
-  /* 右カラム: ミッションを伸ばし、コツは下に固定 */
-  .home-right .missions-card{flex:1 1 auto;min-height:0;display:flex;flex-direction:column;padding:clamp(10px,1.5vh,18px)}
-  .home-right{justify-content:space-between}
+  /* 右カラム: ミッションは自然な高さ、コツはその下に続けて置く */
+  .home-right .missions-card{flex:0 1 auto;min-height:0;display:flex;flex-direction:column;padding:clamp(10px,1.5vh,18px)}
+  .home-right{justify-content:flex-start;gap:12px}
   .missions-head{gap:clamp(8px,1.1vh,11px)}
   .missions-head .m-title{font-size:clamp(16px,2.05vh,22px)}
   .missions-head .m-sub{font-size:clamp(11.5px,1.45vh,14.5px)}
   .missions-head .all-btn{padding:clamp(7px,1.05vh,10px) clamp(13px,1vw,19px);font-size:clamp(12.5px,1.6vh,15.5px)}
-  .home-right .mission-mini{flex:1 1 auto;min-height:0;justify-content:space-evenly;gap:clamp(6px,1vh,10px);margin-top:clamp(7px,1.1vh,13px)}
+  .home-right .mission-mini{flex:0 1 auto;min-height:0;justify-content:flex-start;gap:clamp(6px,1vh,10px);margin-top:clamp(7px,1.1vh,13px)}
   .home-right .mission-mini-item{padding:clamp(7px,1.2vh,14px)}
   .mission-mini-item .m-name{font-size:clamp(13px,1.75vh,17px)}
   .mission-mini-item .m-reward{font-size:clamp(12px,1.6vh,15.5px)}
@@ -2137,4 +2137,23 @@ button{min-height:40px}
   #app:has(.gacha-layout) .gacha-pull-btn{min-height:clamp(84px,24cqw,104px)}
   #app:has(.gacha-layout) .gacha-note{font-size:13px;margin-top:8px;line-height:1.6}
   #app:has(.gacha-layout) .banner-list{max-height:calc(100dvh - 190px)}
+}
+
+/* ============================================================
+   2026-12-14 v3: 横画面の幅統一・ホームの余白・上部ナビの切れ
+   ============================================================ */
+/* サブ画面（設定・ステージ・ミッション/実績・対戦ロビー・ランキング/記録・遊び方）を
+   横画面の幅いっぱいに広げる。左右にはほどよい余白だけ残す。 */
+@media (orientation:landscape) and (min-width:820px){
+  #app{max-width:1200px}
+  /* ホームは3カラムぶんだけ少し広く（既存の:has指定より優先させる） */
+  #app:has(.home-grid){max-width:1340px}
+
+  /* 上部ナビ: 横一列に全項目＋コイン/ジェムを収める。
+     入りきらない幅では折り返して見せ、途中で切らない・重ねない。 */
+  .topnav{gap:8px;padding:6px 10px}
+  .nav-items{flex:1 1 auto;flex-wrap:wrap;row-gap:2px;overflow:visible}
+  .nav-item{padding:8px 10px}
+  .nav-cur{flex:0 0 auto;margin-left:auto}
+  .nav-cur .currency-row{flex-wrap:nowrap}
 }

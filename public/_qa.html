@@ -1,0 +1,96 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<title>QA viewport</title>
+<style>
+  body{margin:0;background:#111;color:#fff;font:12px sans-serif}
+  .wrap{display:flex;flex-direction:column;gap:8px;align-items:flex-start;padding:4px}
+  .box{position:relative;overflow:hidden;border:2px solid #0f0;background:#fff}
+  .box span{position:absolute;z-index:5;background:#000;color:#0f0;font:bold 12px monospace;padding:2px 6px}
+  iframe{border:0;display:block;transform-origin:top left}
+  #a-box{width:1366px;height:768px}
+  #b-box{width:1632px;height:918px}
+  #b{width:1920px;height:1080px;transform:scale(0.85)}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="box" id="a-box"><span>1366x768</span><iframe id="a" src="/?qa=1"></iframe></div>
+  <div class="box" id="b-box"><span>1920x1080 (0.85)</span><iframe id="b" src="/?qa=1"></iframe></div>
+</div>
+<script>
+function qaW(i){ return document.getElementById(i).contentWindow; }
+function qaD(i){ return document.getElementById(i).contentDocument; }
+function qaReady(i){ var d=qaD(i); return !!(d && d.querySelector('#app .topnav')); }
+
+function qaSkip(i){
+  var d=qaD(i); if(!d) return false;
+  var s=d.getElementById('tourSkip'); if(s) s.click();
+  var r=d.getElementById('tourRoot'); if(r&&r.parentNode) r.parentNode.removeChild(r);
+  return true;
+}
+function qaGo(i, arg){
+  var d=qaD(i); if(!d) return false;
+  var b=d.querySelector('[data-act="nav"][data-arg="'+arg+'"]');
+  if(b){ b.click(); return true; }
+  return false;
+}
+function qaNav(i){
+  var d=qaD(i), w=qaW(i);
+  var row=d.querySelector('.nav-items');
+  var cur=d.querySelector('.nav-cur');
+  var items=[].map.call(d.querySelectorAll('.nav-item'), function(el){
+    var r=el.getBoundingClientRect();
+    return {t:el.textContent.trim(), l:Math.round(r.left), r:Math.round(r.right), y:Math.round(r.top), h:Math.round(r.height)};
+  });
+  var rr=row?row.getBoundingClientRect():null;
+  var cr=cur?cur.getBoundingClientRect():null;
+  var last=items[items.length-1]||{};
+  return {
+    vw:w.innerWidth, rowW:rr?Math.round(rr.width):0, rowH:rr?Math.round(rr.height):0,
+    scrollW:row?row.scrollWidth:0, clientW:row?row.clientWidth:0,
+    clipped:row?row.scrollWidth-row.clientWidth:0,
+    overlapCur: (cr && last.r)? (last.r>cr.left):null,
+    curLeft:cr?Math.round(cr.left):0, curRight:cr?Math.round(cr.right):0,
+    rows: items.map(function(o){return o.y;}).filter(function(v,k,a){return a.indexOf(v)===k;}).length,
+    items:items
+  };
+}
+function qaMeasure(i){
+  var d=qaD(i), w=qaW(i);
+  var overs=[], all=d.querySelectorAll('#app *');
+  for(var k=0;k<all.length;k++){
+    var el=all[k], st=w.getComputedStyle(el);
+    if(st.position==='fixed'||st.position==='absolute') continue;
+    if(st.display==='none'||st.visibility==='hidden') continue;
+    var r=el.getBoundingClientRect();
+    if(r.height<=0) continue;
+    if(r.bottom>w.innerHeight+1.5||r.right>w.innerWidth+1.5){
+      overs.push(String(el.className||el.tagName).slice(0,40)+'@'+Math.round(r.bottom)+','+Math.round(r.right));
+    }
+  }
+  var app=d.getElementById('app');
+  var ar=app.getBoundingClientRect();
+  return {
+    vw:w.innerWidth, vh:w.innerHeight,
+    docH:d.documentElement.scrollHeight, bodyH:d.body.scrollHeight,
+    appW:Math.round(ar.width), appLeft:Math.round(ar.left),
+    navBottom:Math.round((d.querySelector('.topnav')||{getBoundingClientRect:function(){return {bottom:0}}}).getBoundingClientRect().bottom),
+    scrollY:w.scrollY, overflowCount:overs.length, overflow:overs.slice(0,6)
+  };
+}
+function qaBlocks(i, sels){
+  var d=qaD(i), out={};
+  sels.forEach(function(s){
+    var el=d.querySelector(s);
+    if(!el){ out[s]='(none)'; return; }
+    var r=el.getBoundingClientRect();
+    out[s]=Math.round(r.left)+','+Math.round(r.top)+' '+Math.round(r.width)+'x'+Math.round(r.height)+' b'+Math.round(r.bottom);
+  });
+  return out;
+}
+window.qaSkip=qaSkip; window.qaGo=qaGo; window.qaMeasure=qaMeasure; window.qaNav=qaNav; window.qaBlocks=qaBlocks; window.qaReady=qaReady;
+</script>
+</body>
+</html>
