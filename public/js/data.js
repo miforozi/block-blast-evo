@@ -951,30 +951,44 @@
     })
   ];
 
-  // 季節ガチャは季節で名前・ピックアップが変わる
-  (function () {
-    var _m = new Date().getMonth() + 1; var season = _m >= 3 && _m <= 5 ? 'spring' : _m >= 6 && _m <= 8 ? 'summer' : _m >= 9 && _m <= 11 ? 'autumn' : 'winter';
-    var names = { spring: '春の桜ガチャ', summer: '夏の海ガチャ', autumn: '秋の森ガチャ', winter: '冬の雪ガチャ' };
-    var icons = { spring: 'flower', summer: 'beach', autumn: 'leaf', winter: 'snow' };
-    var descs = {
-      spring: '春だけの桜ピックアップ！UR1.5%、10連でSR以上1個確定だよ。',
-      summer: '夏だけの海ピックアップ！UR1.5%、10連でSR以上1個確定だよ。',
-      autumn: '秋だけの森ピックアップ！UR1.5%、10連でSR以上1個確定だよ。',
-      winter: '冬だけの雪景色ピックアップ！UR1.5%、10連でSR以上1個確定だよ。'
-    };
-    var pickups = {
-      spring: [['skin','skin_sakura'],['skin','skin_candy'],['skin','skin_angel']],
-      summer: [['skin','skin_ocean'],['skin','skin_rainbow'],['skin','skin_soda']],
-      autumn: [['skin','skin_forest'],['skin','skin_sunset'],['skin','skin_dragon']],
-      winter: [['skin','skin_gacha_aurora'],['skin','skin_crystal'],['skin','skin_phoenix']]
-    };
+  // 季節ガチャは季節で名前・ピックアップが変わる。
+  // プレビュー確認用に、あとから任意の季節へ切り替えられるよう外に出している。
+  var SEASONAL_PRESET = {
+    spring: {
+      name: '春の桜ガチャ', icon: 'flower', label: '春', kicker: '春の桜ピックアップ開催中',
+      desc: '春だけの桜ピックアップ！UR1.5%、10連でSR以上1個確定だよ。',
+      pickup: [['skin', 'skin_sakura'], ['skin', 'skin_candy'], ['skin', 'skin_angel']]
+    },
+    summer: {
+      name: '夏の海ガチャ', icon: 'beach', label: '夏', kicker: '夏の海ピックアップ開催中',
+      desc: '夏だけの海ピックアップ！UR1.5%、10連でSR以上1個確定だよ。',
+      pickup: [['skin', 'skin_ocean'], ['skin', 'skin_rainbow'], ['skin', 'skin_soda']]
+    },
+    autumn: {
+      name: '秋の森ガチャ', icon: 'leaf', label: '秋', kicker: '秋の森ピックアップ開催中',
+      desc: '秋だけの森ピックアップ！UR1.5%、10連でSR以上1個確定だよ。',
+      pickup: [['skin', 'skin_forest'], ['skin', 'skin_sunset'], ['skin', 'skin_dragon']]
+    },
+    winter: {
+      name: '冬の雪ガチャ', icon: 'snow', label: '冬', kicker: '冬の雪景色ピックアップ開催中',
+      desc: '冬だけの雪景色ピックアップ！UR1.5%、10連でSR以上1個確定だよ。',
+      pickup: [['skin', 'skin_gacha_aurora'], ['skin', 'skin_crystal'], ['skin', 'skin_phoenix']]
+    }
+  };
+  var SEASONAL_ORDER = ['spring', 'summer', 'autumn', 'winter'];
+  function applySeasonalSeason(season) {
+    var key = SEASONAL_PRESET[season] ? season : 'winter';
+    var p = SEASONAL_PRESET[key];
     GACHA_BANNERS.forEach(function (b) {
       if (b.id !== 'gacha_seasonal') return;
-      b.name = names[season]; b.icon = icons[season]; b.desc = descs[season];
-      b.pickup = pickup(pickups[season]);
-      b.pickupIds = b.pickup.map(function (p) { return p.id; });
+      b.season = key;
+      b.name = p.name; b.icon = p.icon; b.desc = p.desc; b.kicker = p.kicker;
+      b.pickup = pickup(p.pickup);
+      b.pickupIds = b.pickup.map(function (x) { return x.id; });
     });
-  })();
+    return key;
+  }
+  applySeasonalSeason(seasonForDate(new Date()));
 
   // ---------- 日本の祝日 ----------
   // fixed: 固定日 / happyMonday: 第week月曜 / approx: 春分・秋分など年で前後する日（近似）
@@ -1186,6 +1200,8 @@
     eventSummaryForDate: eventSummaryForDate,
     holidayForDate: holidayForDate, isHoliday: isHoliday,
     seasonForDate: seasonForDate, SEASON_NAMES: SEASON_NAMES,
+    SEASONAL_PRESET: SEASONAL_PRESET, SEASONAL_ORDER: SEASONAL_ORDER,
+    applySeasonalSeason: applySeasonalSeason,
     DEFAULT_EQUIPMENT: DEFAULT_EQUIPMENT
   };
 })();

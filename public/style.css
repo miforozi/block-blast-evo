@@ -2321,3 +2321,505 @@ html{scrollbar-gutter:stable}
 }
 .shop-card .sc-actions .gacha-only-btn.two-line .go-main{font-size:clamp(12.5px,3.4vw,14px);line-height:1.2;font-weight:900}
 .shop-card .sc-actions .gacha-only-btn.two-line .go-sub{font-size:clamp(11px,3vw,12.5px);line-height:1.2;font-weight:800;opacity:.96}
+
+/* ============================================================
+   2026-12-14 v5: ガチャUI・四季パーティクル・ド派手演出・タッチ操作の安定化
+   ============================================================ */
+
+/* ------------------------------------------------------------------
+   1) ガチャのボタンを角丸四角に（立体ベベル・光沢・押し込み感）
+   ------------------------------------------------------------------ */
+.gacha-pull-btn,
+.gacha-pull-btn.wide{
+  border-radius:16px;
+  position:relative;
+  overflow:hidden;
+  isolation:isolate;
+  border:2px solid rgba(255,255,255,.6);
+  box-shadow:0 6px 0 rgba(0,20,60,.42),0 14px 24px rgba(0,0,0,.42),
+    inset 0 2px 0 rgba(255,255,255,.9),inset 0 -8px 14px rgba(0,0,0,.13);
+}
+.gacha-pull-btn.single{border-color:rgba(255,255,255,.92)}
+.gacha-pull-btn.ten{border-color:rgba(255,248,205,.95)}
+/* 上部のツヤ（ベベル） */
+.gacha-pull-btn::before{
+  content:"";position:absolute;left:5%;right:5%;top:4px;height:40%;
+  border-radius:12px 12px 55% 55% / 12px 12px 42% 42%;
+  background:linear-gradient(180deg,rgba(255,255,255,.9),rgba(255,255,255,.28) 55%,rgba(255,255,255,0));
+  opacity:.9;pointer-events:none;z-index:0;
+}
+/* 下端の内側シャドウ（押し込みの立体感） */
+.gacha-pull-btn::after{
+  content:"";position:absolute;left:0;right:0;bottom:0;height:30%;
+  border-radius:0 0 14px 14px;
+  background:linear-gradient(0deg,rgba(0,0,0,.16),rgba(0,0,0,0));
+  pointer-events:none;z-index:0;
+}
+.gacha-pull-btn .gp-title,.gacha-pull-btn .gp-cost{position:relative;z-index:2}
+.gacha-pull-btn:active{
+  transform:translateY(5px);
+  box-shadow:0 1px 0 rgba(0,20,60,.42),0 4px 10px rgba(0,0,0,.42),
+    inset 0 2px 8px rgba(0,0,0,.22),inset 0 0 0 2px rgba(255,255,255,.5);
+}
+.gacha-pull-btn:active::before{opacity:.45}
+
+/* 2) 10連ボタンのキラキラ（流れるシマー＋点滅ダイヤ＋金/虹エッジの脈動） */
+.gp-sheen{
+  position:absolute;top:-45%;bottom:-45%;left:-60%;width:36%;z-index:1;pointer-events:none;
+  background:linear-gradient(105deg,rgba(255,255,255,0) 0%,rgba(255,255,255,.18) 34%,
+    rgba(255,255,255,.98) 50%,rgba(255,255,255,.18) 66%,rgba(255,255,255,0) 100%);
+  transform:skewX(-18deg);
+  animation:gpSheen 2.7s cubic-bezier(.4,0,.25,1) infinite;
+}
+@keyframes gpSheen{0%{left:-60%}52%{left:118%}100%{left:118%}}
+.gp-sparkles{position:absolute;inset:0;z-index:3;pointer-events:none}
+.gp-sparkles i{
+  position:absolute;left:var(--sx,50%);top:var(--sy,50%);width:10px;height:10px;
+  background:linear-gradient(135deg,#fff,#ffe98a 55%,#fff);
+  clip-path:polygon(50% 0,62% 38%,100% 50%,62% 62%,50% 100%,38% 62%,0 50%,38% 38%);
+  filter:drop-shadow(0 0 6px rgba(255,255,255,.95));
+  opacity:0;transform:translate(-50%,-50%) rotate(45deg) scale(.25);
+  animation:gpSpark 2.1s ease-in-out infinite;animation-delay:var(--sd,0s);
+}
+@keyframes gpSpark{
+  0%,72%,100%{opacity:0;transform:translate(-50%,-50%) rotate(45deg) scale(.25)}
+  16%{opacity:1;transform:translate(-50%,-50%) rotate(45deg) scale(1.05)}
+  40%{opacity:.55;transform:translate(-50%,-50%) rotate(45deg) scale(.72)}
+}
+.gacha-pull-btn.ten{
+  animation:tenEdge 1.9s ease-in-out infinite;
+}
+@keyframes tenEdge{
+  0%,100%{box-shadow:0 6px 0 rgba(140,85,0,.55),0 12px 24px rgba(0,0,0,.42),
+    0 0 0 0 rgba(255,226,120,0),0 0 20px rgba(255,200,40,.45),
+    inset 0 2px 0 rgba(255,255,255,.9),inset 0 -8px 14px rgba(0,0,0,.12)}
+  50%{box-shadow:0 6px 0 rgba(140,85,0,.55),0 12px 24px rgba(0,0,0,.42),
+    0 0 0 4px rgba(255,236,150,.55),0 0 34px rgba(255,206,60,.85),
+    inset 0 2px 0 rgba(255,255,255,1),inset 0 0 18px rgba(255,240,170,.55)}
+}
+.gacha-pull-btn.ten .gp-title{text-shadow:0 1px 0 rgba(255,255,255,.85),0 2px 6px rgba(140,85,0,.35)}
+.gacha-pull-btn.ten:active{
+  animation:none;
+  box-shadow:0 1px 0 rgba(140,85,0,.55),0 4px 10px rgba(0,0,0,.42),
+    inset 0 2px 8px rgba(0,0,0,.24),inset 0 0 0 2px rgba(255,255,255,.55);
+}
+
+/* ------------------------------------------------------------------
+   3) レア系ガチャ（高レア・UR3確定・祝日・土日）のオーラ／シマー／光粒子
+   ------------------------------------------------------------------ */
+.banner-hero.rare-stage{border-color:#ffd54f}
+.banner-hero.rare-stage .b-name{animation:rareNameGlow 2.6s ease-in-out infinite alternate}
+@keyframes rareNameGlow{
+  from{text-shadow:0 3px 0 rgba(60,20,110,.85),0 6px 18px rgba(0,0,0,.6)}
+  to{text-shadow:0 3px 0 rgba(60,20,110,.85),0 0 20px rgba(255,226,140,.95),
+    0 0 46px rgba(255,150,60,.55),0 6px 18px rgba(0,0,0,.6)}
+}
+.hero-aura{
+  position:absolute;inset:-32%;z-index:0;pointer-events:none;opacity:.7;filter:blur(15px);
+  background:conic-gradient(from 0deg,rgba(255,214,120,.4) 0deg,transparent 60deg,
+    rgba(255,120,200,.34) 140deg,transparent 200deg,rgba(120,220,255,.34) 270deg,transparent 330deg);
+  animation:rareAuraSpin 7s linear infinite;
+}
+@keyframes rareAuraSpin{to{transform:rotate(360deg)}}
+.hero-sheen{
+  position:absolute;top:-30%;bottom:-30%;left:-70%;width:32%;z-index:0;pointer-events:none;
+  background:linear-gradient(100deg,rgba(255,255,255,0),rgba(255,255,255,.18) 40%,
+    rgba(255,255,255,.62) 50%,rgba(255,255,255,.18) 60%,rgba(255,255,255,0));
+  transform:skewX(-16deg);
+  animation:rareSheenRun 4.8s ease-in-out infinite;
+}
+@keyframes rareSheenRun{0%{left:-70%}58%{left:128%}100%{left:128%}}
+.hero-rare-badge{
+  position:absolute;top:10px;left:10px;z-index:2;
+  display:inline-flex;align-items:center;gap:4px;
+  background:linear-gradient(90deg,#ff5f6d,#ffc371,#ffd54f);
+  color:#3a1400;font-weight:900;font-size:12.5px;line-height:1;
+  padding:5px 10px;border-radius:9px;
+  box-shadow:0 3px 12px rgba(0,0,0,.45),inset 0 1px 0 rgba(255,255,255,.8);
+  animation:rareBadgePulse 1.7s ease-in-out infinite;
+}
+@keyframes rareBadgePulse{0%,100%{filter:brightness(1)}50%{filter:brightness(1.25)}}
+
+/* 右レールのレア系カード */
+.banner-item.rare-fx{
+  border-color:rgba(255,214,110,.85);
+  animation:rareCardPulse 2.8s ease-in-out infinite;
+}
+@keyframes rareCardPulse{
+  0%,100%{box-shadow:0 0 0 0 rgba(255,214,110,0),var(--shadow)}
+  50%{box-shadow:0 0 0 3px rgba(255,214,110,.5),0 0 20px rgba(255,190,60,.55),var(--shadow)}
+}
+.banner-item.rare-fx .bn-aura{
+  position:absolute;inset:-45%;z-index:0;pointer-events:none;opacity:.55;filter:blur(11px);
+  background:conic-gradient(from 0deg,rgba(255,230,150,.55) 0deg,transparent 70deg,
+    rgba(255,140,220,.45) 170deg,transparent 250deg,rgba(150,220,255,.4) 300deg,transparent 350deg);
+  animation:rareAuraSpin 8s linear infinite;
+}
+.banner-item.rare-fx .bn-sheen{
+  position:absolute;top:-30%;bottom:-30%;left:-70%;width:38%;z-index:0;pointer-events:none;
+  background:linear-gradient(100deg,rgba(255,255,255,0),rgba(255,255,255,.16) 40%,
+    rgba(255,255,255,.5) 50%,rgba(255,255,255,.16) 60%,rgba(255,255,255,0));
+  transform:skewX(-16deg);
+  animation:rareSheenRun 5.6s ease-in-out infinite;
+}
+
+/* ------------------------------------------------------------------
+   4) 季節パーティクル（雪・紅葉・桜・夏のホタルと花火）
+   ------------------------------------------------------------------ */
+.season-fx{
+  position:absolute;inset:0;z-index:0;pointer-events:none;overflow:hidden;
+  border-radius:inherit;contain:paint;
+}
+.season-fx i,.season-fx span,.season-fx b{position:absolute;display:block;pointer-events:none}
+
+/* 冬: 雪 */
+.sf-snow{
+  top:-14%;left:var(--x,50%);width:var(--sz,7px);height:var(--sz,7px);border-radius:50%;
+  background:radial-gradient(circle,rgba(255,255,255,.98) 0 40%,rgba(255,255,255,0) 72%);
+  box-shadow:0 0 7px rgba(215,240,255,.8);
+  opacity:0;animation:sfSnowFall var(--t,9s) linear infinite;animation-delay:var(--d,0s);
+}
+.sf-snow.sf-crystal{
+  width:calc(var(--sz,7px) * 2.2);height:calc(var(--sz,7px) * 2.2);
+  background:none;box-shadow:none;
+}
+.sf-snow.sf-crystal svg{width:100%;height:100%;fill:none;stroke:rgba(255,255,255,.95);stroke-width:1.7;
+  stroke-linecap:round;filter:drop-shadow(0 0 4px rgba(180,225,255,.95))}
+@keyframes sfSnowFall{
+  0%{top:-14%;transform:translateX(0) rotate(0);opacity:0}
+  9%{opacity:var(--o,.7)}
+  50%{transform:translateX(var(--drift,2vmin)) rotate(180deg)}
+  92%{opacity:var(--o,.7)}
+  100%{top:112%;transform:translateX(calc(var(--drift,2vmin) * -1)) rotate(340deg);opacity:0}
+}
+
+/* 秋: もみじ */
+.sf-leaf{
+  top:-14%;left:var(--x,50%);width:var(--sz,16px);height:var(--sz,16px);
+  opacity:0;animation:sfLeafFall var(--t,8s) linear infinite;animation-delay:var(--d,0s);
+}
+.sf-leaf svg{width:100%;height:100%;fill:var(--c,#e8542f);
+  filter:drop-shadow(0 2px 3px rgba(0,0,0,.3))}
+@keyframes sfLeafFall{
+  0%{top:-14%;transform:rotate(-20deg) translateX(0) rotateY(0);opacity:0}
+  10%{opacity:var(--o,.85)}
+  35%{transform:rotate(120deg) translateX(var(--drift,3vmin)) rotateY(180deg)}
+  65%{transform:rotate(-60deg) translateX(calc(var(--drift,3vmin) * -.6)) rotateY(380deg)}
+  90%{opacity:var(--o,.85)}
+  100%{top:112%;transform:rotate(300deg) translateX(var(--drift,3vmin)) rotateY(720deg);opacity:0}
+}
+
+/* 春: 桜の花びら */
+.sf-petal{
+  top:-14%;left:var(--x,50%);width:var(--sz,12px);height:var(--sz,12px);
+  opacity:0;animation:sfPetalFall var(--t,7s) linear infinite;animation-delay:var(--d,0s);
+}
+.sf-petal svg{width:100%;height:100%;fill:var(--c,#ffc0d8);stroke:rgba(255,255,255,.5);stroke-width:.6;
+  filter:drop-shadow(0 1px 3px rgba(120,40,80,.25))}
+@keyframes sfPetalFall{
+  0%{top:-14%;transform:rotate(0) translateX(0) rotateY(0);opacity:0}
+  8%{opacity:var(--o,.85)}
+  40%{transform:rotate(90deg) translateX(calc(var(--drift,8vmin) * .6)) rotateY(200deg)}
+  75%{transform:rotate(220deg) translateX(calc(var(--drift,8vmin) * -.2)) rotateY(400deg)}
+  92%{opacity:var(--o,.85)}
+  100%{top:112%;transform:rotate(360deg) translateX(var(--drift,8vmin)) rotateY(720deg);opacity:0}
+}
+
+/* 夏: ホタルの光 ＋ 打ち上げ花火の小スパーク */
+.sf-firefly{
+  left:var(--x,50%);top:var(--y,50%);width:var(--sz,5px);height:var(--sz,5px);border-radius:50%;
+  background:radial-gradient(circle,rgba(255,255,236,1) 0 30%,rgba(255,236,120,.85) 55%,rgba(255,220,80,0) 74%);
+  box-shadow:0 0 10px 3px rgba(255,236,120,.5),0 0 22px 6px rgba(255,210,60,.2);
+  opacity:0;animation:sfFirefly var(--t,7s) ease-in-out infinite;animation-delay:var(--d,0s);
+}
+@keyframes sfFirefly{
+  0%,100%{opacity:0;transform:translate3d(0,0,0) scale(.7)}
+  18%{opacity:var(--o,.85);transform:translate3d(var(--fx,2vmin),var(--fy,-1.4vmin),0) scale(1.05)}
+  45%{opacity:.22;transform:translate3d(calc(var(--fx,2vmin) * -.6),var(--fy,-1.4vmin),0) scale(.9)}
+  72%{opacity:var(--o,.85);transform:translate3d(var(--fx,2vmin),calc(var(--fy,1.4vmin) * -1),0) scale(1)}
+}
+.sf-fw{left:var(--x,50%);top:var(--y,30%);width:0;height:0}
+.sf-fw b{
+  position:absolute;left:-5px;top:-5px;width:10px;height:10px;border-radius:50%;
+  background:radial-gradient(circle,#fff,rgba(255,240,180,.7) 40%,rgba(255,220,120,0) 72%);
+  opacity:0;animation:sfFwCore var(--t,6.5s) linear infinite;
+}
+.sf-fw i{
+  position:absolute;left:-2px;top:-2px;width:4px;height:4px;border-radius:50%;
+  background:radial-gradient(circle,#fff,var(--c,#ffe9a8) 55%,rgba(255,220,120,0));
+  box-shadow:0 0 8px 2px var(--c,#ffe9a8);
+  opacity:0;animation:sfFwSpark var(--t,6.5s) linear infinite;animation-delay:var(--d,0s);
+}
+@keyframes sfFwSpark{
+  0%{opacity:0;transform:rotate(var(--a,0deg)) translateY(0) scale(1)}
+  4%{opacity:1}
+  10%{opacity:.95;transform:rotate(var(--a,0deg)) translateY(calc(var(--r,40px) * -.55)) scale(1)}
+  26%{opacity:0;transform:rotate(var(--a,0deg)) translateY(calc(var(--r,40px) * -1)) scale(.3)}
+  100%{opacity:0;transform:rotate(var(--a,0deg)) translateY(calc(var(--r,40px) * -1)) scale(.3)}
+}
+@keyframes sfFwCore{
+  0%,2%{opacity:0;transform:scale(.4)}
+  3%{opacity:1;transform:scale(1.2)}
+  9%{opacity:0;transform:scale(.6)}
+  100%{opacity:0}
+}
+
+/* ------------------------------------------------------------------
+   5) ガチャ演出（どっぱどぱ）追加レイヤー
+   ------------------------------------------------------------------ */
+/* ワープトンネル */
+.gfx-tunnel{position:absolute;left:50%;top:56%;width:0;height:0;pointer-events:none;opacity:0;transition:opacity .5s}
+.gfx.s2 .gfx-tunnel,.gfx.s3 .gfx-tunnel,.gfx.s4 .gfx-tunnel,.gfx.s5 .gfx-tunnel{opacity:.85}
+.gfx.s6 .gfx-tunnel,.gfx.s7 .gfx-tunnel,.gfx.s8 .gfx-tunnel{opacity:0}
+.gfx-tunnel i{
+  position:absolute;left:-50vmin;top:-50vmin;width:100vmin;height:100vmin;border-radius:50%;
+  border:2px solid rgba(170,215,255,.55);
+  box-shadow:inset 0 0 30px rgba(140,200,255,.35);
+  opacity:0;animation:tunnelRun 1.8s linear infinite;
+}
+.gfx-tunnel i:nth-child(2){animation-delay:-.36s;border-color:rgba(205,165,255,.5)}
+.gfx-tunnel i:nth-child(3){animation-delay:-.72s;border-color:rgba(255,200,150,.45)}
+.gfx-tunnel i:nth-child(4){animation-delay:-1.08s;border-color:rgba(150,235,255,.5)}
+.gfx-tunnel i:nth-child(5){animation-delay:-1.44s;border-color:rgba(255,170,220,.45)}
+@keyframes tunnelRun{
+  0%{transform:scale(.10);opacity:0}
+  18%{opacity:.9}
+  100%{transform:scale(2.6);opacity:0}
+}
+/* 星流 */
+.gfx-stars{position:absolute;inset:-20%;pointer-events:none;opacity:0;transition:opacity .4s}
+.gfx.s2 .gfx-stars,.gfx.s3 .gfx-stars,.gfx.s4 .gfx-stars,.gfx.s5 .gfx-stars{opacity:1}
+.gfx.s6 .gfx-stars,.gfx.s7 .gfx-stars,.gfx.s8 .gfx-stars{opacity:0}
+.gfx-stars i{
+  position:absolute;left:50%;top:56%;width:var(--len,44px);height:2px;border-radius:2px;
+  background:linear-gradient(90deg,rgba(255,255,255,0),#fff);
+  transform-origin:0 50%;opacity:0;
+  animation:starRun var(--t,1s) linear infinite;animation-delay:var(--d,0s);
+}
+@keyframes starRun{
+  0%{opacity:0;transform:rotate(var(--a,0deg)) translateX(8vmin) scaleX(.4)}
+  30%{opacity:.95}
+  100%{opacity:0;transform:rotate(var(--a,0deg)) translateX(74vmin) scaleX(1.7)}
+}
+/* 集中線（パルスで強く） */
+.gfx-speedlines{
+  position:absolute;inset:-35%;opacity:0;pointer-events:none;
+  background:repeating-conic-gradient(from 0deg at 50% 56%,rgba(255,255,255,.20) 0deg .8deg,transparent .8deg 5deg);
+  transition:opacity .25s;
+}
+.gfx.p2 .gfx-speedlines,.gfx.p3 .gfx-speedlines,.gfx.p4 .gfx-speedlines{opacity:.9;animation:speedSpin 1.1s linear infinite}
+@keyframes speedSpin{to{transform:rotate(26deg) scale(1.16)}}
+/* 回転魔法陣 */
+.gfx-magic{
+  position:absolute;left:50%;top:56%;width:min(86vmin,720px);aspect-ratio:1;
+  transform:translate(-50%,-50%) scale(.62);opacity:0;pointer-events:none;
+  color:rgba(196,228,255,.65);
+  filter:drop-shadow(0 0 10px rgba(140,200,255,.55));
+  transition:opacity .6s,transform 1s;
+}
+.gfx.s3 .gfx-magic,.gfx.s4 .gfx-magic,.gfx.s5 .gfx-magic{opacity:.95;transform:translate(-50%,-50%) scale(1)}
+.gfx.s6 .gfx-magic,.gfx.s7 .gfx-magic,.gfx.s8 .gfx-magic{opacity:0;transform:translate(-50%,-50%) scale(1.35)}
+.gfx-magic svg{position:absolute;inset:0;width:100%;height:100%}
+.gfx-magic .mg-a{animation:mgSpin 14s linear infinite}
+.gfx-magic .mg-b{animation:mgSpin 7.5s linear infinite reverse;color:rgba(255,225,170,.6)}
+@keyframes mgSpin{to{transform:rotate(360deg)}}
+/* 衝撃波リング（多重・3か所） */
+.gfx-waves{position:absolute;left:50%;top:56%;width:0;height:0;pointer-events:none}
+.gfx-waves i{
+  position:absolute;left:-40px;top:-40px;width:80px;height:80px;border-radius:50%;
+  border:5px solid rgba(255,255,255,.9);opacity:0;
+}
+.gfx.p1 .gfx-waves.w1 i,.gfx.p3 .gfx-waves.w2 i,.gfx.p4 .gfx-waves.w3 i{
+  animation:waveRing 1.5s cubic-bezier(.2,.72,.2,1) forwards;
+}
+.gfx.p1 .gfx-waves.w1 i:nth-child(2),.gfx.p3 .gfx-waves.w2 i:nth-child(2),.gfx.p4 .gfx-waves.w3 i:nth-child(2){animation-delay:.11s;border-color:var(--gx)}
+.gfx.p1 .gfx-waves.w1 i:nth-child(3),.gfx.p3 .gfx-waves.w2 i:nth-child(3),.gfx.p4 .gfx-waves.w3 i:nth-child(3){animation-delay:.24s;border-color:var(--gx2)}
+.gfx.p3 .gfx-waves.w2 i:nth-child(4){animation-delay:.37s;border-width:3px;border-color:var(--gx)}
+@keyframes waveRing{
+  0%{transform:scale(.22);opacity:.95;border-width:7px}
+  100%{transform:scale(15);opacity:0;border-width:1px}
+}
+/* 放射バースト（火花） */
+.gfx-burst{position:absolute;left:50%;top:56%;width:0;height:0;pointer-events:none}
+.gfx-burst i{
+  position:absolute;left:-3px;top:-3px;width:var(--w,4px);height:var(--w,4px);border-radius:50%;
+  background:radial-gradient(circle,#fff,#ffe9a8 55%,rgba(255,200,80,0));
+  box-shadow:0 0 10px rgba(255,220,140,.9);opacity:0;
+}
+.gfx.p2 .gfx-burst.b1 i,.gfx.p3 .gfx-burst.b2 i{
+  animation:burstOut .95s cubic-bezier(.15,.75,.25,1) forwards;animation-delay:var(--d,0s);
+}
+@keyframes burstOut{
+  0%{opacity:1;transform:rotate(var(--a,0deg)) translateY(0) scale(1)}
+  100%{opacity:0;transform:rotate(var(--a,0deg)) translateY(calc(var(--r,160px) * -1)) scale(.3)}
+}
+/* 雷（SVG） */
+.gfx-lightning{
+  position:absolute;left:50%;top:56%;width:min(120vmin,900px);height:min(120vmin,900px);
+  transform:translate(-50%,-50%);pointer-events:none;opacity:0;transition:opacity .12s;
+}
+.gfx.p2 .gfx-lightning,.gfx.s5 .gfx-lightning,.gfx.lt .gfx-lightning{opacity:1}
+.gfx.s6 .gfx-lightning,.gfx.s7 .gfx-lightning,.gfx.s8 .gfx-lightning{opacity:0}
+.gfx-lightning svg{position:absolute;inset:0;width:100%;height:100%;
+  transform:rotate(var(--a,0deg));transform-origin:50% 50%}
+.gfx-lightning path{
+  fill:none;stroke:#fff;stroke-width:1.6;stroke-linejoin:round;
+  filter:drop-shadow(0 0 6px #cfe8ff) drop-shadow(0 0 18px rgba(140,200,255,.95));
+}
+.gfx.p2 .gfx-lightning path,.gfx.lt .gfx-lightning path,.gfx.s5 .gfx-lightning path{
+  animation:ltFlash .5s steps(4,end) infinite;animation-delay:var(--d,0s);
+}
+@keyframes ltFlash{
+  0%{opacity:0}
+  10%{opacity:1}
+  26%{opacity:.12}
+  42%{opacity:.95}
+  68%{opacity:.2}
+  100%{opacity:0}
+}
+/* ひび割れ（偽装昇格のバチッ） */
+.gfx-cracks{position:absolute;inset:0;pointer-events:none;opacity:0}
+.gfx.crack .gfx-cracks{opacity:1}
+.gfx-cracks svg{width:100%;height:100%}
+.gfx-cracks path{
+  fill:none;stroke:#fff;stroke-width:1.2;stroke-linecap:round;
+  filter:drop-shadow(0 0 8px #ffe066) drop-shadow(0 0 22px rgba(255,140,60,.9));
+  stroke-dasharray:1400;stroke-dashoffset:1400;
+}
+.gfx.crack .gfx-cracks path{animation:crackDraw 1.1s ease-out forwards}
+@keyframes crackDraw{
+  0%{stroke-dashoffset:1400;opacity:0}
+  12%{opacity:1}
+  100%{stroke-dashoffset:0;opacity:.9}
+}
+/* グリッチ・色収差 */
+.gfx-glitch{
+  position:absolute;inset:0;pointer-events:none;opacity:0;mix-blend-mode:screen;
+  background:
+    repeating-linear-gradient(0deg,rgba(255,0,90,.16) 0 3px,transparent 3px 7px,
+      rgba(0,220,255,.16) 7px 10px,transparent 10px 16px);
+}
+.gfx.p2 .gfx-glitch,.gfx.crack .gfx-glitch{animation:glitchHit .42s steps(5,end) 2}
+@keyframes glitchHit{
+  0%{opacity:0;transform:translateX(0)}
+  18%{opacity:.9;transform:translateX(-7px)}
+  38%{opacity:.3;transform:translateX(6px)}
+  58%{opacity:.85;transform:translateX(-4px)}
+  100%{opacity:0;transform:translateX(0)}
+}
+.gfx.p2 .gfx-bg,.gfx.crack .gfx-bg{animation:chromaBg .46s steps(3,end) 2}
+@keyframes chromaBg{
+  0%{filter:none}
+  33%{filter:hue-rotate(20deg) contrast(1.16) saturate(1.5)}
+  66%{filter:hue-rotate(-16deg) contrast(1.1) saturate(1.3)}
+  100%{filter:none}
+}
+/* 激震→収束 */
+.gfx.shake-hard{animation:gfxShakeHard .18s linear infinite}
+@keyframes gfxShakeHard{
+  0%,100%{transform:translate(0,0) rotate(0)}
+  25%{transform:translate(-7px,4px) rotate(-.35deg)}
+  50%{transform:translate(8px,-5px) rotate(.3deg)}
+  75%{transform:translate(-5px,-3px) rotate(-.2deg)}
+}
+/* ダイヤ片の大量飛散 */
+.gfx-diamonds{position:absolute;inset:0;pointer-events:none;opacity:0}
+.gfx.s7 .gfx-diamonds,.gfx.s8 .gfx-diamonds{opacity:1}
+.gfx-diamonds i{
+  position:absolute;top:-8%;left:var(--x,50%);width:var(--sz,7px);height:var(--sz,7px);
+  background:linear-gradient(135deg,#fff,var(--c,#ffe066));
+  clip-path:polygon(50% 0,100% 50%,50% 100%,0 50%);
+  filter:drop-shadow(0 0 6px var(--c,#ffe066));
+  opacity:0;animation:diaFall var(--t,2s) linear infinite;animation-delay:var(--d,0s);
+}
+@keyframes diaFall{
+  0%{opacity:0;transform:translateY(0) rotate(0)}
+  14%{opacity:.95}
+  100%{opacity:.1;transform:translateY(114vh) rotate(540deg)}
+}
+/* やわらかい閃光（パルス用） */
+.gfx-flash.soft{background:radial-gradient(circle at 50% 50%,rgba(255,255,255,.6),rgba(150,200,255,.28) 45%,rgba(0,0,0,0) 72%)}
+.gfx.p1 .gfx-flash.soft,.gfx.p3 .gfx-flash.soft,.gfx.p4 .gfx-flash.soft{animation:gfxFlash .55s ease-out forwards}
+/* 結果カード: 光柱・レア枠・リング */
+.gcf-pillar{
+  position:absolute;left:50%;bottom:50%;width:30%;height:0;transform:translateX(-50%);
+  background:linear-gradient(0deg,rgba(255,255,255,0),rgba(255,255,255,.92) 55%,rgba(255,240,180,0));
+  filter:blur(2px);opacity:0;pointer-events:none;z-index:0;
+}
+.gfx.s8 .gcf-pillar{animation:pillarUp .85s ease-out forwards;animation-delay:calc(var(--d) + 40ms)}
+@keyframes pillarUp{
+  0%{opacity:0;height:0}
+  26%{opacity:1}
+  100%{opacity:0;height:210%}
+}
+.gcf-ring{
+  position:absolute;left:50%;top:50%;width:0;height:0;border-radius:50%;
+  border:2px solid rgba(255,255,255,.85);opacity:0;transform:translate(-50%,-50%);
+  pointer-events:none;z-index:0;
+}
+.gfx.s8 .gfx-card.rar-ur .gcf-ring,.gfx.s8 .gfx-card.rar-ssr .gcf-ring{
+  animation:cardRing .95s ease-out forwards;animation-delay:calc(var(--d) + 130ms);
+}
+@keyframes cardRing{
+  0%{opacity:.9;width:14%;height:14%}
+  100%{opacity:0;width:270%;height:270%}
+}
+.gfx-card.rar-ur .gfx-card-face{
+  border-color:#fff3b0;
+  animation:urFrame 1.3s ease-in-out infinite alternate;
+}
+@keyframes urFrame{
+  from{box-shadow:0 0 14px 2px rgba(255,190,60,.7),inset 0 0 12px rgba(255,255,200,.5)}
+  to{box-shadow:0 0 32px 9px rgba(255,120,200,.9),inset 0 0 20px rgba(255,255,220,.95)}
+}
+.gfx-card.rar-ssr .gfx-card-face{
+  border-color:#ffe066;
+  animation:ssrFrame 1.8s ease-in-out infinite alternate;
+}
+@keyframes ssrFrame{
+  from{box-shadow:0 0 10px 1px rgba(255,200,60,.6)}
+  to{box-shadow:0 0 22px 6px rgba(255,220,90,.9),inset 0 0 14px rgba(255,255,200,.7)}
+}
+/* 昇格カットイン */
+.gfx-cutin.promote{
+  color:#fff;
+  text-shadow:0 0 30px #ff5f6d,0 0 60px #ffc371,0 4px 0 rgba(90,20,0,.6),0 12px 34px rgba(0,0,0,.8);
+  animation:gfxCutinPromote 2.1s cubic-bezier(.15,1.5,.35,1) forwards;
+}
+@keyframes gfxCutinPromote{
+  0%{opacity:0;transform:scale(2.8) rotate(-4deg)}
+  14%{opacity:1;transform:scale(1.04) rotate(1deg)}
+  22%{transform:scale(.98) rotate(-1deg)}
+  78%{opacity:1;transform:scale(1)}
+  100%{opacity:0;transform:scale(1.12)}
+}
+.gfx-cutin.crack-txt{
+  color:#e6f7ff;font-size:clamp(26px,8vw,60px);
+  text-shadow:0 0 22px #7fd4ff,0 0 44px #3b8cff,0 4px 0 rgba(0,0,0,.5);
+  animation:gfxCutin 1s ease-out forwards;
+}
+
+/* ------------------------------------------------------------------
+   6) タッチ操作の安定化（掴んだまま動かなくなる問題）
+   ------------------------------------------------------------------ */
+.board-wrap,.tray,.tray-slot,.tray-piece,.tray-piece *,#board,.board-grid,.cell,.drag-piece{
+  touch-action:none;
+  -webkit-user-select:none;user-select:none;
+  -webkit-touch-callout:none;
+  -webkit-tap-highlight-color:transparent;
+}
+.tray-piece,.board-wrap{overscroll-behavior:contain}
+.drag-piece{pointer-events:none}
+
+/* 設定の季節プレビュー */
+.season-row .segmented{flex-wrap:wrap}
+.segment.season-seg{min-width:52px}
+
+@media (prefers-reduced-motion:reduce){
+  .season-fx{display:none}
+  .gp-sheen,.gp-sparkles i,.hero-aura,.hero-sheen,.hero-rare-badge,
+  .banner-item.rare-fx,.banner-item.rare-fx .bn-aura,.banner-item.rare-fx .bn-sheen,
+  .gacha-pull-btn.ten,.banner-hero.rare-stage .b-name,
+  .gfx-tunnel i,.gfx-stars i,.gfx-magic svg,.gfx-diamonds i,.gfx-lightning path,
+  .gfx-card.rar-ur .gfx-card-face,.gfx-card.rar-ssr .gfx-card-face{animation:none!important}
+}

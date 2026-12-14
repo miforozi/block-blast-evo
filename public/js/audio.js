@@ -658,6 +658,81 @@
     noiseBurst(t, { filterType: 'highpass', freq: 4200, dur: 0.05, gain: 0.10, attack: 0.001 });
   }
 
+  /* ---- v5 追加: もっといろんな音 ---- */
+
+  // 重低音インパクト（溜めの途中の着弾・衝撃波）。power 0..1
+  function gachaImpact(power) {
+    if (!ready()) return;
+    var ch = sfxCharacter(sfxPack);
+    var p = Math.max(0, Math.min(1, Number(power) || 0.5));
+    var t = now();
+    thump(t, { from: 150 + 70 * p, to: 32, dur: 0.45 + 0.3 * p, gain: 0.28 + 0.32 * p });
+    noiseBurst(t, {
+      filterType: 'lowpass', freq: 2200 + 2400 * p, freqEnd: 220,
+      dur: 0.28 + 0.26 * p, gain: 0.15 + 0.18 * p, attack: 0.001
+    });
+    tone(t + 0.02, 68 * (ch.pitch || 1), 0.75, { wave: 'sine', gain: 0.07 + 0.05 * p });
+  }
+
+  // 雷撃クラック（昇格の「バチッ」）。高域の冲击＋短いクラックの連打
+  function gachaCrack() {
+    if (!ready()) return;
+    var ch = sfxCharacter(sfxPack);
+    var t = now();
+    noiseBurst(t, { filterType: 'highpass', freq: 2400, dur: 0.10, gain: 0.32, attack: 0.001, rate: 1.35 });
+    noiseBurst(t + 0.02, {
+      filterType: 'bandpass', freq: 1500 * (ch.bright || 1), q: 1.3,
+      dur: 0.24, gain: 0.22, attack: 0.001
+    });
+    thump(t, { from: 190, to: 44, dur: 0.4, gain: 0.5 });
+    for (var i = 0; i < 5; i++) {
+      var tt = t + 0.05 + Math.random() * 0.34;
+      noiseBurst(tt, { filterType: 'highpass', freq: 3600, dur: 0.03, gain: 0.11, attack: 0.001 });
+    }
+    for (var j = 0; j < 3; j++) {
+      tone(t + 0.08 + j * 0.09, (1600 + j * 520) * (ch.pitch || 1), 0.12, { wave: 'square', gain: 0.035, lowpass: 7000 });
+    }
+  }
+
+  // 昇格ファンファーレ（雷のあとに虹の和音が脈け上がる）
+  function gachaPromote() {
+    if (!ready()) return;
+    var ch = sfxCharacter(sfxPack);
+    var base = 523.25 * (ch.pitch || 1);
+    var t = now() + 0.06;
+    var steps = [0, 4, 7, 11, 12, 16, 19, 23, 24];
+    steps.forEach(function (semi, i) {
+      tone(t + i * 0.075, base * Math.pow(2, semi / 12), 0.55, {
+        wave: 'triangle', gain: 0.085 + i * 0.004
+      });
+    });
+    [0, 4, 7, 12, 16, 19, 24].forEach(function (semi) {
+      tone(t + 0.62, base * Math.pow(2, semi / 12), 1.5, { wave: 'sine', gain: 0.055 });
+    });
+    thump(t + 0.6, { from: 110, to: 38, dur: 1.1, gain: 0.38 });
+  }
+
+  // カードが光って開くきら音（レア度で音数・音程が上がる）
+  function gachaShine(rarity) {
+    if (!ready()) return;
+    var ch = sfxCharacter(sfxPack);
+    var rank = { N: 0, R: 1, SR: 2, SSR: 3, UR: 4 };
+    var r = (typeof rarity === 'number')
+      ? Math.max(0, Math.min(4, rarity | 0))
+      : (rank[String(rarity || 'N').toUpperCase()] || 0);
+    var base = 1318.5 * (ch.pitch || 1);
+    var t = now() + 0.02;
+    for (var i = 0; i <= r; i++) {
+      tone(t + i * 0.045, base * Math.pow(2, [0, 3, 7, 10, 12][i] / 12), 0.22, {
+        wave: 'sine', gain: 0.05 + r * 0.006
+      });
+    }
+    if (r >= 3) {
+      tone(t + 0.1, base / 2, 0.35, { wave: 'triangle', gain: 0.05 });
+      noiseBurst(t + 0.06, { filterType: 'highpass', freq: 5200, dur: 0.08, gain: 0.06, attack: 0.001 });
+    }
+  }
+
   /* ------------------------------------------------------------------ */
   /* BGM: 簡易ステップシーケンサ                                         */
   /* 16ステップ（1小節）をループ。場面ごとにテンポ・音階・波形・          */
@@ -952,6 +1027,10 @@
     gachaBuild: gachaBuild,
     gachaBurst: gachaBurst,
     gachaCardFlip: gachaCardFlip,
+    gachaImpact: gachaImpact,
+    gachaCrack: gachaCrack,
+    gachaPromote: gachaPromote,
+    gachaShine: gachaShine,
     buy: buy,
     error: error,
     uiTap: uiTap,

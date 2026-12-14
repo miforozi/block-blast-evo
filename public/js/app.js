@@ -18,6 +18,44 @@ function inviteCodeFromURL() {
  } catch (e) { return ''; }
 }
 var inviteCode = inviteCodeFromURL();
+
+/* ================= 季節（四季） ================= */
+/* 季節ガチャの見た目・パーティクル用。
+   ?season=spring|summer|autumn|winter で強制でき、設定画面からも切り替えられる。 */
+var SEASON_IDS = ['spring', 'summer', 'autumn', 'winter'];
+var SEASON_LABELS = { spring: '春', summer: '夏', autumn: '秋', winter: '冬' };
+function seasonFromURL() {
+ try {
+  var m = /[?&]season=(spring|summer|autumn|winter)/i.exec(String(location.search || ''));
+  return m ? m[1].toLowerCase() : '';
+ } catch (e) { return ''; }
+}
+function isDebugMode() {
+ try { return /[?&](debug=1|season=(spring|summer|autumn|winter))/i.test(String(location.search || '')); } catch (e) { return false; }
+}
+var seasonOverride = seasonFromURL();
+function activeSeason() {
+ if (seasonOverride && SEASON_LABELS[seasonOverride]) return seasonOverride;
+ try {
+  if (D && typeof D.seasonForDate === 'function') {
+   var s = D.seasonForDate(new Date());
+   if (SEASON_LABELS[s]) return s;
+  }
+ } catch (e) { /* データ未読込 */ }
+ return 'winter';
+}
+function applySeasonData() {
+ try {
+  if (D && typeof D.applySeasonalSeason === 'function') D.applySeasonalSeason(activeSeason());
+ } catch (e) { /* noop */ }
+}
+function setSeasonOverride(s) {
+ seasonOverride = SEASON_LABELS[s] ? s : '';
+ if (P && P.settings) { P.settings.seasonPreview = seasonOverride; save(); }
+ applySeasonData();
+ if (screen === 'gacha' || screen === 'settings') show(screen);
+}
+
 function clamp(v, lo, hi) { return Math.max(lo, Math.min(hi, v)); }
 function fmt(n) { return Math.floor(Number(n) || 0).toLocaleString('ja-JP'); }
 function esc(s) {
@@ -270,6 +308,7 @@ var currentBgmScene = null;
 var SFX_CATEGORY = {
  grab: 'game', place: 'game', clear: 'game', allClear: 'game', newTray: 'game', dryFire: 'game',
  gachaStar: 'gacha', gachaBuild: 'gacha', gachaBurst: 'gacha', gachaCardFlip: 'gacha',
+ gachaImpact: 'gacha', gachaCrack: 'gacha', gachaPromote: 'gacha', gachaShine: 'gacha',
  buy: 'ui', error: 'ui', uiTap: 'ui'
 };
 function audioCall(name) {
@@ -2350,11 +2389,61 @@ function bindTrayDrag() {
   el.addEventListener('pointerdown', function (ev) { onPieceDown(ev, el); });
  });
 }
+/* モーダルが開いていないのに一時停止したまま（演出・モーダルの取りこぼし）を自動で解除する。
+   フリーズしたように見える原因になるので、操作のたびに確認する。 */
+function recoverStuckPause() {
+ if (!G || !G.paused) return false;
+ var mr = $('#modalRoot');
+ if (mr && mr.innerHTML) return false;
+ try { if (document.hidden) return false; } catch (e) { /* noop */ }
+ G.paused = false;
+ return true;
+}
+/* 前のジェスチャーの取りこぼし（pointerup/pointercancelが届かなかった等）かどうか。
+   ・同じポインタIDの pointerdown            → 作り直す
+   ・別IDでも「主ポインタ」（isPrimary）のdown → 前の指はもう離れているので取り残し
+   ・2本目の指（isPrimary:false）             → 邪魔せず、いまのドラッグを続ける */
+function dragIsStale(ev) {
+ if (!drag) return false;
+ if (!ev) return true;
+ if (ev.pointerId === drag.pointerId) return true;
+ if (ev.isPrimary === false) return false;
+ return true;
+}
+function addDragListeners() {
+ /* capture:true で window に付ける。途中の要素が stopPropagation しても取りこぼさない */
+ try {
+  window.addEventListener('pointermove', onDragMove, { passive: false, capture: true });
+  window.addEventListener('pointerup', onDragUp, true);
+  window.addEventListener('pointercancel', onDragUp, true);
+ } catch (e) { /* 古いブラウザ向けの保険 */
+  document.addEventListener('pointermove', onDragMove, { passive: false });
+  document.addEventListener('pointerup', onDragUp);
+  document.addEventListener('pointercancel', onDragUp);
+ }
+}
+function removeDragListeners() {
+ try {
+  window.removeEventListener('pointermove', onDragMove, true);
+  window.removeEventListener('pointerup', onDragUp, true);
+  window.removeEventListener('pointercancel', onDragUp, true);
+ } catch (e) { /* noop */ }
+ document.removeEventListener('pointermove', onDragMove);
+ document.removeEventListener('pointerup', onDragUp);
+ document.removeEventListener('pointercancel', onDragUp);
+}
 function onPieceDown(ev, el) {
- if (!G || G.over || G.paused || drag) return;
- var idx = Number(el.dataset.idx);
+ if (!G || G.over) return;
+ if (ev && ev.button != null && ev.button > 0) return; /* 右クリック・中クリックは掴まない */
+ recoverStuckPause();
+ if (drag) {
+  if (!dragIsStale(ev)) return; /* 2本目の指は無視（いまのドラッグを壊さない） */
+  stopDrag(true);                /* 取り残されたドラッグを掃除してから掴み直す */
+ }
+ if (G.paused) return;
+ var idx = Number(el && el.dataset ? el.dataset.idx : NaN);
  var side = activeSide();
- var piece = side.tray[idx];
+ var piece = side && side.tray ? side.tray[idx] : null;
  if (!piece) return;
  ev.preventDefault();
  initAudio();
@@ -2366,32 +2455,37 @@ function onPieceDown(ev, el) {
   toast('置ける場所がないよ…');
   return;
  }
- var boardEl = $('#board');
- var rect = boardEl.getBoundingClientRect();
- var cell = rect.width / 8;
- var clone = pieceEl(piece, cell);
- clone.classList.add('drag-piece');
- /* pieceElement のインライン position:relative が .drag-piece の fixed を上書きし、
-    クローンが本文末尾に置かれて大きく下にズレていた。ここで明示的に固定する */
- clone.style.position = 'fixed';
- clone.style.left = '0';
- clone.style.top = '0';
- clone.style.margin = '0';
- clone.style.zIndex = '90';
- clone.style.pointerEvents = 'none';
- clone.style.transformOrigin = '0 0';
- document.body.appendChild(clone);
- el.classList.add('dragging-src');
- drag = {
-  pointerId: ev.pointerId, idx: idx, piece: piece, clone: clone, srcEl: el,
-  cell: cell, baseCell: cell, gx: null, gy: null, valid: false, hoverValid: false, moved: false
- };
+ try {
+  var boardEl = $('#board');
+  if (!boardEl) return;
+  var rect = boardEl.getBoundingClientRect();
+  var cell = rect.width / 8;
+  var clone = pieceEl(piece, cell);
+  clone.classList.add('drag-piece');
+  /* pieceElement のインライン position:relative が .drag-piece の fixed を上書きし、
+     クローンが本文末尾に置かれて大きく下にズレていた。ここで明示的に固定する */
+  clone.style.position = 'fixed';
+  clone.style.left = '0';
+  clone.style.top = '0';
+  clone.style.margin = '0';
+  clone.style.zIndex = '90';
+  clone.style.pointerEvents = 'none';
+  clone.style.transformOrigin = '0 0';
+  document.body.appendChild(clone);
+  el.classList.add('dragging-src');
+  drag = {
+   pointerId: ev.pointerId, idx: idx, piece: piece, clone: clone, srcEl: el,
+   cell: cell, baseCell: cell, gx: null, gy: null, valid: false, hoverValid: false, moved: false
+  };
+  moveDrag(ev);
+ } catch (e) {
+  /* 途中で失敗しても「掴んだまま動かない」状態を残さない */
+  stopDrag(true);
+  return;
+ }
  audioCall('grab');
  vibrate(12);
- moveDrag(ev);
- document.addEventListener('pointermove', onDragMove, { passive: false });
- document.addEventListener('pointerup', onDragUp);
- document.addEventListener('pointercancel', onDragUp);
+ addDragListeners();
 }
 function dragCellFromEvent(ev) {
  var boardEl = $('#board');
@@ -2408,10 +2502,11 @@ function dragCellFromEvent(ev) {
  return { gx: gx, gy: gy, left: left, top: top, rect: rect, cell: cell };
 }
 function onDragMove(ev) {
- if (!drag || ev.pointerId !== drag.pointerId) return; /* 2本目の指は無視 */
- ev.preventDefault();
+ if (!drag) return;
+ if (ev.pointerId !== drag.pointerId) return; /* 2本目の指は無視 */
+ if (ev.preventDefault) ev.preventDefault();
  drag.moved = true;
- moveDrag(ev);
+ try { moveDrag(ev); } catch (e) { stopDrag(true); }
 }
 function moveDrag(ev) {
  var pos = dragCellFromEvent(ev);
@@ -2453,9 +2548,15 @@ function renderGhost(gx, gy, valid) {
 }
 var selectedPieceIdx = null;
 function onDragUp(ev) {
- if (!drag || ev.pointerId !== drag.pointerId) return;
+ if (!drag) return;
+ if (ev && ev.pointerId !== drag.pointerId) {
+  /* 2本目の指の離脱は無視。主ポインタの終了なのにIDが違うなら取り残しなので掃除する */
+  if (ev.isPrimary === false) return;
+  stopDrag(true);
+  return;
+ }
  var d = drag;
- stopDrag();
+ stopDrag(false);
  if (!G || G.over) return;
  if (d.valid && d.gx != null && d.moved) {
   selectedPieceIdx = null;
@@ -2471,7 +2572,7 @@ function onDragUp(ev) {
   var wrap = $('#boardWrap');
   if (wrap) {
    var rect = wrap.getBoundingClientRect();
-   if (ev.clientX >= rect.left && ev.clientX <= rect.right && ev.clientY >= rect.top && ev.clientY <= rect.bottom) {
+   if (ev && ev.clientX >= rect.left && ev.clientX <= rect.right && ev.clientY >= rect.top && ev.clientY <= rect.bottom) {
     audioCall('dryFire');
     vibrate([25, 35, 25]);
    }
@@ -2481,21 +2582,48 @@ function onDragUp(ev) {
   if (ghost2) ghost2.innerHTML = '';
  }
 }
-function stopDrag() {
- document.removeEventListener('pointermove', onDragMove);
- document.removeEventListener('pointerup', onDragUp);
- document.removeEventListener('pointercancel', onDragUp);
- if (drag) {
-  if (drag.clone) drag.clone.remove();
-  if (drag.srcEl) drag.srcEl.classList.remove('dragging-src');
-  drag = null;
- }
+/* canceled=true は「置かずに取り消す」。掴んだまま動かなくなる状態を必ずここで解く */
+function stopDrag(canceled) {
+ removeDragListeners();
+ var d = drag;
+ drag = null;
+ if (!d) return;
+ try { if (d.clone && d.clone.remove) d.clone.remove(); } catch (e) { /* noop */ }
+ try { if (d.srcEl && d.srcEl.classList) d.srcEl.classList.remove('dragging-src'); } catch (e) { /* noop */ }
+ if (!canceled) return;
+ try {
+  var ghost = $('#ghostLayer');
+  if (ghost) ghost.innerHTML = '';
+ } catch (e) { /* noop */ }
+ try {
+  if (screen === 'play' && G && !G.over && $('#tray')) updateTrayUI();
+ } catch (e2) { /* noop */ }
 }
+function hardCancelDrag() {
+ if (!drag) return;
+ stopDrag(true);
+}
+/* OSジェスチャー・通知・アプリ切替・画面外離脱で pointerup が届かなくても、
+   「掴んだまま」が残らないよう必ず解除する */
+window.addEventListener('blur', function () { hardCancelDrag(); });
+document.addEventListener('visibilitychange', function () { if (document.hidden) hardCancelDrag(); });
+document.addEventListener('touchcancel', function () { hardCancelDrag(); }, true);
+document.addEventListener('lostpointercapture', function (ev) {
+ if (drag && ev && ev.target === drag.srcEl) hardCancelDrag();
+}, true);
+document.addEventListener('pointermove', function (ev) {
+ /* マウスはボタンが離れたまま move が来たら、upの取りこぼしとみなして解除 */
+ if (drag && ev.pointerType === 'mouse' && ev.buttons === 0) hardCancelDrag();
+}, true);
+
 function bindBoardTap() {
  var wrap = $('#boardWrap');
  if (!wrap) return;
  wrap.addEventListener('pointerdown', function (ev) {
-  if (!G || G.over || G.paused) return;
+  if (!G || G.over) return;
+  if (ev && ev.button != null && ev.button > 0) return;
+  recoverStuckPause();
+  if (G.paused) return;
   var rect = $('#board').getBoundingClientRect();
   var cell = rect.width / 8;
   var x = Math.floor((ev.clientX - rect.left) / cell);
@@ -4377,6 +4505,13 @@ function gachaHunt(catKey, id) {
   '<button class="btn ghost" data-act="modal-close">閉じる</button></div>');
 }
 var selectedBannerId = null;
+/* 季節ガチャのステージ背景（季節パーティクルが映えるよう、季節ごとに色を変える） */
+var SEASONAL_GRAD = {
+ spring: 'linear-gradient(150deg,#f06ea9,#7a1d5a)',
+ summer: 'linear-gradient(150deg,#31a9d6,#08265c)',
+ autumn: 'linear-gradient(150deg,#e8853a,#7d2a12)',
+ winter: 'linear-gradient(150deg,#7cc4ff,#315fc4)'
+};
 function bannerGrad(b) {
  var kind = bannerKind(b);
  var map = {
@@ -4392,6 +4527,7 @@ function bannerGrad(b) {
   missionDaily: 'linear-gradient(150deg,#ffb703,#f5821f)',
   missionWeekly: 'linear-gradient(150deg,#35c4b5,#315fc4)'
  };
+ if (kind === 'seasonal') return SEASONAL_GRAD[activeSeason()] || map.seasonal;
  return map[kind] || map.standard;
 }
 
@@ -4490,6 +4626,110 @@ function levelRatePanelHTML(b) {
    return '<span class="rate-pill '+ r + '">'+ r + ' '+ rateText(r) + '</span>';
   }).join('') + '</div></div>';
 }
+/* ---------- 季節パーティクル（SVG・CSSのみ／絵文字は使わない） ----------
+   季節ガチャのプレビュー（中央ステージ）の背景に薄く降らせる。
+   pointer-events:none・z-index:0 で、ピックアップ3枠の視認性は邪魔しない。 */
+function snowCrystalSVG() {
+ return '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.6v18.8M3.9 7.3l16.2 9.4M20.1 7.3 3.9 16.7"/>'+
+  '<path d="M12 2.6 9.7 5M12 2.6 14.3 5M12 21.4 9.7 19M12 21.4 14.3 19"/>'+
+  '<path d="M3.9 7.3 7 7.9M3.9 7.3l.6 3.1M20.1 16.7l-3.1-.6M20.1 16.7l-.6-3.1"/>'+
+  '<path d="M20.1 7.3 17 7.9M20.1 7.3l-.6 3.1M3.9 16.7l3.1-.6M3.9 16.7l.6-3.1"/></svg>';
+}
+function mapleLeafSVG() {
+ return '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.1 13.6 6.2 17.4 4.7 16.2 8.9 20.6 9.4 17.2 12.1 19.3 15.5 14.9 15.4 14.8 19.6 12 17.1 9.2 19.6 9.1 15.4 4.7 15.5 6.8 12.1 3.4 9.4 7.8 8.9 6.6 4.7 10.4 6.2z"/></svg>';
+}
+function sakuraPetalSVG() {
+ return '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 1.8c3.9 2.6 6.3 6.1 6.3 9.7 0 4.6-2.9 8.3-6.3 10.7-3.4-2.4-6.3-6.1-6.3-10.7 0-3.6 2.4-7.1 6.3-9.7z"/>'+
+  '<path d="M12 5.6v13.2" opacity=".45"/></svg>';
+}
+function seasonParticleHTML(season) {
+ if (!season || !SEASON_LABELS[season]) return '';
+ var out = '<div class="season-fx season-'+ season +'" aria-hidden="true">';
+ var i, rnd;
+ if (season === 'winter') {
+  rnd = mulberry(0x5eed01);
+  for (i = 0; i < 20; i++) {
+   var wx = (rnd() * 100).toFixed(1);
+   var wt = (6.5 + rnd() * 7).toFixed(2);
+   var wd = (-rnd() * 13).toFixed(2);
+   var wsz = (4 + rnd() * 7).toFixed(1);
+   var wdrift = ((rnd() * 2 - 1) * 3.4).toFixed(2);
+   var wo = (0.4 + rnd() * 0.5).toFixed(2);
+   var crystal = i % 5 === 2;
+   out += '<i class="sf-snow'+ (crystal ? ' sf-crystal' : '') +'" style="--x:'+ wx + '%;--t:'+ wt + 's;--d:'+ wd +
+    's;--sz:'+ wsz + 'px;--drift:'+ wdrift + 'vmin;--o:'+ wo + '">'+ (crystal ? snowCrystalSVG() : '') + '</i>';
+  }
+ } else if (season === 'autumn') {
+  rnd = mulberry(0x5eed03);
+  var leafCols = ['#e8542f', '#f08a2c', '#ffc93f', '#c0392b', '#d9762f', '#b8341f'];
+  for (i = 0; i < 16; i++) {
+   var lx = (rnd() * 100).toFixed(1);
+   var lt = (6 + rnd() * 6).toFixed(2);
+   var ld = (-rnd() * 11).toFixed(2);
+   var lsz = (11 + rnd() * 11).toFixed(1);
+   var ldrift = ((rnd() * 2 - 1) * 4).toFixed(2);
+   var lo = (0.55 + rnd() * 0.42).toFixed(2);
+   var lcol = leafCols[i % leafCols.length];
+   out += '<i class="sf-leaf" style="--x:'+ lx + '%;--t:'+ lt + 's;--d:'+ ld + 's;--sz:'+ lsz + 'px;--drift:'+ ldrift +
+    'vmin;--o:'+ lo + ';--c:'+ lcol + '">'+ mapleLeafSVG() + '</i>';
+  }
+ } else if (season === 'spring') {
+  rnd = mulberry(0x5eed02);
+  var petalCols = ['#ffd7e6', '#ffc0d8', '#ffb3cf', '#ffe4ef', '#ff9fc4'];
+  for (i = 0; i < 20; i++) {
+   var px2 = (rnd() * 100).toFixed(1);
+   var pt = (5.5 + rnd() * 5.5).toFixed(2);
+   var pd = (-rnd() * 10).toFixed(2);
+   var psz = (8 + rnd() * 9).toFixed(1);
+   var pdrift = (6 + rnd() * 10).toFixed(2);
+   var po = (0.55 + rnd() * 0.42).toFixed(2);
+   var pcol = petalCols[i % petalCols.length];
+   out += '<i class="sf-petal" style="--x:'+ px2 + '%;--t:'+ pt + 's;--d:'+ pd + 's;--sz:'+ psz + 'px;--drift:'+ pdrift +
+    'vmin;--o:'+ po + ';--c:'+ pcol + '">'+ sakuraPetalSVG() + '</i>';
+  }
+ } else {
+  /* 夏: 夜のホタルの淡い光ゆらめき ＋ 打ち上げ花火の小スパーク */
+  rnd = mulberry(0x5eed04);
+  for (i = 0; i < 12; i++) {
+   var fx2 = (6 + rnd() * 88).toFixed(1);
+   var fy = (12 + rnd() * 74).toFixed(1);
+   var ft = (6 + rnd() * 6).toFixed(2);
+   var fd = (-rnd() * 9).toFixed(2);
+   var fsz = (4.5 + rnd() * 3.5).toFixed(1);
+   var fdx = ((rnd() * 2 - 1) * 4).toFixed(2);
+   var fdy = ((rnd() * 2 - 1) * 3.4).toFixed(2);
+   var fo = (0.5 + rnd() * 0.45).toFixed(2);
+   out += '<i class="sf-firefly" style="--x:'+ fx2 + '%;--y:'+ fy + '%;--t:'+ ft + 's;--d:'+ fd + 's;--sz:'+ fsz +
+    'px;--fx:'+ fdx + 'vmin;--fy:'+ fdy + 'vmin;--o:'+ fo + '"></i>';
+  }
+  var bursts = [[22, 30, '#ffe9a8'], [72, 22, '#9be7ff'], [52, 58, '#ffc2e2']];
+  bursts.forEach(function (bw, bi) {
+   var r2 = mulberry(0x77 + bi * 131);
+   var sparks = '';
+   for (var k = 0; k < 8; k++) {
+    sparks += '<i style="--a:'+ Math.round(k * 45) + 'deg;--r:'+ (26 + Math.round(r2() * 22)) + 'px;--d:'+
+     (bi * 1.6 + r2() * 0.5).toFixed(2) + 's"></i>';
+   }
+   out += '<span class="sf-fw" style="--x:'+ bw[0] + '%;--y:'+ bw[1] + '%;--t:6.5s;--c:'+ bw[2] + '">'+ sparks +
+    '<b></b></span>';
+  });
+ }
+ out += '</div>';
+ return out;
+}
+
+/* レア系（高レア・UR3確定・祝日限定・土日限定）は、右レールカードにも中央ステージにも豪華なエフェクトを重ねる */
+var RARE_KINDS = { high: 1, ur3: 1, holiday: 1, weekend: 1 };
+/* 10連ボタンのキラキラ（斜めシマー＋点滅するダイヤ粒子） */
+function tenSparkleHTML() {
+ var pts = [[13, 24, 0], [31, 74, 0.7], [57, 18, 1.4], [75, 62, 0.35], [90, 32, 1.95], [45, 48, 2.4]];
+ var out = '';
+ for (var i = 0; i < pts.length; i++) {
+  out += '<i style="--sx:'+ pts[i][0] + '%;--sy:'+ pts[i][1] + '%;--sd:'+ pts[i][2] + 's;--ss:'+ (0.8 + (i % 3) * 0.22).toFixed(2) + '"></i>';
+ }
+ return '<span class="gp-sheen" aria-hidden="true"></span><span class="gp-sparkles" aria-hidden="true">'+ out + '</span>';
+}
+
 function gachaFooterNote(kind) {
  var notes = {
   standard: 'いつでも引ける基本ガチャ。10連は9回分の価格で、SR以上1個確定だよ。',
@@ -4528,6 +4768,7 @@ function renderGacha() {
  else if (kind === 'weekly') kicker = '週1回・10連のみ';
  else if (kind === 'level') kicker = 'Lv'+ P.level + '専用レート';
  else if (kind === 'ur3') kicker = '10連でUR3つ確定！';
+ else if (kind === 'seasonal') kicker = b.kicker || (SEASON_LABELS[activeSeason()] + 'の季節限定ピックアップ開催中');
  else if (kind === 'missionDaily') kicker = 'デイリーミッション全クリア報酬・無料10連';
  else if (kind === 'missionWeekly') kicker = 'ウィークリーミッション全クリア報酬・無料10連';
  if (state.progress && kind !== 'missionDaily' && kind !== 'missionWeekly') kicker += '（' + state.progress + '）';
@@ -4538,9 +4779,15 @@ function renderGacha() {
    (nextLv ? '、Lv'+ nextLv + 'になるともっと豪華になるよ。' : '、最高ランクの豪華レートだよ。');
  }
  function rateText(r) { return rates[r].toFixed(2).replace(/\.?0+$/, '') + '%'; }
+ var isRare = !!RARE_KINDS[kind];
+ var bannerSeason = kind === 'seasonal' ? activeSeason() : '';
+ var seasonClass = bannerSeason ? ' season-'+ bannerSeason : '';
  var html = topbar(ico('sparkle', 27) + 'ガチャ');
  html += '<div class="gacha-layout"><div class="gacha-main">';
- html += '<div class="banner-hero kind-'+ kind + '" style="--banner-grad:'+ esc(bannerGrad(b)) + '"><span class="hero-sparkles" aria-hidden="true"></span>'+
+ html += '<div class="banner-hero kind-'+ kind + (isRare ? ' rare-stage' : '') + seasonClass + '" style="--banner-grad:'+ esc(bannerGrad(b)) + '">'+
+  seasonParticleHTML(bannerSeason) +
+  '<span class="hero-sparkles" aria-hidden="true"></span>'+
+  (isRare ? '<span class="hero-aura" aria-hidden="true"></span><span class="hero-sheen" aria-hidden="true"></span><span class="hero-rare-badge">'+ ico('sparkle', 15) + 'レア確定級</span>' : '') +
   (kind === 'level' ? '<span class="level-hero-badge">Lv'+ P.level + '</span>' : '') +
   (discountPct >0 && !free ? '<span class="off-badge">'+ discountPct + '%OFF！</span>': '') +
   '<div class="b-kicker">'+ esc(kicker) + '</div>'+
@@ -4564,12 +4811,14 @@ function renderGacha() {
   html += '</div>';
  } else if (onceKind) {
   html += '<div class="gacha-actions"><button class="gacha-pull-btn ten wide" data-act="gacha-pull" data-arg="10">'+
+   tenSparkleHTML() +
    '<span class="gp-title">10連ガチャ！</span><span class="gp-cost">'+ costHTML(cost10) + '・SR以上1個確定</span></button></div></div>';
  } else {
   html += '<div class="gacha-actions">'+
    '<button class="gacha-pull-btn single" data-act="gacha-pull" data-arg="1">'+
    '<span class="gp-title">1回ガチャ</span><span class="gp-cost">'+ costHTML(cost1) + '</span></button>'+
    '<button class="gacha-pull-btn ten" data-act="gacha-pull" data-arg="10">'+
+   tenSparkleHTML() +
    '<span class="gp-title">10連ガチャ！</span><span class="gp-cost">'+ costHTML(cost10) + '</span>'+
    '<span class="gp-cost">SR以上1個確定</span></button></div></div>';
  }
@@ -4599,8 +4848,10 @@ function renderGacha() {
   var sub = isFree ? '無料': costText(c10) + '・10連';
   if (e.state.group === 'waiting'|| e.state.group === 'finished') sub = e.state.label + (e.state.progress ? '（'+ e.state.progress + '）': '');
   else if (e.state.progress) sub += '（'+ e.state.progress + '）';
-  html += '<button class="banner-item'+ (String(e.b.id) === String(selectedBannerId) ? ' selected': '') +
+  html += '<button class="banner-item kind-'+ e.kind + (RARE_KINDS[e.kind] ? ' rare-fx' : '') +
+   (String(e.b.id) === String(selectedBannerId) ? ' selected': '') +
    (e.state.canPull ? '': ' dim') + '" style="background:'+ esc(bannerGrad(e.b)) + '" data-act="gacha-select" data-arg="'+ esc(e.b.id) + '">'+
+   (RARE_KINDS[e.kind] ? '<span class="bn-aura" aria-hidden="true"></span><span class="bn-sheen" aria-hidden="true"></span>' : '') +
    '<span class="bn-watermark" aria-hidden="true">'+ ico(e.b.icon || 'dice', 92) + '</span>'+
    '<div class="bn-row"><span class="bn-ico">'+ ico(e.b.icon || 'dice', 26) + '</span>'+
    '<span><span class="bn">'+ esc(e.b.name) + '</span><div class="bs">'+ esc(sub) + '</div></span></div>'+
@@ -4714,6 +4965,78 @@ function pullGacha(count) {
   showGachaResults(b, count, resultInfos, newEquips);
  });
 }
+/* ---- ガチャ演出用の図形ヘルパー（SVG・CSSのみ／絵文字なし） ---- */
+function gfxStarPoints(cx, cy, rOuter, rInner, points) {
+ var out = [];
+ for (var i = 0; i < points * 2; i++) {
+  var rr = i % 2 === 0 ? rOuter : rInner;
+  var a = (Math.PI / points) * i - Math.PI / 2;
+  out.push((cx + Math.cos(a) * rr).toFixed(1) + ',' + (cy + Math.sin(a) * rr).toFixed(1));
+ }
+ return out.join(' ');
+}
+function gfxMagicHTML() {
+ return '<div class="gfx-magic" aria-hidden="true">'+
+  '<svg class="mg-a" viewBox="0 0 200 200">'+
+   '<circle cx="100" cy="100" r="96" fill="none" stroke="currentColor" stroke-width="1.5"/>'+
+   '<circle cx="100" cy="100" r="86" fill="none" stroke="currentColor" stroke-width=".7" stroke-dasharray="4 7"/>'+
+   '<polygon points="'+ gfxStarPoints(100, 100, 84, 44, 5) +'" fill="none" stroke="currentColor" stroke-width="1.2"/>'+
+   '<polygon points="'+ gfxStarPoints(100, 100, 60, 31, 3) +'" fill="none" stroke="currentColor" stroke-width=".9"/>'+
+  '</svg>'+
+  '<svg class="mg-b" viewBox="0 0 200 200">'+
+   '<circle cx="100" cy="100" r="72" fill="none" stroke="currentColor" stroke-width=".8" stroke-dasharray="2 9"/>'+
+   '<polygon points="'+ gfxStarPoints(100, 100, 70, 40, 7) +'" fill="none" stroke="currentColor" stroke-width=".8"/>'+
+  '</svg></div>';
+}
+function gfxBoltHTML() {
+ var bolts = [
+  ['M104 -12 L84 32 L112 42 L80 94 L106 102 L74 154 L98 160 L68 214', '-24deg', '.00s', 1],
+  ['M96 -12 L116 30 L88 40 L120 92 L94 100 L126 152 L102 158 L132 214', '22deg', '.12s', .82],
+  ['M100 -12 L76 36 L108 48 L72 100 L102 108 L66 160 L94 166 L60 214', '-146deg', '.26s', .7],
+  ['M100 -12 L124 34 L92 46 L128 98 L98 106 L134 158 L106 164 L140 214', '150deg', '.05s', .64]
+ ];
+ var out = '';
+ for (var i = 0; i < bolts.length; i++) {
+  out += '<svg style="--a:'+ bolts[i][1] + ';--d:'+ bolts[i][2] + ';opacity:'+ bolts[i][3] + '\" viewBox="0 0 200 220" preserveAspectRatio="none">'+
+   '<path d="'+ bolts[i][0] +'"/></svg>';
+ }
+ return '<div class="gfx-lightning" aria-hidden="true">'+ out + '</div>';
+}
+function gfxCracksHTML() {
+ return '<div class="gfx-cracks" aria-hidden="true"><svg viewBox="0 0 200 200" preserveAspectRatio="none">'+
+  '<path d="M100 100 L64 34 L58 8M100 100 L138 22 L152 2M100 100 L38 96 L4 86M100 100 L166 108 L198 120'+
+  'M100 100 L52 152 L24 190M100 100 L150 158 L186 196M100 100 L96 44 L108 6M100 100 L104 158 L96 198"/></svg></div>';
+}
+function gfxBurstHTML(n, seed) {
+ var rnd = mulberry(seed || 0x9e3779b9);
+ var out = '';
+ for (var i = 0; i < n; i++) {
+  var a = (360 / n) * i + (rnd() * 10 - 5);
+  out += '<i style="--a:'+ a.toFixed(0) + 'deg;--r:'+ (120 + Math.round(rnd() * 210)) + 'px;--w:'+
+   (2 + rnd() * 3).toFixed(1) + 'px;--d:'+ (rnd() * 0.16).toFixed(2) + 's"></i>';
+ }
+ return out;
+}
+function gfxStarStreamHTML(n) {
+ var rnd = mulberry(0x1f2e3d);
+ var out = '';
+ for (var i = 0; i < n; i++) {
+  out += '<i style="--a:'+ Math.round(rnd() * 360) + 'deg;--d:'+ (rnd() * 1.4).toFixed(2) +
+   's;--t:'+ (0.55 + rnd() * 0.75).toFixed(2) + 's;--len:'+ (26 + Math.round(rnd() * 60)) + 'px"></i>';
+ }
+ return out;
+}
+function gfxDiamondHTML(n) {
+ var rnd = mulberry(0x77c0de);
+ var out = '';
+ for (var i = 0; i < n; i++) {
+  out += '<i style="--x:'+ (rnd() * 100).toFixed(1) + '%;--d:'+ (rnd() * 1.6).toFixed(2) + 's;--t:'+
+   (1.5 + rnd() * 1.5).toFixed(2) + 's;--sz:'+ (5 + rnd() * 8).toFixed(1) + 'px;--c:'+
+   ['#fff3b0', '#ffe066', '#ff9ec7', '#9be7ff', '#e0c3ff'][i % 5] + '"></i>';
+ }
+ return out;
+}
+
 function gachaPerformance(results, onDone) {
  var order = { N: 0, R: 1, SR: 2, SSR: 3, UR: 4 };
  var best = 'N';
@@ -4729,6 +5052,11 @@ function gachaPerformance(results, onDone) {
   UR: ['#ff7a2f', '#ffe066']
  };
  var pal = PALS[best] || PALS.N;
+ /* 偽装昇格演出: SSR/UR のとき、わざと青や金に見せておいて、最後に雷で虹へ格上げする */
+ var fakeUp = isHigh && Math.random() < (best === 'UR' ? 0.55 : 0.35);
+ var scale = effectScale();
+ var density = scale === 0 ? 0 : Math.max(0.55, Math.min(1.7, scale));
+ function cnt(n) { return Math.max(0, Math.round(n * density)); }
  var fx = document.createElement('div');
  fx.className = 'gacha-fx gfx';
  fx.style.setProperty('--gx', pal[0]);
@@ -4736,8 +5064,9 @@ function gachaPerformance(results, onDone) {
 
  /* 周りから吸い込まれる光の粒 */
  var parts = '';
- for (var i = 0; i < 44; i++) {
-  var ang = (i / 44) * Math.PI * 2 + Math.random() * 0.3;
+ var pn = Math.max(18, cnt(44));
+ for (var i = 0; i < pn; i++) {
+  var ang = (i / pn) * Math.PI * 2 + Math.random() * 0.3;
   var rad = 26 + Math.random() * 34;
   var px = Math.cos(ang) * rad;
   var py = Math.sin(ang) * rad * 0.9;
@@ -4745,13 +5074,16 @@ function gachaPerformance(results, onDone) {
    (Math.random() * 1.2).toFixed(2) + 's;--s:'+ (1.5 + Math.random() * 1.6).toFixed(2) + 's"></i>';
  }
 
- /* 結果カード（裏向きで先に作っておく） */
+ /* 結果カード（裏向きで先に作っておく）。UR/SSRは専用フレーム、出現時は光柱が立つ */
  var cardCount = results.length;
  var cards = '';
  results.forEach(function (r, ci) {
   var it = (r && r.item) ? r.item : null;
   var rar = rarityOf(it);
-  cards += '<div class="gfx-card'+ (cardCount === 1 ? ' one': '') + '" style="--d:'+ (ci * 95) + 'ms">'+
+  var special = (rar === 'UR' || rar === 'SSR') ? ' rar-'+ rar.toLowerCase() : '';
+  cards += '<div class="gfx-card'+ (cardCount === 1 ? ' one': '') + special +'" style="--d:'+ (ci * 95) + 'ms">'+
+   '<span class="gcf-pillar" aria-hidden="true"></span>'+
+   '<span class="gcf-ring" aria-hidden="true"></span>'+
    '<div class="gfx-card-inner">'+
     '<div class="gfx-card-back">'+ ico('dice', cardCount === 1 ? 44 : 26) + '</div>'+
     '<div class="gfx-card-face" style="background:'+ esc(RARITY_GRAD[rar] || RARITY_GRAD.N) + '">'+
@@ -4763,23 +5095,38 @@ function gachaPerformance(results, onDone) {
  });
 
  var shards = '';
- for (var si = 0; si < 18; si++) {
-  var sa = (si / 18) * 360 + (Math.random() * 12 - 6);
+ var shn = Math.max(10, cnt(18));
+ for (var si = 0; si < shn; si++) {
+  var sa = (si / shn) * 360 + (Math.random() * 12 - 6);
   shards += '<i style="--sa:'+ sa.toFixed(0) + 'deg;--sr:'+ (140 + Math.random() * 180).toFixed(0) + 'px;--sd:'+
    (Math.random() * 0.18).toFixed(2) + 's;--ss:'+ (0.7 + Math.random() * 0.7).toFixed(2) + '"></i>';
  }
 
  fx.innerHTML =
   '<div class="gfx-bg"></div>'+
+  '<div class="gfx-tunnel" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></div>'+
+  '<div class="gfx-stars" aria-hidden="true">'+ gfxStarStreamHTML(Math.max(10, cnt(30))) + '</div>'+
+  '<div class="gfx-speedlines" aria-hidden="true"></div>'+
   '<div class="gfx-vortex"><i></i><i></i><i></i></div>'+
   '<div class="gfx-rays"></div>'+
+  gfxMagicHTML() +
   '<div class="gfx-particles">'+ parts + '</div>'+
   '<div class="gfx-bolts"><i style="--a:-28deg;--d:.10s"></i><i style="--a:16deg;--d:.26s"></i><i style="--a:158deg;--d:.05s"></i><i style="--a:-146deg;--d:.36s"></i></div>'+
-  '<div class="gfx-lasers"><i style="--a:18deg;--d:.20s"></i><i style="--a:-22deg;--d:.45s"></i><i style="--a:74deg;--d:.60s"></i><i style="--a:-96deg;--d:.30s"></i></div>'+
+  gfxBoltHTML() +
+  '<div class="gfx-lasers"><i style="--a:18deg;--d:.20s"></i><i style="--a:-22deg;--d:.45s"></i><i style="--a:74deg;--d:.60s"></i><i style="--a:-96deg;--d:.30s"></i><i style="--a:-8deg;--d:.75s"></i><i style="--a:108deg;--d:.35s"></i></div>'+
   '<div class="gfx-orb"><span class="gfx-orb-body"><span class="gfx-orb-core"></span></span></div>'+
+  '<div class="gfx-waves w1" aria-hidden="true"><i></i><i></i><i></i></div>'+
+  '<div class="gfx-waves w2" aria-hidden="true"><i></i><i></i><i></i><i></i></div>'+
+  '<div class="gfx-waves w3" aria-hidden="true"><i></i><i></i><i></i></div>'+
   '<div class="gfx-shock"><i></i><i></i><i></i></div>'+
+  '<div class="gfx-burst b1" aria-hidden="true">'+ gfxBurstHTML(Math.max(8, cnt(26)), 0x1234567) + '</div>'+
+  '<div class="gfx-burst b2" aria-hidden="true">'+ gfxBurstHTML(Math.max(8, cnt(34)), 0x89abcdef) + '</div>'+
   '<div class="gfx-shards">'+ shards + '</div>'+
+  '<div class="gfx-diamonds" aria-hidden="true">'+ gfxDiamondHTML(Math.max(0, cnt(22))) + '</div>'+
+  gfxCracksHTML() +
+  '<div class="gfx-glitch" aria-hidden="true"></div>'+
   '<div class="gfx-flash"></div>'+
+  '<div class="gfx-flash soft" aria-hidden="true"></div>'+
   '<div class="gfx-stage-text"></div>'+
   '<div class="gfx-cards">'+ cards + '</div>'+
   '<button class="gfx-skip" type="button">スキップ</button>';
@@ -4795,32 +5142,45 @@ function gachaPerformance(results, onDone) {
   }, ms));
  }
  function stage(cls) { fx.classList.add(cls); }
+ function pulse(cls, ms) {
+  fx.classList.add(cls);
+  if (ms) timers.push(setTimeout(function () { fx.classList.remove(cls); }, ms));
+ }
  function say(text, cls) {
   if (!textEl) return;
   textEl.className = 'gfx-stage-text show'+ (cls ? ' '+ cls : '');
   textEl.textContent = text;
   timers.push(setTimeout(function () { if (textEl) textEl.className = 'gfx-stage-text'; }, 1450));
  }
- function cutin(text, cls) {
+ function cutin(text, cls, dur) {
   var el = document.createElement('div');
   el.className = 'gfx-cutin'+ (cls ? ' '+ cls : '');
   el.textContent = text;
   fx.appendChild(el);
-  timers.push(setTimeout(function () { el.remove(); }, 1900));
+  timers.push(setTimeout(function () { el.remove(); }, dur || 1900));
  }
- function shake() {
+ function shakeMild() {
   fx.classList.add('shake');
   timers.push(setTimeout(function () { fx.classList.remove('shake'); }, 2800));
+ }
+ function shakeHard(ms) {
+  fx.classList.add('shake-hard');
+  timers.push(setTimeout(function () { fx.classList.remove('shake-hard'); }, ms || 2400));
  }
  function bump(pattern) { try { vibrate(pattern); } catch (e) { /* noop */ } }
 
  var T1 = 120;
  var T2 = Math.round(totalMs * 0.13);
- var T3 = Math.round(totalMs * 0.29);
+ var T3 = Math.round(totalMs * 0.27);
+ var T3b = Math.round(totalMs * 0.35);
  var T4 = Math.round(totalMs * 0.45);
+ var T4b = Math.round(totalMs * 0.52);
  var T5 = Math.round(totalMs * 0.60);
+ var T5b = Math.round(totalMs * 0.655);
  var T6 = Math.round(totalMs * 0.70);
+ var T6b = Math.round(totalMs * 0.723);
  var T7 = Math.round(totalMs * 0.735);
+ var T7b = Math.round(totalMs * 0.775);
  var T8 = Math.round(totalMs * 0.83);
 
  /* 音の溜め（上昇アルペジオ＋ドラムロール→無音ブレイク） */
@@ -4835,38 +5195,85 @@ function gachaPerformance(results, onDone) {
  });
  at(T3, function () {
   stage('s3');
-  fx.style.setProperty('--gx', isHigh ? '#ffe066' : best === 'SR' ? '#c07bff' : '#7fd4ff');
-  say(isHigh ? '色が変わった…！！' : best === 'SR' ? '紫色に変わった…！' : 'おっ、なにか光った…！', 'cool');
+  if (fakeUp) {
+   /* まずは青（低レア風）に見せる */
+   fx.style.setProperty('--gx', '#4fa8ff');
+   fx.style.setProperty('--gx2', '#cfe9ff');
+   say('青…？', 'cool');
+  } else {
+   fx.style.setProperty('--gx', isHigh ? '#ffe066' : best === 'SR' ? '#c07bff' : '#7fd4ff');
+   say(isHigh ? '色が変わった…！！' : best === 'SR' ? '紫色に変わった…！' : 'おっ、なにか光った…！', 'cool');
+  }
   bump(32);
+ });
+ at(T3b, function () {
+  pulse('p1', 2600);
+  audioCall('gachaImpact', 0.5);
+  bump([14, 22, 14]);
  });
  at(T4, function () {
   stage('s4');
-  shake();
+  shakeMild();
   say('来る…来る…！');
+ });
+ at(T4b, function () {
+  pulse('p2', 2400);
+  shakeHard(1800);
+  audioCall('gachaImpact', 0.75);
  });
  at(T5, function () {
   stage('s5');
-  fx.style.setProperty('--gx', pal[1]);
-  say(isHigh ? '金色の気配…！！' : best === 'SR' ? '紫が濃くなってきた…！' : 'まだまだ…！');
+  fx.style.setProperty('--gx', fakeUp ? '#ffcf3f' : pal[1]);
+  say(fakeUp ? '金色…だと…？' : isHigh ? '金色の気配…！！' : best === 'SR' ? '紫が濃くなってきた…！' : 'まだまだ…！');
   bump([22, 30, 22]);
+ });
+ at(T5b, function () {
+  pulse('p3', 2400);
+  bump([18, 26, 18]);
  });
  at(T6, function () {
   stage('s6');
   say('');
  });
+ at(T6b, function () {
+  if (!fakeUp) { pulse('p5', 1200); return; }
+  /* バチッ！ 割れ目＋雷で虹へ昇格（確定演出） */
+  pulse('crack', 2200);
+  audioCall('gachaCrack');
+  audioCall('gachaPromote', best);
+  bump([0, 26, 14, 40, 26, 90]);
+  fx.style.setProperty('--gx', best === 'UR' ? '#ff5f6d' : '#ffb703');
+  fx.style.setProperty('--gx2', '#fff6b8');
+  cutin('……ちがう！', 'crack-txt', 1000);
+ });
  at(T7, function () {
   stage('s7');
   audioCall('gachaBurst', best);
   bump([0, 32, 40, 32, 90]);
-  cutin(best === 'UR' ? 'UR降臨！！！' : best === 'SSR' ? 'SSR降臨！！！' : best === 'SR' ? 'SRおめでとう！！' : 'キタァ！！',
-   best === 'UR' ? 'ur' : best === 'SSR' ? 'ssr' : best === 'SR' ? 'sr' : 'n');
-  confetti(isHigh ? 70 : best === 'SR' ? 40 : 22);
+  if (fakeUp) {
+   cutin(best === 'UR' ? 'UR昇格！！！' : '虹へ昇格！！！', 'ur promote', 2100);
+   confetti(isHigh ? 90 : 40);
+   timers.push(setTimeout(function () { confetti(isHigh ? 70 : 30); }, 260));
+  } else {
+   cutin(best === 'UR' ? 'UR降臨！！！' : best === 'SSR' ? 'SSR降臨！！！' : best === 'SR' ? 'SRおめでとう！！' : 'キタァ！！',
+    best === 'UR' ? 'ur' : best === 'SSR' ? 'ssr' : best === 'SR' ? 'sr' : 'n');
+   confetti(isHigh ? 70 : best === 'SR' ? 40 : 22);
+  }
+ });
+ at(T7b, function () {
+  pulse('p4', 2600);
+  audioCall('gachaImpact', 0.6);
+  if (isHigh) confetti(50);
  });
  at(T8, function () {
   stage('s8');
-  for (var ci = 0; ci < cardCount; ci++) { (function (idx) {
-   at(30 + idx * 95, function () { audioCall('gachaCardFlip', idx); });
-  })(ci); }
+  for (var ci = 0; ci < cardCount; ci++) { (function (idx, rar) {
+   at(30 + idx * 95, function () {
+    audioCall('gachaCardFlip', idx);
+    audioCall('gachaShine', rar);
+   });
+  })(ci, rarityOf(results[ci] && results[ci].item)); }
+  if (isHigh) at(30 + cardCount * 95, function () { confetti(40); });
  });
 
  var onKey = function (ev) { if (ev.key === 'Escape') finish(); };
@@ -4887,6 +5294,7 @@ function gachaPerformance(results, onDone) {
  document.addEventListener('keydown', onKey);
  at(totalMs, finish);
 }
+
 var pendingEquipAsks = [];
 function showGachaResults(banner, count, results, newEquips) {
  pendingEquipAsks = pendingEquipAsks.concat(newEquips);
@@ -5764,8 +6172,11 @@ function setPanicButton() {
 }
 function installPanicDrag(btn) {
  var st = null;
+ function clearPanicDrag() { st = null; btn.classList.remove('dragging'); }
  btn.addEventListener('pointerdown', function (ev) {
   ev.preventDefault();
+  if (ev.button != null && ev.button > 0) return;
+  clearPanicDrag(); /* 前の操作の取り残しを掃除 */
   var r = btn.getBoundingClientRect();
   st = { id: ev.pointerId, sx: ev.clientX, sy: ev.clientY, left: r.left, top: r.top, moved: false };
   try { btn.setPointerCapture(ev.pointerId); } catch (e) { /* noop */ }
@@ -5796,9 +6207,10 @@ function installPanicDrag(btn) {
  });
  btn.addEventListener('pointercancel', function (ev) {
   if (!st || ev.pointerId !== st.id) return;
-  st = null;
-  btn.classList.remove('dragging');
+  clearPanicDrag();
  });
+ btn.addEventListener('lostpointercapture', function () { clearPanicDrag(); });
+ window.addEventListener('blur', function () { clearPanicDrag(); });
 }
 function startPanicCapture() {
  panicCapture = true;
@@ -5860,6 +6272,12 @@ function renderSettings() {
    '<div class="segmented">'+ [['low', '少なめ'], ['normal', 'ふつう'], ['high', 'ド派手']].map(function (o) {
     var active = st.effects === o[0] || (st.effects === 'off' && o[0] === 'low');
     return '<button class="segment'+ (active ? ' active' : '') + '" data-act="effects-setting" data-arg="'+ o[0] + '">'+ o[1] + '</button>';
+   }).join('') + '</div></div>'+
+  '<div class="setting-row season-row" style="display:block"><div class="lbl">季節プレビュー（季節ガチャ）</div>'+
+   '<div class="sub" style="margin-bottom:8px">いまは「'+ esc(SEASON_LABELS[activeSeason()]) + '」。ほかの季節のガチャもすぐ見られるよ</div>'+
+   '<div class="segmented">'+ [['', '自動'], ['spring', '春'], ['summer', '夏'], ['autumn', '秋'], ['winter', '冬']].map(function (o) {
+    var on = (o[0] === '' && !seasonOverride) || seasonOverride === o[0];
+    return '<button class="segment season-seg'+ (on ? ' active' : '') + '" data-act="season-preview" data-arg="'+ o[0] + '">'+ o[1] + '</button>';
    }).join('') + '</div></div>'+
   '</div>';
  html += '<div class="card" style="margin-top:13px"><h3 style="font-size:18px;font-weight:900;margin-bottom:9px">パニックボタン</h3>'+
@@ -6114,6 +6532,7 @@ document.addEventListener('click', function (ev) {
    break;
   }
   case 'currency-guide': openCurrencyGuide(); break;
+  case 'season-preview': setSeasonOverride(arg || ''); break;
   case 'claim-all-home':
    closeModal(true);
    if (claimAllMissions(['daily', 'weekly'])) show(screen);
@@ -6533,7 +6952,13 @@ function boot() {
  document.title = 'Goblockogle';
  loadTransferTicket();
  startTransferTick();
+ if (!seasonOverride && P && P.settings && P.settings.seasonPreview) seasonOverride = P.settings.seasonPreview;
+ applySeasonData();
  loadProfile().then(function () {
+  if (!seasonOverride && P.settings && P.settings.seasonPreview && SEASON_LABELS[P.settings.seasonPreview]) {
+   seasonOverride = P.settings.seasonPreview;
+  }
+  applySeasonData();
   ensureMissions();
   ensureDailySet();
   applyEquipped();
