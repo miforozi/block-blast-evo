@@ -2314,3 +2314,10 @@ html{scrollbar-gutter:stable}
   .home-mid .play-sub-btn{min-height:clamp(62px,9.2vh,96px)}
   .home-right .missions-card{padding:clamp(8px,1.2vh,14px)}
 }
+
+/* アイテムカードの「ガチャ限定／入手先を見る」は2行に分けて崩れないようにする */
+.shop-card .sc-actions .gacha-only-btn.two-line{
+  flex-direction:column;gap:1px;white-space:nowrap;padding:9px 10px;min-height:54px;
+}
+.shop-card .sc-actions .gacha-only-btn.two-line .go-main{font-size:clamp(12.5px,3.4vw,14px);line-height:1.2;font-weight:900}
+.shop-card .sc-actions .gacha-only-btn.two-line .go-sub{font-size:clamp(11px,3vw,12.5px);line-height:1.2;font-weight:800;opacity:.96}

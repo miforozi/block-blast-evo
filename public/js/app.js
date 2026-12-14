@@ -5040,7 +5040,8 @@ function renderShopBuy() {
      ? '<button class="buy-btn" data-act="item-buy" data-arg="'+ esc(item.id) + ':1">'+
        (priceLabel ? esc(priceLabel) : priceHTML(price) + 'で買う') + '</button>'+
        '<button class="buy-btn bundle" data-act="item-buy" data-arg="'+ esc(item.id) + ':5">×5まとめ買い</button>'
-     : '<button class="gacha-only-btn" data-act="gacha-hunt" data-arg="item:'+ esc(item.id) + '">ガチャ限定（入手先を見る）</button>') +
+     : '<button class="gacha-only-btn two-line" data-act="gacha-hunt" data-arg="item:'+ esc(item.id) + '">'+
+       '<span class="go-main">ガチャ限定</span><span class="go-sub">入手先を見る</span></button>') +
     '</div></div>';
   }).join('') + '</div>';
  var exchanges = [
