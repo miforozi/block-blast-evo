@@ -5037,7 +5037,7 @@ function gfxDiamondHTML(n) {
  return out;
 }
 
-function gachaPerformance(results, onDone) {
+function gachaPerformance(results, onDone, holdAtMs) {
  var order = { N: 0, R: 1, SR: 2, SSR: 3, UR: 4 };
  var best = 'N';
  results.forEach(function (r) { if (r && order[rarityOf(r.item)] > order[best]) best = rarityOf(r.item); });
@@ -5293,6 +5293,15 @@ function gachaPerformance(results, onDone) {
  if (skipBtn) skipBtn.addEventListener('click', function (ev) { ev.stopPropagation(); finish(); });
  document.addEventListener('keydown', onKey);
  at(totalMs, finish);
+ /* holdAtMs は動作確認用（その時刻で演出を止めて画面を残す） */
+ if (holdAtMs > 0) {
+  at(holdAtMs, function () {
+   timers.forEach(function (id) { clearTimeout(id); });
+   timers = [];
+   document.removeEventListener('keydown', onKey);
+   fx.classList.add('held');
+  });
+ }
 }
 
 var pendingEquipAsks = [];
@@ -6958,7 +6967,9 @@ if (isDebugMode()) {
    cancelDrag: function () { hardCancelDrag(); },
    playing: function () { return !!G && !G.over; },
    /* セーブデータを減らさずにガチャ演出だけを再生（スクショ確認用） */
-   playDemo: function (rarity, count) {
+   playDemo: function (rarity, count, holdAtMs) {
+    var old = document.getElementById('gfxDemo');
+    if (old && old.remove) old.remove();
     var want = SEASON_LABELS[rarity] ? 'UR' : String(rarity || 'UR').toUpperCase();
     var pool = catItems('skin').filter(function (it) { return rarityOf(it) === want; });
     var base = pool[0] || catItems('skin')[0];
@@ -6968,7 +6979,9 @@ if (isDebugMode()) {
      var it = (i === 0) ? base : catItems('skin')[(i * 3) % catItems('skin').length];
      list.push({ cat: 'skin', item: it, isNew: i % 3 === 0, dupCoin: 0 });
     }
-    gachaPerformance(list, function () { /* デモなので何もしない */ });
+    gachaPerformance(list, function () { /* デモなので何もしない */ }, Number(holdAtMs) || 0);
+    var fxEl = document.querySelector('.gacha-fx.gfx');
+    if (fxEl) fxEl.id = 'gfxDemo';
     return base ? base.name : '';
    }
   };
