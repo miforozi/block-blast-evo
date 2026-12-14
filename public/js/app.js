@@ -7004,8 +7004,29 @@ if (isDebugMode()) {
  } catch (e) { /* noop */ }
 }
 
+/* データが読めていないときの案内（黙って壊れないように、原因をはっきり見せる） */
+function showDataError() {
+ var root = document.getElementById('app') || document.body;
+ if (!root) return;
+ root.innerHTML = '<div class="card" style="margin:24px auto;max-width:560px">'+
+  '<div style="font-size:20px;font-weight:800;margin-bottom:10px">データを読み込めなかったよ</div>'+
+  '<div style="font-size:15px;line-height:1.7;font-weight:700">ブロックの形・ガチャ・フォントなどのデータが読み込めていないよ。ページを再読み込みしてみてね。何度も起きるようなら教えてね。</div>'+
+  '<div style="margin-top:14px"><button class="btn blue" id="dataReloadBtn">再読み込み</button></div></div>';
+ var btn = document.getElementById('dataReloadBtn');
+ if (btn) btn.addEventListener('click', function () { try { location.reload(); } catch (e) { /* noop */ } });
+}
 function boot() {
  document.title = 'Goblockogle';
+ /* data.js が読めていないと、ガチャが「準備中」・ブロックが1マスだけ・
+    フォントが欠ける、といった原因の分かりにくい壊れ方をする。
+    別スクリプトとして後から来たデータはここで拾い直し、それでも
+    欠けているときは、はっきり分かる画面を出す。 */
+ if (window.BB_DATA && D !== window.BB_DATA) D = window.BB_DATA;
+ if (!D.SHAPES || !arr(D.GACHA_BANNERS).length) {
+  try { console.error('[Goblockogle] データ未読込', { shapes: !!D.SHAPES, banners: arr(D.GACHA_BANNERS).length, keys: Object.keys(D || {}).length }); } catch (e) { /* noop */ }
+  showDataError();
+  return;
+ }
  loadTransferTicket();
  startTransferTick();
  if (!seasonOverride && P && P.settings && P.settings.seasonPreview) seasonOverride = P.settings.seasonPreview;
