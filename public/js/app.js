@@ -4507,10 +4507,10 @@ function gachaHunt(catKey, id) {
 var selectedBannerId = null;
 /* 季節ガチャのステージ背景（季節パーティクルが映えるよう、季節ごとに色を変える） */
 var SEASONAL_GRAD = {
- spring: 'linear-gradient(150deg,#f06ea9,#7a1d5a)',
- summer: 'linear-gradient(150deg,#31a9d6,#08265c)',
- autumn: 'linear-gradient(150deg,#e8853a,#7d2a12)',
- winter: 'linear-gradient(150deg,#7cc4ff,#315fc4)'
+ spring: 'linear-gradient(150deg,#b83b78,#480c33)',
+ summer: 'linear-gradient(150deg,#1f7fb8,#04173f)',
+ autumn: 'linear-gradient(150deg,#b4561d,#3a0f05)',
+ winter: 'linear-gradient(150deg,#5ba7ea,#1b3a7a)'
 };
 function bannerGrad(b) {
  var kind = bannerKind(b);
@@ -4648,11 +4648,11 @@ function seasonParticleHTML(season) {
  var i, rnd;
  if (season === 'winter') {
   rnd = mulberry(0x5eed01);
-  for (i = 0; i < 20; i++) {
+  for (i = 0; i < 26; i++) {
    var wx = (rnd() * 100).toFixed(1);
    var wt = (6.5 + rnd() * 7).toFixed(2);
    var wd = (-rnd() * 13).toFixed(2);
-   var wsz = (4 + rnd() * 7).toFixed(1);
+   var wsz = (4.5 + rnd() * 8).toFixed(1);
    var wdrift = ((rnd() * 2 - 1) * 3.4).toFixed(2);
    var wo = (0.4 + rnd() * 0.5).toFixed(2);
    var crystal = i % 5 === 2;
@@ -4661,28 +4661,28 @@ function seasonParticleHTML(season) {
   }
  } else if (season === 'autumn') {
   rnd = mulberry(0x5eed03);
-  var leafCols = ['#e8542f', '#f08a2c', '#ffc93f', '#c0392b', '#d9762f', '#b8341f'];
-  for (i = 0; i < 16; i++) {
+  var leafCols = ['#ff6a3d', '#ffa63d', '#ffd35c', '#e8452a', '#ff8a3a', '#d94a24'];
+  for (i = 0; i < 20; i++) {
    var lx = (rnd() * 100).toFixed(1);
    var lt = (6 + rnd() * 6).toFixed(2);
    var ld = (-rnd() * 11).toFixed(2);
-   var lsz = (11 + rnd() * 11).toFixed(1);
+   var lsz = (13 + rnd() * 13).toFixed(1);
    var ldrift = ((rnd() * 2 - 1) * 4).toFixed(2);
-   var lo = (0.55 + rnd() * 0.42).toFixed(2);
+   var lo = (0.65 + rnd() * 0.33).toFixed(2);
    var lcol = leafCols[i % leafCols.length];
    out += '<i class="sf-leaf" style="--x:'+ lx + '%;--t:'+ lt + 's;--d:'+ ld + 's;--sz:'+ lsz + 'px;--drift:'+ ldrift +
     'vmin;--o:'+ lo + ';--c:'+ lcol + '">'+ mapleLeafSVG() + '</i>';
   }
  } else if (season === 'spring') {
   rnd = mulberry(0x5eed02);
-  var petalCols = ['#ffd7e6', '#ffc0d8', '#ffb3cf', '#ffe4ef', '#ff9fc4'];
-  for (i = 0; i < 20; i++) {
+  var petalCols = ['#ffe2ee', '#ffcbe0', '#ffb9d5', '#fff0f6', '#ffa8ca'];
+  for (i = 0; i < 24; i++) {
    var px2 = (rnd() * 100).toFixed(1);
    var pt = (5.5 + rnd() * 5.5).toFixed(2);
    var pd = (-rnd() * 10).toFixed(2);
-   var psz = (8 + rnd() * 9).toFixed(1);
+   var psz = (9 + rnd() * 10).toFixed(1);
    var pdrift = (6 + rnd() * 10).toFixed(2);
-   var po = (0.55 + rnd() * 0.42).toFixed(2);
+   var po = (0.65 + rnd() * 0.33).toFixed(2);
    var pcol = petalCols[i % petalCols.length];
    out += '<i class="sf-petal" style="--x:'+ px2 + '%;--t:'+ pt + 's;--d:'+ pd + 's;--sz:'+ psz + 'px;--drift:'+ pdrift +
     'vmin;--o:'+ po + ';--c:'+ pcol + '">'+ sakuraPetalSVG() + '</i>';
@@ -4722,7 +4722,7 @@ function seasonParticleHTML(season) {
 var RARE_KINDS = { high: 1, ur3: 1, holiday: 1, weekend: 1 };
 /* 10連ボタンのキラキラ（斜めシマー＋点滅するダイヤ粒子） */
 function tenSparkleHTML() {
- var pts = [[13, 24, 0], [31, 74, 0.7], [57, 18, 1.4], [75, 62, 0.35], [90, 32, 1.95], [45, 48, 2.4]];
+ var pts = [[12, 22, 0], [29, 76, 0.7], [47, 16, 1.4], [66, 72, 0.35], [84, 26, 1.95], [93, 62, 2.4], [38, 46, 1.1], [58, 52, 2.0]];
  var out = '';
  for (var i = 0; i < pts.length; i++) {
   out += '<i style="--sx:'+ pts[i][0] + '%;--sy:'+ pts[i][1] + '%;--sd:'+ pts[i][2] + 's;--ss:'+ (0.8 + (i % 3) * 0.22).toFixed(2) + '"></i>';

@@ -2343,10 +2343,10 @@ html{scrollbar-gutter:stable}
 .gacha-pull-btn.ten{border-color:rgba(255,248,205,.95)}
 /* 上部のツヤ（ベベル） */
 .gacha-pull-btn::before{
-  content:"";position:absolute;left:5%;right:5%;top:4px;height:40%;
-  border-radius:12px 12px 55% 55% / 12px 12px 42% 42%;
-  background:linear-gradient(180deg,rgba(255,255,255,.9),rgba(255,255,255,.28) 55%,rgba(255,255,255,0));
-  opacity:.9;pointer-events:none;z-index:0;
+  content:"";position:absolute;left:4%;right:4%;top:3px;height:52%;
+  border-radius:14px 14px 60% 60% / 14px 14px 100% 100%;
+  background:linear-gradient(180deg,rgba(255,255,255,.6),rgba(255,255,255,.2) 45%,rgba(255,255,255,0));
+  opacity:.85;pointer-events:none;z-index:0;
 }
 /* 下端の内側シャドウ（押し込みの立体感） */
 .gacha-pull-btn::after{
@@ -2374,7 +2374,7 @@ html{scrollbar-gutter:stable}
 @keyframes gpSheen{0%{left:-60%}52%{left:118%}100%{left:118%}}
 .gp-sparkles{position:absolute;inset:0;z-index:3;pointer-events:none}
 .gp-sparkles i{
-  position:absolute;left:var(--sx,50%);top:var(--sy,50%);width:10px;height:10px;
+  position:absolute;left:var(--sx,50%);top:var(--sy,50%);width:12px;height:12px;
   background:linear-gradient(135deg,#fff,#ffe98a 55%,#fff);
   clip-path:polygon(50% 0,62% 38%,100% 50%,62% 62%,50% 100%,38% 62%,0 50%,38% 38%);
   filter:drop-shadow(0 0 6px rgba(255,255,255,.95));
@@ -2499,7 +2499,7 @@ html{scrollbar-gutter:stable}
   opacity:0;animation:sfLeafFall var(--t,8s) linear infinite;animation-delay:var(--d,0s);
 }
 .sf-leaf svg{width:100%;height:100%;fill:var(--c,#e8542f);
-  filter:drop-shadow(0 2px 3px rgba(0,0,0,.3))}
+  filter:drop-shadow(0 1px 2px rgba(0,0,0,.55)) drop-shadow(0 0 4px rgba(0,0,0,.35))}
 @keyframes sfLeafFall{
   0%{top:-14%;transform:rotate(-20deg) translateX(0) rotateY(0);opacity:0}
   10%{opacity:var(--o,.85)}
@@ -2514,8 +2514,8 @@ html{scrollbar-gutter:stable}
   top:-14%;left:var(--x,50%);width:var(--sz,12px);height:var(--sz,12px);
   opacity:0;animation:sfPetalFall var(--t,7s) linear infinite;animation-delay:var(--d,0s);
 }
-.sf-petal svg{width:100%;height:100%;fill:var(--c,#ffc0d8);stroke:rgba(255,255,255,.5);stroke-width:.6;
-  filter:drop-shadow(0 1px 3px rgba(120,40,80,.25))}
+.sf-petal svg{width:100%;height:100%;fill:var(--c,#ffc0d8);stroke:rgba(255,255,255,.75);stroke-width:.8;
+  filter:drop-shadow(0 1px 2px rgba(60,10,40,.55))}
 @keyframes sfPetalFall{
   0%{top:-14%;transform:rotate(0) translateX(0) rotateY(0);opacity:0}
   8%{opacity:var(--o,.85)}
