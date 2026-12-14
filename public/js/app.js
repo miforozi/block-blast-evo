@@ -1031,7 +1031,7 @@ function bigPop(text, rainbow) {
  el.className = 'big-pop'+ (rainbow ? ' rainbow': '');
  el.textContent = text;
  document.body.appendChild(el);
- setTimeout(function () { el.remove(); }, 1300);
+ setTimeout(function () { el.remove(); }, 1600);
 }
 function turnCutin(text, variant) {
  var el = document.createElement('div');
@@ -2396,6 +2396,9 @@ function bindBoardTap() {
 /* --- ドーパミン演出ヘルパー（SVG/CSS/Canvasのみ・絵文字なし・effectScale連動） --- */
 function comboCutin(combo) {
  if (!combo || combo % 5 !== 0 || effectScale() === 0) return;
+ /* 連続でコンボが来てもカットイン同士が重ならないよう、前の帯は消してから出す */
+ var old = document.querySelectorAll('.combo-band');
+ for (var oi = 0; oi < old.length; oi++) old[oi].remove();
  var el = document.createElement('div');
  el.className = 'combo-band';
  el.innerHTML = '<span>'+ combo + ' COMBO</span>';
@@ -2405,7 +2408,8 @@ function comboCutin(combo) {
   wrap.classList.remove('shake'); void wrap.offsetWidth; wrap.classList.add('shake');
   setTimeout(function () { wrap.classList.remove('shake'); }, 380);
  }
- setTimeout(function () { el.remove(); }, 960);
+ /* 表示は約2秒（読み切れる長さ）。CSSのアニメーション(1.95s)より少し長く残して切れ目を出さない */
+ setTimeout(function () { el.remove(); }, 2010);
 }
 function boardPoint(px, py) {
  /* 盤面座標(0〜8)を boardWrap 内のCSS pxに変換 */
