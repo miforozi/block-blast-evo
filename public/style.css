@@ -2144,7 +2144,7 @@ button{min-height:40px}
    ============================================================ */
 /* サブ画面（設定・ステージ・ミッション/実績・対戦ロビー・ランキング/記録・遊び方）を
    横画面の幅いっぱいに広げる。左右にはほどよい余白だけ残す。 */
-@media (orientation:landscape) and (min-width:820px){
+@media (orientation:landscape) and (min-width:760px){
   #app{max-width:1200px}
   /* ホームは3カラムぶんだけ少し広く（既存の:has指定より優先させる） */
   #app:has(.home-grid){max-width:1340px}
