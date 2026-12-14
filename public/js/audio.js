@@ -93,6 +93,19 @@
     return ctx;
   }
 
+  /* 自動再生ポリシー対策: 最初のユーザー操作で必ず resume し、
+     BGMがONなのに鳴っていなければ（タイマーが無ければ）鳴らし直す。 */
+  var resumeHooked = false;
+  function resumeAudio() {
+    if (!ctx) return Promise.resolve(false);
+    var p = (ctx.state === 'suspended' && ctx.resume) ? ctx.resume() : null;
+    return Promise.resolve(p).then(function () {
+      if (bgmEnabled && currentScene && !bgmTimer) startSequencer();
+      return true;
+    }, function () { return false; });
+  }
+  function isBgmPlaying() { return !!bgmTimer; }
+
   function now() { return ctx ? ctx.currentTime : 0; }
 
   /* ------------------------------------------------------------------ */
@@ -117,6 +130,7 @@
     if (!bgmEnabled) {
       stopSequencer();
     } else if (ctx && currentScene) {
+      if (ctx.state === 'suspended' && ctx.resume) { try { ctx.resume(); } catch (e) { /* noop */ } }
       startSequencer();
     }
   }
@@ -815,8 +829,23 @@
     bgmGain.gain.setTargetAtTime(cfg.gain, now(), 0.12);
   }
 
+  var resumeRetry = 0;
   function startSequencer() {
     if (!ctx || bgmTimer || !currentScene) return;
+    /* suspended のまま曲を組み立てると無音のまま進んでしまうので、
+       resume が終わってから開始する（最大2回まで再試行）。 */
+    if (ctx.state === 'suspended' && ctx.resume) {
+      if (resumeRetry >= 2) return;
+      resumeRetry++;
+      try {
+        ctx.resume().then(function () {
+          resumeRetry = 0;
+          if (!bgmTimer && bgmEnabled && currentScene) startSequencer();
+        }, function () {});
+      } catch (e) { /* noop */ }
+      return;
+    }
+    resumeRetry = 0;
     bgmStep = 0;
     bgmNextTime = ctx.currentTime + 0.06;
     rampBgmGain();
@@ -899,7 +928,9 @@
 
   global.BB_AUDIO = {
     init: init,
-    resume: function () { return !!ensure(); },
+    resume: resumeAudio,
+    resumeAudio: resumeAudio,
+    isBgmPlaying: isBgmPlaying,
     setVolume: setVolume,
     getVolume: getVolume,
     setBgmEnabled: setBgmEnabled,

@@ -11,6 +11,10 @@ const PROFILE_MAX_BYTES = 200 * 1024; // プロフィールJSON上限 200KB
 const BODY_MAX_BYTES = 512 * 1024;
 const SMALL_BODY_MAX_BYTES = 64 * 1024;
 const MAX_MUTATION_ATTEMPTS = 8;
+// オンライン対戦: 相手のポーリングが途切れたら切断降参
+const DISCONNECT_MS = 9000; // 8〜10秒の途絶で切断扱い
+// オンライン対戦: 30秒無操作で強制降参（サーバー側の補助チェック）
+const IDLE_MS = 30000;
 
 // 紛らわしい文字（0/O/1/I/L）を除いた英数字
 const CODE_CHARS = "ABCDEFGHJKMNPQRSTUVWXYZ23456789";
@@ -378,6 +382,8 @@ function makePlayer(playerId, name, stats, now) {
     ready: false,
     lastSeq: 0,
     connectedAt: now,
+    lastSeen: now,
+    lastMoveAt: now,
   };
 }
 
@@ -493,6 +499,47 @@ function roleOf(state, playerId) {
   return null;
 }
 
+// 降参・切断・放置で終了した試合か（勝った側に報酬を出さない判定に使う）
+function endedByForfeit(state) {
+  return !!(state && state.surrenderedBy);
+}
+
+// 試合を降参で終了させる（winnerRole が勝ち、surrenderedBy が降参した側）
+function finishByForfeit(state, winnerRole, loserRole, reason) {
+  state.status = "finished";
+  state.winner = winnerRole;
+  state.endReason = reason;
+  state.surrenderedBy = state.players[loserRole] ? state.players[loserRole].id : null;
+  if (state.players[loserRole]) state.players[loserRole].ready = false;
+}
+
+// ポーリング/アクション時に見る「切断・放置」の自動終了。
+// 戻り値: 終了させたら true
+function checkForfeit(state, now, viewerRole) {
+  if (state.status !== "playing") return false;
+  const opponentRole = viewerRole === "host" ? "guest" : "host";
+  const me = state.players[viewerRole];
+  const opponent = state.players[opponentRole];
+  if (!me || !opponent) return false;
+  // 自分の無操作が30秒を超えていたら自分の降参（相手より先に判定する）
+  const myMove = Number(me.lastMoveAt || 0);
+  if (myMove && now - myMove >= IDLE_MS) {
+    finishByForfeit(state, opponentRole, viewerRole, "idle");
+    return true;
+  }
+  const oppSeen = Number(opponent.lastSeen || opponent.connectedAt || 0);
+  if (oppSeen && now - oppSeen >= DISCONNECT_MS) {
+    finishByForfeit(state, viewerRole, opponentRole, "disconnect");
+    return true;
+  }
+  const oppMove = Number(opponent.lastMoveAt || 0);
+  if (oppMove && now - oppMove >= IDLE_MS) {
+    finishByForfeit(state, viewerRole, opponentRole, "idle");
+    return true;
+  }
+  return false;
+}
+
 async function handleRoomCreate(env, request) {
   const body = await readJsonBody(request);
   const playerId = requirePlayerId(body);
@@ -543,6 +590,13 @@ async function joinRoomAsGuest(env, roomId, playerId, name, body) {
     const stats = playerStats(state.mode, body);
     state.players.guest = makePlayer(playerId, name, stats, now);
     state.status = "playing";
+    // 試合開始時点を活動・操作の起点にする（開始直後に放置判定されないように）
+    if (state.players.host) {
+      state.players.host.lastSeen = now;
+      state.players.host.lastMoveAt = now;
+    }
+    state.players.guest.lastSeen = now;
+    state.players.guest.lastMoveAt = now;
     return { kind: "apply", value: { role: "guest" } };
   });
 }
@@ -657,22 +711,20 @@ async function handleRoomPoll(env, request) {
   const body = await readJsonBody(request);
   const playerId = requirePlayerId(body);
   const roomId = requireRoomId(body);
-  const row = await getRoomRow(env, roomId);
-  if (!row) return errorResponse(404, "ルームが見つかりません");
-  if (isExpired(row, Date.now())) {
-    await deleteRoom(env, roomId);
-    return errorResponse(404, "ルームの期限が切れました");
-  }
-  let state;
-  try {
-    state = JSON.parse(row.state);
-  } catch {
-    return errorResponse(500, "ルームデータが壊れています");
-  }
-  if (!roleOf(state, playerId)) {
-    return errorResponse(403, "このルームの参加者ではありません");
-  }
-  return jsonResponse({ ok: true, state });
+  // ポーリング自体を「生きている証拠」として lastSeen を更新し、
+  // 相手の途絶（切断）や無操作（放置）をここで自動降参として終了させる。
+  const result = await mutateRoom(env, roomId, (state, row, now) => {
+    const role = roleOf(state, playerId);
+    if (!role) {
+      return { kind: "error", status: 403, error: "このルームの参加者ではありません" };
+    }
+    const me = state.players[role];
+    if (me) me.lastSeen = now;
+    checkForfeit(state, now, role);
+    return { kind: "apply", value: { role } };
+  });
+  if (result.kind === "error") return errorResponse(result.status, result.error);
+  return jsonResponse({ ok: true, state: result.state });
 }
 
 // ----------------------------------------------------------- room actions
@@ -755,7 +807,15 @@ async function handleRoomAction(env, request) {
     const consumeSeq = () => {
       me.lastSeq = seq;
       me.connectedAt = now;
+      me.lastSeen = now;
     };
+    const countMove = () => { me.lastMoveAt = now; };
+
+    // 相手が切断・放置していたら、この操作の前に試合を終わらせる
+    if (checkForfeit(state, now, role)) {
+      consumeSeq();
+      return { kind: "apply", value: { applied: true, forfeit: true } };
+    }
 
     switch (type) {
       case "update": {
@@ -766,6 +826,7 @@ async function handleRoomAction(env, request) {
         if (payload.score !== undefined) me.score = Math.round(payload.score);
         if (payload.combo !== undefined) me.combo = Math.round(payload.combo);
         consumeSeq();
+        countMove();
         return { kind: "apply", value: { applied: true } };
       }
       case "attack": {
@@ -785,8 +846,11 @@ async function handleRoomAction(env, request) {
         if (opponent.hp <= 0) {
           state.status = "finished";
           state.winner = role;
+          state.endReason = "ko";
+          state.surrenderedBy = null;
         }
         consumeSeq();
+        countMove();
         return { kind: "apply", value: { applied: true } };
       }
       case "jam": {
@@ -800,8 +864,11 @@ async function handleRoomAction(env, request) {
         if (me.hp <= 0 && opponent) {
           state.status = "finished";
           state.winner = opponentRole;
+          state.endReason = "ko";
+          state.surrenderedBy = null;
         }
         consumeSeq();
+        countMove();
         return { kind: "apply", value: { applied: true } };
       }
       case "consumeJunk": {
@@ -823,8 +890,7 @@ async function handleRoomAction(env, request) {
         if (state.status !== "playing") {
           return { kind: "noop", value: { applied: false } };
         }
-        state.status = "finished";
-        state.winner = opponentRole;
+        finishByForfeit(state, opponentRole, role, "surrender");
         consumeSeq();
         return { kind: "apply", value: { applied: true } };
       }
@@ -840,6 +906,12 @@ async function handleRoomAction(env, request) {
           resetPlayerForRound(state.players.guest);
           state.status = "playing";
           state.winner = null;
+          state.endReason = null;
+          state.surrenderedBy = null;
+          state.players.host.lastSeen = now;
+          state.players.host.lastMoveAt = now;
+          state.players.guest.lastSeen = now;
+          state.players.guest.lastMoveAt = now;
         }
         return { kind: "apply", value: { applied: true } };
       }
@@ -851,9 +923,7 @@ async function handleRoomAction(env, request) {
           return { kind: "delete", value: { applied: true } };
         }
         if (state.status === "playing") {
-          state.status = "finished";
-          state.winner = opponentRole;
-          me.ready = false;
+          finishByForfeit(state, opponentRole, role, "leave");
           consumeSeq();
           return { kind: "apply", value: { applied: true } };
         }
