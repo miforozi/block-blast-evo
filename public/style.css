@@ -2156,4 +2156,8 @@ button{min-height:40px}
   .nav-item{padding:8px 10px}
   .nav-cur{flex:0 0 auto;margin-left:auto}
   .nav-cur .currency-row{flex-wrap:nowrap}
+  /* コイン/ジェムが並ぶ画面では「・実績」等の補足を省いて1列に収める。
+     通貨を出さないホームだけは補足付きの長いラベルで見せる。 */
+  .nav-extra{display:none}
+  #app:has(.home-grid) .nav-extra{display:inline}
 }
