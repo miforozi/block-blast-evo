@@ -1153,14 +1153,13 @@ function topNavHTML(opts) {
   var n = navBadgeCount(it.key);
   return '<button class="nav-item'+ (active === it.key ? ' active': '') + '" data-act="nav" data-arg="'+ it.arg + '"'+
    (active === it.key ? ' aria-current="page"': '') + '>'+
-   ico(it.icon, 18) + '<span class="nav-label">'+ it.label +
-   (it.extra ? '<span class="nav-extra">'+ it.extra + '</span>' : '') + '</span>'+
+   ico(it.icon, 18) + '<span class="nav-label">'+ it.label + '</span>'+
    (n ? '<span class="badge">'+ n + '</span>': '') + '</button>';
  }).join('');
  return '<div class="topnav" data-tour="nav">'+
   '<div class="nav-items">'+ items + '</div>'+
-  (opts.streak ? '<div class="nav-streak" title="連続ログイン">'+ ico('flame', 17) +
-   '<span class="ns-num">'+ (P.bonusStreak || 0) + '日連続</span><span class="ns-login">ログイン</span></div>' : '') +
+  (opts.streak === false ? '': '<div class="nav-streak" title="連続ログイン">'+ ico('flame', 17) +
+   '<span class="ns-num">'+ (P.bonusStreak || 0) + '日連続</span><span class="ns-login">ログイン</span></div>') +
   (opts.currencies === false ? '': '<div class="nav-cur">'+ currencyChips() + '</div>') +
   '</div>';
 }
@@ -1490,7 +1489,7 @@ function renderHome() {
  var dailyClaimed = dailyAll.filter(function (m) { return missionClaimed(m, 'daily'); }).length;
  var gachaBadgeN = 0;
  try { gachaBadgeN = sortedBanners().filter(function (e) { return e.state.canPull && e.state.group === 'limited'; }).length; } catch (e) { gachaBadgeN = 0; }
- var html = topNavHTML({ currencies: false, streak: true });
+ var html = topNavHTML();
  html += '<div class="home-grid"><div class="home-col home-left">';
  html += playerCardHTML();
  if (claimable) {

@@ -120,7 +120,6 @@ h1,h2,h3,h4,p{margin:0}
 .nav-cur .currency-chip{font-size:15px;padding:6px 11px}
 .nav-extra{display:inline}
 @media (max-width:1400px){
-  .nav-extra{display:none}
   .nav-item{padding:8px 9px;font-size:13.5px;gap:5px}
 }
 @media (max-width:1080px){
@@ -575,7 +574,7 @@ input[type=range]{accent-color:var(--accent);width:180px;max-width:55vw}
 .banner-item.dim{filter:grayscale(.5);opacity:.78}
 @media (min-width:820px){
   .gacha-layout{grid-template-columns:1fr 320px}
-  #app:has(.gacha-layout){max-width:1200px}
+  #app:has(.gacha-layout){max-width:1280px}
 }
 /* ガチャ演出 */
 .gacha-fx{position:fixed;inset:0;z-index:110;background:radial-gradient(ellipse at 50% 68%,#3b2a7d 0%,#1a1450 48%,#050a30 100%);overflow:hidden;cursor:pointer;animation:fadeIn .25s}
@@ -1199,7 +1198,7 @@ button{min-height:40px}
 /* 横画面（Chromebook 100%ズームの実効 1280x560 〜 1920x1080）: ホームを3カラムで1画面にピッタリ収める */
 @media (orientation:landscape) and (min-width:840px) and (min-height:480px){
   #app:has(.home-grid){
-    height:100dvh;max-width:1320px;display:flex;flex-direction:column;
+    height:100dvh;max-width:1280px;display:flex;flex-direction:column;
     padding:8px 14px calc(10px + env(safe-area-inset-bottom));overflow:hidden;
   }
   /* 縦に余りすぎる画面では、ホーム全体をほどよい高さで上下中央に置く */
@@ -1318,7 +1317,7 @@ button{min-height:40px}
 .gacha-results{grid-template-columns:repeat(auto-fill,minmax(min(128px,42vw),1fr))}
 @media (min-width:820px){
   .gacha-layout{grid-template-columns:minmax(0,1fr) 300px}
-  #app:has(.gacha-layout){max-width:1200px}
+  #app:has(.gacha-layout){max-width:1280px}
 }
 
 /* ショップ＆コレクション */
@@ -1336,7 +1335,7 @@ button{min-height:40px}
 .set-card .set-ico{width:clamp(56px,16vw,74px);height:clamp(56px,16vw,74px);flex-basis:clamp(56px,16vw,74px)}
 .set-card .set-name{overflow-wrap:anywhere}
 .exchange-grid{grid-template-columns:repeat(auto-fit,minmax(min(210px,100%),1fr))}
-@media (min-width:820px){#app:has(.tabs){max-width:1200px}}
+@media (min-width:820px){#app:has(.tabs){max-width:1280px}}
 
 /* 対戦メニュー・CPU一覧・リーグ */
 .cpu-row{gap:10px;padding:11px 12px;min-width:0}
@@ -2146,9 +2145,8 @@ button{min-height:40px}
 /* サブ画面（設定・ステージ・ミッション/実績・対戦ロビー・ランキング/記録・遊び方）を
    横画面の幅いっぱいに広げる。左右にはほどよい余白だけ残す。 */
 @media (orientation:landscape) and (min-width:760px){
-  #app{max-width:1200px}
-  /* ホームは3カラムぶんだけ少し広く（既存の:has指定より優先させる） */
-  #app:has(.home-grid){max-width:1340px}
+  /* 全画面で同じ最大幅（ホームと他画面でヘッダーの幅が変わらないように） */
+  #app{max-width:1280px}
 
   /* 上部ナビ: 横一列に全項目＋コイン/ジェムを収める。
      入りきらない幅では折り返して見せ、途中で切らない・重ねない。 */
@@ -2157,10 +2155,6 @@ button{min-height:40px}
   .nav-item{padding:8px 10px}
   .nav-cur{flex:0 0 auto;margin-left:auto}
   .nav-cur .currency-row{flex-wrap:nowrap}
-  /* コイン/ジェムが並ぶ画面では「・実績」等の補足を省いて1列に収める。
-     通貨を出さないホームだけは補足付きの長いラベルで見せる。 */
-  .nav-extra{display:none}
-  #app:has(.home-grid) .nav-extra{display:inline}
 }
 
 /* ============================================================
