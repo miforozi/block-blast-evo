@@ -1,0 +1,3867 @@
+<!DOCTYPE html><html lang="ja"><head><meta charset="utf-8"><title>part2</title><style>body{margin:0;background:#fff}pre{margin:0;padding:8px;font:12px/1.5 monospace;white-space:pre-wrap;word-break:break-all}</style></head><body><pre>  100%{stroke-dashoffset:0;opacity:.9}
+}
+/* グリッチ・色収差 */
+.gfx-glitch{
+  position:absolute;inset:0;pointer-events:none;opacity:0;mix-blend-mode:screen;
+  background:
+    repeating-linear-gradient(0deg,rgba(255,0,90,.16) 0 3px,transparent 3px 7px,
+      rgba(0,220,255,.16) 7px 10px,transparent 10px 16px);
+}
+.gfx.p2 .gfx-glitch,.gfx.crack .gfx-glitch{animation:glitchHit .42s steps(5,end) 2}
+@keyframes glitchHit{
+  0%{opacity:0;transform:translateX(0)}
+  18%{opacity:.9;transform:translateX(-7px)}
+  38%{opacity:.3;transform:translateX(6px)}
+  58%{opacity:.85;transform:translateX(-4px)}
+  100%{opacity:0;transform:translateX(0)}
+}
+.gfx.p2 .gfx-bg,.gfx.crack .gfx-bg{animation:chromaBg .46s steps(3,end) 2}
+@keyframes chromaBg{
+  0%{filter:none}
+  33%{filter:hue-rotate(20deg) contrast(1.16) saturate(1.5)}
+  66%{filter:hue-rotate(-16deg) contrast(1.1) saturate(1.3)}
+  100%{filter:none}
+}
+/* 激震→収束 */
+.gfx.shake-hard{animation:gfxShakeHard .18s linear infinite}
+@keyframes gfxShakeHard{
+  0%,100%{transform:translate(0,0) rotate(0)}
+  25%{transform:translate(-7px,4px) rotate(-.35deg)}
+  50%{transform:translate(8px,-5px) rotate(.3deg)}
+  75%{transform:translate(-5px,-3px) rotate(-.2deg)}
+}
+/* ダイヤ片の大量飛散 */
+.gfx-diamonds{position:absolute;inset:0;pointer-events:none;opacity:0}
+.gfx.s7 .gfx-diamonds,.gfx.s8 .gfx-diamonds{opacity:1}
+.gfx-diamonds i{
+  position:absolute;top:-8%;left:var(--x,50%);width:var(--sz,7px);height:var(--sz,7px);
+  background:linear-gradient(135deg,#fff,var(--c,#ffe066));
+  clip-path:polygon(50% 0,100% 50%,50% 100%,0 50%);
+  filter:drop-shadow(0 0 6px var(--c,#ffe066));
+  opacity:0;animation:diaFall var(--t,2s) linear infinite;animation-delay:var(--d,0s);
+}
+@keyframes diaFall{
+  0%{opacity:0;transform:translateY(0) rotate(0)}
+  14%{opacity:.95}
+  100%{opacity:.1;transform:translateY(114vh) rotate(540deg)}
+}
+/* やわらかい閃光（パルス用） */
+.gfx-flash.soft{background:radial-gradient(circle at 50% 50%,rgba(255,255,255,.6),rgba(150,200,255,.28) 45%,rgba(0,0,0,0) 72%)}
+.gfx.p1 .gfx-flash.soft,.gfx.p3 .gfx-flash.soft,.gfx.p4 .gfx-flash.soft{animation:gfxFlash .55s ease-out forwards}
+/* 結果カード: 光柱・レア枠・リング */
+.gcf-pillar{
+  position:absolute;left:50%;bottom:50%;width:30%;height:0;transform:translateX(-50%);
+  background:linear-gradient(0deg,rgba(255,255,255,0),rgba(255,255,255,.92) 55%,rgba(255,240,180,0));
+  filter:blur(2px);opacity:0;pointer-events:none;z-index:0;
+}
+.gfx.s8 .gcf-pillar{animation:pillarUp .85s ease-out forwards;animation-delay:calc(var(--d) + 40ms)}
+@keyframes pillarUp{
+  0%{opacity:0;height:0}
+  26%{opacity:1}
+  100%{opacity:0;height:210%}
+}
+.gcf-ring{
+  position:absolute;left:50%;top:50%;width:0;height:0;border-radius:50%;
+  border:2px solid rgba(255,255,255,.85);opacity:0;transform:translate(-50%,-50%);
+  pointer-events:none;z-index:0;
+}
+.gfx.s8 .gfx-card.rar-ur .gcf-ring,.gfx.s8 .gfx-card.rar-ssr .gcf-ring{
+  animation:cardRing .95s ease-out forwards;animation-delay:calc(var(--d) + 130ms);
+}
+@keyframes cardRing{
+  0%{opacity:.9;width:14%;height:14%}
+  100%{opacity:0;width:270%;height:270%}
+}
+.gfx-card.rar-ur .gfx-card-face{
+  border-color:#fff3b0;
+  animation:urFrame 1.3s ease-in-out infinite alternate;
+}
+@keyframes urFrame{
+  from{box-shadow:0 0 14px 2px rgba(255,190,60,.7),inset 0 0 12px rgba(255,255,200,.5)}
+  to{box-shadow:0 0 32px 9px rgba(255,120,200,.9),inset 0 0 20px rgba(255,255,220,.95)}
+}
+.gfx-card.rar-ssr .gfx-card-face{
+  border-color:#ffe066;
+  animation:ssrFrame 1.8s ease-in-out infinite alternate;
+}
+@keyframes ssrFrame{
+  from{box-shadow:0 0 10px 1px rgba(255,200,60,.6)}
+  to{box-shadow:0 0 22px 6px rgba(255,220,90,.9),inset 0 0 14px rgba(255,255,200,.7)}
+}
+/* 昇格カットイン */
+.gfx-cutin.promote{
+  color:#fff;
+  text-shadow:0 0 30px #ff5f6d,0 0 60px #ffc371,0 4px 0 rgba(90,20,0,.6),0 12px 34px rgba(0,0,0,.8);
+  animation:gfxCutinPromote 2.1s cubic-bezier(.15,1.5,.35,1) forwards;
+}
+@keyframes gfxCutinPromote{
+  0%{opacity:0;transform:scale(2.8) rotate(-4deg)}
+  14%{opacity:1;transform:scale(1.04) rotate(1deg)}
+  22%{transform:scale(.98) rotate(-1deg)}
+  78%{opacity:1;transform:scale(1)}
+  100%{opacity:0;transform:scale(1.12)}
+}
+.gfx-cutin.crack-txt{
+  color:#e6f7ff;font-size:clamp(26px,8vw,60px);
+  text-shadow:0 0 22px #7fd4ff,0 0 44px #3b8cff,0 4px 0 rgba(0,0,0,.5);
+  animation:gfxCutin 1s ease-out forwards;
+}
+
+/* ------------------------------------------------------------------
+   6) タッチ操作の安定化（掴んだまま動かなくなる問題）
+   ------------------------------------------------------------------ */
+.board-wrap,.tray,.tray-slot,.tray-piece,.tray-piece *,#board,.board-grid,.cell,.drag-piece{
+  touch-action:none;
+  -webkit-user-select:none;user-select:none;
+  -webkit-touch-callout:none;
+  -webkit-tap-highlight-color:transparent;
+}
+.tray-piece,.board-wrap{overscroll-behavior:contain}
+.drag-piece{pointer-events:none}
+
+/* 設定の季節プレビュー */
+.season-row .segmented{flex-wrap:wrap}
+.segment.season-seg{min-width:52px}
+
+@media (prefers-reduced-motion:reduce){
+  .season-fx{display:none}
+  .gp-sheen,.gp-sparkles i,.hero-aura,.hero-sheen,.hero-rare-badge,
+  .banner-item.rare-fx,.banner-item.rare-fx .bn-aura,.banner-item.rare-fx .bn-sheen,
+  .gacha-pull-btn.ten,.banner-hero.rare-stage .b-name,
+  .gfx-tunnel i,.gfx-stars i,.gfx-magic svg,.gfx-diamonds i,.gfx-lightning path,
+  .gfx-card.rar-ur .gfx-card-face,.gfx-card.rar-ssr .gfx-card-face{animation:none!important}
+}
+&lt;/style&gt;
+&lt;/head&gt;
+&lt;body&gt;
+&lt;div id="bgDeco" aria-hidden="true"&gt;&lt;/div&gt;
+&lt;div id="app"&gt;&lt;div class="boot-loading"&gt;読み込み中…&lt;/div&gt;&lt;/div&gt;
+&lt;div id="drawerRoot"&gt;&lt;/div&gt;
+&lt;div id="modalRoot"&gt;&lt;/div&gt;
+&lt;div id="toastRoot" aria-live="polite"&gt;&lt;/div&gt;
+&lt;div id="fxRoot" aria-hidden="true"&gt;&lt;/div&gt;
+&lt;script&gt;
+/* ===== data.js ===== */
+
+
+(function () {
+  'use strict';
+
+  
+  var C = function (n) { return { coin: n }; };   
+  var G = function (n) { return { gem: n }; };    
+  
+  
+  function it(id, name, rarity, price, desc, extra) {
+    var o = { id: id, name: name, rarity: rarity, price: price || null, gachaOnly: !price, desc: desc };
+    if (extra) for (var k in extra) o[k] = extra[k];
+    return o;
+  }
+
+  var RARITIES = ['N', 'R', 'SR', 'SSR', 'UR'];
+  var RARITY_ORDER = { N: 0, R: 1, SR: 2, SSR: 3, UR: 4 };
+  var RARITY_LABELS = { N: 'ノーマル', R: 'レア', SR: 'スーパーレア', SSR: '激レア', UR: '超激レア' };
+  var RARITY_COLORS = { N: '#9e9e9e', R: '#42a5f5', SR: '#ab47bc', SSR: '#ffa726', UR: '#ef5350' };
+  
+  var RARITY_WEIGHTS = { N: 40, R: 40, SR: 16, SSR: 4, UR: 0 };
+
+  
+  
+  
+  function sh(id, cells) { return { id: id, cells: cells }; }
+  var SHAPES = [
+    sh('single', [[0, 0]]),                                                        
+    sh('domino_h', [[0, 0], [1, 0]]),                                              
+    sh('domino_v', [[0, 0], [0, 1]]),                                              
+    sh('line3_h', [[0, 0], [1, 0], [2, 0]]),                                       
+    sh('line3_v', [[0, 0], [0, 1], [0, 2]]),                                       
+    sh('line4_h', [[0, 0], [1, 0], [2, 0], [3, 0]]),                               
+    sh('line4_v', [[0, 0], [0, 1], [0, 2], [0, 3]]),                               
+    sh('line5_h', [[0, 0], [1, 0], [2, 0], [3, 0], [4, 0]]),                       
+    sh('line5_v', [[0, 0], [0, 1], [0, 2], [0, 3], [0, 4]]),                       
+    sh('square2', [[0, 0], [1, 0], [0, 1], [1, 1]]),                               
+    sh('rect3x2', [[0, 0], [1, 0], [2, 0], [0, 1], [1, 1], [2, 1]]),               
+    sh('rect2x3', [[0, 0], [1, 0], [0, 1], [1, 1], [0, 2], [1, 2]]),               
+    sh('square3', [[0, 0], [1, 0], [2, 0], [0, 1], [1, 1], [2, 1], [0, 2], [1, 2], [2, 2]]), 
+    
+    sh('corner_a', [[0, 0], [0, 1], [1, 1]]),                                      
+    sh('corner_b', [[0, 0], [1, 0], [0, 1]]),                                      
+    sh('corner_c', [[0, 0], [1, 0], [1, 1]]),                                      
+    sh('corner_d', [[1, 0], [0, 1], [1, 1]]),                                      
+    
+    sh('bigL_a', [[0, 0], [0, 1], [0, 2], [1, 2], [2, 2]]),                        
+    sh('bigL_b', [[0, 0], [1, 0], [2, 0], [0, 1], [0, 2]]),                        
+    sh('bigL_c', [[0, 0], [1, 0], [2, 0], [2, 1], [2, 2]]),                        
+    sh('bigL_d', [[2, 0], [2, 1], [0, 2], [1, 2], [2, 2]]),                        
+    
+    sh('midL_a', [[0, 0], [0, 1], [0, 2], [1, 2]]),                                
+    sh('midL_b', [[0, 1], [1, 1], [2, 0], [2, 1]]),                                
+    sh('midL_c', [[0, 0], [1, 0], [1, 1], [1, 2]]),                                
+    sh('midL_d', [[0, 0], [0, 1], [1, 0], [2, 0]]),                                
+    
+    sh('midJ_a', [[0, 0], [1, 0], [2, 0], [2, 1]]),                                
+    sh('midJ_b', [[0, 0], [0, 1], [0, 2], [1, 0]]),                                
+    sh('midJ_c', [[0, 0], [0, 1], [1, 1], [2, 1]]),                                
+    sh('midJ_d', [[0, 2], [1, 0], [1, 1], [1, 2]]),                                
+    
+    sh('tee_a', [[0, 0], [1, 0], [2, 0], [1, 1]]),                                 
+    sh('tee_b', [[1, 0], [0, 1], [1, 1], [2, 1]]),                                 
+    sh('tee_c', [[0, 0], [0, 1], [1, 1], [0, 2]]),                                 
+    sh('tee_d', [[1, 0], [0, 1], [1, 1], [1, 2]]),                                 
+    
+    sh('zig_h_a', [[1, 0], [2, 0], [0, 1], [1, 1]]),                               
+    sh('zig_h_b', [[0, 0], [1, 0], [1, 1], [2, 1]]),                               
+    sh('zig_v_a', [[0, 0], [0, 1], [1, 1], [1, 2]]),                               
+    sh('zig_v_b', [[1, 0], [0, 1], [1, 1], [0, 2]])                                
+  ];
+  SHAPES.forEach(function (s) {
+    var mx = 0, my = 0;
+    s.cells.forEach(function (c) { if (c[0] &gt; mx) mx = c[0]; if (c[1] &gt; my) my = c[1]; });
+    s.width = mx + 1; s.height = my + 1; s.size = s.cells.length;
+  });
+
+  
+  var COLORS = ['#ef5350', '#ff9800', '#ffeb3b', '#66bb6a', '#26c6da', '#42a5f5', '#7e57c2', '#ec407a', '#8d6e63'];
+  var COLOR_NAMES = ['あか', 'オレンジ', 'きいろ', 'みどり', 'みずいろ', 'あお', 'むらさき', 'ピンク', 'ちゃいろ'];
+
+  
+  
+  
+  
+  function skin(id, name, rarity, price, desc, icon, effectKey, effectValue, effectUnit, effectDesc, colors, extra) {
+    var o = it(id, name, rarity, price, desc, {
+      icon: icon, colors: colors,
+      effectKey: effectKey, effectValue: effectValue, effectUnit: effectUnit, effectDesc: effectDesc,
+      effect: { key: effectKey, value: effectValue, unit: effectUnit, desc: effectDesc }
+    });
+    if (extra) for (var k in extra) o[k] = extra[k];
+    return o;
+  }
+  var SKINS = [
+    skin('skin_classic', 'クラシック', 'N', C(200), '本家そのままのカラフルブロック。', 'brick', 'score_up', 0.05, 'ratio', '装備中スコア+5%', ['#42a5f5', '#ef5350']),
+    skin('skin_candy', 'キャンディ', 'N', C(450), 'あまくてカラフルな飴玉ブロック。', 'candy', 'coin_up', 0.03, 'ratio', '装備中コイン獲得+3%', ['#ec407a', '#ffeb3b']),
+    skin('skin_soda', 'ソーダ', 'N', C(450), 'シュワシュワ弾けるソーダ色。', 'drink', 'exp_up', 0.03, 'ratio', '装備中経験値+3%', ['#26c6da', '#66bb6a']),
+    skin('skin_forest', 'もりのブロック', 'N', C(600), '森の木と葉っぱのブロック。', 'tree', 'guard', 5, 'hp', '対戦開始時ガード+5', ['#66bb6a', '#8d6e63']),
+    skin('skin_sunset', 'ゆうやけ', 'R', C(1100), '夕焼けグラデーションがきれい。', 'sun', 'score_up', 0.05, 'ratio', '装備中スコア+5%', ['#ff9800', '#ec407a']),
+    skin('skin_ocean', 'うみのブロック', 'R', C(1200), '波と泡のさわやかブロック。', 'wave', 'coin_up', 0.05, 'ratio', '装備中コイン獲得+5%', ['#42a5f5', '#26c6da']),
+    skin('skin_sakura', 'さくら', 'R', C(1500), '桜の花びらが舞う春ブロック。', 'flower', 'exp_up', 0.05, 'ratio', '装備中経験値+5%', ['#f8bbd0', '#ec407a']),
+    skin('skin_cat', 'ねこブロック', 'R', C(1800), '肉球つき。置くたびに癒される。', 'cat', 'combo_grace', 1, 'count', 'コンボが切れるまでの猶予+1回', ['#ffcc80', '#8d6e63']),
+    skin('skin_panda', 'ぱんだブロック', 'R', C(1800), '白黒もふもふパンダ柄。', 'panda', 'hp_up', 10, 'hp', '対戦HP+10', ['#fafafa', '#424242']),
+    skin('skin_robot', 'ロボット', 'SR', G(35), 'メカメカしい金属ブロック。', 'robot', 'item_discount', 0.10, 'ratio', 'アイテム価格-10%', ['#90a4ae', '#42a5f5']),
+    skin('skin_ninja', 'にんじゃ', 'SR', G(40), '忍び寄る影のブロック。', 'ninja', 'junk_cut', 1, 'count', 'おじゃまブロック-1個', ['#37474f', '#ef5350']),
+    skin('skin_wizard', 'まほうつかい', 'SR', G(45), '魔法の星がきらめくブロック。', 'wizard', 'clear_bonus', 0.10, 'ratio', 'ライン消去ボーナス+10%', ['#7e57c2', '#ffeb3b']),
+    skin('skin_dragon', 'ドラゴン', 'SR', G(55), '炎をまとう竜のうろこブロック。', 'dragon', 'damage_up', 0.12, 'ratio', '対戦ダメージ+12%', ['#ef5350', '#ff9800']),
+    skin('skin_pirate', 'かいぞく', 'SR', G(50), '宝箱と金貨の海賊ブロック。', 'flag', 'coin_up', 0.10, 'ratio', '装備中コイン獲得+10%', ['#8d6e63', '#ffeb3b']),
+    skin('skin_galaxy', 'ぎんが', 'SSR', G(85), '星雲が渦巻く銀河ブロック。', 'aurora', 'score_up', 0.12, 'ratio', '装備中スコア+12%', ['#311b92', '#ec407a']),
+    skin('skin_angel', 'てんし', 'SSR', G(95), '羽と光の輪の天使ブロック。', 'angel', 'revive', 1, 'count', 'ゲームオーバー時に1回復活', ['#ffffff', '#ffeb3b']),
+    skin('skin_demon', 'あくま', 'SSR', G(105), '闇と炎の悪魔ブロック。', 'devil', 'damage_up', 0.18, 'ratio', '対戦ダメージ+18%', ['#4a148c', '#ef5350']),
+    skin('skin_rainbow', 'にじいろ', 'SSR', G(115), '7色に輝くレインボーブロック。', 'rainbow', 'clear_bonus', 0.20, 'ratio', 'ライン消去ボーナス+20%', ['#ef5350', '#42a5f5']),
+    skin('skin_gold', 'きんぴか', 'SSR', G(135), 'まぶしい純金ブロック。', 'crown', 'coin_up', 0.20, 'ratio', '装備中コイン獲得+20%', ['#ffd54f', '#ff9800']),
+    skin('skin_crystal', 'クリスタル', 'UR', G(230), '透き通る水晶ブロック。', 'gem', 'score_up', 0.20, 'ratio', '装備中スコア+20%', ['#80deea', '#e1f5fe']),
+    skin('skin_phoenix', 'ふしちょう', 'UR', G(270), '炎からよみがえる不死鳥ブロック。', 'flame', 'revive', 1, 'count', 'ゲームオーバー時に1回復活（HPも回復）', ['#ff5722', '#ffeb3b']),
+    skin('skin_cosmos', 'うちゅうの王', 'UR', G(320), '宇宙を統べる王のブロック。', 'planet', 'damage_up', 0.30, 'ratio', '対戦ダメージ+30%', ['#1a237e', '#ffd54f']),
+    skin('skin_gacha_star', 'ほしくず', 'UR', null, 'ガチャ限定。流れ星のかけら。', 'star', 'gacha_discount', 0.10, 'ratio', 'ガチャ価格-10%', ['#fff59d', '#42a5f5'], { gachaSources: ['gacha_standard', 'gacha_high_rarity', 'gacha_ur3'] }),
+    skin('skin_gacha_aurora', 'オーロラ', 'UR', null, 'ガチャ限定。極地の光のカーテン。', 'comet', 'exp_up', 0.25, 'ratio', '装備中経験値+25%', ['#69f0ae', '#7e57c2'], { gachaSources: ['gacha_seasonal', 'gacha_ur3'] }),
+    skin('skin_gacha_god', 'かみのブロック', 'UR', null, 'ガチャ限定。神々しく輝く伝説のブロック。', 'sparkle', 'score_up', 0.30, 'ratio', '装備中スコア+30%', ['#ffffff', '#ffd54f'], { gachaSources: ['gacha_high_rarity', 'gacha_ur3'] })
+  ];
+
+  
+  
+  
+  
+  
+  var SKIN_FX = {
+    skin_classic:      { fam: 'classic',  a: '#ffffff', b: '#8fd0ff', glow: 'rgba(120,190,255,.35)' },
+    skin_candy:        { fam: 'jelly',    a: '#ffb3dd', b: '#ffe27a', glow: 'rgba(255,140,200,.45)' },
+    skin_soda:         { fam: 'jelly',    a: '#a8f7ff', b: '#b6ffcf', glow: 'rgba(90,230,255,.48)' },
+    skin_forest:       { fam: 'washi',    a: '#a8e89a', b: '#c8a97e', glow: 'rgba(120,200,120,.32)' },
+    skin_sunset:       { fam: 'holo',     a: '#ffb36b', b: '#ff7ab8', glow: 'rgba(255,140,90,.45)' },
+    skin_ocean:        { fam: 'aqua',     a: '#a8ecff', b: '#4fc3f7', glow: 'rgba(80,200,240,.48)' },
+    skin_sakura:       { fam: 'washi',    a: '#ffc2d8', b: '#f48fb1', glow: 'rgba(255,170,200,.40)' },
+    skin_cat:          { fam: 'soft',     a: '#ffd9a8', b: '#b98a5e', glow: 'rgba(255,200,150,.38)' },
+    skin_panda:        { fam: 'soft',     a: '#ffffff', b: '#5a5a5a', glow: 'rgba(255,255,255,.32)' },
+    skin_robot:        { fam: 'neon',     a: '#6fe7ff', b: '#4f8cff', glow: 'rgba(90,200,255,.58)' },
+    skin_ninja:        { fam: 'obsidian', a: '#ff5a5a', b: '#7df0ff', glow: 'rgba(255,90,90,.40)' },
+    skin_wizard:       { fam: 'arcane',   a: '#c9a2ff', b: '#ffe06a', glow: 'rgba(170,120,255,.55)' },
+    skin_dragon:       { fam: 'scale',    a: '#ffb03a', b: '#e2402a', glow: 'rgba(255,110,50,.50)' },
+    skin_pirate:       { fam: 'gold',     a: '#ffe27a', b: '#b07a2a', glow: 'rgba(255,200,80,.45)' },
+    skin_galaxy:       { fam: 'cosmic',   a: '#c9a2ff', b: '#ff7ad9', glow: 'rgba(150,90,255,.55)' },
+    skin_angel:        { fam: 'radiant',  a: '#ffffff', b: '#ffe98a', glow: 'rgba(255,245,190,.58)' },
+    skin_demon:        { fam: 'obsidian', a: '#ff4a3a', b: '#b14cff', glow: 'rgba(255,60,50,.48)' },
+    skin_rainbow:      { fam: 'holo',     a: '#ff7ad9', b: '#7df0ff', glow: 'rgba(255,150,255,.52)' },
+    skin_gold:         { fam: 'gold',     a: '#fff3a8', b: '#c98a12', glow: 'rgba(255,215,90,.62)' },
+    skin_crystal:      { fam: 'crystal',  a: '#d8fbff', b: '#57d7f2', glow: 'rgba(130,235,255,.62)' },
+    skin_phoenix:      { fam: 'ember',    a: '#ffca5a', b: '#ff5a2a', glow: 'rgba(255,120,50,.60)' },
+    skin_cosmos:       { fam: 'cosmic',   a: '#ffd54f', b: '#7a5cff', glow: 'rgba(120,90,255,.62)' },
+    skin_gacha_star:   { fam: 'cosmic',   a: '#fff59d', b: '#6fa8ff', glow: 'rgba(255,240,150,.58)' },
+    skin_gacha_aurora: { fam: 'aurora',   a: '#69f0ae', b: '#b388ff', glow: 'rgba(110,240,190,.55)' },
+    skin_gacha_god:    { fam: 'crystal',  a: '#fff8c8', b: '#ffd54f', glow: 'rgba(255,235,140,.70)' }
+  };
+  SKINS.forEach(function (s) { s.fx = SKIN_FX[s.id] || SKIN_FX.skin_classic; });
+  function skinFxOf(id) { return SKIN_FX[id] || SKIN_FX.skin_classic; }
+
+  
+  function bg(id, name, rarity, price, desc, icon, gradient, dark, extra) {
+    var o = it(id, name, rarity, price, desc, { icon: icon, gradient: gradient, css: gradient, dark: !!dark });
+    if (extra) for (var k in extra) o[k] = extra[k];
+    return o;
+  }
+  var BACKGROUNDS = [
+    bg('bg_classic_blue', 'クラシックブルー', 'N', C(200), '本家のプレーンな青背景。', 'board', 'linear-gradient(180deg,#1e88e5,#1565c0)', true),
+    bg('bg_sky', 'あおぞら', 'N', C(400), '雲が浮かぶ青空。', 'cloud', 'linear-gradient(180deg,#81d4fa,#e1f5fe)', false),
+    bg('bg_sunset', 'ゆうやけ空', 'N', C(500), 'オレンジ色の夕焼け。', 'sun', 'linear-gradient(180deg,#ff9800,#ec407a)', true),
+    bg('bg_forest', 'もり', 'N', C(500), '緑いっぱいの森。', 'tree', 'linear-gradient(180deg,#a5d6a7,#2e7d32)', false),
+    bg('bg_night', 'よぞら', 'R', C(1000), '星が瞬く夜空。', 'moon', 'linear-gradient(180deg,#1a237e,#000000)', true),
+    bg('bg_ocean', 'うみ', 'R', C(1100), '透き通る海の中。', 'fish', 'linear-gradient(180deg,#4fc3f7,#01579b)', true),
+    bg('bg_sakura', '桜の国', 'R', C(1400), '桜吹雪の並木道。', 'flower', 'linear-gradient(180deg,#f48fb1,#f8bbd0 55%,#fce4ec)', false),
+    bg('bg_snow', 'ゆきげしき', 'R', C(1400), '真っ白な雪景色。', 'snow', 'linear-gradient(180deg,#eceff1,#b0bec5)', false),
+    bg('bg_desert', 'さばく', 'R', C(1500), '砂丘と太陽の砂漠。', 'beach', 'linear-gradient(180deg,#ffe082,#ff9800)', false),
+    bg('bg_candy', 'おかしの国', 'SR', G(35), 'キャンディとケーキの国。', 'candy', 'linear-gradient(180deg,#f8bbd0,#ce93d8)', false),
+    bg('bg_space', 'うちゅう', 'SR', G(45), '惑星が浮かぶ宇宙空間。', 'rocket', 'linear-gradient(180deg,#311b92,#000000)', true),
+    bg('bg_neon_city', 'ネオンシティ', 'SR', G(50), 'ネオン輝く近未来都市。', 'city', 'linear-gradient(180deg,#12005e,#d500f9)', true),
+    bg('bg_rainbow', 'にじの橋', 'SR', G(55), '虹がかかる夢の空。', 'rainbow', 'linear-gradient(180deg,#ef5350,#ffeb3b,#66bb6a,#42a5f5)', false),
+    bg('bg_underwater', 'しんかい', 'SSR', G(85), '光る魚が泳ぐ深海。', 'fish', 'linear-gradient(180deg,#006064,#000d1a)', true),
+    bg('bg_volcano', 'かざん', 'SSR', G(95), 'マグマが流れる火山。', 'volcano', 'linear-gradient(180deg,#4e342e,#bf360c)', true),
+    bg('bg_gold_palace', 'きんの宮殿', 'SSR', G(120), '金ぴかの宮殿ホール。', 'castle', 'linear-gradient(180deg,#fff8e1,#ffb300)', false),
+    bg('bg_aurora', 'オーロラの空', 'UR', G(220), 'オーロラが揺れる極地の空。', 'aurora', 'linear-gradient(180deg,#00695c,#2e7d32 45%,#69f0ae 75%,#1b5e20)', true),
+    bg('bg_gacha_crystal', 'クリスタル洞窟', 'UR', null, 'ガチャ限定。水晶が輝く洞窟。', 'gem', 'linear-gradient(180deg,#80deea,#4527a0)', true, { gachaSources: ['gacha_seasonal', 'gacha_ur3'] }),
+    bg('bg_gacha_heaven', 'てんごく', 'UR', null, 'ガチャ限定。雲の上の天国。', 'cloud', 'linear-gradient(180deg,#ffffff,#fff9c4)', false, { gachaSources: ['gacha_holiday', 'gacha_ur3'] })
+  ];
+
+  
+  function title(id, name, rarity, price, desc, color, extra) {
+    var o = it(id, name, rarity, price, desc, { text: name, color: color, icon: 'tag' });
+    if (extra) for (var k in extra) o[k] = extra[k];
+    return o;
+  }
+  var TITLES = [
+    title('title_beginner', 'ブロック初心者', 'N', C(300), 'はじめの一歩の証。', '#9e9e9e'),
+    title('title_line_craftsman', 'ライン消し職人', 'N', C(600), 'ライン消しの腕前は本物。', '#66bb6a'),
+    title('title_combo_craftsman', 'コンボ職人', 'R', C(1200), 'コンボを絶やさない職人。', '#ff9800'),
+    title('title_allclear_hunter', '全消しハンター', 'R', C(1500), '全消しを狙い続ける狩人。', '#26c6da'),
+    title('title_score_hunter', 'スコアハンター', 'R', C(1500), '高スコアを追い求める者。', '#42a5f5'),
+    title('title_fighter', '対戦ファイター', 'R', C(1800), '対戦に燃えるファイター。', '#ef5350'),
+    title('title_adventurer', 'ステージ冒険者', 'SR', G(30), '300ステージを旅する冒険者。', '#66bb6a'),
+    title('title_coin_collector', 'コインコレクター', 'SR', G(35), 'コイン集めの達人。', '#ffd54f'),
+    title('title_gacha_lover', 'ガチャ好き', 'SR', G(40), 'ガチャを回さずにはいられない。', '#ec407a'),
+    title('title_speedster', 'スピードスター', 'SR', G(45), '誰よりも速く置く星。', '#ffeb3b'),
+    title('title_board_ruler', '盤面の支配者', 'SR', G(55), '盤面を完全に支配する者。', '#7e57c2'),
+    title('title_oni_slayer', '鬼退治', 'SSR', G(80), '鬼CPUを倒した証。', '#d32f2f'),
+    title('title_cpu_killer', 'CPUキラー', 'SSR', G(90), 'CPU100人を震え上がらせる。', '#37474f'),
+    title('title_online_star', 'オンラインの星', 'SSR', G(100), 'オンライン対戦のスター。', '#42a5f5'),
+    title('title_legend', 'レジェンド', 'SSR', G(130), '伝説と呼ばれる存在。', '#ffa726'),
+    title('title_king', 'ブロック王', 'UR', G(240), 'ブロック界の王様。', '#ffd54f'),
+    title('title_gacha_god_hand', '神の手UR', 'UR', null, 'ガチャ限定。神の手を授かりし者。', '#ef5350', { gachaSources: ['gacha_ur3', 'gacha_high_rarity'] }),
+    title('title_gacha_block_god', 'ブロック神', 'UR', null, 'ガチャ限定。ブロックの神そのもの。', '#ffffff', { gachaSources: ['gacha_ur3'] }),
+    title('title_gacha_allclear_champ', '全消しの覇者', 'UR', null, 'ガチャ限定。全消しを極めし覇者。', '#26c6da', { gachaSources: ['gacha_weekly', 'gacha_high_rarity'] }),
+    title('title_gacha_fate_king', '運命のガチャ王', 'UR', null, 'ガチャ限定。運命すら味方につける王。', '#ab47bc', { gachaSources: ['gacha_high_rarity', 'gacha_ur3'] })
+  ];
+
+  
+  function font(id, name, rarity, price, desc, family, google, category, extra) {
+    var o = it(id, name, rarity, price, desc, {
+      family: family, fontFamily: "'" + family + "', sans-serif",
+      google: google, googleUrl: 'https://fonts.googleapis.com/css2?family=' + google + '&amp;display=swap',
+      category: category, icon: 'font'
+    });
+    if (extra) for (var k in extra) o[k] = extra[k];
+    return o;
+  }
+  var FONTS = [
+    font('font_mplus_rounded', 'M PLUS Rounded 1c', 'N', C(300), 'まるくて読みやすい定番フォント。', 'M PLUS Rounded 1c', 'M+PLUS+Rounded+1c:wght@400;700;800', 'かわいい'),
+    font('font_zen_maru', 'Zen Maru Gothic', 'N', C(500), 'やさしい丸ゴシック。', 'Zen Maru Gothic', 'Zen+Maru+Gothic:wght@500;700;900', 'かわいい'),
+    font('font_kosugi_maru', 'Kosugi Maru', 'N', C(500), 'ほのぼの丸文字。', 'Kosugi Maru', 'Kosugi+Maru', 'かわいい'),
+    font('font_yusei_magic', 'Yusei Magic', 'R', C(1000), '手書き風で元気なフォント。', 'Yusei Magic', 'Yusei+Magic', 'かわいい'),
+    font('font_mochiy_pop', 'Mochiy Pop One', 'R', C(1300), 'ぷにぷにポップな文字。', 'Mochiy Pop One', 'Mochiy+Pop+One', 'かわいい'),
+    font('font_rampart_one', 'Rampart One', 'SR', G(40), 'ド派手な立体文字。本文にも適用される。', 'Rampart One', 'Rampart+One', 'かっこいい'),
+    font('font_dela_gothic', 'Dela Gothic One', 'SR', G(40), '極太で力強いゴシック。', 'Dela Gothic One', 'Dela+Gothic+One', 'かっこいい'),
+    font('font_reggae_one', 'Reggae One', 'SR', G(45), '荒々しくてかっこいい文字。', 'Reggae One', 'Reggae+One', 'かっこいい'),
+    font('font_dot_gothic', 'DotGothic16', 'R', C(1200), 'レトロゲームのドット文字。', 'DotGothic16', 'DotGothic16', 'レトロ'),
+    font('font_train_one', 'Train One', 'SR', G(50), '電車の行先表示みたいな文字。', 'Train One', 'Train+One', 'かっこいい'),
+    font('font_stick', 'Stick', 'R', C(1100), '棒みたいに細いユニーク文字。', 'Stick', 'Stick', 'おしゃれ'),
+    font('font_kaisei_decol', 'Kaisei Decol', 'SR', G(50), '上品でかわいい明朝風。', 'Kaisei Decol', 'Kaisei+Decol:wght@500;700', 'おしゃれ'),
+    font('font_shippori_mincho', 'Shippori Mincho', 'SR', G(55), '和風で落ち着いた明朝体。', 'Shippori Mincho', 'Shippori+Mincho:wght@500;700;800', 'おしゃれ'),
+    font('font_noto_sans_jp', 'Noto Sans JP', 'N', C(400), 'シンプルで読みやすい標準フォント。', 'Noto Sans JP', 'Noto+Sans+JP:wght@400;700;900', 'シンプル'),
+    font('font_gacha_zen_dots', 'Zen Dots', 'UR', null, 'ガチャ限定。近未来ドット文字。', 'Zen Dots', 'Zen+Dots', 'かっこいい', { gachaSources: ['gacha_weekly', 'gacha_high_rarity'] })
+  ];
+
+  
+  function bgm(id, name, rarity, price, desc, icon, tempo, mood, extra) {
+    var o = it(id, name, rarity, price, desc, { icon: icon, tempo: tempo, mood: mood });
+    if (extra) for (var k in extra) o[k] = extra[k];
+    return o;
+  }
+  var BGMS = [
+    bgm('bgm_pop', 'デフォルトポップ', 'N', C(300), '明るく元気な基本BGM。', 'music', 128, 'pop'),
+    bgm('bgm_cafe', 'ゆったりカフェ', 'N', C(500), 'カフェで流れるような穏やかな曲。', 'drink', 92, 'calm'),
+    bgm('bgm_rock', '元気ロック', 'R', C(1100), 'ギターがうなるロック。', 'music', 150, 'rock'),
+    bgm('bgm_chiptune', 'チップチューン', 'R', C(1200), 'レトロゲーム風ピコピコ音。', 'gamepad', 140, 'retro'),
+    bgm('bgm_jazz', 'おしゃれジャズ', 'R', C(1400), '大人なジャズピアノ。', 'music', 110, 'jazz'),
+    bgm('bgm_japanese', '和風の調べ', 'SR', G(35), '琴と尺八の和風BGM。', 'leaf', 100, 'japanese'),
+    bgm('bgm_synth', '宇宙シンセ', 'SR', G(45), '近未来シンセウェーブ。', 'aurora', 118, 'synth'),
+    bgm('bgm_piano', 'ピアノソロ', 'SR', G(45), '美しいピアノの旋律。', 'piano', 84, 'piano'),
+    bgm('bgm_dance', 'ダンスビート', 'SR', G(55), 'ノリノリのダンスミュージック。', 'mirror', 132, 'dance'),
+    bgm('bgm_boss', 'ボス戦', 'SSR', G(90), '緊迫感あふれるボス戦BGM。', 'ogre', 160, 'boss'),
+    bgm('bgm_festival', 'お祭り騒ぎ', 'SSR', G(100), '太鼓と笛のお祭りBGM。', 'balloon', 138, 'festival'),
+    bgm('bgm_gacha_orchestra', '神々のオーケストラ', 'UR', null, 'ガチャ限定。壮大なオーケストラ。', 'music', 96, 'orchestra', { gachaSources: ['gacha_holiday', 'gacha_ur3'] }),
+    bgm('bgm_pico_cute', 'ぴこぴこかわいい', 'R', C(1100), 'レトロゲーム風の甘いチップチューン。', 'gamepad', 150, 'retro cute'),
+    bgm('bgm_cyber_punk', 'サイバーパンク', 'SR', G(42), 'ネオンが走る電脳シンセ。', 'chip_cyber', 126, 'cyber'),
+    bgm('bgm_lofi_chill', 'ローファイ・チル', 'R', C(1400), '夜の勉強部屋みたいなチルな曲。', 'headphone', 82, 'lofi chill'),
+    bgm('bgm_edm_rave', 'EDM・レイブ', 'SR', G(55), '四つ打ちで盛り上がるEDM。', 'bulb', 128, 'edm dance'),
+    bgm('bgm_ambient_room', 'アンビエント', 'SR', G(48), '静かに広がる音の空間。', 'moon', 70, 'ambient calm'),
+    bgm('bgm_battle_cry', 'バトルクライ', 'SSR', G(86), '戦闘開始の高揚感。', 'swords', 152, 'battle boss'),
+    bgm('bgm_metal_drive', 'メタルドライブ', 'R', C(1500), '速いギターの刻みが気持ちいい。', 'bolt', 168, 'metal heavy'),
+    bgm('bgm_funk_groove', 'ファンクグルーヴ', 'R', C(1500), 'ノれるベースラインのファンク。', 'music', 108, 'funk groove'),
+    bgm('bgm_tropical', 'トロピカルビーチ', 'R', C(1400), '南国気分の明るい1曲。', 'beach', 116, 'tropical summer'),
+    bgm('bgm_hiphop_beat', 'ヒップホップビート', 'R', C(1300), '重めのキックとスネア。', 'sound', 90, 'hiphop dark groove'),
+    bgm('bgm_sakura_mai', 'さくら舞う', 'SR', G(45), '琴の音色が流れる和風の調べ。', 'flower', 96, 'japanese 和'),
+    bgm('bgm_space_float', '宇宙遊泳', 'SSR', G(95), '無重力に浮かぶような幻想的な音。', 'planet_ring', 66, 'space ambient'),
+    bgm('bgm_gold_fanfare', '黄金のファンファーレ', 'SSR', G(100), '勝った瞬間に鳴らしたい盛大な曲。', 'crown_royal', 120, 'orchestra festival')
+  ];
+
+  
+  function sfx(id, name, rarity, price, desc, icon, style, extra) {
+    var o = it(id, name, rarity, price, desc, { icon: icon, style: style });
+    if (extra) for (var k in extra) o[k] = extra[k];
+    return o;
+  }
+  var SFXS = [
+    sfx('sfx_gun', 'けんじゅう', 'N', C(300), '単発の重い銃声。小さいピースはピストル、大きいピースはショットガン。', 'target', 'gun'),
+    sfx('sfx_poyon', 'ぽよん', 'N', C(400), 'かわいいぽよん音。', 'bubble', 'cute'),
+    sfx('sfx_bell', 'ベル', 'N', C(500), 'きらきらベルの音。', 'bell', 'bell'),
+    sfx('sfx_laser', 'レーザー', 'R', C(1000), '近未来レーザー音。', 'bolt', 'laser'),
+    sfx('sfx_drum', 'ドラム', 'R', C(1100), 'ドンドン太鼓の音。', 'sound', 'drum'),
+    sfx('sfx_coin', 'コイン', 'R', C(1200), 'チャリンとコインの音。', 'coin', 'coin'),
+    sfx('sfx_magic', 'まほう', 'SR', G(35), '魔法のきらめき音。', 'wand', 'magic'),
+    sfx('sfx_explosion', 'ばくはつ', 'SR', G(45), 'ドカーンと爆発音。', 'bomb', 'explosion'),
+    sfx('sfx_robot', 'ロボット', 'SR', G(45), 'ピコピコ電子音。', 'robot', 'robot'),
+    sfx('sfx_wadaiko', '和太鼓', 'SR', G(55), '腹に響く和太鼓。', 'sound', 'japanese'),
+    sfx('sfx_piano', 'ピアノ', 'SSR', G(85), 'ピアノの美しい一音。', 'piano', 'piano'),
+    sfx('sfx_space', 'うちゅう', 'SSR', G(95), '宇宙空間の不思議な音。', 'rocket', 'space'),
+    sfx('sfx_gacha_god', '神の音', 'UR', null, 'ガチャ限定。天から響く神の音。', 'sparkle', 'god', { gachaSources: ['gacha_holiday', 'gacha_ur3'] }),
+    sfx('sfx_8bit_jump', '8bitジャンプ', 'N', C(350), 'ピコッと跳ねるレトロ音。', 'gamepad', 'retro 8bit chip'),
+    sfx('sfx_crystal', 'クリスタル', 'N', C(500), '澄んだクリスタルのきらめき。', 'gem_diamond', 'crystal bell'),
+    sfx('sfx_mecha_on', 'メカ起動', 'R', C(1000), 'ギュインと動き出すメカ音。', 'chip_cyber', 'robot laser'),
+    sfx('sfx_awa', 'あわ', 'N', C(400), 'ぷくぷく弾ける泡の音。', 'bubble', 'cute bubble'),
+    sfx('sfx_taiko_roll', '太鼓ロール', 'R', C(1100), 'ドドドッと鳴る和太鼓の連打。', 'sound', 'taiko drum 和'),
+    sfx('sfx_laser_beam', 'レーザービーム', 'R', C(1000), 'ピシュッと鋭いビーム音。', 'bolt', 'laser beam'),
+    sfx('sfx_piano_high', 'ピアノ高音', 'SR', G(35), 'コロコロ転がる高いピアノ。', 'piano', 'piano bell'),
+    sfx('sfx_gold_bell', '黄金ベル', 'SR', G(45), 'ゴージャスに響く金の鈴。', 'bell', 'bell crystal'),
+    sfx('sfx_glass_break', 'ガラス割れ', 'SR', G(40), 'シャリーンと砕ける音。', 'gem_sapphire', 'crystal explosion'),
+    sfx('sfx_thunder', '雷鳴', 'SSR', G(85), 'ドゴォンと響く雷の一撃。', 'bolt', 'thunder explosion heavy'),
+    sfx('sfx_coin_rain', 'コインシャワー', 'SSR', G(90), 'チャリチャリ降り注ぐコイン。', 'coin', 'coin bell'),
+    sfx('sfx_orchestra_hit', 'オーケストラヒット', 'SSR', G(95), 'バーンと鳴る壮大な一撃。', 'music', 'orchestra god')
+  ];
+
+  
+  
+  var ICONS = [
+    it('icon_block_classic', 'クラシックブロック', 'N', C(200), '本家を思わせる立体温キューブ。最初から使える。', { icon: 'cube_classic' }),
+    it('icon_blocks_trio', 'ブロックトレイ', 'N', C(500), 'ピースが並ぶトレイアイコン。', { icon: 'three_blocks' }),
+    it('icon_gem_cube', 'ジェムキューブ', 'N', C(800), '宝石を削り出した六面体。', { icon: 'cube_gem' }),
+    it('icon_crystal_block', 'クリスタルブロック', 'R', C(1200), '透き通る水晶のブロック。', { icon: 'cube_crystal' }),
+    it('icon_gold_block', 'ゴールドブロック', 'R', C(1500), '純金を鋳込んだような重厚ブロック。', { icon: 'cube_gold' }),
+    it('icon_puzzle_piece', 'パズルピース', 'R', C(1000), 'かみ合うパズルピース。', { icon: 'puzzle' }),
+    it('icon_galaxy_drop', 'ギャラクシードロップ', 'SR', G(35), '星雲を閉じ込めた雫型ジェム。', { icon: 'drop_galaxy' }),
+    it('icon_crown_block', '王冠ブロック', 'SR', G(50), '王冠を戴いた格上のブロック。', { icon: 'cube_crown' }),
+    it('icon_prism_block', 'プリズムブロック', 'SSR', G(85), '光を七色に分ける虹彩キューブ。', { icon: 'cube_prism' }),
+    it('icon_obsidian_block', '黒曜ブロック', 'SSR', G(95), '黒曜石の鋭いエッジが光る。', { icon: 'cube_obsidian' }),
+    it('icon_star_block', 'スターブロック', 'UR', null, 'ガチャ限定。星を宿した伝説のブロック。', { icon: 'block_star', gachaSources: ['gacha_ur3', 'gacha_high_rarity'] }),
+    it('icon_rainbow_shard', 'レインボーシャード', 'UR', null, 'ガチャ限定。虹色に砕けたかけら。', { icon: 'shard_rainbow', gachaSources: ['gacha_weekend', 'gacha_high_rarity'] }),
+    it('icon_diamond_gem', 'ダイヤモンドジェム', 'R', C(1300), 'カットがきれいな透明の宝石。', { icon: 'gem_diamond' }),
+    it('icon_emerald_gem', 'エメラルド', 'R', C(1400), '深い緑がきれいな六角の結晶。', { icon: 'gem_emerald' }),
+    it('icon_sapphire_gem', 'サファイア', 'SR', G(38), '青く透ける高級宝石のカット。', { icon: 'gem_sapphire' }),
+    it('icon_plasma_cube', 'プラズマキューブ', 'SR', G(42), '電気を閉じ込めた光るキューブ。', { icon: 'cube_plasma' }),
+    it('icon_neon_cube', 'ネオンキューブ', 'SR', G(45), 'ネオンの線が走る暗いキューブ。', { icon: 'cube_neon' }),
+    it('icon_heart_block', 'ハートブロック', 'R', C(1500), 'ハート形に組まれたかわいいブロック。', { icon: 'block_heart' }),
+    it('icon_bomb_block', 'ボムブロック', 'SR', G(40), '導火線つきの爆弾ブロック。', { icon: 'block_bomb' }),
+    it('icon_royal_crown', 'ロイヤルクラウン', 'SSR', G(85), '宝石を散らした王冠。', { icon: 'crown_royal' }),
+    it('icon_energy_sword', 'エナジーソード', 'SSR', G(90), '光の刃を持つ剣。', { icon: 'sword_energy' }),
+    it('icon_cyber_shield', 'サイバーシールド', 'SSR', G(88), '回路が光る未来的な盾。', { icon: 'shield_cyber' }),
+    it('icon_nova_star', 'ノヴァスター', 'SSR', G(95), 'はじけた星の光。', { icon: 'star_nova' }),
+    it('icon_cyber_chip', 'サイバーチップ', 'SR', G(50), 'データを司るCPUチップ。', { icon: 'chip_cyber' }),
+    it('icon_planet_ring', 'リングプラネット', 'SSR', G(92), '輪を持つ星のアイコン。', { icon: 'planet_ring' })
+  ];
+
+  
+  function frameLike(id, name, rarity, price, desc, icon, color, css, extra) {
+    var o = it(id, name, rarity, price, desc, { icon: icon, color: color, css: css, border: css });
+    if (extra) for (var k in extra) o[k] = extra[k];
+    return o;
+  }
+  var FRAMES = [
+    frameLike('frame_simple', 'シンプル', 'N', C(250), 'すっきりした基本フレーム。', 'frame', '#bdbdbd', '3px solid #bdbdbd'),
+    frameLike('frame_silver', 'シルバー', 'R', C(900), '銀色に光るフレーム。', 'medal', '#cfd8dc', '4px solid #cfd8dc'),
+    frameLike('frame_gold', 'ゴールド', 'SR', G(40), '金色に輝くフレーム。', 'medal', '#ffd54f', '4px solid #ffd54f'),
+    frameLike('frame_rainbow', 'にじいろ', 'SR', G(55), '虹色グラデーションフレーム。', 'rainbow', '#ec407a', '4px solid #ec407a'),
+    frameLike('frame_fire', 'ほのお', 'SSR', G(85), '燃え上がる炎のフレーム。', 'flame', '#ff5722', '4px solid #ff5722'),
+    frameLike('frame_ice', 'こおり', 'SSR', G(85), '凍てつく氷のフレーム。', 'ice', '#80deea', '4px solid #80deea'),
+    frameLike('frame_gacha_space', 'うちゅう', 'UR', null, 'ガチャ限定。星雲のフレーム。', 'aurora', '#7e57c2', '4px solid #7e57c2', { gachaSources: ['gacha_seasonal', 'gacha_ur3'], gradient: 'radial-gradient(circle at 40% 30%,#311b92,#0a0524)', glow: '#b388ff', fxClass: 'fx-aurora' }),
+    frameLike('frame_pixel', 'ドット絵', 'N', C(300), 'カクカクしたドットのフレーム。', 'gamepad', '#8bc34a', '4px dashed #8bc34a', { gradient: 'linear-gradient(160deg,#0b1e12,#1f4d2c)', glow: '#8bc34a', fxClass: 'fx-pixel' }),
+    frameLike('frame_bubble', 'バブル', 'N', C(400), 'つやつやの泡に包まれたフレーム。', 'bubble', '#4dd0e1', '4px solid #4dd0e1', { gradient: 'radial-gradient(circle at 35% 30%,#e0ffff,#4dd0e1 60%,#0277bd)', glow: '#4dd0e1', fxClass: 'fx-bubble' }),
+    frameLike('frame_neon_pink', 'ネオンピンク', 'R', C(900), 'ピンクのネオンが光るフレーム。', 'heart', '#ff2d95', '4px solid #ff2d95', { gradient: 'radial-gradient(circle at 50% 50%,#3b0030,#12001c)', glow: '#ff2d95', fxClass: 'fx-neon' }),
+    frameLike('frame_sakura', 'さくら', 'R', C(1000), '薄桃色のやさしいフレーム。', 'flower', '#f48fb1', '4px solid #f48fb1', { gradient: 'linear-gradient(160deg,#fce4ec,#f8bbd0)', glow: '#f48fb1', fxClass: 'fx-soft' }),
+    frameLike('frame_moon', 'つきあかり', 'R', C(1100), '月明かりに照らされたフレーム。', 'moon', '#cfd8dc', '4px solid #cfd8dc', { gradient: 'linear-gradient(160deg,#0d1b3e,#26365e)', glow: '#cfd8dc', fxClass: 'fx-shimmer' }),
+    frameLike('frame_circuit', '回路', 'SR', G(38), '基盤の回路が走るフレーム。', 'chip_cyber', '#35e0ff', '4px dashed #35e0ff', { gradient: 'linear-gradient(160deg,#04121f,#0b3550)', glow: '#35e0ff', fxClass: 'fx-circuit' }),
+    frameLike('frame_dark', 'ダークマター', 'SR', G(45), '光を吸い込む黒いフレーム。', 'moon', '#241a3a', '4px solid #241a3a', { gradient: 'radial-gradient(circle at 50% 40%,#2b1d4a,#0a0714)', glow: '#7c4dff', fxClass: 'fx-dark' }),
+    frameLike('frame_emerald', 'エメラルド', 'SR', G(48), '深緑の宝石みたいなフレーム。', 'gem_emerald', '#2ee08b', '4px solid #2ee08b', { gradient: 'linear-gradient(160deg,#042a1c,#0f6b45)', glow: '#2ee08b', fxClass: 'fx-shimmer' }),
+    frameLike('frame_star', 'ほしぞら', 'SR', G(52), '星がきらめく夜空のフレーム。', 'star_nova', '#ffe066', '4px solid #ffe066', { gradient: 'radial-gradient(circle at 30% 25%,#1b2a6b,#0a0f2e)', glow: '#ffe066', fxClass: 'fx-stars' }),
+    frameLike('frame_platinum', 'プラチナ', 'SSR', G(88), '艶やかな白銀の高級フレーム。', 'medal', '#e6edf5', '4px solid #e6edf5', { gradient: 'linear-gradient(160deg,#cfd8dc,#8e9aa6)', glow: '#ffffff', fxClass: 'fx-shimmer' }),
+    frameLike('frame_aurora', 'オーロラ', 'SSR', G(90), '極地の光がゆれるフレーム。', 'aurora', '#69f0ae', '4px solid #69f0ae', { gradient: 'linear-gradient(140deg,#0b3d2e,#1d7a6b,#4a2b7a)', glow: '#69f0ae', fxClass: 'fx-aurora' }),
+    frameLike('frame_blaze', '業火', 'SSR', G(95), '燃え上がる炎のフレーム。', 'flame', '#ff5a1f', '4px solid #ff5a1f', { gradient: 'linear-gradient(160deg,#4a0c00,#ff5a1f)', glow: '#ff5a1f', fxClass: 'fx-flame' }),
+    frameLike('frame_frost', '氷晶', 'SSR', G(92), '氷の結晶がはりついたフレーム。', 'ice', '#a5f3ff', '4px solid #a5f3ff', { gradient: 'linear-gradient(160deg,#0a2740,#a5f3ff)', glow: '#a5f3ff', fxClass: 'fx-ice' }),
+    frameLike('frame_hologram', 'ホログラム', 'SSR', G(100), '七色に揺れる、はかないフレーム。', 'prism', '#b388ff', '4px solid #b388ff', { gradient: 'linear-gradient(140deg,#b388ff,#4dd0e1,#ff80ab)', glow: '#b388ff', fxClass: 'fx-holo' }),
+    frameLike('frame_gacha_eclipse', 'エクリプス', 'UR', null, 'ガチャ限定。日食の輪が輝く最高級フレーム。', 'sun', '#ffb300', '5px solid #ffb300', { gachaSources: ['gacha_high_rarity', 'gacha_ur3'], gradient: 'radial-gradient(circle at 50% 50%,#000 30%,#ffb300 33%,#ff5722 46%,#1a0b00 82%)', glow: '#ffb300', fxClass: 'fx-gold' })
+  ];
+
+  
+  function plate(id, name, rarity, price, desc, icon, gradient, extra) {
+    var o = it(id, name, rarity, price, desc, { icon: icon, gradient: gradient, css: gradient });
+    if (extra) for (var k in extra) o[k] = extra[k];
+    return o;
+  }
+  var NAMEPLATES = [
+    plate('plate_simple', 'シンプル', 'N', C(250), '基本のネームプレート。', 'tag', 'linear-gradient(90deg,#eceff1,#cfd8dc)'),
+    plate('plate_sky', 'そらいろ', 'N', C(500), '空色のさわやかプレート。', 'cloud', 'linear-gradient(90deg,#81d4fa,#e1f5fe)'),
+    plate('plate_sakura', 'さくらいろ', 'R', C(1000), '桜色のかわいいプレート。', 'flower', 'linear-gradient(90deg,#f8bbd0,#fce4ec)'),
+    plate('plate_gold', 'ゴールド', 'SR', G(40), '金色に輝くプレート。', 'crown', 'linear-gradient(90deg,#ffd54f,#ff9800)'),
+    plate('plate_neon', 'ネオン', 'SR', G(55), 'ネオンが光るプレート。', 'heart', 'linear-gradient(90deg,#12005e,#d500f9)'),
+    plate('plate_rainbow', 'にじいろ', 'SSR', G(90), '虹色グラデーションプレート。', 'rainbow', 'linear-gradient(90deg,#ef5350,#ffeb3b,#66bb6a,#42a5f5)'),
+    plate('plate_gacha_galaxy', 'ぎんが', 'UR', null, 'ガチャ限定。銀河のプレート。', 'aurora', 'linear-gradient(90deg,#311b92,#ec407a)', { gachaSources: ['gacha_weekly', 'gacha_high_rarity'] }),
+    plate('plate_mint', 'ミント', 'N', C(300), 'すーっとするミント色のプレート。', 'leaf', 'linear-gradient(90deg,#b2dfdb,#e0f2f1)'),
+    plate('plate_lemon', 'レモン', 'N', C(350), '元気なレモン色のプレート。', 'sun', 'linear-gradient(90deg,#fff59d,#fffde7)'),
+    plate('plate_lavender', 'ラベンダー', 'N', C(400), '落ち着いた紫のプレート。', 'flower', 'linear-gradient(90deg,#d1c4e9,#ede7f6)'),
+    plate('plate_sunset', 'サンセット', 'R', C(1100), '夕日のような暖色グラデ。', 'sun', 'linear-gradient(90deg,#ff7043,#ffca28)'),
+    plate('plate_ocean', '海', 'R', C(1000), '青から水色へ流れるグラデ。', 'wave', 'linear-gradient(90deg,#0288d1,#4dd0e1)'),
+    plate('plate_forest', '森', 'R', C(1000), '深緑の落ち着いたプレート。', 'tree', 'linear-gradient(90deg,#1b5e20,#66bb6a)'),
+    plate('plate_candy', 'キャンディ', 'R', C(900), 'あまいビビッドカラー。', 'candy', 'linear-gradient(90deg,#f48fb1,#ffe082)'),
+    plate('plate_checker', 'チェッカー', 'R', C(1100), '市松模様のクールなプレート。', 'board', 'repeating-conic-gradient(#1e2a4a 0% 25%,#2f4373 0% 50%)'),
+    plate('plate_metal', 'メタリック', 'SR', G(45), '金属光沢のプレート。', 'medal', 'linear-gradient(90deg,#b0bec5,#eceff1,#90a4ae)'),
+    plate('plate_cyber', 'サイバー', 'SR', G(50), 'シアンに発光する電脳プレート。', 'chip_cyber', 'linear-gradient(90deg,#0b1f3a,#00e5ff)'),
+    plate('plate_washi', '和紙', 'SR', G(55), 'ざらっとした和紙の風合い。', 'book', 'linear-gradient(90deg,#f5efe0,#e8dfc8)'),
+    plate('plate_nebula', '星雲', 'SSR', G(90), '紫とピンクが混ざる星雲。', 'planet_ring', 'linear-gradient(90deg,#311b92,#7c4dff,#ec407a)'),
+    plate('plate_gold_black', '黒金', 'SSR', G(95), '黒と金の高級コンビ。', 'crown_royal', 'linear-gradient(90deg,#0d0d0d,#ffd54f)'),
+    plate('plate_pastel_rainbow', 'パステルレインボー', 'SSR', G(95), 'やさしい色の虹グラデ。', 'rainbow', 'linear-gradient(90deg,#ffd1dc,#fff3b0,#c8f7c5,#bde0fe)'),
+    plate('plate_gacha_prism', 'プリズム', 'UR', null, 'ガチャ限定。光を分ける虹色のプレート。', 'prism', 'linear-gradient(90deg,#7df0ff,#b388ff,#ff80ab,#ffe066)', { gachaSources: ['gacha_standard', 'gacha_high_rarity'] })
+  ];
+
+  
+  function effectItem(id, name, rarity, price, desc, icon, particle, colors, extra) {
+    var o = it(id, name, rarity, price, desc, { icon: icon, particle: particle, colors: colors || null });
+    if (extra) for (var k in extra) o[k] = extra[k];
+    return o;
+  }
+  var EFFECTS = [
+    effectItem('effect_sparkle', 'キラキラ', 'N', C(300), '基本のキラキラ演出。', 'sparkle', 'sparkle'),
+    effectItem('effect_confetti', '紙吹雪', 'R', C(900), 'カラフルな紙吹雪が舞う。', 'gift', 'confetti'),
+    effectItem('effect_star', 'ほしくず', 'R', C(1100), '星くずがはじける。', 'star', 'star'),
+    effectItem('effect_bubble', 'あわ', 'SR', G(35), 'シャボン玉がふわふわ。', 'bubble', 'bubble'),
+    effectItem('effect_fire', 'ほのお', 'SR', G(50), '炎が燃え上がる演出。', 'flame', 'fire'),
+    effectItem('effect_snow', 'ゆき', 'SSR', G(85), '雪の結晶が舞い散る。', 'snow', 'snow'),
+    effectItem('effect_gacha_rainbow_blast', 'にじの爆発', 'UR', null, 'ガチャ限定。虹色の大爆発。', 'rainbow', 'rainbow_blast', ['#ff5252', '#ffeb3b', '#66bb6a', '#42a5f5', '#b388ff', '#ec407a'], { gachaSources: ['gacha_weekend', 'gacha_ur3'] }),
+    effectItem('effect_8bit', 'ドットパーティクル', 'N', C(300), 'ドットが飛び散るレトロな演出。', 'gamepad', 'pixel', ['#8bc34a', '#ffeb3b', '#42a5f5', '#ffffff']),
+    effectItem('effect_crystal', 'クリスタル', 'N', C(500), '水晶のかけらが光る。', 'gem_diamond', 'crystal', ['#a5f3ff', '#e0ffff', '#4dd0e1']),
+    effectItem('effect_bubblegum', 'ガム', 'R', C(900), 'ピンクの泡がはじける。', 'candy', 'bubble', ['#ff80ab', '#f8bbd0', '#ffd1dc']),
+    effectItem('effect_sakura_fubuki', 'さくら吹雪', 'R', C(1000), '桜の花びらが舞い散る。', 'flower', 'petal', ['#f8bbd0', '#fce4ec', '#f48fb1']),
+    effectItem('effect_electric', '雷光', 'R', C(1100), 'ピリッと光る電気の粒。', 'bolt', 'bolt', ['#ffe066', '#fff59d', '#7df0ff']),
+    effectItem('effect_leaf_fall', '木の葉', 'SR', G(35), '葉っぱがひらひら降ってくる。', 'leaf', 'leaf', ['#66bb6a', '#a5d6a7', '#ffcc80']),
+    effectItem('effect_deep_bubble', '深海の泡', 'SR', G(40), '青い泡がゆっくり昇る。', 'wave', 'bubble', ['#4dd0e1', '#0288d1', '#e0f7fa']),
+    effectItem('effect_laser_show', 'レーザーショー', 'SR', G(45), 'レーザーが交差する演出。', 'chip_cyber', 'laser', ['#00e5ff', '#ff2bd6', '#ffffff']),
+    effectItem('effect_starfall', '流れ星', 'SR', G(50), '星が尾を引いて流れる。', 'comet', 'star', ['#fff59d', '#7df0ff', '#b388ff']),
+    effectItem('effect_heart_burst', 'ハートバースト', 'SR', G(42), 'ハートがいっぱい飛ぶ。', 'block_heart', 'heart', ['#ff5252', '#ff80ab', '#ffffff']),
+    effectItem('effect_gold_dust', '金粉', 'SSR', G(85), '金の粉がきらきら舞う。', 'crown_royal', 'gold', ['#ffd54f', '#ffe9a8', '#c98708']),
+    effectItem('effect_galaxy', '銀河', 'SSR', G(90), '星雲が渦を巻いて広がる。', 'planet_ring', 'galaxy', ['#7c4dff', '#4dd0e1', '#ffffff']),
+    effectItem('effect_thunder', '雷鳴', 'SSR', G(92), '紫色の雷が落ちる。', 'bolt', 'bolt', ['#e3f2fd', '#90caf9', '#ffe066']),
+    effectItem('effect_neon_grid', 'ネオン', 'SSR', G(88), 'ネオンのグリッドが走る。', 'cube_neon', 'neon', ['#ff2bd6', '#00e5ff', '#ffffff']),
+    effectItem('effect_gacha_daily_candy', 'デイリーキャンディ', 'SR', null, 'デイリーガチャ限定。あめ玉のように弾ける演出。', 'candy', 'candy', ['#ff80ab', '#fff59d', '#4dd0e1'], { gachaSources: ['gacha_daily'] })
+  ];
+
+  
+  var BOARDFRAMES = [
+    frameLike('boardframe_classic', 'クラシック', 'N', C(250), '基本の盤面フレーム。', 'board', '#1565c0', '4px solid #1565c0'),
+    frameLike('boardframe_wood', '木目', 'N', C(550), 'あたたかい木のフレーム。', 'tree', '#8d6e63', '5px solid #8d6e63'),
+    frameLike('boardframe_sakura', 'さくら', 'R', C(1100), '桜色の盤面フレーム。', 'flower', '#f48fb1', '5px solid #f48fb1'),
+    frameLike('boardframe_gold', 'ゴールド', 'SR', G(45), '金色に輝く盤面フレーム。', 'crown', '#ffd54f', '5px solid #ffd54f'),
+    frameLike('boardframe_neon', 'ネオン', 'SR', G(55), 'ネオンが光る盤面フレーム。', 'heart', '#d500f9', '5px solid #d500f9'),
+    frameLike('boardframe_ice', 'こおり', 'SSR', G(90), '氷の結晶フレーム。', 'ice', '#80deea', '5px solid #80deea'),
+    frameLike('boardframe_gacha_crystal', 'クリスタル', 'UR', null, 'ガチャ限定。水晶の盤面フレーム。', 'gem', '#80deea', '6px solid #b2ebf2', { gachaSources: ['gacha_seasonal', 'gacha_ur3'], gradient: 'linear-gradient(160deg,#e0ffff,#4dd0e1)', glow: '#b2ebf2', fxClass: 'fx-ice' }),
+    frameLike('boardframe_pixel', 'ドット絵', 'N', C(300), 'ドットで縁取った懐かしフレーム。', 'gamepad', '#8bc34a', '4px dashed #8bc34a', { gradient: 'linear-gradient(160deg,#0b1e12,#1f4d2c)', glow: '#8bc34a', fxClass: 'fx-pixel' }),
+    frameLike('boardframe_bubble', 'バブル', 'N', C(450), '泡に包まれたやわらかいフレーム。', 'bubble', '#4dd0e1', '4px solid #4dd0e1', { gradient: 'radial-gradient(circle at 35% 30%,#e0ffff,#4dd0e1 60%,#0277bd)', glow: '#4dd0e1', fxClass: 'fx-bubble' }),
+    frameLike('boardframe_neon_pink', 'ネオンピンク', 'R', C(950), '盤面の周りがピンクに光る。', 'heart', '#ff2d95', '4px solid #ff2d95', { gradient: 'radial-gradient(circle at 50% 50%,#3b0030,#12001c)', glow: '#ff2d95', fxClass: 'fx-neon' }),
+    frameLike('boardframe_sakura_bloom', '桜吹雪', 'R', C(1000), '桜色のやさしい盤面フレーム。', 'flower', '#f48fb1', '4px solid #f48fb1', { gradient: 'linear-gradient(160deg,#fce4ec,#f8bbd0)', glow: '#f48fb1', fxClass: 'fx-soft' }),
+    frameLike('boardframe_circuit', '回路', 'SR', G(40), '盤面を回路が囲む。', 'chip_cyber', '#35e0ff', '4px dashed #35e0ff', { gradient: 'linear-gradient(160deg,#04121f,#0b3550)', glow: '#35e0ff', fxClass: 'fx-circuit' }),
+    frameLike('boardframe_emerald', 'エメラルド', 'SR', G(45), '深緑の宝石フレーム。', 'gem_emerald', '#2ee08b', '4px solid #2ee08b', { gradient: 'linear-gradient(160deg,#042a1c,#0f6b45)', glow: '#2ee08b', fxClass: 'fx-shimmer' }),
+    frameLike('boardframe_star', '星屑', 'SR', G(50), '星屑が散らばる盤面フレーム。', 'star_nova', '#ffe066', '4px solid #ffe066', { gradient: 'radial-gradient(circle at 30% 25%,#1b2a6b,#0a0f2e)', glow: '#ffe066', fxClass: 'fx-stars' }),
+    frameLike('boardframe_dark', '漆黒', 'SR', G(48), '黒く光る硬質なフレーム。', 'moon', '#241a3a', '4px solid #241a3a', { gradient: 'radial-gradient(circle at 50% 40%,#2b1d4a,#0a0714)', glow: '#7c4dff', fxClass: 'fx-dark' }),
+    frameLike('boardframe_aurora', 'オーロラ', 'SSR', G(88), '極光が映える華やかなフレーム。', 'aurora', '#69f0ae', '4px solid #69f0ae', { gradient: 'linear-gradient(140deg,#0b3d2e,#1d7a6b,#4a2b7a)', glow: '#69f0ae', fxClass: 'fx-aurora' }),
+    frameLike('boardframe_blaze', '業火', 'SSR', G(92), '盤面の周りが燃える。', 'flame', '#ff5a1f', '4px solid #ff5a1f', { gradient: 'linear-gradient(160deg,#4a0c00,#ff5a1f)', glow: '#ff5a1f', fxClass: 'fx-flame' }),
+    frameLike('boardframe_frost', '氷河', 'SSR', G(90), '冷気が漂う氷のフレーム。', 'ice', '#a5f3ff', '4px solid #a5f3ff', { gradient: 'linear-gradient(160deg,#0a2740,#a5f3ff)', glow: '#a5f3ff', fxClass: 'fx-ice' }),
+    frameLike('boardframe_hologram', 'ホログラム', 'SSR', G(95), '七色に変わる未来的なフレーム。', 'prism', '#b388ff', '4px solid #b388ff', { gradient: 'linear-gradient(140deg,#b388ff,#4dd0e1,#ff80ab)', glow: '#b388ff', fxClass: 'fx-holo' }),
+    frameLike('boardframe_platinum', 'プラチナ', 'SSR', G(85), '白銀に輝く高級フレーム。', 'medal', '#e6edf5', '4px solid #e6edf5', { gradient: 'linear-gradient(160deg,#cfd8dc,#8e9aa6)', glow: '#ffffff', fxClass: 'fx-shimmer' }),
+    frameLike('boardframe_rainbow_neon', '虹色ネオン', 'SSR', G(98), '虹色のネオンが盤面を照らす。', 'rainbow', '#ec407a', '4px solid #ec407a', { gradient: 'linear-gradient(140deg,#ff2d95,#ffe066,#4dd0e1)', glow: '#ec407a', fxClass: 'fx-rainbow' }),
+    frameLike('boardframe_gacha_holiday', '祝日ゴールド', 'SSR', null, '祝日ガチャ限定。祝日の光を形にした金のフレーム。', 'crown', '#ffd54f', '5px solid #ffd54f', { gachaSources: ['gacha_holiday'], gradient: 'linear-gradient(140deg,#ffd54f,#ff8a3d)', glow: '#ffd54f', fxClass: 'fx-gold' })
+  ];
+
+  
+  function item(id, name, rarity, price, desc, icon, usableIn, extra) {
+    var o = it(id, name, rarity, price, desc, { icon: icon, consumable: true, usableIn: usableIn });
+    if (extra) for (var k in extra) o[k] = extra[k];
+    return o;
+  }
+  var ITEMS = [
+    item('item_hammer', 'ハンマー', 'N', C(350), '盤面のブロックを1マス壊す。', 'hammer', ['solo', 'stage', 'cpu', 'online', 'timeattack']),
+    item('item_bomb', 'ボム', 'R', C(800), '3x3の範囲をまとめて壊す。', 'bomb', ['solo', 'stage', 'cpu', 'online', 'timeattack']),
+    item('item_shuffle', 'シャッフル', 'R', C(600), '手持ちの3ピースを入れ替える。', 'shuffle', ['solo', 'stage', 'cpu', 'online', 'timeattack']),
+    item('item_rotate', '回転', 'R', C(500), 'ピースを90度回転させる。', 'rotate', ['solo', 'stage', 'cpu', 'online', 'timeattack']),
+    item('item_revive_feather', '復活の羽', 'SR', G(45), 'ゲームオーバーから1回復活する。', 'feather', ['solo', 'stage', 'timeattack']),
+    item('item_laser', 'ラインレーザー', 'SR', G(40), 'タップしたマスのヨコ1ラインをまるごと消す。', 'flashlight', ['solo', 'stage', 'cpu', 'online', 'timeattack']),
+    item('item_paint', '色変えペイント', 'SR', C(2800), 'ピースの色をランダムな色に変える。', 'palette', ['solo', 'stage', 'timeattack']),
+    item('item_score_drink', 'スコア2倍ドリンク', 'SSR', G(75), '30秒間スコアが2倍になる。', 'drink', ['solo', 'stage', 'timeattack']),
+    item('item_golden_shield', '黄金のシールド', 'UR', null, 'ガチャ限定。おじゃまを完全に防ぐ黄金の盾。', 'shield', ['cpu', 'online'], { gachaSources: ['gacha_standard', 'gacha_high_rarity', 'gacha_ur3'] })
+  ];
+
+  
+  var CATALOGS = [
+    { kind: 'skin', key: 'SKINS', label: 'スキン', icon: 'brick', items: SKINS },
+    { kind: 'background', key: 'BACKGROUNDS', label: '背景', icon: 'image', items: BACKGROUNDS },
+    { kind: 'title', key: 'TITLES', label: '称号', icon: 'tag', items: TITLES },
+    { kind: 'font', key: 'FONTS', label: 'フォント', icon: 'font', items: FONTS },
+    { kind: 'bgm', key: 'BGMS', label: 'BGM', icon: 'music', items: BGMS },
+    { kind: 'sfx', key: 'SFXS', label: '効果音', icon: 'sound', items: SFXS },
+    { kind: 'icon', key: 'ICONS', label: 'アイコン', icon: 'cube_classic', items: ICONS },
+    { kind: 'frame', key: 'FRAMES', label: 'フレーム', icon: 'frame', items: FRAMES },
+    { kind: 'nameplate', key: 'NAMEPLATES', label: 'ネームプレート', icon: 'tag', items: NAMEPLATES },
+    { kind: 'effect', key: 'EFFECTS', label: 'エフェクト', icon: 'sparkle', items: EFFECTS },
+    { kind: 'boardframe', key: 'BOARDFRAMES', label: '盤面フレーム', icon: 'board', items: BOARDFRAMES },
+    { kind: 'item', key: 'ITEMS', label: 'アイテム', icon: 'backpack', items: ITEMS }
+  ];
+  var CATALOG_BY_KIND = {};
+  CATALOGS.forEach(function (cat) {
+    CATALOG_BY_KIND[cat.kind] = cat;
+    CATALOG_BY_KIND[cat.key] = cat;
+    CATALOG_BY_KIND[cat.kind + 's'] = cat;
+    cat.items.forEach(function (x) { x.kind = cat.kind; });
+  });
+  
+  function itemById(kind, id) {
+    var cat = CATALOG_BY_KIND[kind] || CATALOG_BY_KIND[String(kind).toLowerCase()];
+    if (!cat) return null;
+    for (var i = 0; i &lt; cat.items.length; i++) if (cat.items[i].id === id) return cat.items[i];
+    return null;
+  }
+  function findItemAnywhere(id) {
+    for (var i = 0; i &lt; CATALOGS.length; i++) {
+      var found = itemById(CATALOGS[i].kind, id);
+      if (found) return found;
+    }
+    return null;
+  }
+
+  
+  
+  
+  function purchasable(cat) { return cat.items.filter(function (x) { return x.price !== null; }); }
+  var SET_PRICE = { N: C(1200), R: C(2800), SR: G(65), SSR: G(130), UR: G(260) };
+  var SET_COIN = { N: 1500, R: 4000, SR: 9000, SSR: 18000, UR: 35000 };
+  var SET_GEM = { N: 0, R: 5, SR: 20, SSR: 45, UR: 90 };
+  var SET_DEFS = [
+    ['set_dopagaki', 'ドパガキセット！', 'SSR', 'ドーパミン全開！派手な演出と大量コインで脳汁ブシャー！'],
+    ['set_kawaii', 'かわいいセット', 'SR', 'かわいいものでそろえた癒しのセット。'],
+    ['set_beginner', '初心者セット！', 'N', '始めたばかりの人にぴったりのお得セット。'],
+    ['set_oshare', 'おしゃれセット！', 'SR', 'センスが光るおしゃれアイテム詰め合わせ。'],
+    ['set_iyashi', 'いやしセット！', 'R', 'ほっとする癒しアイテムのセット。'],
+    ['set_stage', 'ステージ攻略セット！', 'SR', '300ステージ攻略を助けるアイテム入り。'],
+    ['set_coin_dossari', 'コインどっさりセット！', 'R', 'コインがどっさり入ったお得セット。'],
+    ['set_weekend', '週末ぶっ飛びセット！', 'SSR', '週末はぶっ飛んで遊ぼう！豪華セット。'],
+    ['set_versus', '対戦ガチセット！', 'SSR', '対戦で勝ちたい人のためのガチセット。'],
+    ['set_gacha', 'ガチャ回し放題セット！', 'UR', 'ジェムたっぷり、ガチャを回しまくれ！'],
+    ['set_score', 'スコア爆上げセット！', 'SSR', 'スコアが爆上がりするアイテム入り。'],
+    ['set_kakkoii', 'かっこいいセット！', 'SR', 'クールでかっこいいアイテム詰め合わせ。'],
+    ['set_title', '称号セット！', 'SR', '自慢できる称号が入ったセット。'],
+    ['set_gem_dossari', 'ジェムどっさりセット！', 'UR', 'ジェムがどっさりの超お得セット。'],
+    ['set_item_mori', 'アイテム盛りだくさんセット！', 'R', '便利アイテムが盛りだくさん。'],
+    ['set_skin', 'スキン大集合セット！', 'SR', '人気スキンが入ったセット。'],
+    ['set_bg', '背景チェンジセット！', 'R', '気分を変える背景アイテム入り。'],
+    ['set_music', '音楽セット！', 'SR', 'BGMと効果音の音楽セット。'],
+    ['set_font', 'フォントセット！', 'R', '文字の見た目を変えるフォント入り。'],
+    ['set_icon', 'アイコンセット！', 'N', 'プロフィールを飾るアイコン入り。'],
+    ['set_frame', 'フレームセット！', 'R', 'アイコンを飾るフレーム入り。'],
+    ['set_effect', 'エフェクトセット！', 'SR', '派手な演出エフェクト入り。'],
+    ['set_board', '盤面セット！', 'R', '盤面まわりをおしゃれに。'],
+    ['set_nameplate', 'ネームプレートセット！', 'R', '名前をかっこよく飾ろう。'],
+    ['set_kirakira', 'キラキラセット！', 'SSR', 'キラキラ輝くアイテム詰め合わせ。'],
+    ['set_uchuu', '宇宙セット！', 'SSR', '宇宙テーマのアイテムセット。'],
+    ['set_umi', '海セット！', 'R', '海テーマのさわやかセット。'],
+    ['set_mori', '森セット！', 'N', '森テーマのほのぼのセット。'],
+    ['set_sakura', '桜セット！', 'SR', '春爛漫、桜テーマのセット。'],
+    ['set_yuki', '雪セット！', 'R', '冬の雪テーマセット。'],
+    ['set_honoo', '炎セット！', 'SR', '燃える炎テーマのセット。'],
+    ['set_koori', '氷セット！', 'SR', '凍てつく氷テーマのセット。'],
+    ['set_niji', '虹セット！', 'SSR', '虹色に輝くセット。'],
+    ['set_kinpika', '金ぴかセット', 'UR', '金ぴかの豪華絢爛セット。'],
+    ['set_neko', 'ねこセット！', 'R', 'ねこ好きのためのセット。'],
+    ['set_panda', 'ぱんだセット！', 'R', 'ぱんだづくしのセット。'],
+    ['set_dragon', 'ドラゴンセット！', 'SSR', 'ドラゴンの力を手に入れろ。'],
+    ['set_ninja', '忍者セット！', 'SR', '忍びのアイテムセット。'],
+    ['set_mahou', '魔法セット！', 'SR', '魔法使い気分のセット。'],
+    ['set_kaizoku', '海賊セット！', 'SR', 'お宝ざくざく海賊セット。'],
+    ['set_robot', 'ロボットセット！', 'R', 'メカメカしいロボットセット。'],
+    ['set_tenshi', '天使セット！', 'SSR', '天使の羽が舞うセット。'],
+    ['set_akuma', '悪魔セット！', 'SSR', '悪魔のささやきセット。'],
+    ['set_matsuri', 'お祭りセット！', 'SR', 'お祭り騒ぎの楽しいセット。'],
+    ['set_boss', 'ボス討伐セット！', 'UR', '強いCPU・ボス戦に挑むためのセット。'],
+    ['set_speed', 'スピードセット！', 'R', 'タイムアタック向けスピードセット。'],
+    ['set_combo', 'コンボセット！', 'SR', 'コンボを伸ばすためのセット。'],
+    ['set_allclear', '全消しセット！', 'SSR', '全消しを狙う人のためのセット。'],
+    ['set_ouja', '皇帝セット', 'UR', '王者の風格、最高級セット。'],
+    ['set_legend', '伝説セット！', 'UR', '伝説級のアイテムが詰まったセット。']
+  ];
+  var SETS = SET_DEFS.map(function (def, idx) {
+    var id = def[0], name = def[1], rarity = def[2], desc = def[3];
+    var contents;
+    if (id === 'set_dopagaki') {
+      contents = [
+        { kind: 'coin', amount: 20000 }, { kind: 'gem', amount: 50 },
+        { kind: 'item', id: 'item_bomb', amount: 5 }, { kind: 'item', id: 'item_score_drink', amount: 3 },
+        { kind: 'effect', id: 'effect_confetti' }, { kind: 'sfx', id: 'sfx_explosion' }
+      ];
+    } else if (id === 'set_kawaii') {
+      contents = [
+        { kind: 'coin', amount: 6000 }, { kind: 'gem', amount: 15 },
+        { kind: 'skin', id: 'skin_cat' }, { kind: 'background', id: 'bg_sakura' },
+        { kind: 'icon', id: 'icon_gem_cube' }, { kind: 'item', id: 'item_hammer', amount: 3 }
+      ];
+    } else if (id === 'set_beginner') {
+      contents = [
+        { kind: 'coin', amount: 3000 }, { kind: 'gem', amount: 10 },
+        { kind: 'item', id: 'item_hammer', amount: 3 }, { kind: 'item', id: 'item_shuffle', amount: 2 },
+        { kind: 'title', id: 'title_beginner' }
+      ];
+    } else {
+      
+      var kindsCycle = ['skin', 'background', 'title', 'font', 'bgm', 'sfx', 'icon', 'frame', 'nameplate', 'effect', 'boardframe'];
+      var kind1 = kindsCycle[idx % kindsCycle.length];
+      var kind2 = kindsCycle[(idx + 5) % kindsCycle.length];
+      var pool1 = purchasable(CATALOG_BY_KIND[kind1]);
+      var pool2 = purchasable(CATALOG_BY_KIND[kind2]);
+      var itemPool = purchasable(CATALOG_BY_KIND.item);
+      contents = [{ kind: 'coin', amount: SET_COIN[rarity] }];
+      if (SET_GEM[rarity] &gt; 0) contents.push({ kind: 'gem', amount: SET_GEM[rarity] });
+      contents.push({ kind: kind1, id: pool1[(idx * 3) % pool1.length].id });
+      contents.push({ kind: kind2, id: pool2[(idx * 7 + 1) % pool2.length].id });
+      contents.push({ kind: 'item', id: itemPool[idx % itemPool.length].id, amount: 2 + (idx % 4) });
+      if (RARITY_ORDER[rarity] &gt;= RARITY_ORDER.SR) {
+        contents.push({ kind: 'item', id: itemPool[(idx + 3) % itemPool.length].id, amount: 2 });
+      }
+    }
+    contents.forEach(function (c) { if (c.id &amp;&amp; c.amount === undefined) c.amount = 1; });
+    return { id: id, name: name, rarity: rarity, price: SET_PRICE[rarity], gachaOnly: false, desc: desc, contents: contents };
+  });
+
+  
+  
+  
+  var CPU_NAMES = [
+    'ぴよまる','もちまる','ぷにまる','ころまる','ふわまる',
+    'まるまる','ねむまる','ちびまる','ほのまる','ゆきまる',
+    'ブロック見習い','まちの職人','元気な小学生','放課後プレイヤー','近所のお兄さん',
+    'ゲーム好きOL','休日のお父さん','部活帰りの高校生','カフェ店員','配達員タロウ',
+    'ブロック部員','パズル好き主婦','電車通勤マン','週末ゲーマー','町内会チャンピオン',
+    'そろばん名人','将棋クラブ員','囲碁おじいちゃん','スマホマスター','ブロック先生',
+    '塾の講師','図書館司書','パン屋のおばちゃん','八百屋の大将','クラスの一番',
+    'ブロック騎士','ライン消しの達人','コンボマスター','全消し職人','盤面の魔術師',
+    'スピードスター','冷静な戦略家','読みの天才','ブロック剣士','パズル王子の弟',
+    '全国大会出場者','ランキング常連','プロゲーマー見習い','eスポーツ選手','ブロック博士',
+    '数学の天才','チェスマスター','プロ棋士','AI研究者','天才プログラマー',
+    'ブロック忍者','影の実力者','無敗の挑戦者','鉄壁の守護者','攻撃の鬼才',
+    'ほのおザウルス','こおりザウルス','いかずちザウルス','どくザウルス','いわザウルス',
+    'うみザウルス','そらザウルス','もりザウルス','すなザウルス','ゆきザウルス',
+    'やみザウルス','ひかりザウルス','ほしザウルス','つきザウルス','たいようザウルス',
+    'あらしザウルス','じしんザウルス','かざんザウルス','こんとんザウルス','かみなりザウルス',
+    'ピヨゴッド','もちゴッド','ぷにゴッド','ころゴッド','ふわゴッド',
+    'まるゴッド','ねむゴッド','ちびゴッド','ほのゴッド','ゆきゴッド',
+    'ほのおゴッド','こおりゴッド','やみゴッド',
+    '絶対神ピヨ','絶対神もち','絶対神ぷに','絶対神ころ','絶対神ふわ','絶対神まる','絶対神ブラスト∞'
+  ];
+  var CPU_ICONS = [
+    'cube_classic','cube_gem','cube_gold','cube_crystal','three_blocks','cube_prism','moon','star','sun','snow',
+    'brick','hammer','backpack','gamepad','people','drink','people','bolt','drink','cart',
+    'puzzle','heart','map','gamepad','trophy','chart','puzzle','people','gamepad','book',
+    'book','book','candy','leaf','medal','swords','target','flame','sparkle','wizard',
+    'star','bulb','bulb','sword','crown','medal','chart','headphone','trophy','book',
+    'chart','puzzle','puzzle','robot','gear','ninja','moon','flame','shield','bolt',
+    'dragon','dragon','dragon','dragon','dragon','dragon','dragon','dragon','dragon','dragon',
+    'dragon','dragon','dragon','dragon','dragon','dragon','dragon','dragon','dragon','bomb',
+    'flame','devil','bomb','flame','devil','sparkle','moon','star','sun','snow','flame','ice','devil',
+    'crown','crown','crown','crown','crown','crown','sparkle'
+  ];
+  var CPU_QUOTES = {
+    'よわい': ['ゆっくりやろうね〜','てかげんしてね…？','ブロックって、こう置くのかな？','勝てるかな…どきどき','のんびりいこうよ〜'],
+    'かんたん': ['勝てるかな…どきどき','ちょっとだけ本気出すよ','ライン消えたらうれしいな','まだまだ練習中だよ','がんばるぞー！'],
+    'ふつう': ['いい勝負にしよう！','盤面をよく見てね','コンボが決まると気持ちいい！','油断すると負けるよ','ここからが本番だ！'],
+    'つよい': ['読みは完璧だ。','コンボの流れは止められない。','盤面はもう支配した。','一手のミスが命取りだよ。','本気で来い！'],
+    'げきつよ': ['おじゃまの雨を降らせる…','逃げ場はないぞ。','圧倒的な力を見せよう。','HPが溶けていく…','覚悟はいいか？'],
+    '鬼': ['一瞬の隙が命取りだ。','容赦はしない。','HPが溶ける音が聞こえるか？','絶望を味わえ。','鬼の本気を見せてやる。'],
+    '不可能': ['勝つ未来は存在しない。','運命はもう決まっている。','不可能を前にひざまずけ。','全ては計算済みだ。','絶対の前では無力だ。']
+  };
+  function cpuTier(level) {
+    if (level &lt;= 5) return 'よわい';
+    if (level &lt;= 10) return 'かんたん';
+    if (level &lt;= 35) return 'ふつう';
+    if (level &lt;= 60) return 'つよい';
+    if (level &lt;= 80) return 'げきつよ';
+    if (level &lt;= 93) return '鬼';
+    return '不可能';
+  }
+  function cpuInterp(level, points) {
+    for (var i = 1; i &lt; points.length; i++) {
+      if (level &lt;= points[i][0]) {
+        var a = points[i - 1], b = points[i];
+        return a[1] + (b[1] - a[1]) * (level - a[0]) / (b[0] - a[0]);
+      }
+    }
+    return points[points.length - 1][1];
+  }
+  var CPU_CHARS = CPU_NAMES.map(function (name, i) {
+    var level = i + 1;
+    var tier = cpuTier(level);
+    var sec = cpuInterp(level, [[1,4.38],[3,4.21],[4,4.15],[5,4.07],[6,3.98],[35,2.55],[60,1.55],[80,0.92],[81,0.90],[82,0.89],[83,0.87],[84,0.85],[85,0.83],[93,0.55],[100,0.32]]);
+    var coin = Math.round(cpuInterp(level, [[1,58],[3,86],[4,100],[5,113],[6,127],[35,620],[60,1120],[80,1660],[81,1688],[82,1715],[83,1743],[84,1772],[85,1800],[93,2050],[100,2400]]));
+    var gem = level &lt; 25 ? 0 : Math.floor((level - 4) / 9) + 1;
+    var quotes = CPU_QUOTES[tier];
+    return {
+      id: 'cpu_' + level,
+      no: level,
+      name: name,
+      icon: CPU_ICONS[i] || 'robot',
+      tier: tier,
+      level: level,
+      strength: level,
+      speed: Math.round(sec * 1000),
+      speedSec: Math.round(sec * 100) / 100,
+      skill: Math.round((0.08 + Math.pow((level - 1) / 99, 1.15) * 0.915) * 1000) / 1000,
+      quote: ({3:'ゆっくりやろうね〜',4:'てかげんしてね…？',5:'ブロックって、こう置くのかな？',6:'勝てるかな…どきどき',80:'おじゃまの雨を降らせる…',81:'一瞬の隙が命取りだ。',82:'容赦はしない。',83:'HPが溶ける音が聞こえるか？',84:'一瞬の隙が命取りだ。',85:'容赦はしない。'}[level] || quotes[i % quotes.length]),
+      reward: { coin: coin, gem: gem },
+      desc: tier + 'レベルのCPU（強さ' + level + '）'
+    };
+  });
+  var CPU_TIERS = ['よわい', 'かんたん', 'ふつう', 'つよい', 'げきつよ', '鬼', '不可能'];
+
+  
+  var WORLD_NAMES = [
+    'はじまりの草原', 'さくらの里', 'うみの底', 'さばくの遺跡', 'ゆきの山',
+    'もりの奥地', 'かざん地帯', 'ネオンシティ', 'そらの城', 'うちゅうの果て'
+  ];
+  var WORLD_ICONS = ['leaf', 'flower', 'fish', 'beach', 'mountain', 'tree', 'volcano', 'city', 'castle', 'aurora'];
+  var STAGES = [];
+  for (var sn = 1; sn &lt;= 300; sn++) {
+    var world = Math.floor((sn - 1) / 30) + 1;
+    var inWorld = ((sn - 1) % 30) + 1;
+    var isBoss = inWorld === 30;
+    var goalType = isBoss ? 'score' : (sn % 3 === 1 ? 'score' : (sn % 3 === 2 ? 'lines' : 'combo'));
+    var goalValue;
+    if (goalType === 'score') goalValue = 400 + sn * 60 + (isBoss ? 3000 : 0);
+    else if (goalType === 'lines') goalValue = 4 + Math.floor(sn / 6);
+    else goalValue = 2 + Math.floor(sn / 25);
+    STAGES.push({
+      id: 'stage_' + sn,
+      number: sn,
+      world: world,
+      worldName: WORLD_NAMES[world - 1],
+      worldIcon: WORLD_ICONS[world - 1],
+      indexInWorld: inWorld,
+      isBoss: isBoss,
+      name: WORLD_NAMES[world - 1] + ' ' + inWorld + (isBoss ? '（ボス）' : ''),
+      goal: { type: goalType, value: goalValue },
+      reward: {
+        coin: 150 + sn * 12 + (isBoss ? 2000 : 0),
+        gem: isBoss ? 15 + world * 2 : (sn % 10 === 0 ? 3 : 0)
+      }
+    });
+  }
+  var WORLDS = WORLD_NAMES.map(function (name, i) {
+    return { world: i + 1, name: name, icon: WORLD_ICONS[i], stageFrom: i * 30 + 1, stageTo: i * 30 + 30 };
+  });
+
+  
+  
+  var METRICS = {
+    placements:      { label: 'ブロック配置', unit: '個', daily: [30, 80], weekly: [300, 800], ach: [10, 50, 100, 300, 500, 1000, 2000, 3500, 5000, 8000, 12000, 20000, 30000] },
+    lines:           { label: 'ライン消去', unit: 'ライン', daily: [5, 12], weekly: [50, 120], ach: [5, 20, 50, 100, 200, 400, 700, 1000, 1500, 2500, 4000, 7000, 10000] },
+    combo_max:       { label: '最大コンボ', unit: 'コンボ', daily: [3, 5], weekly: [6, 8], ach: [2, 3, 4, 5, 6, 7, 8, 10, 12, 15, 18, 22, 30] },
+    allclear:        { label: '全消し', unit: '回', daily: [1, 2], weekly: [5, 10], ach: [1, 3, 5, 10, 20, 35, 50, 80, 120, 200, 300, 500, 800] },
+    score_total:     { label: '累計スコア', unit: '点', daily: [3000, 8000], weekly: [30000, 80000], ach: [1000, 5000, 10000, 30000, 60000, 100000, 200000, 400000, 700000, 1000000, 2000000, 5000000, 10000000] },
+    solo_games:      { label: 'ソロプレイ', unit: '回', daily: [1, 3], weekly: [10, 20], ach: [1, 5, 10, 25, 50, 100, 150, 250, 400, 600, 900, 1400, 2000] },
+    cpu_wins:        { label: 'CPU対戦勝利', unit: '勝', daily: [1, 3], weekly: [8, 15], ach: [1, 5, 10, 25, 50, 80, 120, 180, 260, 380, 550, 800, 1200] },
+    online_wins:     { label: 'オンライン勝利', unit: '勝', daily: [1, 2], weekly: [5, 10], ach: [1, 3, 5, 10, 25, 50, 80, 120, 180, 260, 380, 550, 800] },
+    local_games:     { label: 'ローカル対戦', unit: '回', daily: [1, 2], weekly: [5, 10], ach: [1, 3, 5, 10, 20, 35, 50, 80, 120, 180, 260, 380, 550] },
+    stage_clears:    { label: 'ステージクリア', unit: 'ステージ', daily: [2, 5], weekly: [15, 30], ach: [1, 5, 10, 30, 60, 100, 150, 200, 250, 300, 350, 400, 450] },
+    gacha_pulls:     { label: 'ガチャ', unit: '連', daily: [1, 10], weekly: [10, 30], ach: [1, 10, 30, 50, 100, 200, 350, 500, 800, 1200, 1800, 2600, 4000] },
+    coins_earned:    { label: 'コイン獲得', unit: 'コイン', daily: [500, 1500], weekly: [5000, 12000], ach: [500, 2000, 5000, 15000, 30000, 60000, 100000, 180000, 300000, 500000, 800000, 1500000, 3000000] },
+    items_used:      { label: 'アイテム使用', unit: '個', daily: [1, 3], weekly: [8, 15], ach: [1, 5, 10, 25, 50, 80, 120, 180, 260, 380, 550, 800, 1200] },
+    login_days:      { label: 'ログイン', unit: '日', daily: [1, 1], weekly: [3, 5], ach: [1, 3, 7, 14, 30, 50, 80, 120, 180, 250, 365, 500, 730] },
+    level:           { label: 'プレイヤーレベル', unit: 'レベル', daily: [5, 10], weekly: [10, 20], ach: [2, 5, 10, 15, 20, 30, 40, 50, 65, 80, 100, 130, 200] },
+    best_score:      { label: 'ベストスコア', unit: '点', daily: [2000, 5000], weekly: [8000, 15000], ach: [1000, 3000, 5000, 8000, 12000, 18000, 25000, 35000, 50000, 75000, 100000, 150000, 250000] },
+    timeattack_games:{ label: 'タイムアタック', unit: '回', daily: [1, 3], weekly: [8, 15], ach: [1, 5, 10, 25, 50, 80, 120, 180, 260, 380, 550, 800, 1200] },
+    junk_sent:       { label: 'おじゃま送信', unit: '個', daily: [5, 15], weekly: [50, 120], ach: [10, 50, 100, 250, 500, 900, 1500, 2400, 3600, 5500, 8000, 12000, 20000] },
+    damage_dealt:    { label: '対戦ダメージ', unit: 'ダメージ', daily: [50, 150], weekly: [500, 1200], ach: [100, 500, 1000, 2500, 5000, 9000, 15000, 24000, 36000, 55000, 80000, 120000, 200000] }
+  };
+  var METRIC_KEYS = Object.keys(METRICS);
+  function missionDesc(metric, target) {
+    var m = METRICS[metric];
+    return m.label + 'を' + target + m.unit + '達成しよう';
+  }
+  function buildMissionPool(kind) { 
+    var pool = [];
+    METRIC_KEYS.forEach(function (metric) {
+      var m = METRICS[metric];
+      m[kind].forEach(function (target, vi) {
+        if (kind === 'daily' &amp;&amp; metric === 'login_days' &amp;&amp; vi === 1) return; 
+        var big = vi === 1;
+        pool.push({
+          id: kind + '_' + metric + '_' + target,
+          name: m.label + (big ? 'をたくさん達成！' : 'に挑戦！'),
+          desc: missionDesc(metric, target),
+          target: target,
+          metric: metric,
+          reward: kind === 'daily'
+            ? { coin: big ? 600 : 250, gem: big ? 3 : 1 }
+            : { coin: big ? 3000 : 1500, gem: big ? 15 : 8 }
+        });
+      });
+    });
+    
+    var extra = kind === 'daily' ? [
+      ['placements', 120], ['lines', 20], ['allclear', 3], ['score_total', 15000],
+      ['cpu_wins', 5], ['stage_clears', 8], ['coins_earned', 3000], ['damage_dealt', 300]
+    ] : [
+      ['placements', 1500], ['lines', 200], ['allclear', 20], ['score_total', 150000],
+      ['cpu_wins', 30], ['online_wins', 20], ['stage_clears', 60], ['gacha_pulls', 50]
+    ];
+    extra.forEach(function (e) {
+      var metric = e[0], target = e[1], m = METRICS[metric];
+      pool.push({
+        id: kind + '_' + metric + '_' + target,
+        name: m.label + 'の大挑戦！',
+        desc: missionDesc(metric, target),
+        target: target,
+        metric: metric,
+        reward: kind === 'daily' ? { coin: 1000, gem: 5 } : { coin: 6000, gem: 30 }
+      });
+    });
+    return pool;
+  }
+  var DAILY_MISSIONS = buildMissionPool('daily');   
+  var WEEKLY_MISSIONS = buildMissionPool('weekly'); 
+  var MISSIONS = {
+    daily: DAILY_MISSIONS,
+    weekly: WEEKLY_MISSIONS,
+    dailyCount: 5,
+    weeklyCount: 15,
+    weeklyResetWeekday: 1 
+  };
+
+  var ACH_TIER_NAMES = ['入門', '初級', '中級', '上級', '熟練', '達人', '名人', '王者', '覇者', '伝説', '神話', '宇宙級', '神'];
+  var ACHIEVEMENTS = [];
+  METRIC_KEYS.forEach(function (metric) {
+    var m = METRICS[metric];
+    m.ach.forEach(function (target, ti) {
+      ACHIEVEMENTS.push({
+        id: 'ach_' + metric + '_' + (ti + 1),
+        name: m.label + '・' + ACH_TIER_NAMES[ti],
+        desc: missionDesc(metric, target),
+        target: target,
+        metric: metric,
+        tier: ti + 1,
+        reward: {
+          coin: 100 * (ti + 1) * (ti + 1),
+          gem: ti &lt; 4 ? 0 : (ti - 3) * 5
+        }
+      });
+    });
+  }); 
+
+  
+  
+  
+  
+  var GUARANTEED_SLOT = { N: 0, R: 0, SR: 90, SSR: 9, UR: 1 };
+  function pickup(list) { return list.map(function (p) { return { kind: p[0], id: p[1] }; }); }
+  function banner(o) {
+    o.pity = 50;
+    o.guaranteedSlotRates = o.guaranteedSlotRates || GUARANTEED_SLOT;
+    o.pickupIds = o.pickup.map(function (p) { return p.id; });
+    if (o.costType === 'single') {
+      o.cost10 = { coin: (o.cost.coin || 0) * 10, gem: (o.cost.gem || 0) * 10 };
+    } else {
+      o.cost10 = o.cost;
+    }
+    return o;
+  }
+  
+  function gachaRatesForLevel(level) {
+    var lv = Math.max(1, Math.min(100, level || 1));
+    var t = Math.min(1, (lv - 1) / 49); 
+    var ur = Math.round((0.5 + t * 2.5) * 10) / 10;
+    var ssr = Math.round((3 + t * 7) * 10) / 10;
+    var sr = Math.round((14.5 + t * 13.5) * 10) / 10;
+    var r = Math.round((38 - t * 3) * 10) / 10;
+    var n = Math.round((100 - ur - ssr - sr - r) * 10) / 10;
+    return { N: n, R: r, SR: sr, SSR: ssr, UR: ur };
+  }
+  var GACHA_BANNERS = [
+    banner({
+      id: 'gacha_daily', name: 'デイリーガチャ', icon: 'sun',
+      desc: '毎日1回だけ引けるお得な10連！SR以上1個確定、URは出ないけどSSRは出るよ。',
+      availability: { type: 'always' }, costType: 'ten', pulls: 10, cost: { coin: 300, gem: 0 },
+      rates: { N: 45, R: 38, SR: 14, SSR: 3, UR: 0 },
+      guaranteedSlotRates: { N: 0, R: 0, SR: 91, SSR: 9, UR: 0 },
+      pickup: pickup([['skin', 'skin_candy'], ['skin', 'skin_soda'], ['skin', 'skin_sunset']])
+    }),
+    banner({
+      id: 'gacha_weekly', name: 'ウィークリーガチャ', icon: 'calendar',
+      desc: '週に1回だけ引ける特別な10連！SR以上1個確定で、デイリーより豪華だよ。',
+      availability: { type: 'always' }, costType: 'ten', pulls: 10, cost: { coin: 0, gem: 60 },
+      rates: { N: 45, R: 38, SR: 14, SSR: 0, UR: 3 },
+      pickup: pickup([['skin', 'skin_sakura'], ['skin', 'skin_cat'], ['skin', 'skin_panda']])
+    }),
+    banner({
+      id: 'gacha_weekend', name: '土日限定ガチャ', icon: 'gift',
+      desc: '土日だけ開催！週末はガチャ日和。10連でSR以上1個確定だよ。',
+      availability: { type: 'weekend', weekdays: [0, 6] }, costType: 'ten', pulls: 10, cost: { coin: 700, gem: 0 },
+      rates: { N: 35, R: 40, SR: 19, SSR: 6, UR: 0 },
+      pickup: pickup([['skin', 'skin_rainbow'], ['skin', 'skin_sunset'], ['skin', 'skin_ocean']])
+    }),
+    banner({
+      id: 'gacha_holiday', name: '祝日限定ガチャ', icon: 'flag',
+      desc: '祝日だけの特別ガチャ。URも出る！10連でSR以上1個確定だよ。',
+      availability: { type: 'holiday' }, costType: 'ten', pulls: 10, cost: { coin: 0, gem: 80 },
+      rates: { N: 30, R: 38, SR: 22, SSR: 8, UR: 2 },
+      pickup: pickup([['skin', 'skin_gold'], ['skin', 'skin_angel'], ['skin', 'skin_pirate']])
+    }),
+    banner({
+      id: 'gacha_seasonal', name: '冬の雪ガチャ', icon: 'snow',
+      desc: '冬だけの雪景色ピックアップ！UR1.5%、10連でSR以上1個確定だよ。',
+      availability: { type: 'season', seasons: ['spring', 'summer', 'autumn', 'winter'] },
+      costType: 'ten', pulls: 10, cost: { coin: 0, gem: 80 },
+      rates: { N: 42, R: 38, SR: 12, SSR: 6.5, UR: 1.5 },
+      pickup: pickup([['skin', 'skin_gacha_aurora'], ['skin', 'skin_crystal'], ['skin', 'skin_phoenix']])
+    }),
+    banner({
+      id: 'gacha_standard', name: '通常ガチャ', icon: 'dice',
+      desc: 'いつでも引ける基本のガチャ。10連はSR以上1個確定だよ！',
+      availability: { type: 'always' }, costType: 'single', cost: { coin: 100, gem: 0 },
+      rates: { N: 55, R: 32, SR: 10, SSR: 2.5, UR: 0.5 },
+      pickup: pickup([['skin', 'skin_dragon'], ['skin', 'skin_wizard'], ['skin', 'skin_ninja']])
+    }),
+    banner({
+      id: 'gacha_high_rarity', name: '高レアガチャ', icon: 'gem',
+      desc: 'SR以上が出やすい高レア特化ガチャ。UR3%！10連はSR以上1個確定だよ。',
+      availability: { type: 'always' }, costType: 'single', cost: { coin: 0, gem: 10 },
+      rates: { N: 10, R: 35, SR: 38, SSR: 14, UR: 3 },
+      pickup: pickup([['skin', 'skin_crystal'], ['skin', 'skin_gacha_god'], ['skin', 'skin_rainbow']])
+    }),
+    banner({
+      id: 'gacha_ur3', name: 'UR3つ確定ガチャ', icon: 'crown',
+      desc: '10連でURが3つ確定！コイン3000＋ジェム100。',
+      availability: { type: 'always' }, costType: 'ten', pulls: 10, guaranteedUR: 3,
+      cost: { coin: 3000, gem: 100 },
+      rates: { N: 20, R: 35, SR: 30, SSR: 12, UR: 3 },
+      pickup: pickup([['skin', 'skin_cosmos'], ['skin', 'skin_gacha_star'], ['skin', 'skin_gacha_aurora']])
+    }),
+    banner({
+      id: 'gacha_daily_mission', name: 'デイリーミッション全クリアガチャ', icon: 'check',
+      desc: 'デイリーミッションを全部クリアすると、無料で10連が引けるごほうびガチャ！',
+      availability: { type: 'mission', condition: 'daily_missions_cleared' },
+      costType: 'free', pulls: 10, cost: { coin: 0, gem: 0 }, free: true,
+      rates: { N: 35, R: 40, SR: 19, SSR: 6, UR: 0 },
+      pickup: pickup([['skin', 'skin_cat'], ['skin', 'skin_panda'], ['skin', 'skin_robot']])
+    }),
+    banner({
+      id: 'gacha_weekly_mission', name: 'ウィークリーミッション全クリアガチャ', icon: 'medal',
+      desc: 'ウィークリーミッションを全部クリアすると、無料で10連が引けるごほうびガチャ！',
+      availability: { type: 'mission', condition: 'weekly_missions_cleared' },
+      costType: 'free', pulls: 10, cost: { coin: 0, gem: 0 }, free: true,
+      rates: { N: 25, R: 38, SR: 26, SSR: 11, UR: 0 },
+      pickup: pickup([['skin', 'skin_galaxy'], ['skin', 'skin_demon'], ['skin', 'skin_phoenix']])
+    }),
+    banner({
+      id: 'gacha_level', name: 'レベルガチャ', icon: 'chart',
+      desc: 'キミのレベルに合わせてレア率が上がるガチャ！レベルが上がるほど豪華になるよ。',
+      availability: { type: 'always' }, costType: 'single', cost: { coin: 100, gem: 0 },
+      rates: gachaRatesForLevel(1),
+      ratesForLevel: gachaRatesForLevel,
+      pickup: pickup([['skin', 'skin_phoenix'], ['skin', 'skin_galaxy'], ['skin', 'skin_gacha_god']])
+    })
+  ];
+
+  
+  
+  var SEASONAL_PRESET = {
+    spring: {
+      name: '春の桜ガチャ', icon: 'flower', label: '春', kicker: '春の桜ピックアップ開催中',
+      desc: '春だけの桜ピックアップ！UR1.5%、10連でSR以上1個確定だよ。',
+      pickup: [['skin', 'skin_sakura'], ['skin', 'skin_candy'], ['skin', 'skin_angel']]
+    },
+    summer: {
+      name: '夏の海ガチャ', icon: 'beach', label: '夏', kicker: '夏の海ピックアップ開催中',
+      desc: '夏だけの海ピックアップ！UR1.5%、10連でSR以上1個確定だよ。',
+      pickup: [['skin', 'skin_ocean'], ['skin', 'skin_rainbow'], ['skin', 'skin_soda']]
+    },
+    autumn: {
+      name: '秋の森ガチャ', icon: 'leaf', label: '秋', kicker: '秋の森ピックアップ開催中',
+      desc: '秋だけの森ピックアップ！UR1.5%、10連でSR以上1個確定だよ。',
+      pickup: [['skin', 'skin_forest'], ['skin', 'skin_sunset'], ['skin', 'skin_dragon']]
+    },
+    winter: {
+      name: '冬の雪ガチャ', icon: 'snow', label: '冬', kicker: '冬の雪景色ピックアップ開催中',
+      desc: '冬だけの雪景色ピックアップ！UR1.5%、10連でSR以上1個確定だよ。',
+      pickup: [['skin', 'skin_gacha_aurora'], ['skin', 'skin_crystal'], ['skin', 'skin_phoenix']]
+    }
+  };
+  var SEASONAL_ORDER = ['spring', 'summer', 'autumn', 'winter'];
+  function applySeasonalSeason(season) {
+    var key = SEASONAL_PRESET[season] ? season : 'winter';
+    var p = SEASONAL_PRESET[key];
+    GACHA_BANNERS.forEach(function (b) {
+      if (b.id !== 'gacha_seasonal') return;
+      b.season = key;
+      b.name = p.name; b.icon = p.icon; b.desc = p.desc; b.kicker = p.kicker;
+      b.pickup = pickup(p.pickup);
+      b.pickupIds = b.pickup.map(function (x) { return x.id; });
+    });
+    return key;
+  }
+  applySeasonalSeason(seasonForDate(new Date()));
+
+  
+  
+  var HOLIDAYS_JP = [
+    { month: 1, day: 1, name: '元日', type: 'fixed' },
+    { month: 1, week: 2, weekday: 1, name: '成人の日', type: 'happyMonday' },
+    { month: 2, day: 11, name: '建国記念の日', type: 'fixed' },
+    { month: 2, day: 23, name: '天皇誕生日', type: 'fixed' },
+    { month: 3, day: 20, name: '春分の日', type: 'approx' },
+    { month: 4, day: 29, name: '昭和の日', type: 'fixed' },
+    { month: 5, day: 3, name: '憲法記念日', type: 'fixed' },
+    { month: 5, day: 4, name: 'みどりの日', type: 'fixed' },
+    { month: 5, day: 5, name: 'こどもの日', type: 'fixed' },
+    { month: 7, week: 3, weekday: 1, name: '海の日', type: 'happyMonday' },
+    { month: 8, day: 11, name: '山の日', type: 'fixed' },
+    { month: 9, week: 3, weekday: 1, name: '敬老の日', type: 'happyMonday' },
+    { month: 9, day: 23, name: '秋分の日', type: 'approx' },
+    { month: 10, week: 2, weekday: 1, name: 'スポーツの日', type: 'happyMonday' },
+    { month: 11, day: 3, name: '文化の日', type: 'fixed' },
+    { month: 11, day: 23, name: '勤労感謝の日', type: 'fixed' }
+  ];
+  function holidayForDate(date) {
+    var d = date instanceof Date ? date : new Date(date);
+    var month = d.getMonth() + 1, day = d.getDate(), weekday = d.getDay();
+    var weekOfMonth = Math.floor((day - 1) / 7) + 1;
+    for (var i = 0; i &lt; HOLIDAYS_JP.length; i++) {
+      var h = HOLIDAYS_JP[i];
+      if (h.month !== month) continue;
+      if (h.type === 'happyMonday') {
+        if (weekday === h.weekday &amp;&amp; weekOfMonth === h.week) return h;
+      } else if (h.day === day) return h;
+    }
+    return null;
+  }
+  function isHoliday(date) { return holidayForDate(date) !== null; }
+  function seasonForDate(date) {
+    var d = date instanceof Date ? date : new Date(date);
+    var m = d.getMonth() + 1;
+    if (m &gt;= 3 &amp;&amp; m &lt;= 5) return 'spring';
+    if (m &gt;= 6 &amp;&amp; m &lt;= 8) return 'summer';
+    if (m &gt;= 9 &amp;&amp; m &lt;= 11) return 'autumn';
+    return 'winter';
+  }
+  var SEASON_NAMES = { spring: '春', summer: '夏', autumn: '秋', winter: '冬' };
+
+  
+  
+  
+  
+  var EVENTS = [
+    { id: 'event_monday_coin', name: '月曜コインデー', icon: 'coin', type: 'weekday', weekday: 1,
+      desc: '月曜日はコイン獲得2倍で週の始まりを元気に！',
+      effects: { scoreMultiplier: 1, coinMultiplier: 2, gachaDiscount: 0, gemGift: 0 } },
+    { id: 'event_tuesday_gem', name: '火曜ジェムデー', icon: 'gem', type: 'weekday', weekday: 2,
+      desc: '火曜日はジェム1個プレゼント＆スコア1.2倍！',
+      effects: { scoreMultiplier: 1.2, coinMultiplier: 1.1, gachaDiscount: 0, gemGift: 1 } },
+    { id: 'event_wednesday_gacha', name: '水曜ガチャデー', icon: 'dice', type: 'weekday', weekday: 3,
+      desc: '水曜日はガチャ20%オフ！',
+      effects: { scoreMultiplier: 1, coinMultiplier: 1.1, gachaDiscount: 0.20, gemGift: 0 } },
+    { id: 'event_thursday_item', name: '木曜アイテムデー', icon: 'sparkle', type: 'weekday', weekday: 4,
+      desc: '木曜日はジェム1個プレゼント＆コイン1.3倍！',
+      effects: { scoreMultiplier: 1.1, coinMultiplier: 1.3, gachaDiscount: 0, gemGift: 1 } },
+    { id: 'event_friday_score', name: '金曜スコアデー', icon: 'flame', type: 'weekday', weekday: 5,
+      desc: '金曜日はスコア1.5倍！',
+      effects: { scoreMultiplier: 1.5, coinMultiplier: 1, gachaDiscount: 0, gemGift: 0 } },
+    { id: 'event_saturday', name: '土曜コイン祭り', icon: 'gift', type: 'weekday', weekday: 6,
+      desc: '土曜はコイン1.5倍！土日限定ガチャも開催中だよ。',
+      effects: { scoreMultiplier: 1.2, coinMultiplier: 1.5, gachaDiscount: 0, gemGift: 0 } },
+    { id: 'event_sunday_gacha', name: '日曜ガチャ祭り', icon: 'dice', type: 'weekday', weekday: 0,
+      desc: 'ガチャ30%OFF・ジェム5個プレゼント！',
+      effects: { scoreMultiplier: 1.2, coinMultiplier: 1.2, gachaDiscount: 0.30, gemGift: 5 } },
+    { id: 'event_holiday', name: '祝日イベント', icon: 'flag', type: 'holiday',
+      desc: '祝日はスコア1.5倍＆ガチャ10%オフ！',
+      effects: { scoreMultiplier: 1.5, coinMultiplier: 1.2, gachaDiscount: 0.10, gemGift: 0 } },
+    { id: 'event_spring', name: '春イベント', icon: 'flower', type: 'season', season: 'spring',
+      desc: '春はスコア1.2倍＆コイン1.1倍！',
+      effects: { scoreMultiplier: 1.2, coinMultiplier: 1.1, gachaDiscount: 0, gemGift: 0 } },
+    { id: 'event_summer', name: '夏イベント', icon: 'flower', type: 'season', season: 'summer',
+      desc: '夏はコイン1.3倍＆スコア1.2倍！',
+      effects: { scoreMultiplier: 1.2, coinMultiplier: 1.3, gachaDiscount: 0, gemGift: 0 } },
+    { id: 'event_autumn', name: '秋イベント', icon: 'leaf', type: 'season', season: 'autumn',
+      desc: '秋はスコア1.2倍＆コイン1.1倍！',
+      effects: { scoreMultiplier: 1.2, coinMultiplier: 1.1, gachaDiscount: 0, gemGift: 0 } },
+    { id: 'event_winter', name: '冬イベント', icon: 'snow', type: 'season', season: 'winter',
+      desc: '冬はコイン1.2倍＆ジェム1個プレゼント！',
+      effects: { scoreMultiplier: 1.2, coinMultiplier: 1.2, gachaDiscount: 0, gemGift: 1 } },
+    { id: 'event_new_year', name: 'お正月イベント', icon: 'tree', type: 'dateRange', from: [1, 1], to: [1, 3],
+      desc: 'お正月はスコア2倍＆ガチャ30%オフ！',
+      effects: { scoreMultiplier: 2, coinMultiplier: 1.5, gachaDiscount: 0.30, gemGift: 3 } },
+    { id: 'event_valentine', name: 'バレンタインイベント', icon: 'candy', type: 'dateRange', from: [2, 13], to: [2, 14],
+      desc: 'バレンタインはコイン1.5倍＆ガチャ10%オフ！',
+      effects: { scoreMultiplier: 1.3, coinMultiplier: 1.5, gachaDiscount: 0.10, gemGift: 3 } },
+    { id: 'event_golden_week', name: 'ゴールデンウィーク', icon: 'sparkle', type: 'dateRange', from: [4, 29], to: [5, 5],
+      desc: 'GWはスコア1.5倍・コイン1.5倍・ガチャ15%オフ！',
+      effects: { scoreMultiplier: 1.5, coinMultiplier: 1.5, gachaDiscount: 0.15, gemGift: 0 } },
+    { id: 'event_halloween', name: 'ハロウィンイベント', icon: 'ghost', type: 'dateRange', from: [10, 30], to: [10, 31],
+      desc: 'ハロウィンはコイン1.5倍＆ジェム3個プレゼント！',
+      effects: { scoreMultiplier: 1.3, coinMultiplier: 1.5, gachaDiscount: 0.10, gemGift: 3 } },
+    { id: 'event_christmas', name: 'クリスマスイベント', icon: 'tree', type: 'dateRange', from: [12, 24], to: [12, 25],
+      desc: 'クリスマスはスコア1.5倍＆ガチャ20%オフ！',
+      effects: { scoreMultiplier: 1.5, coinMultiplier: 1.5, gachaDiscount: 0.20, gemGift: 3 } },
+    { id: 'event_new_years_eve', name: '大晦日イベント', icon: 'effect', type: 'dateRange', from: [12, 31], to: [12, 31],
+      desc: '大晦日はスコア2倍で年越し！',
+      effects: { scoreMultiplier: 2, coinMultiplier: 1.5, gachaDiscount: 0.10, gemGift: 0 } }
+  ];
+  function inDateRange(d, from, to) {
+    var v = (d.getMonth() + 1) * 100 + d.getDate();
+    var a = from[0] * 100 + from[1], b = to[0] * 100 + to[1];
+    return a &lt;= b ? (v &gt;= a &amp;&amp; v &lt;= b) : (v &gt;= a || v &lt;= b);
+  }
+  
+  function eventForDate(date) {
+    var d = date instanceof Date ? date : new Date(date);
+    if (isNaN(d.getTime())) d = new Date();
+    var weekday = d.getDay();
+    var season = seasonForDate(d);
+    var holiday = holidayForDate(d);
+    return EVENTS.filter(function (ev) {
+      switch (ev.type) {
+        case 'holiday': return holiday !== null;
+        case 'weekend': return weekday === 0 || weekday === 6;
+        case 'weekday': return weekday === ev.weekday;
+        case 'season': return season === ev.season;
+        case 'dateRange': return inDateRange(d, ev.from, ev.to);
+        default: return false;
+      }
+    }).map(function (ev) {
+      var copy = {};
+      for (var k in ev) copy[k] = ev[k];
+      if (ev.type === 'holiday' &amp;&amp; holiday) copy.holidayName = holiday.name;
+      return copy;
+    });
+  }
+  
+  function eventSummaryForDate(date) {
+    var active = eventForDate(date);
+    var summary = {
+      events: active, scoreMultiplier: 1, coinMultiplier: 1,
+      gachaDiscount: 0, gemGift: 0, freeSkinIds: [], isHoliday: isHoliday(date),
+      holiday: holidayForDate(date), season: seasonForDate(date)
+    };
+    active.forEach(function (ev) {
+      var e = ev.effects || {};
+      if (e.scoreMultiplier &gt; summary.scoreMultiplier) summary.scoreMultiplier = e.scoreMultiplier;
+      if (e.coinMultiplier &gt; summary.coinMultiplier) summary.coinMultiplier = e.coinMultiplier;
+      if (e.gachaDiscount &gt; summary.gachaDiscount) summary.gachaDiscount = e.gachaDiscount;
+      if (e.gemGift &gt; summary.gemGift) summary.gemGift = e.gemGift;
+    });
+    return summary;
+  }
+  
+  
+  function bannerGroup(banner, date, context) {
+    var d = date instanceof Date ? date : new Date(date || Date.now());
+    var ctx = context || {};
+    var a = banner.availability || { type: 'always' };
+    if (ctx.claimedBannerIds &amp;&amp; ctx.claimedBannerIds.indexOf(banner.id) &gt;= 0) return 'finished';
+    switch (a.type) {
+      case 'always': return 'anytime';
+      case 'season': return 'limited';
+      case 'weekend': return (d.getDay() === 0 || d.getDay() === 6) ? 'limited' : 'waiting';
+      case 'holiday': return isHoliday(d) ? 'limited' : 'waiting';
+      case 'mission':
+        if (a.condition === 'daily_missions_cleared') return ctx.dailyMissionsCleared ? 'limited' : 'waiting';
+        if (a.condition === 'weekly_missions_cleared') return ctx.weeklyMissionsCleared ? 'limited' : 'waiting';
+        return 'waiting';
+      default: return 'anytime';
+    }
+  }
+  function isBannerAvailable(banner, date, context) {
+    var g = bannerGroup(banner, date, context);
+    return g === 'anytime' || g === 'limited';
+  }
+
+  
+  var DEFAULT_EQUIPMENT = {
+    skin: 'skin_classic', background: 'bg_classic_blue', title: 'title_beginner',
+    font: 'font_mplus_rounded', bgm: 'bgm_pop', sfx: 'sfx_gun',
+    icon: 'icon_block_classic', frame: 'frame_simple', nameplate: 'plate_simple',
+    effect: 'effect_sparkle', boardframe: 'boardframe_classic'
+  };
+
+  var SHAPE_BY_ID = {};
+  SHAPES.forEach(function (s) { SHAPE_BY_ID[s.id] = s; });
+
+  window.BB_DATA = {
+    VERSION: 1,
+    SHAPES: SHAPES, SHAPE_BY_ID: SHAPE_BY_ID,
+    COLORS: COLORS, COLOR_NAMES: COLOR_NAMES,
+    RARITIES: RARITIES, RARITY_ORDER: RARITY_ORDER, RARITY_LABELS: RARITY_LABELS,
+    RARITY_COLORS: RARITY_COLORS, RARITY_WEIGHTS: RARITY_WEIGHTS, rarityWeights: RARITY_WEIGHTS,
+    SKINS: SKINS, BACKGROUNDS: BACKGROUNDS, TITLES: TITLES, FONTS: FONTS,
+    SKIN_FX: SKIN_FX, skinFxOf: skinFxOf,
+    BGMS: BGMS, SFXS: SFXS, ICONS: ICONS, FRAMES: FRAMES, NAMEPLATES: NAMEPLATES,
+    EFFECTS: EFFECTS, BOARDFRAMES: BOARDFRAMES, ITEMS: ITEMS,
+    CATALOGS: CATALOGS, CATALOG_BY_KIND: CATALOG_BY_KIND,
+    itemById: itemById, getItem: itemById, findItem: itemById, findItemAnywhere: findItemAnywhere,
+    SETS: SETS,
+    CPU_CHARS: CPU_CHARS, CPU_TIERS: CPU_TIERS,
+    STAGES: STAGES, WORLDS: WORLDS, WORLD_NAMES: WORLD_NAMES,
+    MISSIONS: MISSIONS, DAILY_MISSIONS: DAILY_MISSIONS, WEEKLY_MISSIONS: WEEKLY_MISSIONS,
+    ACHIEVEMENTS: ACHIEVEMENTS, METRICS: METRICS, METRIC_KEYS: METRIC_KEYS,
+    GACHA_BANNERS: GACHA_BANNERS, GUARANTEED_SLOT_RATES: GUARANTEED_SLOT,
+    gachaRatesForLevel: gachaRatesForLevel, ratesForLevel: gachaRatesForLevel,
+    bannerGroup: bannerGroup, isBannerAvailable: isBannerAvailable,
+    EVENTS: EVENTS,
+    HOLIDAYS_JP: HOLIDAYS_JP,
+    eventForDate: eventForDate, activeEvents: eventForDate,
+    eventSummaryForDate: eventSummaryForDate,
+    holidayForDate: holidayForDate, isHoliday: isHoliday,
+    seasonForDate: seasonForDate, SEASON_NAMES: SEASON_NAMES,
+    SEASONAL_PRESET: SEASONAL_PRESET, SEASONAL_ORDER: SEASONAL_ORDER,
+    applySeasonalSeason: applySeasonalSeason,
+    DEFAULT_EQUIPMENT: DEFAULT_EQUIPMENT
+  };
+})();
+&lt;/script&gt;
+&lt;script&gt;
+/* ===== audio.js ===== */
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+(function (global) {
+  'use strict';
+
+  
+  
+  
+
+  var ctx = null;
+  var masterGain = null;
+  var sfxGain = null;
+  var bgmGain = null;
+  var noiseBuffer = null;
+
+  var volume = 0.9;          
+  var bgmEnabled = true;     
+  var sfxEnabled = true;
+  var vibrationEnabled = true;
+  var sfxPack = 'default';
+  var bgmPack = 'default';
+  var previewBgmPack = null; 
+
+  var currentScene = null;   
+  var bgmTimer = null;
+  var bgmStep = 0;
+  var bgmNextTime = 0;
+  var pendingScene = null;   
+
+  
+  
+  
+
+  function init() {
+    if (ctx) {
+      if (ctx.state === 'suspended' &amp;&amp; ctx.resume) ctx.resume();
+      return ctx;
+    }
+    var AC = global.AudioContext || global.webkitAudioContext;
+    if (!AC) return null;
+    ctx = new AC();
+
+    
+    var comp = ctx.createDynamicsCompressor();
+    comp.threshold.value = -14;
+    comp.knee.value = 22;
+    comp.ratio.value = 10;
+    comp.attack.value = 0.002;
+    comp.release.value = 0.16;
+    masterGain = ctx.createGain();
+    masterGain.gain.value = volume;
+    masterGain.connect(comp);
+    comp.connect(ctx.destination);
+
+    sfxGain = ctx.createGain();
+    sfxGain.gain.value = 1.0;
+    sfxGain.connect(masterGain);
+
+    bgmGain = ctx.createGain();
+    bgmGain.gain.value = 0.5;
+    bgmGain.connect(masterGain);
+
+    
+    var len = ctx.sampleRate;
+    noiseBuffer = ctx.createBuffer(1, len, ctx.sampleRate);
+    var data = noiseBuffer.getChannelData(0);
+    for (var i = 0; i &lt; len; i++) data[i] = Math.random() * 2 - 1;
+
+    if (ctx.state === 'suspended' &amp;&amp; ctx.resume) ctx.resume();
+    if (bgmEnabled &amp;&amp; currentScene) startSequencer();
+    return ctx;
+  }
+
+  function ensure() {
+    if (!ctx) return null;
+    if (ctx.state === 'suspended' &amp;&amp; ctx.resume) ctx.resume();
+    return ctx;
+  }
+
+  
+
+  var resumeHooked = false;
+  function resumeAudio() {
+    if (!ctx) return Promise.resolve(false);
+    var p = (ctx.state === 'suspended' &amp;&amp; ctx.resume) ? ctx.resume() : null;
+    return Promise.resolve(p).then(function () {
+      if (bgmEnabled &amp;&amp; currentScene &amp;&amp; !bgmTimer) startSequencer();
+      return true;
+    }, function () { return false; });
+  }
+  function isBgmPlaying() { return !!bgmTimer; }
+
+  function now() { return ctx ? ctx.currentTime : 0; }
+
+  
+  
+  
+
+  function setVolume(v) {
+    if (typeof v !== 'number' || isNaN(v)) return;
+    if (v &gt; 1 &amp;&amp; v &lt;= 100) v = v / 100; 
+    volume = Math.max(0, Math.min(1, v));
+    if (masterGain) {
+      masterGain.gain.setTargetAtTime(volume, now(), 0.02);
+    }
+  }
+
+  function getVolume() { return volume; }
+
+  function setSfxEnabled(on) { sfxEnabled = !!on; }
+
+  function setBgmEnabled(on) {
+    bgmEnabled = !!on;
+    if (!bgmEnabled) {
+      stopSequencer();
+    } else if (ctx &amp;&amp; currentScene) {
+      if (ctx.state === 'suspended' &amp;&amp; ctx.resume) { try { ctx.resume(); } catch (e) {  } }
+      startSequencer();
+    }
+  }
+
+  function isBgmEnabled() { return bgmEnabled; }
+
+  function setSfxPack(id) { sfxPack = id || 'default'; }
+  function getSfxPack() { return sfxPack; }
+
+  function setBgmPack(id) {
+    bgmPack = id || 'default';
+    previewBgmPack = null;
+    restartBgmNow();
+  }
+  function restartBgmNow() {
+    if (!ctx || !bgmTimer || !currentScene) return;
+    bgmStep = 0;
+    bgmNextTime = ctx.currentTime + 0.03;
+    sequencerTick();
+  }
+  function getBgmPack() { return bgmPack; }
+
+  function setVibrationEnabled(on) { vibrationEnabled = !!on; }
+
+  function vibrate(pattern) {
+    if (!vibrationEnabled) return false;
+    try {
+      if (global.navigator &amp;&amp; typeof global.navigator.vibrate === 'function') {
+        return !!global.navigator.vibrate(pattern);
+      }
+    } catch (e) {  }
+    return false;
+  }
+
+  
+  
+  
+
+  function hashId(id) {
+    var s = String(id || 'default');
+    var h = 2166136261;
+    for (var i = 0; i &lt; s.length; i++) {
+      h ^= s.charCodeAt(i);
+      h = Math.imul(h, 16777619);
+    }
+    return (h &gt;&gt;&gt; 0) / 4294967296; 
+  }
+
+  
+  function sfxCharacter(id) {
+    var s = String(id || 'default').toLowerCase();
+    var h = hashId(s);
+    var ch = {
+      pitch: 0.85 + h * 0.4,
+      bright: 0.8 + ((h * 7) % 1) * 0.6,
+      decay: 0.85 + ((h * 13) % 1) * 0.4,
+      wave: 'sine',
+      soft: false
+    };
+    if (/cute|kawaii|pop|bubble|poyon|ぷに|ぽよん|かわいい|泡|awa/.test(s)) {
+      ch.pitch = 1.35; ch.bright = 0.7; ch.decay = 0.75; ch.soft = true;
+    } else if (/retro|8bit|chip|game|レトロ/.test(s)) {
+      ch.pitch = 1.15; ch.wave = 'square'; ch.decay = 0.8;
+    } else if (/laser|beam|sf|future|robot|space|レーザー|mecha|メカ/.test(s)) {
+      ch.pitch = 1.5; ch.wave = 'sawtooth'; ch.bright = 1.3;
+    } else if (/bell|chime|crystal|magic|piano|gacha_god|ベル|鈴/.test(s)) {
+      ch.pitch = 1.2; ch.decay = 1.5; ch.soft = true;
+    } else if (/thunder|雷|glass|ガラス|割れ/.test(s)) {
+      ch.pitch = 0.95; ch.bright = 1.35; ch.decay = 1.5;
+    } else if (/orchestra|オーケストラ|god|神/.test(s)) {
+      ch.pitch = 0.9; ch.wave = 'triangle'; ch.decay = 1.7; ch.soft = true;
+    } else if (/gun|shot|heavy|boom|explosion|銃|重|爆発/.test(s)) {
+      ch.pitch = 0.75; ch.bright = 0.85; ch.decay = 1.25;
+    } else if (/wood|taiko|daiko|drum|和|太鼓/.test(s)) {
+      ch.pitch = 0.8; ch.bright = 0.55; ch.decay = 0.9; ch.soft = true;
+    } else if (/coin|コイン/.test(s)) {
+      ch.pitch = 1.3; ch.bright = 1.25; ch.decay = 0.9;
+    } else if (/default|normal|standard|通常/.test(s)) {
+      ch.pitch = 1; ch.bright = 1; ch.decay = 1;
+    }
+    return ch;
+  }
+
+  
+  function bgmCharacter(id) {
+    var s = String(id || 'default').toLowerCase();
+    var h = hashId(s);
+    var waves = ['triangle', 'square', 'sine', 'sawtooth'];
+    var ch = {
+      tempo: 0.92 + h * 0.2,
+      transpose: Math.floor(((h * 11) % 1) * 5) - 2,
+      wave: waves[Math.floor(((h * 17) % 1) * waves.length)],
+      bassWave: 'triangle'
+    };
+    if (/cute|kawaii|pop|festival|かわいい|祭/.test(s)) {
+      ch.tempo = 1.08; ch.transpose = 3; ch.wave = 'square';
+    } else if (/retro|8bit|chip|レトロ/.test(s)) {
+      ch.wave = 'square'; ch.bassWave = 'square'; ch.tempo = 1.05;
+    } else if (/cyber|neon|電脳|サイバー/.test(s)) {
+      ch.tempo = 1.16; ch.transpose = -1; ch.wave = 'sawtooth'; ch.bassWave = 'square';
+    } else if (/edm|rave|techno|dance/.test(s)) {
+      ch.tempo = 1.2; ch.transpose = 2; ch.wave = 'square'; ch.bassWave = 'sawtooth';
+    } else if (/ambient|space|宇宙|drone/.test(s)) {
+      ch.tempo = 0.78; ch.transpose = -3; ch.wave = 'sine'; ch.bassWave = 'sine';
+    } else if (/battle|metal|heavy|戦|バトル/.test(s)) {
+      ch.tempo = 1.12; ch.transpose = -2; ch.wave = 'sawtooth'; ch.bassWave = 'sawtooth';
+    } else if (/funk|groove|hiphop/.test(s)) {
+      ch.tempo = 1.0; ch.transpose = -1; ch.wave = 'triangle'; ch.bassWave = 'square';
+    } else if (/tropical|summer|南国/.test(s)) {
+      ch.tempo = 1.06; ch.transpose = 2; ch.wave = 'triangle';
+    } else if (/dark|boss|heavy|ダーク/.test(s)) {
+      ch.tempo = 0.9; ch.transpose = -3; ch.wave = 'sawtooth'; ch.bassWave = 'sawtooth';
+    } else if (/chill|lofi|calm|cafe|jazz|piano|ゆったり/.test(s)) {
+      ch.tempo = 0.85; ch.wave = 'sine'; ch.transpose = -2;
+    } else if (/rock|dance|synth/.test(s)) {
+      ch.tempo = 1.12; ch.wave = 'sawtooth'; ch.transpose = 1;
+    } else if (/japanese|orchestra|gacha|和/.test(s)) {
+      ch.tempo = 1.0; ch.wave = 'triangle'; ch.transpose = 2;
+    } else if (/default|normal|standard|通常/.test(s)) {
+      ch.tempo = 1; ch.transpose = 0; ch.wave = 'triangle';
+    }
+    return ch;
+  }
+
+  
+  
+  
+
+  
+  function noiseBurst(t, opts) {
+    var src = ctx.createBufferSource();
+    src.buffer = noiseBuffer;
+    src.loop = true;
+    src.playbackRate.value = opts.rate || 1;
+    var filter = ctx.createBiquadFilter();
+    filter.type = opts.filterType || 'lowpass';
+    filter.frequency.setValueAtTime(opts.freq || 1200, t);
+    if (opts.freqEnd) {
+      filter.frequency.exponentialRampToValueAtTime(
+        Math.max(40, opts.freqEnd), t + opts.dur);
+    }
+    filter.Q.value = opts.q || 0.7;
+    var g = ctx.createGain();
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.exponentialRampToValueAtTime(Math.max(0.0002, opts.gain), t + (opts.attack || 0.002));
+    g.gain.exponentialRampToValueAtTime(0.0001, t + opts.dur);
+    src.connect(filter);
+    filter.connect(g);
+    g.connect(sfxGain);
+    src.start(t, Math.random() * 0.5);
+    src.stop(t + opts.dur + 0.05);
+  }
+
+  
+  function thump(t, opts) {
+    var osc = ctx.createOscillator();
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(opts.from || 150, t);
+    osc.frequency.exponentialRampToValueAtTime(opts.to || 42, t + opts.dur);
+    var g = ctx.createGain();
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.exponentialRampToValueAtTime(opts.gain, t + 0.004);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + opts.dur);
+    osc.connect(g);
+    g.connect(sfxGain);
+    osc.start(t);
+    osc.stop(t + opts.dur + 0.05);
+  }
+
+  
+  function tone(t, freq, dur, opts) {
+    opts = opts || {};
+    var osc = ctx.createOscillator();
+    osc.type = opts.wave || 'sine';
+    osc.frequency.setValueAtTime(freq, t);
+    if (opts.freqEnd) {
+      osc.frequency.exponentialRampToValueAtTime(opts.freqEnd, t + dur);
+    }
+    var g = ctx.createGain();
+    var peak = opts.gain || 0.18;
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.exponentialRampToValueAtTime(peak, t + (opts.attack || 0.005));
+    g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    var dest = sfxGain;
+    if (opts.lowpass) {
+      var f = ctx.createBiquadFilter();
+      f.type = 'lowpass';
+      f.frequency.value = opts.lowpass;
+      osc.connect(f);
+      f.connect(g);
+    } else {
+      osc.connect(g);
+    }
+    g.connect(dest);
+    osc.start(t);
+    osc.stop(t + dur + 0.05);
+  }
+
+  
+  function metalClick(t, freq, gain, ch) {
+    noiseBurst(t, {
+      filterType: 'bandpass', freq: freq * ch.bright, q: 6,
+      dur: 0.045 * ch.decay, gain: gain, attack: 0.001
+    });
+    tone(t, freq * 1.7 * ch.pitch, 0.05 * ch.decay, {
+      wave: 'square', gain: gain * 0.25, lowpass: 5200
+    });
+  }
+
+  
+
+
+
+
+  function gunshot(t, weight, ch, gainScale, pitchScale) {
+    var w = Math.max(0, Math.min(1, weight));
+    var ps = (typeof pitchScale === 'number' &amp;&amp; pitchScale &gt; 0) ? pitchScale : 1;
+    var gain = (gainScale || 1) * (ch.soft ? 0.75 : 1);
+    
+    noiseBurst(t, {
+      filterType: 'highpass',
+      freq: Math.min(9000, (2600 - w * 1400) * ch.bright * ps),
+      dur: (0.07 + w * 0.06) * ch.decay,
+      gain: 0.55 * gain, attack: 0.001, rate: 1.1 - w * 0.25
+    });
+    
+    noiseBurst(t, {
+      filterType: 'lowpass',
+      freq: Math.min(9000, (1500 - w * 800) * ch.bright * ch.pitch * ps),
+      freqEnd: 160 * ps,
+      dur: (0.18 + w * 0.30) * ch.decay,
+      gain: (0.65 + w * 0.3) * gain, attack: 0.002, rate: 0.9 - w * 0.2
+    });
+    
+    thump(t, {
+      from: (170 - w * 60) * ch.pitch * ps,
+      to: 40 * ps,
+      dur: (0.20 + w * 0.30) * ch.decay,
+      gain: (0.55 + w * 0.4) * gain
+    });
+    if (ch.wave !== 'sine') {
+      
+      tone(t, 720 * ch.pitch * ps, 0.12 * ch.decay, {
+        wave: ch.wave, freqEnd: 180 * ch.pitch * ps,
+        gain: 0.10 * gain, lowpass: 3600
+      });
+    }
+  }
+
+  
+  
+  
+
+  function ready() {
+    return sfxEnabled &amp;&amp; !!ensure();
+  }
+
+  
+  function grab() {
+    if (!ready()) return;
+    var ch = sfxCharacter(sfxPack);
+    var t = now();
+    noiseBurst(t, {
+      filterType: 'bandpass', freq: 900 * ch.bright, freqEnd: 2400 * ch.bright,
+      q: 2.5, dur: 0.07 * ch.decay, gain: 0.16, attack: 0.004
+    });
+    metalClick(t + 0.045, 2100, 0.30, ch);
+    metalClick(t + 0.095, 1500, 0.22, ch);
+  }
+
+  
+  function place(sizeCells) {
+    if (!ready()) return;
+    var ch = sfxCharacter(sfxPack);
+    var size = (typeof sizeCells === 'number' &amp;&amp; sizeCells &gt; 0) ? sizeCells : 3;
+    var weight = Math.max(0, Math.min(1, (size - 1) / 7)); 
+    gunshot(now(), weight, ch, 0.9);
+  }
+
+  
+  function clear(lines, combo) {
+    if (!ready()) return;
+    var ch = sfxCharacter(sfxPack);
+    var l = Math.max(1, lines | 0);
+    var c = Math.max(0, combo | 0);
+    var weight = Math.min(1, 0.45 + l * 0.16 + Math.min(c, 6) * 0.03);
+    
+    var semis = Math.min(12, c + Math.max(0, l - 1) * 2);
+    var ps = Math.pow(2, semis / 12);
+    var t = now();
+    gunshot(t, weight, ch, 1.05, ps);
+    if (l &gt;= 2) {
+      
+      tone(t + 0.02, 1560 * ch.pitch * ps, 0.22 * ch.decay, {
+        wave: 'triangle', gain: 0.07
+      });
+    }
+    if (c &gt;= 3) {
+      
+      var sparkle = [1046.5, 1318.5, 1568, 2093];
+      var n = Math.min(4, 1 + Math.floor(c / 3));
+      for (var i = 0; i &lt; n; i++) {
+        tone(t + 0.05 + i * 0.055, sparkle[i] * ch.pitch * ps, 0.18 * ch.decay, {
+          wave: ch.soft ? 'sine' : 'triangle', gain: 0.055
+        });
+      }
+    }
+  }
+
+  
+  function allClear() {
+    if (!ready()) return;
+    var ch = sfxCharacter(sfxPack);
+    var t = now();
+    gunshot(t, 1, ch, 1.15);
+    var notes = [880, 1174.7, 1568, 2093];
+    notes.forEach(function (f, i) {
+      tone(t + 0.06 + i * 0.07, f * ch.pitch, 0.34 * ch.decay, {
+        wave: ch.soft ? 'sine' : 'triangle', gain: 0.13
+      });
+    });
+  }
+
+  
+  function newTray() {
+    if (!ready()) return;
+    var ch = sfxCharacter(sfxPack);
+    var t = now();
+    metalClick(t, 1700, 0.26, ch);
+    noiseBurst(t + 0.05, {
+      filterType: 'bandpass', freq: 700 * ch.bright, freqEnd: 1600 * ch.bright,
+      q: 2, dur: 0.06 * ch.decay, gain: 0.13, attack: 0.003
+    });
+    metalClick(t + 0.12, 2300, 0.32, ch);
+  }
+
+  
+  function dryFire() {
+    if (!ready()) return;
+    var ch = sfxCharacter(sfxPack);
+    metalClick(now(), 2600, 0.20, ch);
+  }
+
+  
+  function gachaStar(rarity) {
+    if (!ready()) return;
+    var ch = sfxCharacter(sfxPack);
+    var rank = { N: 0, R: 1, SR: 2, SSR: 3, UR: 4 };
+    var r = (typeof rarity === 'number')
+      ? Math.max(0, Math.min(4, rarity | 0))
+      : (rank[String(rarity || 'N').toUpperCase()] || 0);
+    var t = now();
+    var base = 1046.5 * ch.pitch; 
+    var steps = [0, 4, 7, 12, 16, 19, 24];
+    var count = 2 + r; 
+    for (var i = 0; i &lt; count; i++) {
+      var semi = steps[Math.min(i, steps.length - 1)];
+      tone(t + i * 0.075, base * Math.pow(2, semi / 12), 0.4 * ch.decay, {
+        wave: 'triangle', gain: 0.11 + r * 0.015
+      });
+    }
+    if (r &gt;= 3) {
+      
+      thump(t, { from: 130, to: 45, dur: 0.4, gain: 0.5 });
+      for (var j = 0; j &lt; 5; j++) {
+        tone(t + 0.1 + j * 0.05, base * 2 * (1 + Math.random() * 0.5),
+          0.18, { wave: 'sine', gain: 0.05 });
+      }
+    }
+  }
+
+  
+  function buy() {
+    if (!ready()) return;
+    var ch = sfxCharacter(sfxPack);
+    var t = now();
+    tone(t, 1318.5 * ch.pitch, 0.10 * ch.decay, { wave: 'square', gain: 0.07, lowpass: 6000 });
+    tone(t + 0.07, 1975.5 * ch.pitch, 0.26 * ch.decay, { wave: 'square', gain: 0.07, lowpass: 6000 });
+  }
+
+  
+  function error() {
+    if (!ready()) return;
+    var ch = sfxCharacter(sfxPack);
+    var t = now();
+    tone(t, 196 * ch.pitch, 0.14, { wave: 'square', gain: 0.10, lowpass: 1400 });
+    tone(t + 0.13, 147 * ch.pitch, 0.20, { wave: 'square', gain: 0.10, lowpass: 1200 });
+  }
+
+  
+  function uiTap() {
+    if (!ready()) return;
+    var ch = sfxCharacter(sfxPack);
+    tone(now(), 840 * ch.pitch, 0.06 * ch.decay, {
+      wave: ch.wave === 'sine' ? 'triangle' : ch.wave,
+      freqEnd: 620 * ch.pitch, gain: 0.09
+    });
+  }
+
+  
+  function previewSfx(id) {
+    if (!ensure()) return;
+    var savedEnabled = sfxEnabled;
+    var savedPack = sfxPack;
+    sfxEnabled = true;
+    sfxPack = id || 'default';
+    place(4);
+    var ch = sfxCharacter(sfxPack);
+    gunshot(now() + 0.32, 0.75, ch, 1.0);
+    sfxPack = savedPack;
+    sfxEnabled = savedEnabled;
+  }
+
+  
+  
+  
+
+  
+  
+  function gachaBuild(totalMs) {
+    if (!ready()) return;
+    var ch = sfxCharacter(sfxPack);
+    var pitch = ch.pitch || 1;
+    var total = Math.max(4000, Number(totalMs) || 12000) / 1000;
+    var buildDur = total * 0.68;
+    var t0 = now() + 0.03;
+
+    
+    var osc = ctx.createOscillator();
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(58, t0);
+    osc.frequency.exponentialRampToValueAtTime(132, t0 + buildDur);
+    var og = ctx.createGain();
+    og.gain.setValueAtTime(0.0001, t0);
+    og.gain.exponentialRampToValueAtTime(0.085, t0 + buildDur * 0.75);
+    og.gain.exponentialRampToValueAtTime(0.0001, t0 + buildDur);
+    osc.connect(og);
+    og.connect(sfxGain);
+    osc.start(t0);
+    osc.stop(t0 + buildDur + 0.1);
+
+    
+    var seq = [0, 3, 5, 7, 10, 12, 15, 17, 19, 22, 24, 27];
+    var t = t0 + 0.10;
+    var iv = 0.24;
+    var i = 0;
+    while (t &lt; t0 + buildDur - 0.25 &amp;&amp; i &lt; 120) {
+      var semi = seq[Math.min(seq.length - 1, Math.floor(i / 2.2))];
+      tone(t, 523.25 * Math.pow(2, semi / 12) * pitch, Math.max(0.07, iv * 1.1), {
+        wave: 'triangle', gain: 0.035 + 0.02 * Math.min(1, i / 30)
+      });
+      t += iv;
+      iv = Math.max(0.06, iv * 0.945);
+      i++;
+    }
+
+    
+    var td = t0 + 0.55;
+    var div = 0.17;
+    while (td &lt; t0 + buildDur - 0.06) {
+      var amp = 0.05 + 0.16 * Math.min(1, (td - t0) / buildDur);
+      thump(td, { from: 190, to: 92, dur: 0.10, gain: amp });
+      noiseBurst(td, {
+        filterType: 'bandpass', freq: 1900 * (ch.bright || 1), q: 0.8,
+        dur: 0.05, gain: amp * 0.55, attack: 0.001
+      });
+      td += div;
+      div = Math.max(0.048, div * 0.955);
+    }
+
+    
+    tone(t0 + buildDur - 0.85, 240 * pitch, 0.85, {
+      wave: 'sawtooth', freqEnd: 1900 * pitch, gain: 0.09, lowpass: 4200
+    });
+  }
+
+  
+  function gachaBurst(rarity) {
+    if (!ready()) return;
+    var ch = sfxCharacter(sfxPack);
+    var rank = { N: 0, R: 1, SR: 2, SSR: 3, UR: 4 };
+    var r = (typeof rarity === 'number')
+      ? Math.max(0, Math.min(4, rarity | 0))
+      : (rank[String(rarity || 'N').toUpperCase()] || 0);
+    var t = now();
+    var base = 523.25 * (ch.pitch || 1);
+    noiseBurst(t, { filterType: 'lowpass', freq: 5200, freqEnd: 380, dur: 0.55, gain: 0.5, attack: 0.001, rate: 1.15 });
+    thump(t, { from: 140, to: 34, dur: 0.6, gain: 0.6 });
+    if (r &gt;= 2) thump(t + 0.02, { from: 90, to: 40, dur: 0.9, gain: 0.35 });
+
+    
+    var chord = r &gt;= 3 ? [0, 4, 7, 12, 16, 19, 24] : r === 2 ? [0, 4, 7, 12, 16] : [0, 7, 12];
+    chord.forEach(function (semi, i) {
+      tone(t + 0.04 + i * 0.075, base * Math.pow(2, semi / 12), 0.9, {
+        wave: 'triangle', gain: 0.10 + r * 0.012
+      });
+    });
+    
+    if (r &gt;= 2) {
+      var n = 6 + r * 2;
+      for (var j = 0; j &lt; n; j++) {
+        tone(t + 0.25 + j * 0.085, base * 2 * (1 + Math.random() * 0.6), 0.28, {
+          wave: 'sine', gain: 0.035
+        });
+      }
+    }
+    
+    if (r &gt;= 3) {
+      [0, 7, 12, 19].forEach(function (semi) {
+        tone(t + 0.55, base * Math.pow(2, semi / 12), 1.6, { wave: 'sine', gain: 0.06 });
+      });
+      thump(t + 0.55, { from: 80, to: 40, dur: 1.2, gain: 0.3 });
+    }
+  }
+
+  
+  function gachaCardFlip(index) {
+    if (!ready()) return;
+    var ch = sfxCharacter(sfxPack);
+    var i = Math.max(0, Math.min(20, Number(index) || 0));
+    var t = now();
+    tone(t, 880 * Math.pow(2, (i % 7) / 12) * (ch.pitch || 1), 0.18, {
+      wave: 'triangle', gain: 0.06
+    });
+    noiseBurst(t, { filterType: 'highpass', freq: 4200, dur: 0.05, gain: 0.10, attack: 0.001 });
+  }
+
+  
+
+  
+  function gachaImpact(power) {
+    if (!ready()) return;
+    var ch = sfxCharacter(sfxPack);
+    var p = Math.max(0, Math.min(1, Number(power) || 0.5));
+    var t = now();
+    thump(t, { from: 150 + 70 * p, to: 32, dur: 0.45 + 0.3 * p, gain: 0.28 + 0.32 * p });
+    noiseBurst(t, {
+      filterType: 'lowpass', freq: 2200 + 2400 * p, freqEnd: 220,
+      dur: 0.28 + 0.26 * p, gain: 0.15 + 0.18 * p, attack: 0.001
+    });
+    tone(t + 0.02, 68 * (ch.pitch || 1), 0.75, { wave: 'sine', gain: 0.07 + 0.05 * p });
+  }
+
+  
+  function gachaCrack() {
+    if (!ready()) return;
+    var ch = sfxCharacter(sfxPack);
+    var t = now();
+    noiseBurst(t, { filterType: 'highpass', freq: 2400, dur: 0.10, gain: 0.32, attack: 0.001, rate: 1.35 });
+    noiseBurst(t + 0.02, {
+      filterType: 'bandpass', freq: 1500 * (ch.bright || 1), q: 1.3,
+      dur: 0.24, gain: 0.22, attack: 0.001
+    });
+    thump(t, { from: 190, to: 44, dur: 0.4, gain: 0.5 });
+    for (var i = 0; i &lt; 5; i++) {
+      var tt = t + 0.05 + Math.random() * 0.34;
+      noiseBurst(tt, { filterType: 'highpass', freq: 3600, dur: 0.03, gain: 0.11, attack: 0.001 });
+    }
+    for (var j = 0; j &lt; 3; j++) {
+      tone(t + 0.08 + j * 0.09, (1600 + j * 520) * (ch.pitch || 1), 0.12, { wave: 'square', gain: 0.035, lowpass: 7000 });
+    }
+  }
+
+  
+  function gachaPromote() {
+    if (!ready()) return;
+    var ch = sfxCharacter(sfxPack);
+    var base = 523.25 * (ch.pitch || 1);
+    var t = now() + 0.06;
+    var steps = [0, 4, 7, 11, 12, 16, 19, 23, 24];
+    steps.forEach(function (semi, i) {
+      tone(t + i * 0.075, base * Math.pow(2, semi / 12), 0.55, {
+        wave: 'triangle', gain: 0.085 + i * 0.004
+      });
+    });
+    [0, 4, 7, 12, 16, 19, 24].forEach(function (semi) {
+      tone(t + 0.62, base * Math.pow(2, semi / 12), 1.5, { wave: 'sine', gain: 0.055 });
+    });
+    thump(t + 0.6, { from: 110, to: 38, dur: 1.1, gain: 0.38 });
+  }
+
+  
+  function gachaShine(rarity) {
+    if (!ready()) return;
+    var ch = sfxCharacter(sfxPack);
+    var rank = { N: 0, R: 1, SR: 2, SSR: 3, UR: 4 };
+    var r = (typeof rarity === 'number')
+      ? Math.max(0, Math.min(4, rarity | 0))
+      : (rank[String(rarity || 'N').toUpperCase()] || 0);
+    var base = 1318.5 * (ch.pitch || 1);
+    var t = now() + 0.02;
+    for (var i = 0; i &lt;= r; i++) {
+      tone(t + i * 0.045, base * Math.pow(2, [0, 3, 7, 10, 12][i] / 12), 0.22, {
+        wave: 'sine', gain: 0.05 + r * 0.006
+      });
+    }
+    if (r &gt;= 3) {
+      tone(t + 0.1, base / 2, 0.35, { wave: 'triangle', gain: 0.05 });
+      noiseBurst(t + 0.06, { filterType: 'highpass', freq: 5200, dur: 0.08, gain: 0.06, attack: 0.001 });
+    }
+  }
+
+  
+  
+  
+  
+  
+
+  
+  var SCENES = {
+    lobby: {
+      bpm: 96, root: 60, wave: 'triangle', bassWave: 'sine',
+      scale: [0, 2, 4, 7, 9, 12, 14, 16],
+      melody: [0, -1, 2, -1, 4, -1, 2, -1, 3, -1, 2, -1, 1, -1, 2, -1],
+      bass: [0, -1, -1, -1, 3, -1, -1, -1, 4, -1, -1, -1, 3, -1, -1, -1],
+      hat: 0, gain: 0.42
+    },
+    game: {
+      bpm: 116, root: 57, wave: 'triangle', bassWave: 'triangle',
+      scale: [0, 2, 3, 5, 7, 8, 10, 12],
+      melody: [0, -1, 2, 4, -1, 4, 2, -1, 0, -1, 2, 3, 4, -1, 2, -1],
+      bass: [0, -1, 0, -1, 5, -1, 0, -1, 3, -1, 3, -1, 4, -1, 4, -1],
+      hat: 1, gain: 0.46
+    },
+    versus: {
+      bpm: 132, root: 55, wave: 'square', bassWave: 'triangle',
+      scale: [0, 2, 3, 5, 7, 8, 11, 12],
+      melody: [4, -1, 4, 3, 2, -1, 3, 4, 5, -1, 5, 4, 3, 2, 3, -1],
+      bass: [0, 0, -1, 0, 0, -1, 0, -1, 3, 3, -1, 3, 4, -1, 4, 4],
+      hat: 2, gain: 0.44
+    },
+    strongCpu: {
+      bpm: 144, root: 53, wave: 'sawtooth', bassWave: 'triangle',
+      scale: [0, 1, 3, 5, 6, 8, 10, 12],
+      melody: [7, 6, 5, -1, 5, 3, 5, 6, 7, -1, 6, 5, 3, 2, 3, -1],
+      bass: [0, -1, 0, 0, -1, 0, 1, -1, 0, -1, 0, 0, 3, -1, 2, 1],
+      hat: 2, gain: 0.42
+    },
+    boss: {
+      bpm: 104, root: 48, wave: 'sawtooth', bassWave: 'sawtooth',
+      scale: [0, 1, 3, 5, 6, 8, 10, 12],
+      melody: [0, -1, -1, 1, 0, -1, 3, -1, 2, -1, -1, 1, 0, -1, -1, -1],
+      bass: [0, -1, 0, -1, 0, -1, 1, -1, 0, -1, 0, -1, 6, -1, 5, -1],
+      hat: 1, gain: 0.5
+    },
+    pinch: {
+      bpm: 156, root: 59, wave: 'square', bassWave: 'triangle',
+      scale: [0, 1, 3, 5, 7, 8, 10, 12],
+      melody: [7, 7, -1, 6, 7, -1, 5, 6, 7, 7, -1, 6, 5, 3, 5, -1],
+      bass: [0, 0, 0, -1, 0, 0, 1, -1, 0, 0, 0, -1, 3, 3, 2, 2],
+      hat: 2, gain: 0.46
+    },
+    gacha: {
+      bpm: 112, root: 65, wave: 'triangle', bassWave: 'sine',
+      scale: [0, 2, 4, 7, 9, 12, 14, 16],
+      melody: [0, 2, 4, 5, 4, 2, 4, 7, 5, 4, 2, 4, 1, 2, 0, -1],
+      bass: [0, -1, -1, 4, -1, -1, 3, -1, 4, -1, -1, 3, -1, -1, 4, -1],
+      hat: 1, gain: 0.4
+    }
+  };
+
+  function sceneConfig(name) {
+    return SCENES[name] || SCENES.lobby;
+  }
+
+  function midiToFreq(m) {
+    return 440 * Math.pow(2, (m - 69) / 12);
+  }
+
+  function bgmNote(t, freq, dur, wave, gain, lowpassFreq) {
+    var osc = ctx.createOscillator();
+    osc.type = wave;
+    osc.frequency.value = freq;
+    var g = ctx.createGain();
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.exponentialRampToValueAtTime(gain, t + 0.01);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    if (lowpassFreq) {
+      var f = ctx.createBiquadFilter();
+      f.type = 'lowpass';
+      f.frequency.value = lowpassFreq;
+      osc.connect(f);
+      f.connect(g);
+    } else {
+      osc.connect(g);
+    }
+    g.connect(bgmGain);
+    osc.start(t);
+    osc.stop(t + dur + 0.05);
+  }
+
+  function bgmHat(t, gain) {
+    var src = ctx.createBufferSource();
+    src.buffer = noiseBuffer;
+    src.loop = true;
+    var f = ctx.createBiquadFilter();
+    f.type = 'highpass';
+    f.frequency.value = 7000;
+    var g = ctx.createGain();
+    g.gain.setValueAtTime(gain, t);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + 0.035);
+    src.connect(f);
+    f.connect(g);
+    g.connect(bgmGain);
+    src.start(t, Math.random() * 0.5);
+    src.stop(t + 0.06);
+  }
+
+  function scheduleStep(step, t) {
+    var cfg = sceneConfig(currentScene);
+    var ch = bgmCharacter(previewBgmPack || bgmPack);
+    var stepDur = 60 / (cfg.bpm * ch.tempo) / 4; 
+    var wave = (ch.wave &amp;&amp; previewBgmPack) || (bgmPack !== 'default')
+      ? ch.wave : cfg.wave;
+    var bassWave = (bgmPack !== 'default' || previewBgmPack)
+      ? ch.bassWave : cfg.bassWave;
+
+    var deg = cfg.melody[step];
+    if (deg &gt;= 0) {
+      var semi = cfg.scale[Math.min(deg, cfg.scale.length - 1)];
+      bgmNote(t, midiToFreq(cfg.root + 12 + semi + ch.transpose),
+        stepDur * 1.8, wave, 0.16, wave === 'sawtooth' ? 2400 : 5200);
+    }
+    var bdeg = cfg.bass[step];
+    if (bdeg &gt;= 0) {
+      var bsemi = cfg.scale[Math.min(bdeg, cfg.scale.length - 1)];
+      bgmNote(t, midiToFreq(cfg.root - 12 + bsemi + ch.transpose),
+        stepDur * 2.2, bassWave, 0.20, 900);
+    }
+    if (cfg.hat === 2 &amp;&amp; step % 2 === 0) bgmHat(t, 0.05);
+    else if (cfg.hat === 1 &amp;&amp; step % 4 === 2) bgmHat(t, 0.04);
+    if ((cfg.hat &gt;= 1) &amp;&amp; (step === 4 || step === 12)) {
+      
+      var src = ctx.createBufferSource();
+      src.buffer = noiseBuffer;
+      src.loop = true;
+      var f = ctx.createBiquadFilter();
+      f.type = 'bandpass';
+      f.frequency.value = 1800;
+      f.Q.value = 0.8;
+      var g = ctx.createGain();
+      g.gain.setValueAtTime(0.07, t);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + 0.07);
+      src.connect(f);
+      f.connect(g);
+      g.connect(bgmGain);
+      src.start(t, Math.random() * 0.5);
+      src.stop(t + 0.1);
+    }
+    return stepDur;
+  }
+
+  function sequencerTick() {
+    if (!ctx || !currentScene) return;
+    var ahead = 0.12;
+    while (bgmNextTime &lt; ctx.currentTime + ahead) {
+      if (bgmStep === 0 &amp;&amp; pendingScene) {
+        currentScene = pendingScene;
+        pendingScene = null;
+        rampBgmGain();
+      }
+      var dur = scheduleStep(bgmStep, bgmNextTime);
+      bgmNextTime += dur;
+      bgmStep = (bgmStep + 1) % 16;
+    }
+  }
+
+  function rampBgmGain() {
+    if (!bgmGain) return;
+    var cfg = sceneConfig(currentScene);
+    bgmGain.gain.setTargetAtTime(cfg.gain, now(), 0.12);
+  }
+
+  var resumeRetry = 0;
+  function startSequencer() {
+    if (!ctx || bgmTimer || !currentScene) return;
+    
+
+    if (ctx.state === 'suspended' &amp;&amp; ctx.resume) {
+      if (resumeRetry &gt;= 2) return;
+      resumeRetry++;
+      try {
+        ctx.resume().then(function () {
+          resumeRetry = 0;
+          if (!bgmTimer &amp;&amp; bgmEnabled &amp;&amp; currentScene) startSequencer();
+        }, function () {});
+      } catch (e) {  }
+      return;
+    }
+    resumeRetry = 0;
+    bgmStep = 0;
+    bgmNextTime = ctx.currentTime + 0.06;
+    rampBgmGain();
+    sequencerTick();
+    bgmTimer = setInterval(sequencerTick, 40);
+  }
+
+  function stopSequencer() {
+    if (bgmTimer) {
+      clearInterval(bgmTimer);
+      bgmTimer = null;
+    }
+    if (bgmGain) bgmGain.gain.setTargetAtTime(0.0001, now(), 0.05);
+  }
+
+  
+
+
+
+  function playBgm(scene) {
+    previewBgmPack = null;
+    var name = SCENES[scene] ? scene : 'lobby';
+    if (!ctx) {
+      currentScene = name;
+      return;
+    }
+    ensure();
+    if (!bgmEnabled) {
+      currentScene = name;
+      return;
+    }
+    if (bgmTimer &amp;&amp; currentScene !== name) {
+      
+      currentScene = name;
+      pendingScene = null;
+      bgmStep = 0;
+      bgmNextTime = ctx.currentTime + 0.03;
+      if (bgmGain) {
+        var cfgNow = sceneConfig(name);
+        var tNow = ctx.currentTime;
+        bgmGain.gain.cancelScheduledValues(tNow);
+        bgmGain.gain.setValueAtTime(Math.max(bgmGain.gain.value, 0.0001), tNow);
+        bgmGain.gain.linearRampToValueAtTime(Math.max(cfgNow.gain * 0.25, 0.0001), tNow + 0.04);
+        bgmGain.gain.setTargetAtTime(cfgNow.gain, tNow + 0.04, 0.07);
+      }
+      sequencerTick();
+    } else {
+      currentScene = name;
+      pendingScene = null;
+      rampBgmGain();
+      startSequencer();
+    }
+  }
+
+  function stopBgm() {
+    currentScene = null;
+    pendingScene = null;
+    previewBgmPack = null;
+    stopSequencer();
+  }
+
+  function currentBgmScene() { return pendingScene || currentScene; }
+
+  
+  function previewBgm(id) {
+    previewBgmPack = id || 'default';
+    if (!ctx) {
+      if (!currentScene) currentScene = 'lobby';
+      return;
+    }
+    ensure();
+    if (!currentScene) currentScene = 'lobby';
+    if (bgmEnabled) {
+      rampBgmGain();
+      if (bgmTimer) restartBgmNow(); else startSequencer();
+    }
+  }
+
+  
+
+  global.BB_AUDIO = {
+    init: init,
+    resume: resumeAudio,
+    resumeAudio: resumeAudio,
+    isBgmPlaying: isBgmPlaying,
+    setVolume: setVolume,
+    getVolume: getVolume,
+    setBgmEnabled: setBgmEnabled,
+    isBgmEnabled: isBgmEnabled,
+    setSfxEnabled: setSfxEnabled,
+    setSfxPack: setSfxPack,
+    getSfxPack: getSfxPack,
+    setBgmPack: setBgmPack,
+    getBgmPack: getBgmPack,
+    previewSfx: previewSfx,
+    previewBgm: previewBgm,
+    grab: grab,
+    place: place,
+    clear: clear,
+    allClear: allClear,
+    newTray: newTray,
+    dryFire: dryFire,
+    gachaStar: gachaStar,
+    gachaBuild: gachaBuild,
+    gachaBurst: gachaBurst,
+    gachaCardFlip: gachaCardFlip,
+    gachaImpact: gachaImpact,
+    gachaCrack: gachaCrack,
+    gachaPromote: gachaPromote,
+    gachaShine: gachaShine,
+    buy: buy,
+    error: error,
+    uiTap: uiTap,
+    playBgm: playBgm,
+    stopBgm: stopBgm,
+    currentScene: currentBgmScene,
+    setVibrationEnabled: setVibrationEnabled,
+    vibrate: vibrate
+  };
+})(typeof window !== 'undefined' ? window : globalThis);
+&lt;/script&gt;
+&lt;script&gt;
+/* ===== engine.js ===== */
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+(function (global) {
+  'use strict';
+
+  var SIZE = 8;
+  var CELLS = 64;
+
+  
+  var FALLBACK_COLORS = [
+    '#ff5a5a', '#ff9f2e', '#ffd92e', '#7ed321', '#2ee66b',
+    '#2ec5ff', '#4a6bff', '#b45aff', '#ff5ac8'
+  ];
+
+  
+  
+  
+
+  function getData() {
+    return (global &amp;&amp; global.BB_DATA) || null;
+  }
+
+  function getShapes() {
+    var d = getData();
+    return (d &amp;&amp; d.SHAPES) || [];
+  }
+
+  function getColors(palette) {
+    if (palette &amp;&amp; palette.length) return palette;
+    if (palette &amp;&amp; palette.colors &amp;&amp; palette.colors.length) return palette.colors;
+    var d = getData();
+    if (d &amp;&amp; d.COLORS &amp;&amp; d.COLORS.length) return d.COLORS;
+    return FALLBACK_COLORS;
+  }
+
+  function shapeById(id, shapes) {
+    var list = shapes || getShapes();
+    for (var i = 0; i &lt; list.length; i++) {
+      if (list[i] &amp;&amp; list[i].id === id) return list[i];
+    }
+    return null;
+  }
+
+  
+  function resolveShape(shape, shapes) {
+    if (!shape) return null;
+    if (typeof shape === 'string') return shapeById(shape, shapes);
+    if (shape.cells) return shape;
+    if (shape.shape &amp;&amp; shape.shape.cells) return shape.shape;
+    if (shape.shapeId) return shapeById(shape.shapeId, shapes);
+    if (shape.id &amp;&amp; shape.cells === undefined) return shapeById(shape.id, shapes);
+    return null;
+  }
+
+  
+  var metaCache = (typeof WeakMap !== 'undefined') ? new WeakMap() : null;
+  var metaByKey = {};
+
+  function shapeMeta(shape) {
+    if (!shape || !shape.cells || !shape.cells.length) return null;
+    if (metaCache &amp;&amp; metaCache.has(shape)) return metaCache.get(shape);
+    var key = (shape.id || '') + '|' + shape.cells.map(function (c) {
+      return c[0] + ',' + c[1];
+    }).join(';');
+    if (metaByKey[key]) {
+      if (metaCache) metaCache.set(shape, metaByKey[key]);
+      return metaByKey[key];
+    }
+    var minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+    shape.cells.forEach(function (c) {
+      if (c[0] &lt; minX) minX = c[0];
+      if (c[1] &lt; minY) minY = c[1];
+      if (c[0] &gt; maxX) maxX = c[0];
+      if (c[1] &gt; maxY) maxY = c[1];
+    });
+    var cells = shape.cells.map(function (c) { return [c[0] - minX, c[1] - minY]; });
+    var meta = {
+      id: shape.id,
+      shape: shape,
+      cells: cells,
+      w: maxX - minX + 1,
+      h: maxY - minY + 1,
+      size: cells.length,
+      placements: null 
+    };
+    metaByKey[key] = meta;
+    if (metaCache) metaCache.set(shape, meta);
+    return meta;
+  }
+
+  function normalizeShape(shape) {
+    var m = shapeMeta(resolveShape(shape));
+    if (!m) return null;
+    return { id: m.id, cells: m.cells, w: m.w, h: m.h, size: m.size };
+  }
+
+  function idx(x, y) { return y * SIZE + x; }
+
+  function createBoard() {
+    var b = new Array(CELLS);
+    for (var i = 0; i &lt; CELLS; i++) b[i] = 0;
+    return b;
+  }
+
+  function cloneBoard(board) {
+    return board.slice(0, CELLS);
+  }
+
+  function countFilled(board) {
+    var n = 0;
+    for (var i = 0; i &lt; CELLS; i++) if (board[i]) n++;
+    return n;
+  }
+
+  function isEmpty(board) {
+    for (var i = 0; i &lt; CELLS; i++) if (board[i]) return false;
+    return true;
+  }
+
+  
+  function normalizeRng(rng) {
+    if (typeof rng === 'function') return rng;
+    if (typeof rng === 'number') {
+      var s = rng &gt;&gt;&gt; 0;
+      return function () { 
+        s = (s + 0x6D2B79F5) &gt;&gt;&gt; 0;
+        var t = s;
+        t = Math.imul(t ^ (t &gt;&gt;&gt; 15), t | 1);
+        t ^= t + Math.imul(t ^ (t &gt;&gt;&gt; 7), t | 61);
+        return ((t ^ (t &gt;&gt;&gt; 14)) &gt;&gt;&gt; 0) / 4294967296;
+      };
+    }
+    return Math.random;
+  }
+
+  
+  
+  
+
+  function canPlace(board, shape, x, y) {
+    var m = shapeMeta(resolveShape(shape));
+    if (!m || !board) return false;
+    if (x &lt; 0 || y &lt; 0 || x + m.w &gt; SIZE || y + m.h &gt; SIZE) return false;
+    for (var i = 0; i &lt; m.cells.length; i++) {
+      if (board[idx(x + m.cells[i][0], y + m.cells[i][1])]) return false;
+    }
+    return true;
+  }
+
+  
+  function linePreview(board, shape, x, y) {
+    var m = shapeMeta(resolveShape(shape));
+    var empty = { valid: false, rows: [], cols: [], lines: 0, clearedCells: [] };
+    if (!m || !canPlace(board, m.shape, x, y)) return empty;
+    var filled = new Array(CELLS);
+    var i;
+    for (i = 0; i &lt; CELLS; i++) filled[i] = board[i] ? 1 : 0;
+    m.cells.forEach(function (c) { filled[idx(x + c[0], y + c[1])] = 1; });
+    var rows = [], cols = [], r, c, full;
+    for (r = 0; r &lt; SIZE; r++) {
+      full = true;
+      for (c = 0; c &lt; SIZE; c++) if (!filled[idx(c, r)]) { full = false; break; }
+      if (full) rows.push(r);
+    }
+    for (c = 0; c &lt; SIZE; c++) {
+      full = true;
+      for (r = 0; r &lt; SIZE; r++) if (!filled[idx(c, r)]) { full = false; break; }
+      if (full) cols.push(c);
+    }
+    var cleared = {};
+    rows.forEach(function (r2) {
+      for (var c2 = 0; c2 &lt; SIZE; c2++) cleared[idx(c2, r2)] = true;
+    });
+    cols.forEach(function (c3) {
+      for (var r3 = 0; r3 &lt; SIZE; r3++) cleared[idx(c3, r3)] = true;
+    });
+    return {
+      valid: true,
+      rows: rows,
+      cols: cols,
+      lines: rows.length + cols.length,
+      clearedCells: Object.keys(cleared).map(Number).sort(function (a, b) { return a - b; })
+    };
+  }
+
+  
+
+
+
+
+
+
+
+
+
+  function place(board, shape, x, y, colorIdx, opts) {
+    var m = shapeMeta(resolveShape(shape));
+    if (!m || !canPlace(board, m.shape, x, y)) return null;
+    opts = opts || {};
+    var next = cloneBoard(board);
+    var value = ((colorIdx | 0) % 9 + 9) % 9 + 1;
+    var placedCells = m.cells.map(function (c) {
+      var i = idx(x + c[0], y + c[1]);
+      next[i] = value;
+      return i;
+    });
+    var preview = linePreview(board, m.shape, x, y);
+    preview.clearedCells.forEach(function (i) { next[i] = 0; });
+    var allClear = preview.lines &gt; 0 &amp;&amp; isEmpty(next);
+    var combo = (typeof opts.combo === 'number')
+      ? opts.combo
+      : (preview.lines &gt; 0 ? 1 : 0);
+    return {
+      board: next,
+      placedCells: placedCells,
+      placedCount: placedCells.length,
+      clearedLines: preview.lines,
+      clearedRows: preview.rows,
+      clearedCols: preview.cols,
+      clearedCells: preview.clearedCells,
+      allClear: allClear,
+      score: scoreFor(placedCells.length, preview.lines, combo, allClear)
+    };
+  }
+
+  
+  function placementsFor(board, shape) {
+    var m = shapeMeta(resolveShape(shape));
+    var out = [];
+    if (!m) return out;
+    for (var y = 0; y + m.h &lt;= SIZE; y++) {
+      for (var x = 0; x + m.w &lt;= SIZE; x++) {
+        if (canPlace(board, m.shape, x, y)) out.push({ x: x, y: y });
+      }
+    }
+    return out;
+  }
+
+  
+  function anyPlaceable(board, pieces) {
+    if (!pieces) return false;
+    for (var i = 0; i &lt; pieces.length; i++) {
+      var s = resolveShape(pieces[i]);
+      if (s &amp;&amp; placementsFor(board, s).length &gt; 0) return true;
+    }
+    return false;
+  }
+
+  function isGameOver(board, pieces) {
+    return !anyPlaceable(board, pieces);
+  }
+
+  
+  
+  
+
+  
+
+
+
+
+
+
+
+
+
+  function scoreBreakdown(placedCells, lines, combo, allClear) {
+    var placed = Array.isArray(placedCells) ? placedCells.length : (placedCells | 0);
+    lines = lines | 0;
+    combo = combo | 0;
+    var placement = placed;
+    var lineBase = lines &gt; 0 ? 10 * lines * (lines + 1) / 2 : 0;
+    var comboMultiplier = (lines &gt; 0 &amp;&amp; combo &gt; 1) ? 1 + (combo - 1) * 0.5 : 1;
+    var lineBonus = Math.round(lineBase * comboMultiplier);
+    var allClearBonus = allClear ? 300 : 0;
+    return {
+      placement: placement,
+      lineBonus: lineBonus,
+      comboMultiplier: comboMultiplier,
+      allClearBonus: allClearBonus,
+      total: placement + lineBonus + allClearBonus
+    };
+  }
+
+  function scoreFor(placedCells, lines, combo, allClear) {
+    return scoreBreakdown(placedCells, lines, combo, allClear).total;
+  }
+
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+
+  var ROW_MASK = []; 
+  var COL_MASK = [];
+  (function buildMasks() {
+    var r, c;
+    for (r = 0; r &lt; SIZE; r++) {
+      if (r &lt; 4) ROW_MASK.push({ lo: 0xFF &lt;&lt; (r * 8), hi: 0 });
+      else ROW_MASK.push({ lo: 0, hi: 0xFF &lt;&lt; ((r - 4) * 8) });
+    }
+    for (c = 0; c &lt; SIZE; c++) {
+      var lo = 0, hi = 0;
+      for (r = 0; r &lt; SIZE; r++) {
+        var i = idx(c, r);
+        if (i &lt; 32) lo |= (1 &lt;&lt; i); else hi |= (1 &lt;&lt; (i - 32));
+      }
+      COL_MASK.push({ lo: lo, hi: hi });
+    }
+  })();
+
+  function popcount32(n) {
+    n = n &gt;&gt;&gt; 0;
+    n = n - ((n &gt;&gt;&gt; 1) &amp; 0x55555555);
+    n = (n &amp; 0x33333333) + ((n &gt;&gt;&gt; 2) &amp; 0x33333333);
+    return (((n + (n &gt;&gt;&gt; 4)) &amp; 0x0F0F0F0F) * 0x01010101) &gt;&gt;&gt; 24;
+  }
+
+  function boardToBits(board) {
+    var lo = 0, hi = 0, filled = 0;
+    for (var i = 0; i &lt; CELLS; i++) {
+      if (board[i]) {
+        filled++;
+        if (i &lt; 32) lo |= (1 &lt;&lt; i); else hi |= (1 &lt;&lt; (i - 32));
+      }
+    }
+    return { lo: lo, hi: hi, filled: filled };
+  }
+
+  function fillsOf(lo, hi) {
+    var rowFill = new Array(SIZE), colFill = new Array(SIZE), r, c;
+    for (r = 0; r &lt; SIZE; r++) {
+      rowFill[r] = popcount32(lo &amp; ROW_MASK[r].lo) + popcount32(hi &amp; ROW_MASK[r].hi);
+    }
+    for (c = 0; c &lt; SIZE; c++) {
+      colFill[c] = popcount32(lo &amp; COL_MASK[c].lo) + popcount32(hi &amp; COL_MASK[c].hi);
+    }
+    return { rowFill: rowFill, colFill: colFill };
+  }
+
+  function potentialOf(rowFill, colFill) {
+    var p = 0, i;
+    for (i = 0; i &lt; SIZE; i++) p += rowFill[i] * rowFill[i] + colFill[i] * colFill[i];
+    return p;
+  }
+
+  
+  function countHoles(lo, hi) {
+    
+    var aLo = lo &lt;&lt; 1, aHi = (hi &lt;&lt; 1) | (lo &gt;&gt;&gt; 31);          
+    var bLo = (lo &gt;&gt;&gt; 1) | (hi &lt;&lt; 31), bHi = hi &gt;&gt;&gt; 1;         
+    var cLo = lo &lt;&lt; 8, cHi = (hi &lt;&lt; 8) | (lo &gt;&gt;&gt; 24);          
+    var dLo = (lo &gt;&gt;&gt; 8) | (hi &lt;&lt; 24), dHi = hi &gt;&gt;&gt; 8;         
+    
+    aLo &amp;= ~COL_MASK[0].lo; aHi &amp;= ~COL_MASK[0].hi;
+    bLo &amp;= ~COL_MASK[7].lo; bHi &amp;= ~COL_MASK[7].hi;
+    var hLo = (aLo &amp; bLo &amp; cLo) | (aLo &amp; bLo &amp; dLo) | (aLo &amp; cLo &amp; dLo) | (bLo &amp; cLo &amp; dLo);
+    var hHi = (aHi &amp; bHi &amp; cHi) | (aHi &amp; bHi &amp; dHi) | (aHi &amp; cHi &amp; dHi) | (bHi &amp; cHi &amp; dHi);
+    return popcount32(hLo &amp; ~lo) + popcount32(hHi &amp; ~hi);
+  }
+
+  function placementsOf(meta) {
+    if (meta.placements) return meta.placements;
+    var list = [];
+    for (var y = 0; y + meta.h &lt;= SIZE; y++) {
+      for (var x = 0; x + meta.w &lt;= SIZE; x++) {
+        var lo = 0, hi = 0, indices = [];
+        var rowAddMap = {}, colAddMap = {};
+        meta.cells.forEach(function (c) {
+          var i = idx(x + c[0], y + c[1]);
+          indices.push(i);
+          if (i &lt; 32) lo |= (1 &lt;&lt; i); else hi |= (1 &lt;&lt; (i - 32));
+          rowAddMap[y + c[1]] = (rowAddMap[y + c[1]] || 0) + 1;
+          colAddMap[x + c[0]] = (colAddMap[x + c[0]] || 0) + 1;
+        });
+        var rowAdd = Object.keys(rowAddMap).map(function (k) { return [Number(k), rowAddMap[k]]; });
+        var colAdd = Object.keys(colAddMap).map(function (k) { return [Number(k), colAddMap[k]]; });
+        list.push({ x: x, y: y, lo: lo, hi: hi, indices: indices, rowAdd: rowAdd, colAdd: colAdd });
+      }
+    }
+    meta.placements = list;
+    return list;
+  }
+
+  
+
+
+
+  function evalPlacement(state, meta, p) {
+    if ((state.lo &amp; p.lo) !== 0 || (state.hi &amp; p.hi) !== 0) return null;
+    var lo = state.lo | p.lo;
+    var hi = state.hi | p.hi;
+    var i, r, c;
+    var fullRows = null, fullCols = null;
+    for (i = 0; i &lt; p.rowAdd.length; i++) {
+      r = p.rowAdd[i][0];
+      if (state.rowFill[r] + p.rowAdd[i][1] === SIZE) {
+        (fullRows = fullRows || []).push(r);
+      }
+    }
+    for (i = 0; i &lt; p.colAdd.length; i++) {
+      c = p.colAdd[i][0];
+      if (state.colFill[c] + p.colAdd[i][1] === SIZE) {
+        (fullCols = fullCols || []).push(c);
+      }
+    }
+    var lines = (fullRows ? fullRows.length : 0) + (fullCols ? fullCols.length : 0);
+    var cleared = 0;
+    if (lines &gt; 0) {
+      var beforeLo = lo, beforeHi = hi;
+      if (fullRows) fullRows.forEach(function (r2) {
+        lo &amp;= ~ROW_MASK[r2].lo; hi &amp;= ~ROW_MASK[r2].hi;
+      });
+      if (fullCols) fullCols.forEach(function (c2) {
+        lo &amp;= ~COL_MASK[c2].lo; hi &amp;= ~COL_MASK[c2].hi;
+      });
+      cleared = popcount32(beforeLo &amp; ~lo) + popcount32(beforeHi &amp; ~hi);
+    }
+    var filled = state.filled + meta.size - cleared;
+    var potential;
+    if (lines &gt; 0) {
+      var f = fillsOf(lo, hi);
+      potential = potentialOf(f.rowFill, f.colFill);
+    } else {
+      potential = state.potential;
+      for (i = 0; i &lt; p.rowAdd.length; i++) {
+        r = p.rowAdd[i][0];
+        var nf = state.rowFill[r] + p.rowAdd[i][1];
+        potential += nf * nf - state.rowFill[r] * state.rowFill[r];
+      }
+      for (i = 0; i &lt; p.colAdd.length; i++) {
+        c = p.colAdd[i][0];
+        var nc = state.colFill[c] + p.colAdd[i][1];
+        potential += nc * nc - state.colFill[c] * state.colFill[c];
+      }
+    }
+    return {
+      meta: meta, placement: p, lo: lo, hi: hi, filled: filled,
+      lines: lines, cleared: cleared, potential: potential,
+      holes: countHoles(lo, hi)
+    };
+  }
+
+  function materialize(state, ev) {
+    var rowFill, colFill;
+    if (ev.lines &gt; 0) {
+      var f = fillsOf(ev.lo, ev.hi);
+      rowFill = f.rowFill; colFill = f.colFill;
+    } else {
+      rowFill = state.rowFill.slice();
+      colFill = state.colFill.slice();
+      ev.placement.rowAdd.forEach(function (ra) { rowFill[ra[0]] += ra[1]; });
+      ev.placement.colAdd.forEach(function (ca) { colFill[ca[0]] += ca[1]; });
+    }
+    return {
+      lo: ev.lo, hi: ev.hi, filled: ev.filled,
+      rowFill: rowFill, colFill: colFill, potential: ev.potential,
+      totalLines: state.totalLines + ev.lines,
+      sizeSum: state.sizeSum + ev.meta.size,
+      pieces: state.pieces.concat([ev.meta.id]),
+      lastShape: ev.meta.id,
+      score: 0
+    };
+  }
+
+  
+  
+  function intermediateScore(state, ev, rng) {
+    var totalLines = state.totalLines + ev.lines;
+    var sizeSum = state.sizeSum + ev.meta.size;
+    return totalLines * 1000
+      - ev.filled * 8
+      - ev.holes * 6
+      + ev.potential * 0.35
+      + sizeSum * 3
+      + rng() * 12; 
+  }
+
+  
+  function terminalScore(state, ev) {
+    var totalLines = state.totalLines + ev.lines;
+    var allClear = ev.filled === 0 &amp;&amp; totalLines &gt; 0;
+    var score = totalLines * 1000
+      - ev.filled * 8
+      - ev.holes * 4
+      + ev.potential * 0.12;
+    if (allClear) score += 100000;
+    return { score: score, allClear: allClear, totalLines: totalLines };
+  }
+
+  
+  function selectBeam(children, width, rng) {
+    if (children.length &lt;= width) return children;
+    children.sort(function (a, b) { return b.score - a.score; });
+    var picked = [], used = {}, seenShape = {}, i, ch;
+    var keyOf = function (s) {
+      return s.lo + '/' + s.hi + '/' + s.pieces.slice().sort().join(',');
+    };
+    
+    for (i = 0; i &lt; children.length &amp;&amp; picked.length &lt; width; i++) {
+      ch = children[i];
+      if (seenShape[ch.lastShape]) continue;
+      var k1 = keyOf(ch);
+      if (used[k1]) continue;
+      seenShape[ch.lastShape] = true;
+      used[k1] = true;
+      picked.push(ch);
+    }
+    
+    var explore = Math.min(6, Math.floor(width / 8));
+    for (i = 0; i &lt; children.length &amp;&amp; picked.length &lt; width - explore; i++) {
+      ch = children[i];
+      var k2 = keyOf(ch);
+      if (used[k2]) continue;
+      used[k2] = true;
+      picked.push(ch);
+    }
+    
+    var rest = children.filter(function (s) { return !used[keyOf(s)]; });
+    while (picked.length &lt; width &amp;&amp; rest.length) {
+      var j = Math.floor(rng() * rest.length);
+      picked.push(rest.splice(j, 1)[0]);
+    }
+    return picked;
+  }
+
+  function shuffled(arr, rng) {
+    var a = arr.slice();
+    for (var i = a.length - 1; i &gt; 0; i--) {
+      var j = Math.floor(rng() * (i + 1));
+      var t = a[i]; a[i] = a[j]; a[j] = t;
+    }
+    return a;
+  }
+
+  
+  function trayColors(rng) {
+    var colors = [0, 1, 2].map(function () { return Math.floor(rng() * 9); });
+    if (colors[0] === colors[1] &amp;&amp; colors[1] === colors[2]) {
+      colors[2] = (colors[2] + 1 + Math.floor(rng() * 8)) % 9;
+    }
+    return colors;
+  }
+
+  
+  function randomTray(metas, rng) {
+    var ids = [0, 1, 2].map(function () {
+      return metas[Math.floor(rng() * metas.length)].id;
+    });
+    var colors = trayColors(rng);
+    return ids.map(function (id, i) {
+      return { shapeId: id, colorIdx: colors[i] };
+    });
+  }
+
+  
+
+
+
+
+  function pickBlocker(metas, avoidId, rng) {
+    var preferred = [], fallback = [];
+    for (var i = 0; i &lt; metas.length; i++) {
+      var m = metas[i];
+      if (!m || m.id === avoidId) continue;
+      var n = m.size;
+      if (n &lt; 3 || n &gt; 9) continue;
+      fallback.push(m);
+      if (n &gt;= 4) preferred.push(m);
+    }
+    var pool = preferred.length ? preferred : fallback;
+    if (!pool.length) return null;
+    return pool[Math.floor(rng() * pool.length)];
+  }
+
+  
+
+
+
+
+
+  function dealTray(board, rng, opts) {
+    rng = normalizeRng(rng);
+    opts = opts || {};
+    var shapes = opts.shapes || getShapes();
+    if (!shapes || !shapes.length) {
+      throw new Error('BB_ENGINE.dealTray: BB_DATA.SHAPES が未読み込みです');
+    }
+    var metas = [];
+    shapes.forEach(function (s) {
+      var m = shapeMeta(s);
+      if (m) metas.push(m);
+    });
+    if (opts.forceRandom === true) return randomTray(metas, rng);
+
+    var offPlanRate = (typeof opts.offPlanRate === 'number') ? opts.offPlanRate : (1 / 3);
+    var offPlan = rng() &lt; offPlanRate;
+
+    var bits = boardToBits(board || createBoard());
+    var fills = fillsOf(bits.lo, bits.hi);
+    var root = {
+      lo: bits.lo, hi: bits.hi, filled: bits.filled,
+      rowFill: fills.rowFill, colFill: fills.colFill,
+      potential: potentialOf(fills.rowFill, fills.colFill),
+      totalLines: 0, sizeSum: 0, pieces: [], lastShape: null, score: 0
+    };
+
+    var BEAM = 80;
+    var plannedIds = null;
+
+    
+    var beam = [root];
+    var depth;
+    for (depth = 0; depth &lt; 2 &amp;&amp; beam.length; depth++) {
+      var children = [];
+      var topK = depth === 0 ? 4 : 3;
+      beam.forEach(function (state) {
+        shuffled(metas, rng).forEach(function (meta) {
+          var placements = placementsOf(meta);
+          var best = []; 
+          for (var i = 0; i &lt; placements.length; i++) {
+            var ev = evalPlacement(state, meta, placements[i]);
+            if (!ev) continue;
+            ev.score = intermediateScore(state, ev, rng);
+            if (best.length &lt; topK) {
+              best.push(ev);
+            } else {
+              var minIdx = 0;
+              for (var j = 1; j &lt; best.length; j++) {
+                if (best[j].score &lt; best[minIdx].score) minIdx = j;
+              }
+              if (ev.score &gt; best[minIdx].score) best[minIdx] = ev;
+            }
+          }
+          best.forEach(function (ev) {
+            var child = materialize(state, ev);
+            child.score = ev.score;
+            children.push(child);
+          });
+        });
+      });
+      beam = selectBeam(children, BEAM, rng);
+    }
+
+    
+    var allClearCandidates = [];
+    var nearBest = [];
+    var bestScore = -Infinity;
+    var EPS = 18; 
+    var done = false;
+    if (beam.length &amp;&amp; beam[0].pieces.length === 2) {
+      for (var bi = 0; bi &lt; beam.length &amp;&amp; !done; bi++) {
+        var state2 = beam[bi];
+        var order = shuffled(metas, rng);
+        for (var mi = 0; mi &lt; order.length &amp;&amp; !done; mi++) {
+          var meta = order[mi];
+          var placements = placementsOf(meta);
+          for (var pi = 0; pi &lt; placements.length; pi++) {
+            var ev = evalPlacement(state2, meta, placements[pi]);
+            if (!ev) continue;
+            var t = terminalScore(state2, ev);
+            if (t.allClear) {
+              allClearCandidates.push(state2.pieces.concat([meta.id]));
+              if (allClearCandidates.length &gt;= 24) { done = true; break; }
+              continue;
+            }
+            if (allClearCandidates.length) continue; 
+            if (t.score &gt; bestScore) {
+              bestScore = t.score;
+              nearBest = nearBest.filter(function (cand) {
+                return cand.score &gt;= bestScore - EPS;
+              });
+            }
+            if (t.score &gt;= bestScore - EPS &amp;&amp; nearBest.length &lt; 64) {
+              nearBest.push({
+                score: t.score,
+                pieces: state2.pieces.concat([meta.id])
+              });
+            }
+          }
+        }
+      }
+    }
+
+    if (allClearCandidates.length) {
+      plannedIds = allClearCandidates[Math.floor(rng() * allClearCandidates.length)];
+    } else if (nearBest.length) {
+      plannedIds = nearBest[Math.floor(rng() * nearBest.length)].pieces;
+    } else if (beam.length &amp;&amp; beam[0].pieces.length) {
+      
+      var partial = beam[Math.floor(rng() * beam.length)].pieces.slice();
+      while (partial.length &lt; 3) {
+        partial.push(metas[Math.floor(rng() * metas.length)].id);
+      }
+      plannedIds = partial.slice(0, 3);
+    } else {
+      
+      plannedIds = [0, 1, 2].map(function () {
+        return metas[Math.floor(rng() * metas.length)].id;
+      });
+    }
+
+    
+    var ids = plannedIds.slice(0, 3);
+    if (offPlan) {
+      var slot = Math.floor(rng() * 3);
+      var blocker = pickBlocker(metas, ids[slot], rng);
+      if (blocker) ids[slot] = blocker.id;
+    }
+
+    
+    var colors = trayColors(rng);
+    return ids.map(function (id, i) {
+      return { shapeId: id, colorIdx: colors[i] };
+    });
+  }
+
+  
+  
+  
+
+  function parseHex(hex) {
+    if (typeof hex !== 'string') return [128, 128, 128];
+    var h = hex.replace('#', '');
+    if (h.length === 3) h = h[0] + h[0] + h[1] + h[1] + h[2] + h[2];
+    var n = parseInt(h, 16);
+    if (isNaN(n)) return [128, 128, 128];
+    return [(n &gt;&gt; 16) &amp; 255, (n &gt;&gt; 8) &amp; 255, n &amp; 255];
+  }
+
+  
+  function shadeColor(hex, amount) {
+    var rgb = parseHex(hex);
+    var out = rgb.map(function (v) {
+      var nv = amount &gt;= 0
+        ? v + (255 - v) * amount
+        : v * (1 + amount);
+      return Math.max(0, Math.min(255, Math.round(nv)));
+    });
+    return '#' + out.map(function (v) {
+      return ('0' + v.toString(16)).slice(-2);
+    }).join('');
+  }
+
+  var clipSeq = 0;
+
+  
+  
+  
+
+  var currentSkin = 'skin_classic';
+  function setSkin(id) { currentSkin = String(id || 'skin_classic'); }
+  function getSkin() { return currentSkin; }
+
+  function skinFx(id) {
+    var d = getData();
+    var map = d &amp;&amp; d.SKIN_FX;
+    if (map &amp;&amp; map[id]) return map[id];
+    if (map &amp;&amp; map.skin_classic) return map.skin_classic;
+    return { fam: 'classic', a: '#ffffff', b: '#9fd8ff', glow: 'rgba(140,200,255,.35)' };
+  }
+
+  
+  function sparklePath(x, y, r) {
+    var k = Math.round(r * 0.22 * 10) / 10;
+    return 'M' + x + ' ' + (y - r)
+      + 'L' + (x + k) + ' ' + (y - k) + 'L' + (x + r) + ' ' + y
+      + 'L' + (x + k) + ' ' + (y + k) + 'L' + x + ' ' + (y + r)
+      + 'L' + (x - k) + ' ' + (y + k) + 'L' + (x - r) + ' ' + y
+      + 'L' + (x - k) + ' ' + (y - k) + 'Z';
+  }
+
+  
+
+
+
+
+  function skinLayers(fam, a, b, gid) {
+    var g;
+    switch (fam) {
+      case 'crystal':
+        g = '&lt;linearGradient id="' + gid + 'c" x1="0" y1="0" x2="1" y2="1"&gt;'
+          + '&lt;stop offset="0" stop-color="#ffffff" stop-opacity=".92"/&gt;'
+          + '&lt;stop offset=".42" stop-color="' + a + '" stop-opacity=".28"/&gt;'
+          + '&lt;stop offset="1" stop-color="' + b + '" stop-opacity=".08"/&gt;&lt;/linearGradient&gt;';
+        return '&lt;defs&gt;' + g + '&lt;/defs&gt;'
+          + '&lt;polygon points="18,18 50,50 82,18" fill="url(#' + gid + 'c)" opacity=".5"/&gt;'
+          + '&lt;polygon points="0,0 46,0 18,18" fill="#fff" opacity=".5"/&gt;'
+          + '&lt;path d="M18 18 50 50 82 82" stroke="#fff" stroke-opacity=".5" stroke-width="2" fill="none"/&gt;'
+          + '&lt;path d="M82 18 50 50 18 82" stroke="' + b + '" stroke-opacity=".45" stroke-width="1.6" fill="none"/&gt;'
+          + '&lt;path d="M12 30 30 12" stroke="#fff" stroke-width="4" stroke-opacity=".35" stroke-linecap="round"/&gt;'
+          + '&lt;path d="' + sparklePath(72, 28, 9) + '" fill="#fff" opacity=".85"/&gt;'
+          + '&lt;path d="' + sparklePath(30, 74, 6) + '" fill="#fff" opacity=".6"/&gt;';
+      case 'neon':
+        g = '&lt;linearGradient id="' + gid + 'n" x1="0" y1="0" x2="0" y2="1"&gt;'
+          + '&lt;stop offset="0" stop-color="' + a + '" stop-opacity=".5"/&gt;'
+          + '&lt;stop offset=".5" stop-color="' + a + '" stop-opacity="0"/&gt;'
+          + '&lt;stop offset="1" stop-color="' + b + '" stop-opacity=".45"/&gt;&lt;/linearGradient&gt;';
+        return '&lt;defs&gt;' + g + '&lt;/defs&gt;'
+          + '&lt;rect x="0" y="0" width="100" height="100" fill="url(#' + gid + 'n)" opacity=".7"/&gt;'
+          + '&lt;path d="M30 14v72M70 14v72M14 30h72M14 70h72" stroke="' + a + '" stroke-width="1.6" stroke-opacity=".6"/&gt;'
+          + '&lt;circle cx="30" cy="30" r="3.2" fill="' + a + '"/&gt;'
+          + '&lt;circle cx="70" cy="70" r="3.2" fill="' + b + '"/&gt;'
+          + '&lt;circle cx="30" cy="70" r="2.2" fill="' + b + '" opacity=".9"/&gt;'
+          + '&lt;circle cx="70" cy="30" r="2.2" fill="' + a + '" opacity=".9"/&gt;'
+          + '&lt;rect x="2" y="2" width="96" height="96" rx="14" fill="none" stroke="' + a + '" stroke-width="2" stroke-opacity=".8"/&gt;'
+          + '&lt;path d="' + sparklePath(20, 20, 6) + '" fill="#fff" opacity=".8"/&gt;';
+      case 'gold':
+        g = '&lt;linearGradient id="' + gid + 'g" x1="0" y1="0" x2="1" y2="1"&gt;'
+          + '&lt;stop offset="0" stop-color="#fffdf0" stop-opacity=".95"/&gt;'
+          + '&lt;stop offset=".22" stop-color="' + a + '" stop-opacity=".5"/&gt;'
+          + '&lt;stop offset=".5" stop-color="' + b + '" stop-opacity=".14"/&gt;'
+          + '&lt;stop offset=".74" stop-color="#fff" stop-opacity=".6"/&gt;'
+          + '&lt;stop offset="1" stop-color="' + b + '" stop-opacity=".32"/&gt;&lt;/linearGradient&gt;';
+        return '&lt;defs&gt;' + g + '&lt;/defs&gt;'
+          + '&lt;rect width="100" height="100" fill="url(#' + gid + 'g)" opacity=".62"/&gt;'
+          + '&lt;polygon points="10,0 32,0 18,100 -2,100" fill="#fff" opacity=".22"/&gt;'
+          + '&lt;polygon points="46,0 56,0 42,100 32,100" fill="#fff" opacity=".16"/&gt;'
+          + '&lt;circle cx="78" cy="20" r="1.8" fill="#fff" opacity=".7"/&gt;'
+          + '&lt;circle cx="24" cy="64" r="1.5" fill="#fff" opacity=".55"/&gt;'
+          + '&lt;circle cx="66" cy="82" r="1.4" fill="#fff" opacity=".5"/&gt;'
+          + '&lt;path d="' + sparklePath(74, 26, 9) + '" fill="#fff" opacity=".9"/&gt;';
+      case 'jelly':
+        g = '&lt;radialGradient id="' + gid + 'j" cx=".35" cy=".28" r=".6"&gt;'
+          + '&lt;stop offset="0" stop-color="#fff" stop-opacity=".78"/&gt;'
+          + '&lt;stop offset=".55" stop-color="' + a + '" stop-opacity=".26"/&gt;'
+          + '&lt;stop offset="1" stop-color="' + b + '" stop-opacity="0"/&gt;&lt;/radialGradient&gt;';
+        return '&lt;defs&gt;' + g + '&lt;/defs&gt;'
+          + '&lt;rect width="100" height="100" fill="url(#' + gid + 'j)"/&gt;'
+          + '&lt;ellipse cx="36" cy="23" rx="24" ry="9.5" transform="rotate(-18 36 23)" fill="#fff" opacity=".58"/&gt;'
+          + '&lt;circle cx="73" cy="34" r="4" fill="#fff" opacity=".42"/&gt;'
+          + '&lt;circle cx="66" cy="76" r="3" fill="#fff" opacity=".34"/&gt;'
+          + '&lt;circle cx="24" cy="68" r="2.4" fill="#fff" opacity=".3"/&gt;'
+          + '&lt;rect x="0" y="76" width="100" height="24" fill="' + b + '" opacity=".16"/&gt;';
+      case 'cosmic':
+        g = '&lt;radialGradient id="' + gid + 's" cx=".34" cy=".34" r=".75"&gt;'
+          + '&lt;stop offset="0" stop-color="' + a + '" stop-opacity=".55"/&gt;'
+          + '&lt;stop offset=".55" stop-color="' + b + '" stop-opacity=".24"/&gt;'
+          + '&lt;stop offset="1" stop-color="#0a0620" stop-opacity=".55"/&gt;&lt;/radialGradient&gt;';
+        return '&lt;defs&gt;' + g + '&lt;/defs&gt;'
+          + '&lt;rect width="100" height="100" fill="url(#' + gid + 's)"/&gt;'
+          + '&lt;path d="M8 80C34 64 58 42 92 16" stroke="' + a + '" stroke-width="3" stroke-opacity=".3" fill="none" stroke-linecap="round"/&gt;'
+          + '&lt;circle cx="22" cy="26" r="1.3" fill="#fff" opacity=".95"/&gt;'
+          + '&lt;circle cx="56" cy="18" r="1" fill="#fff" opacity=".8"/&gt;'
+          + '&lt;circle cx="80" cy="46" r="1.2" fill="#fff" opacity=".85"/&gt;'
+          + '&lt;circle cx="34" cy="58" r=".9" fill="#fff" opacity=".7"/&gt;'
+          + '&lt;circle cx="66" cy="72" r="1.1" fill="#fff" opacity=".8"/&gt;'
+          + '&lt;path d="' + sparklePath(70, 30, 8) + '" fill="#fff" opacity=".9"/&gt;';
+      case 'washi':
+        g = '&lt;linearGradient id="' + gid + 'w" x1="0" y1="0" x2="0" y2="1"&gt;'
+          + '&lt;stop offset="0" stop-color="#fff" stop-opacity=".2"/&gt;'
+          + '&lt;stop offset=".5" stop-color="#fff" stop-opacity="0"/&gt;'
+          + '&lt;stop offset="1" stop-color="' + b + '" stop-opacity=".16"/&gt;&lt;/linearGradient&gt;';
+        return '&lt;defs&gt;' + g + '&lt;/defs&gt;'
+          + '&lt;rect width="100" height="100" fill="url(#' + gid + 'w)"/&gt;'
+          + '&lt;path d="M14 24h18M44 20h12M62 34h20M20 52h22M50 60h18M28 78h26" stroke="' + a + '" stroke-width="1.2" stroke-opacity=".26"/&gt;'
+          + '&lt;path d="M10 42h10M70 46h14M40 86h14" stroke="' + b + '" stroke-width="1" stroke-opacity=".22"/&gt;'
+          + '&lt;circle cx="30" cy="36" r="1.2" fill="#fff" opacity=".32"/&gt;'
+          + '&lt;circle cx="68" cy="68" r="1" fill="#fff" opacity=".26"/&gt;';
+      case 'obsidian':
+        g = '&lt;linearGradient id="' + gid + 'o" x1="0" y1="0" x2="1" y2="1"&gt;'
+          + '&lt;stop offset="0" stop-color="#000" stop-opacity=".5"/&gt;'
+          + '&lt;stop offset=".5" stop-color="' + a + '" stop-opacity=".1"/&gt;'
+          + '&lt;stop offset="1" stop-color="#000" stop-opacity=".55"/&gt;&lt;/linearGradient&gt;';
+        return '&lt;defs&gt;' + g + '&lt;/defs&gt;'
+          + '&lt;rect width="100" height="100" fill="url(#' + gid + 'o)"/&gt;'
+          + '&lt;path d="M6 6 50 50 6 94" stroke="' + a + '" stroke-width="2" stroke-opacity=".85" fill="none"/&gt;'
+          + '&lt;path d="M94 6 50 50 94 94" stroke="' + b + '" stroke-width="1.4" stroke-opacity=".5" fill="none"/&gt;'
+          + '&lt;path d="M16 16 34 34" stroke="#fff" stroke-width="5" stroke-opacity=".22" stroke-linecap="round"/&gt;'
+          + '&lt;path d="' + sparklePath(76, 26, 6) + '" fill="' + a + '" opacity=".9"/&gt;';
+      case 'holo':
+        g = '&lt;linearGradient id="' + gid + 'h" x1="0" y1="0" x2="1" y2="1"&gt;'
+          + '&lt;stop offset="0" stop-color="#ff7ad9" stop-opacity=".55"/&gt;'
+          + '&lt;stop offset=".25" stop-color="#ffe98a" stop-opacity=".45"/&gt;'
+          + '&lt;stop offset=".5" stop-color="#7df0ff" stop-opacity=".5"/&gt;'
+          + '&lt;stop offset=".75" stop-color="#a7ff9e" stop-opacity=".4"/&gt;'
+          + '&lt;stop offset="1" stop-color="' + a + '" stop-opacity=".5"/&gt;&lt;/linearGradient&gt;';
+        return '&lt;defs&gt;' + g + '&lt;/defs&gt;'
+          + '&lt;rect width="100" height="100" fill="url(#' + gid + 'h)" opacity=".55"/&gt;'
+          + '&lt;polygon points="0,60 40,0 58,0 12,100 0,100" fill="#fff" opacity=".28"/&gt;'
+          + '&lt;polygon points="52,0 64,0 28,100 16,100" fill="#fff" opacity=".18"/&gt;'
+          + '&lt;polygon points="80,0 92,0 64,100 52,100" fill="#fff" opacity=".12"/&gt;'
+          + '&lt;path d="' + sparklePath(74, 26, 7) + '" fill="#fff" opacity=".85"/&gt;';
+      case 'aqua':
+        g = '&lt;linearGradient id="' + gid + 'a" x1="0" y1="0" x2="0" y2="1"&gt;'
+          + '&lt;stop offset="0" stop-color="' + a + '" stop-opacity=".45"/&gt;'
+          + '&lt;stop offset=".6" stop-color="' + b + '" stop-opacity=".14"/&gt;'
+          + '&lt;stop offset="1" stop-color="#023a5a" stop-opacity=".35"/&gt;&lt;/linearGradient&gt;';
+        return '&lt;defs&gt;' + g + '&lt;/defs&gt;'
+          + '&lt;rect width="100" height="100" fill="url(#' + gid + 'a)"/&gt;'
+          + '&lt;path d="M-4 30c18-11 32 11 50 0s32 11 58 0" stroke="#fff" stroke-width="2.4" stroke-opacity=".3" fill="none"/&gt;'
+          + '&lt;path d="M-4 58c18-11 32 11 50 0s32 11 58 0" stroke="#fff" stroke-width="2" stroke-opacity=".2" fill="none"/&gt;'
+          + '&lt;path d="M-4 84c18-11 32 11 50 0s32 11 58 0" stroke="#fff" stroke-width="1.8" stroke-opacity=".15" fill="none"/&gt;'
+          + '&lt;circle cx="66" cy="22" r="3" fill="#fff" opacity=".35"/&gt;'
+          + '&lt;circle cx="30" cy="72" r="2.2" fill="#fff" opacity=".3"/&gt;'
+          + '&lt;circle cx="78" cy="64" r="1.6" fill="#fff" opacity=".3"/&gt;';
+      case 'soft':
+        g = '&lt;radialGradient id="' + gid + 'f" cx=".38" cy=".3" r=".62"&gt;'
+          + '&lt;stop offset="0" stop-color="#fff" stop-opacity=".5"/&gt;'
+          + '&lt;stop offset="1" stop-color="' + b + '" stop-opacity="0"/&gt;&lt;/radialGradient&gt;';
+        return '&lt;defs&gt;' + g + '&lt;/defs&gt;'
+          + '&lt;rect width="100" height="100" fill="url(#' + gid + 'f)"/&gt;'
+          + '&lt;ellipse cx="38" cy="26" rx="26" ry="12" transform="rotate(-16 38 26)" fill="#fff" opacity=".24"/&gt;'
+          + '&lt;circle cx="24" cy="62" r="1.6" fill="#fff" opacity=".2"/&gt;'
+          + '&lt;circle cx="72" cy="38" r="1.4" fill="#fff" opacity=".18"/&gt;'
+          + '&lt;circle cx="58" cy="76" r="1.8" fill="#fff" opacity=".16"/&gt;'
+          + '&lt;rect width="100" height="100" fill="' + b + '" opacity=".07"/&gt;';
+      case 'arcane':
+        g = '&lt;radialGradient id="' + gid + 'm" cx=".5" cy=".5" r=".7"&gt;'
+          + '&lt;stop offset="0" stop-color="' + a + '" stop-opacity=".6"/&gt;'
+          + '&lt;stop offset=".6" stop-color="' + b + '" stop-opacity=".16"/&gt;'
+          + '&lt;stop offset="1" stop-color="#1a0b3a" stop-opacity=".3"/&gt;&lt;/radialGradient&gt;';
+        return '&lt;defs&gt;' + g + '&lt;/defs&gt;'
+          + '&lt;rect width="100" height="100" fill="url(#' + gid + 'm)"/&gt;'
+          + '&lt;circle cx="50" cy="50" r="27" fill="none" stroke="' + a + '" stroke-width="1.6" stroke-opacity=".5"/&gt;'
+          + '&lt;path d="M50 22 58 46 82 50 58 54 50 78 42 54 18 50 42 46z" fill="' + b + '" opacity=".32"/&gt;'
+          + '&lt;path d="' + sparklePath(50, 50, 9) + '" fill="#fff" opacity=".8"/&gt;'
+          + '&lt;circle cx="22" cy="24" r="1.4" fill="#fff" opacity=".8"/&gt;'
+          + '&lt;circle cx="78" cy="76" r="1.2" fill="#fff" opacity=".7"/&gt;';
+      case 'scale':
+        g = '&lt;linearGradient id="' + gid + 'q" x1="0" y1="0" x2="0" y2="1"&gt;'
+          + '&lt;stop offset="0" stop-color="' + a + '" stop-opacity=".4"/&gt;'
+          + '&lt;stop offset="1" stop-color="' + b + '" stop-opacity=".25"/&gt;&lt;/linearGradient&gt;';
+        return '&lt;defs&gt;' + g + '&lt;/defs&gt;'
+          + '&lt;rect width="100" height="100" fill="url(#' + gid + 'q)"/&gt;'
+          + '&lt;path d="M0 34c0 9 7 16 16 16s16-7 16-16" stroke="' + a + '" stroke-width="2" stroke-opacity=".55" fill="none"/&gt;'
+          + '&lt;path d="M34 34c0 9 7 16 16 16s16-7 16-16" stroke="' + a + '" stroke-width="2" stroke-opacity=".55" fill="none"/&gt;'
+          + '&lt;path d="M68 34c0 9 7 16 16 16s16-7 16-16" stroke="' + a + '" stroke-width="2" stroke-opacity=".55" fill="none"/&gt;'
+          + '&lt;path d="M-16 66c0 9 7 16 16 16s16-7 16-16M18 66c0 9 7 16 16 16s16-7 16-16M52 66c0 9 7 16 16 16s16-7 16-16M86 66c0 9 7 16 16 16s16-7 16-16" stroke="' + b + '" stroke-width="1.8" stroke-opacity=".45" fill="none"/&gt;'
+          + '&lt;path d="M12 20 22 28" stroke="#fff" stroke-width="3" stroke-opacity=".25" stroke-linecap="round"/&gt;';
+      case 'radiant':
+        g = '&lt;radialGradient id="' + gid + 'r" cx=".5" cy=".46" r=".62"&gt;'
+          + '&lt;stop offset="0" stop-color="#fff" stop-opacity=".8"/&gt;'
+          + '&lt;stop offset=".5" stop-color="' + a + '" stop-opacity=".26"/&gt;'
+          + '&lt;stop offset="1" stop-color="' + b + '" stop-opacity=".1"/&gt;&lt;/radialGradient&gt;';
+        return '&lt;defs&gt;' + g + '&lt;/defs&gt;'
+          + '&lt;rect width="100" height="100" fill="url(#' + gid + 'r)"/&gt;'
+          + '&lt;path d="M50 8v22M50 70v22M8 50h22M70 50h22M20 20l14 14M66 66l14 14M80 20 66 34M34 66 20 80" stroke="#fff" stroke-width="2" stroke-opacity=".35"/&gt;'
+          + '&lt;circle cx="50" cy="50" r="13" fill="#fff" opacity=".3"/&gt;'
+          + '&lt;path d="' + sparklePath(50, 50, 10) + '" fill="#fff" opacity=".95"/&gt;';
+      case 'ember':
+        g = '&lt;radialGradient id="' + gid + 'e" cx=".5" cy=".88" r=".85"&gt;'
+          + '&lt;stop offset="0" stop-color="' + a + '" stop-opacity=".85"/&gt;'
+          + '&lt;stop offset=".5" stop-color="' + b + '" stop-opacity=".45"/&gt;'
+          + '&lt;stop offset="1" stop-color="#2a0600" stop-opacity=".35"/&gt;&lt;/radialGradient&gt;';
+        return '&lt;defs&gt;' + g + '&lt;/defs&gt;'
+          + '&lt;rect width="100" height="100" fill="url(#' + gid + 'e)"/&gt;'
+          + '&lt;path d="M50 58c8 8 12 12 12 18a12 12 0 0 1-24 0c0-6 4-10 12-18z" fill="#fff" opacity=".22"/&gt;'
+          + '&lt;circle cx="30" cy="34" r="1.8" fill="' + a + '" opacity=".9"/&gt;'
+          + '&lt;circle cx="70" cy="26" r="1.3" fill="' + a + '" opacity=".8"/&gt;'
+          + '&lt;circle cx="78" cy="52" r="1.6" fill="' + b + '" opacity=".8"/&gt;'
+          + '&lt;circle cx="22" cy="58" r="1.2" fill="' + b + '" opacity=".7"/&gt;'
+          + '&lt;path d="' + sparklePath(64, 34, 7) + '" fill="#fff" opacity=".85"/&gt;';
+      case 'aurora':
+        g = '&lt;linearGradient id="' + gid + 'u" x1="0" y1="0" x2="0" y2="1"&gt;'
+          + '&lt;stop offset="0" stop-color="' + a + '" stop-opacity=".55"/&gt;'
+          + '&lt;stop offset=".35" stop-color="#fff" stop-opacity=".2"/&gt;'
+          + '&lt;stop offset=".65" stop-color="' + b + '" stop-opacity=".45"/&gt;'
+          + '&lt;stop offset="1" stop-color="' + a + '" stop-opacity=".3"/&gt;&lt;/linearGradient&gt;';
+        return '&lt;defs&gt;' + g + '&lt;/defs&gt;'
+          + '&lt;rect width="100" height="100" fill="url(#' + gid + 'u)" opacity=".8"/&gt;'
+          + '&lt;path d="M-4 30c20 18 30-18 50 0s30 18 58 0" stroke="#fff" stroke-width="4" stroke-opacity=".3" fill="none"/&gt;'
+          + '&lt;path d="M-4 56c20 18 30-18 50 0s30 18 58 0" stroke="' + a + '" stroke-width="3.4" stroke-opacity=".25" fill="none"/&gt;'
+          + '&lt;path d="M-4 82c20 18 30-18 50 0s30 18 58 0" stroke="' + b + '" stroke-width="3" stroke-opacity=".22" fill="none"/&gt;'
+          + '&lt;circle cx="24" cy="18" r="1.2" fill="#fff" opacity=".85"/&gt;'
+          + '&lt;circle cx="74" cy="70" r="1.4" fill="#fff" opacity=".8"/&gt;';
+      default:
+        return '';
+    }
+  }
+
+  
+
+
+
+
+
+
+
+  function blockHTML(colorIdx, size, palette, skinId) {
+    var colors = getColors(palette);
+    var base = colors[((colorIdx | 0) % colors.length + colors.length) % colors.length];
+    var top = shadeColor(base, 0.45);
+    var left = shadeColor(base, 0.18);
+    var right = shadeColor(base, -0.18);
+    var bottom = shadeColor(base, -0.38);
+    var clipId = 'bbclip' + (++clipSeq);
+    var fx = skinFx(skinId || currentSkin);
+    var extra = skinLayers(fx.fam, fx.a || '#ffffff', fx.b || '#9fd8ff', 'bbg' + clipSeq);
+    var edge = (fx.fam === 'neon' || fx.fam === 'obsidian' || fx.fam === 'arcane' || fx.fam === 'aurora')
+      ? '&lt;rect x="1" y="1" width="98" height="98" rx="14" fill="none" stroke="' + (fx.a || '#fff') + '"'
+        + ' stroke-width="2.4" stroke-opacity=".55"/&gt;'
+      : '&lt;rect x="1" y="1" width="98" height="98" rx="14" fill="none"'
+        + ' stroke="rgba(0,0,0,0.22)" stroke-width="2"/&gt;';
+    var dim = (typeof size === 'number' &amp;&amp; size &gt; 0)
+      ? ' width="' + size + '" height="' + size + '"'
+      : ' width="100%" height="100%"';
+    return '&lt;svg' + dim + ' viewBox="0 0 100 100" xmlns="http://www.w3.org/2000/svg"'
+      + ' style="display:block" aria-hidden="true"&gt;'
+      + '&lt;defs&gt;&lt;clipPath id="' + clipId + '"&gt;'
+      + '&lt;rect x="1" y="1" width="98" height="98" rx="14"/&gt;&lt;/clipPath&gt;&lt;/defs&gt;'
+      + '&lt;g clip-path="url(#' + clipId + ')"&gt;'
+      + '&lt;rect x="0" y="0" width="100" height="100" fill="' + base + '"/&gt;'
+      + '&lt;polygon points="0,0 100,0 82,18 18,18" fill="' + top + '"/&gt;'
+      + '&lt;polygon points="0,100 18,82 82,82 100,100" fill="' + bottom + '"/&gt;'
+      + '&lt;polygon points="0,0 18,18 18,82 0,100" fill="' + left + '"/&gt;'
+      + '&lt;polygon points="100,0 100,100 82,82 82,18" fill="' + right + '"/&gt;'
+      + '&lt;rect x="18" y="18" width="64" height="64" fill="' + base + '"/&gt;'
+      + '&lt;rect x="18" y="18" width="64" height="64" fill="rgba(255,255,255,0.08)"/&gt;'
+      + extra
+      + '&lt;/g&gt;'
+      + edge
+      + '&lt;/svg&gt;';
+  }
+
+  function blockElement(colorIdx, size, palette, skinId) {
+    var el = document.createElement('div');
+    el.className = 'bb-block';
+    el.style.width = size + 'px';
+    el.style.height = size + 'px';
+    el.innerHTML = blockHTML(colorIdx, size, palette, skinId);
+    return el;
+  }
+
+  
+
+
+
+
+  function pieceElement(shape, colorIdx, cellSize, opts) {
+    opts = opts || {};
+    var m = shapeMeta(resolveShape(shape));
+    var el = document.createElement('div');
+    el.className = 'bb-piece';
+    if (!m) return el;
+    var gap = (typeof opts.gap === 'number') ? opts.gap : 1;
+    el.style.position = 'relative';
+    el.style.width = (m.w * cellSize) + 'px';
+    el.style.height = (m.h * cellSize) + 'px';
+    el.style.flex = 'none';
+    if (m.id) el.dataset.shapeId = m.id;
+    if (opts.greyed) {
+      el.style.filter = 'grayscale(0.9)';
+      el.style.opacity = '0.45';
+    } else if (typeof opts.opacity === 'number') {
+      el.style.opacity = String(opts.opacity);
+    }
+    m.cells.forEach(function (c) {
+      var cell = document.createElement('div');
+      cell.className = 'bb-piece-cell';
+      cell.style.position = 'absolute';
+      cell.style.left = (c[0] * cellSize + gap / 2) + 'px';
+      cell.style.top = (c[1] * cellSize + gap / 2) + 'px';
+      cell.style.width = (cellSize - gap) + 'px';
+      cell.style.height = (cellSize - gap) + 'px';
+      cell.innerHTML = blockHTML(colorIdx, null, opts.palette, opts.skin);
+      el.appendChild(cell);
+    });
+    return el;
+  }
+
+  
+
+
+
+
+
+
+
+
+
+
+
+
+  function renderBoard(el, board, opts) {
+    if (!el || typeof document === 'undefined') return;
+    opts = opts || {};
+    var palette = getColors(opts.palette || opts.skinPalette);
+    var gap = (typeof opts.gap === 'number') ? opts.gap : 2;
+    var cellSize = (typeof opts.cellSize === 'number' &amp;&amp; opts.cellSize &gt; 0)
+      ? opts.cellSize : null;
+    var emptyColor = opts.emptyColor || 'rgba(0,0,0,0.22)';
+
+    
+    var ghostSet = {};
+    var ghostColor = (typeof opts.ghostColor === 'number') ? opts.ghostColor : 0;
+    var ghostValid = opts.ghostValid !== false;
+    if (opts.ghost) {
+      var gm = shapeMeta(resolveShape(opts.ghost.shape || opts.ghost.shapeId || opts.ghost));
+      if (gm) {
+        gm.cells.forEach(function (c) {
+          var gx = opts.ghost.x + c[0], gy = opts.ghost.y + c[1];
+          if (gx &gt;= 0 &amp;&amp; gx &lt; SIZE &amp;&amp; gy &gt;= 0 &amp;&amp; gy &lt; SIZE) ghostSet[idx(gx, gy)] = true;
+        });
+      }
+      if (typeof opts.ghost.colorIdx === 'number') ghostColor = opts.ghost.colorIdx;
+      if (opts.ghost.valid === false) ghostValid = false;
+    }
+    if (opts.ghostCells) {
+      opts.ghostCells.forEach(function (i) { ghostSet[i] = true; });
+    }
+    var hlRows = {}, hlCols = {};
+    (opts.highlightRows || []).forEach(function (r) { hlRows[r] = true; });
+    (opts.highlightCols || []).forEach(function (c) { hlCols[c] = true; });
+
+    
+    var layoutKey = (cellSize || 'fr') + '/' + gap;
+    if (!el._bbCells || el._bbLayoutKey !== layoutKey) {
+      el.innerHTML = '';
+      el.classList.add('bb-board');
+      el.style.display = 'grid';
+      el.style.gridTemplateColumns = cellSize
+        ? 'repeat(8, ' + cellSize + 'px)'
+        : 'repeat(8, 1fr)';
+      el.style.gridTemplateRows = cellSize
+        ? 'repeat(8, ' + cellSize + 'px)'
+        : 'repeat(8, 1fr)';
+      el.style.gap = gap + 'px';
+      if (!cellSize) el.style.aspectRatio = '1 / 1';
+      el._bbCells = [];
+      el._bbSigs = [];
+      for (var i = 0; i &lt; CELLS; i++) {
+        var cell = document.createElement('div');
+        cell.className = 'bb-cell';
+        cell.dataset.index = String(i);
+        cell.dataset.x = String(i % SIZE);
+        cell.dataset.y = String(Math.floor(i / SIZE));
+        cell.style.position = 'relative';
+        cell.style.borderRadius = '18%';
+        cell.style.overflow = 'hidden';
+        el.appendChild(cell);
+        el._bbCells.push(cell);
+        el._bbSigs.push(null);
+      }
+      el._bbLayoutKey = layoutKey;
+    }
+
+    var paletteKey = palette.join(',');
+    var skinId = opts.skin || currentSkin;
+    for (var j = 0; j &lt; CELLS; j++) {
+      var x = j % SIZE, y = Math.floor(j / SIZE);
+      var value = board ? (board[j] | 0) : 0;
+      var isGhost = !!ghostSet[j] &amp;&amp; value === 0;
+      var highlighted = !!(hlRows[y] || hlCols[x]);
+      var sig = value + '|' + (isGhost ? ghostColor + (ghostValid ? 'v' : 'x') : '-')
+        + '|' + (highlighted ? 'h' : '-') + '|' + paletteKey + '|' + emptyColor + '|' + skinId;
+      if (el._bbSigs[j] === sig) continue;
+      el._bbSigs[j] = sig;
+      var cellEl = el._bbCells[j];
+      cellEl.classList.toggle('bb-cell-filled', value &gt; 0);
+      cellEl.classList.toggle('bb-cell-ghost', isGhost);
+      cellEl.classList.toggle('bb-cell-highlight', highlighted);
+      if (value &gt; 0) {
+        cellEl.style.background = 'transparent';
+        cellEl.style.filter = highlighted ? 'brightness(1.45) saturate(1.2)' : '';
+        cellEl.style.boxShadow = highlighted
+          ? '0 0 0 2px rgba(255,255,255,0.9), 0 0 12px rgba(255,255,255,0.7)'
+          : '';
+        cellEl.innerHTML = blockHTML(value - 1, null, palette, skinId);
+      } else if (isGhost) {
+        cellEl.style.background = highlighted
+          ? 'rgba(255,255,255,0.35)' : emptyColor;
+        cellEl.style.filter = '';
+        cellEl.style.boxShadow = '';
+        cellEl.innerHTML = '&lt;div style="position:absolute;inset:0;opacity:'
+          + (ghostValid ? '0.55' : '0.35') + ';'
+          + (ghostValid ? '' : 'filter:grayscale(0.8) sepia(1) hue-rotate(-40deg);')
+          + '"&gt;' + blockHTML(ghostColor, null, palette, skinId) + '&lt;/div&gt;';
+      } else {
+        cellEl.style.background = highlighted
+          ? 'rgba(255,255,255,0.38)' : emptyColor;
+        cellEl.style.filter = '';
+        cellEl.style.boxShadow = highlighted
+          ? 'inset 0 0 0 2px rgba(255,255,255,0.8)' : '';
+        cellEl.innerHTML = '';
+      }
+    }
+  }
+
+  
+  
+  
+
+  var particleSystems = (typeof WeakMap !== 'undefined') ? new WeakMap() : null;
+
+  function getParticleSystem(container) {
+    if (!container || typeof document === 'undefined') return null;
+    var sys = particleSystems &amp;&amp; particleSystems.get(container);
+    if (sys) return sys;
+    var canvas = document.createElement('canvas');
+    canvas.className = 'bb-particles';
+    canvas.style.position = 'absolute';
+    canvas.style.left = '0';
+    canvas.style.top = '0';
+    canvas.style.width = '100%';
+    canvas.style.height = '100%';
+    canvas.style.pointerEvents = 'none';
+    canvas.style.zIndex = '60';
+    if (typeof getComputedStyle !== 'undefined'
+        &amp;&amp; getComputedStyle(container).position === 'static') {
+      container.style.position = 'relative';
+    }
+    container.appendChild(canvas);
+    sys = {
+      canvas: canvas,
+      ctx: canvas.getContext('2d'),
+      particles: [],
+      raf: 0,
+      last: 0
+    };
+    if (particleSystems) particleSystems.set(container, sys);
+    return sys;
+  }
+
+  function resizeCanvas(container, sys) {
+    var w = container.clientWidth || 300;
+    var h = container.clientHeight || 300;
+    var dpr = Math.min(2, (global.devicePixelRatio || 1));
+    sys.canvas.width = Math.round(w * dpr);
+    sys.canvas.height = Math.round(h * dpr);
+    sys.w = w; sys.h = h; sys.dpr = dpr;
+  }
+
+  function particleLoop(container, sys, now) {
+    var dt = Math.min(0.05, (now - sys.last) / 1000 || 0.016);
+    sys.last = now;
+    var ctx = sys.ctx;
+    ctx.setTransform(sys.dpr, 0, 0, sys.dpr, 0, 0);
+    ctx.clearRect(0, 0, sys.w, sys.h);
+    var alive = [];
+    for (var i = 0; i &lt; sys.particles.length; i++) {
+      var p = sys.particles[i];
+      p.life -= dt;
+      if (p.life &lt;= 0) continue;
+      p.vy += p.gravity * dt;
+      p.vx *= (1 - p.drag * dt);
+      p.vy *= (1 - p.drag * dt * 0.4);
+      p.x += p.vx * dt + Math.sin((p.age += dt) * p.swayFreq + p.phase) * p.sway;
+      p.y += p.vy * dt;
+      p.rot += p.vr * dt;
+      if (p.y &gt; sys.h + 30) continue;
+      alive.push(p);
+      var alpha = Math.max(0, Math.min(1, p.life / p.fade));
+      ctx.save();
+      ctx.globalAlpha = alpha;
+      ctx.translate(p.x, p.y);
+      ctx.rotate(p.rot);
+      ctx.fillStyle = p.color;
+      if (p.shape === 'circle') {
+        ctx.beginPath();
+        ctx.arc(0, 0, p.size / 2, 0, Math.PI * 2);
+        ctx.fill();
+      } else if (p.shape === 'star') {
+        ctx.beginPath();
+        for (var s = 0; s &lt; 10; s++) {
+          var ang = (s / 10) * Math.PI * 2 - Math.PI / 2;
+          var rad = (s % 2 === 0) ? p.size / 2 : p.size / 5;
+          var px = Math.cos(ang) * rad, py = Math.sin(ang) * rad;
+          if (s === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+        }
+        ctx.closePath();
+        ctx.fill();
+      } else {
+        
+        ctx.fillRect(-p.size / 2, -p.size / 4, p.size, p.size / 2);
+      }
+      ctx.restore();
+    }
+    sys.particles = alive;
+    if (alive.length) {
+      sys.raf = requestAnimationFrame(function (t) {
+        particleLoop(container, sys, t);
+      });
+    } else {
+      sys.raf = 0;
+      ctx.clearRect(0, 0, sys.w, sys.h);
+      if (sys.canvas.parentNode === container) container.removeChild(sys.canvas);
+      if (particleSystems) particleSystems.delete(container);
+    }
+  }
+
+  function startParticles(container, sys) {
+    resizeCanvas(container, sys);
+    if (!sys.raf) {
+      sys.last = (typeof performance !== 'undefined') ? performance.now() : 0;
+      sys.raf = requestAnimationFrame(function (t) {
+        particleLoop(container, sys, t);
+      });
+    }
+  }
+
+  function pickColors(opts) {
+    if (opts &amp;&amp; opts.colors &amp;&amp; opts.colors.length) return opts.colors;
+    return getColors(opts &amp;&amp; opts.palette);
+  }
+
+  
+
+
+
+
+
+  function burst(container, x, y, opts) {
+    opts = opts || {};
+    var sys = getParticleSystem(container);
+    if (!sys) return;
+    var count = Math.min(220, opts.count || 28);
+    var colors = pickColors(opts);
+    var power = opts.power || 320;
+    var size = opts.size || 9;
+    var gravity = (typeof opts.gravity === 'number') ? opts.gravity : 900;
+    var shapes = opts.shapes || ['rect', 'circle', 'star'];
+    for (var i = 0; i &lt; count; i++) {
+      var ang = Math.random() * Math.PI * 2;
+      var speed = power * (0.25 + Math.random() * 0.95);
+      sys.particles.push({
+        x: x, y: y,
+        vx: Math.cos(ang) * speed,
+        vy: Math.sin(ang) * speed - power * 0.35,
+        gravity: gravity, drag: 1.6,
+        size: size * (0.5 + Math.random()),
+        color: colors[Math.floor(Math.random() * colors.length)],
+        shape: shapes[Math.floor(Math.random() * shapes.length)],
+        rot: Math.random() * Math.PI * 2,
+        vr: (Math.random() - 0.5) * 14,
+        life: 0.7 + Math.random() * 0.8,
+        fade: 0.45, age: 0, phase: Math.random() * 6.28,
+        sway: 0, swayFreq: 0
+      });
+    }
+    if (sys.particles.length &gt; 600) {
+      sys.particles.splice(0, sys.particles.length - 600);
+    }
+    startParticles(container, sys);
+  }
+
+  
+
+
+
+  function confetti(container, count, opts) {
+    opts = opts || {};
+    var sys = getParticleSystem(container);
+    if (!sys) return;
+    resizeCanvas(container, sys);
+    var n = Math.min(260, (typeof count === 'number' &amp;&amp; count &gt; 0) ? count : 90);
+    var colors = pickColors(opts);
+    var size = opts.size || 10;
+    for (var i = 0; i &lt; n; i++) {
+      sys.particles.push({
+        x: Math.random() * sys.w,
+        y: -20 - Math.random() * sys.h * 0.35,
+        vx: (Math.random() - 0.5) * 60,
+        vy: 90 + Math.random() * 160,
+        gravity: 130, drag: 0.25,
+        size: size * (0.6 + Math.random() * 0.9),
+        color: colors[Math.floor(Math.random() * colors.length)],
+        shape: Math.random() &lt; 0.18 ? 'star' : 'rect',
+        rot: Math.random() * Math.PI * 2,
+        vr: (Math.random() - 0.5) * 10,
+        life: 2.2 + Math.random() * 1.6,
+        fade: 0.8, age: 0, phase: Math.random() * 6.28,
+        sway: 0.7, swayFreq: 3 + Math.random() * 4
+      });
+    }
+    if (sys.particles.length &gt; 600) {
+      sys.particles.splice(0, sys.particles.length - 600);
+    }
+    startParticles(container, sys);
+  }
+
+  function stopParticles(container) {
+    var sys = particleSystems &amp;&amp; particleSystems.get(container);
+    if (!sys) return;
+    if (sys.raf) cancelAnimationFrame(sys.raf);
+    sys.particles = [];
+    sys.raf = 0;
+    if (sys.canvas.parentNode === container) container.removeChild(sys.canvas);
+    particleSystems.delete(container);
+  }
+
+  
+
+  global.BB_ENGINE = {
+    SIZE: SIZE,
+    FALLBACK_COLORS: FALLBACK_COLORS,
+    createBoard: createBoard,
+    cloneBoard: cloneBoard,
+    idx: idx,
+    countFilled: countFilled,
+    isEmpty: isEmpty,
+    getShapes: getShapes,
+    shapeById: shapeById,
+    normalizeShape: normalizeShape,
+    canPlace: canPlace,
+    place: place,
+    linePreview: linePreview,
+    placementsFor: placementsFor,
+    findPlacements: placementsFor,
+    anyPlaceable: anyPlaceable,
+    isGameOver: isGameOver,
+    dealTray: dealTray,
+    scoreFor: scoreFor,
+    scoreBreakdown: scoreBreakdown,
+    shadeColor: shadeColor,
+    blockElement: blockElement,
+    pieceElement: pieceElement,
+    blockHTML: blockHTML,
+    setSkin: setSkin,
+    getSkin: getSkin,
+    skinFx: skinFx,
+    renderBoard: renderBoard,
+    burst: burst,
+    confetti: confetti,
+    stopParticles: stopParticles
+  };
+})(typeof window !== 'undefined' ? window : globalThis);
+&lt;/script&gt;
+&lt;script&gt;
+/* ===== icons.js ===== */
+
+(function (global) {
+  'use strict';
+  
+  var P = {
+    menu: '&lt;path d="M4 7h16M4 12h16M4 17h16"/&gt;',
+    close: '&lt;path d="M6 6l12 12M18 6L6 18" stroke-width="2.6"/&gt;',
+    pause: '&lt;path d="M9 5v14M15 5v14" stroke-width="3.2"/&gt;',
+    play: '&lt;path d="M8 5.5v13l11-6.5z" fill="currentColor" stroke="none"/&gt;',
+    clock: '&lt;circle cx="12" cy="12" r="8.5"/&gt;&lt;path d="M12 7.5V12l3.2 2"/&gt;',
+    map: '&lt;path d="M9 4 3.5 6v14L9 18l6 2 5.5-2V4L15 6 9 4z"/&gt;&lt;path d="M9 4v14M15 6v14"/&gt;',
+    robot: '&lt;rect x="5" y="9" width="14" height="10" rx="2.5"/&gt;&lt;path d="M12 9V5.5M9 5.5h6"/&gt;&lt;circle cx="9.2" cy="13.5" r="1.3" fill="currentColor" stroke="none"/&gt;&lt;circle cx="14.8" cy="13.5" r="1.3" fill="currentColor" stroke="none"/&gt;&lt;path d="M9.5 16.8h5"/&gt;',
+    people: '&lt;circle cx="9" cy="8.5" r="3.4"/&gt;&lt;path d="M3.5 19.5c.6-3 2.8-4.5 5.5-4.5s4.9 1.5 5.5 4.5"/&gt;&lt;path d="M15.5 5.6a3.4 3.4 0 0 1 0 5.9M17.8 15.3c1.6.7 2.5 2 2.9 4.2"/&gt;',
+    globe: '&lt;circle cx="12" cy="12" r="8.5"/&gt;&lt;path d="M3.5 12h17M12 3.5c2.6 2.3 3.9 5.2 3.9 8.5s-1.3 6.2-3.9 8.5c-2.6-2.3-3.9-5.2-3.9-8.5S9.4 5.8 12 3.5z"/&gt;',
+    flag: '&lt;path d="M6 21V4"/&gt;&lt;path d="M6 5h11l-2.6 3.6L17 12H6"/&gt;',
+    cart: '&lt;path d="M3.5 5h2.2l2.1 10.2a1.8 1.8 0 0 0 1.8 1.4h7.9a1.8 1.8 0 0 0 1.8-1.4L20.6 8H6.2"/&gt;&lt;circle cx="10" cy="20" r="1.5" fill="currentColor" stroke="none"/&gt;&lt;circle cx="17" cy="20" r="1.5" fill="currentColor" stroke="none"/&gt;',
+    home: '&lt;path d="M4.5 11 12 4l7.5 7"/&gt;&lt;path d="M6.5 9.5V20h11V9.5"/&gt;&lt;path d="M10 20v-5h4v5"/&gt;',
+</pre></body></html>
