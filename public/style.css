@@ -2289,3 +2289,7 @@ button{min-height:40px}
 .hold-btn.hold-done{filter:brightness(1.2)}
 /* ホームのプレイヤーカードの通貨は、ヘッダー右のコイン/ジェムと同じなので重複を避ける */
 .player-card .player-currencies{display:none}
+
+/* 画面を切り替えてもヘッダーの位置が動かないよう、スクロールバー分の幅を常に確保する
+   （スクロールの有無でレイアウト幅が変わると、中央寄せのヘッダーが数pxずれる） */
+html{scrollbar-gutter:stable}
