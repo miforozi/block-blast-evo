@@ -357,7 +357,7 @@ function holdButtonHTML(act, arg, label, cls, holdMs) {
  var ms = Number(holdMs) > 0 ? Number(holdMs) : HOLD_DEFAULT_MS;
  return '<button type="button" class="btn hold-btn '+ (cls || '') +'" data-hold-act="'+ esc(act) +'"'+
   (arg ? ' data-hold-arg="'+ esc(arg) +'"' : '') +' data-hold-ms="'+ ms +'"'+
-  ' aria-label="'+ esc((label || '') + '（' + (ms / 1000).toFixed(1).replace(/\.0$/, '') + '秒長押し）') +'">'+
+  ' aria-label="'+ esc(String(label || '').indexOf('長押し') >= 0 ? (label || '') : (label || '') + '（' + (ms / 1000).toFixed(1).replace(/\.0$/, '') + '秒長押し）') +'">'+
   '<span class="hold-fill" aria-hidden="true"></span>'+
   '<span class="hold-label" data-hold-label>'+ esc(label || '') + '</span></button>';
 }
@@ -5887,9 +5887,8 @@ function applyTransfer() {
  var code = input ? input.value.trim().toUpperCase() : '';
  if (!code) { toast('コードを入力してね'); return; }
  confirmModal('引き継ぎする？',
-  '今のデータは上書きされて、コードのデータになるよ。'+
-  transferWhatHTML()+
-  '引き継ぎに成功すると、コードを発行した元の端末のデータは自動で初期化（削除）されるよ。本当にいい？',
+  '今のデータは上書きされて、コードのデータになるよ。本当にいい？'+
+  transferWhatHTML(),
   '引き継ぐ（5秒長押し）', function () {
    api('/api/transfer', { code: code }).then(function (res) {
     playerId = res.playerId;
