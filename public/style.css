@@ -118,6 +118,15 @@ h1,h2,h3,h4,p{margin:0}
 .nav-cur{flex:0 0 auto;display:flex;gap:8px;align-items:center}
 .nav-cur .currency-row{gap:8px;flex-wrap:nowrap}
 .nav-cur .currency-chip{font-size:15px;padding:6px 11px}
+.nav-extra{display:inline}
+@media (max-width:1400px){
+  .nav-extra{display:none}
+  .nav-item{padding:8px 9px;font-size:13.5px;gap:5px}
+}
+@media (max-width:1080px){
+  .nav-item svg{display:none}
+  .nav-item{padding:8px 8px;font-size:13px}
+}
 .page-title{
   display:flex;align-items:center;gap:8px;font-size:clamp(19px,2.4vw,26px);font-weight:800;
   margin:2px 2px 10px;text-shadow:0 3px 6px rgba(0,20,60,.5);letter-spacing:.4px;
@@ -565,8 +574,8 @@ input[type=range]{accent-color:var(--accent);width:180px;max-width:55vw}
 .banner-item .bn-badge{display:inline-block;background:#ff3b30;color:#fff;font-weight:800;font-size:13px;border-radius:999px;padding:3px 12px;margin-top:8px}
 .banner-item.dim{filter:grayscale(.5);opacity:.78}
 @media (min-width:820px){
-  .gacha-layout{grid-template-columns:1fr 300px}
-  #app:has(.gacha-layout){max-width:980px}
+  .gacha-layout{grid-template-columns:1fr 320px}
+  #app:has(.gacha-layout){max-width:1200px}
 }
 /* ガチャ演出 */
 .gacha-fx{position:fixed;inset:0;z-index:110;background:radial-gradient(ellipse at 50% 68%,#3b2a7d 0%,#1a1450 48%,#050a30 100%);overflow:hidden;cursor:pointer;animation:fadeIn .25s}
@@ -749,7 +758,7 @@ input[type=range]{accent-color:var(--accent);width:180px;max-width:55vw}
 
 /* ---------- 全体ポリッシュ ---------- */
 #app.screen-in{animation:screenIn .18s ease-out}
-@keyframes screenIn{from{opacity:.92;transform:translateY(5px)}to{opacity:1;transform:none}}
+@keyframes screenIn{from{opacity:.94}to{opacity:1}}
 button{transition:transform .08s,filter .15s,box-shadow .15s}
 button:active{filter:brightness(1.06)}
 button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid rgba(255,216,61,.9);outline-offset:2px}
@@ -1244,7 +1253,7 @@ button{min-height:40px}
   .missions-head .m-title{font-size:clamp(16px,2.05vh,22px)}
   .missions-head .m-sub{font-size:clamp(11.5px,1.45vh,14.5px)}
   .missions-head .all-btn{padding:clamp(7px,1.05vh,10px) clamp(13px,1vw,19px);font-size:clamp(12.5px,1.6vh,15.5px)}
-  .home-right .mission-mini{flex:1 1 auto;min-height:0;justify-content:center;gap:clamp(6px,1vh,10px);margin-top:clamp(7px,1.1vh,13px)}
+  .home-right .mission-mini{flex:1 1 auto;min-height:0;justify-content:space-evenly;gap:clamp(6px,1vh,10px);margin-top:clamp(7px,1.1vh,13px)}
   .home-right .mission-mini-item{padding:clamp(7px,1.2vh,14px)}
   .mission-mini-item .m-name{font-size:clamp(13px,1.75vh,17px)}
   .mission-mini-item .m-reward{font-size:clamp(12px,1.6vh,15.5px)}
@@ -1308,8 +1317,8 @@ button{min-height:40px}
 .banner-group-head{font-size:clamp(13.5px,4.2vw,15px)}
 .gacha-results{grid-template-columns:repeat(auto-fill,minmax(min(128px,42vw),1fr))}
 @media (min-width:820px){
-  .gacha-layout{grid-template-columns:minmax(0,1fr) 280px}
-  #app:has(.gacha-layout){max-width:980px}
+  .gacha-layout{grid-template-columns:minmax(0,1fr) 300px}
+  #app:has(.gacha-layout){max-width:1200px}
 }
 
 /* ショップ＆コレクション */
@@ -1327,7 +1336,7 @@ button{min-height:40px}
 .set-card .set-ico{width:clamp(56px,16vw,74px);height:clamp(56px,16vw,74px);flex-basis:clamp(56px,16vw,74px)}
 .set-card .set-name{overflow-wrap:anywhere}
 .exchange-grid{grid-template-columns:repeat(auto-fit,minmax(min(210px,100%),1fr))}
-@media (min-width:820px){#app:has(.tabs){max-width:980px}}
+@media (min-width:820px){#app:has(.tabs){max-width:1200px}}
 
 /* 対戦メニュー・CPU一覧・リーグ */
 .cpu-row{gap:10px;padding:11px 12px;min-width:0}
@@ -2110,4 +2119,22 @@ button{min-height:40px}
   display:inline-block;margin-top:4px;background:rgba(255,216,61,.16);
   border:1.5px solid rgba(255,216,61,.7);color:#ffe9a8;
   border-radius:999px;padding:3px 13px;font-size:14px;font-weight:900;
+}
+
+/* 横画面で高さが足りないとき: ガチャ画面を少し詰めて見やすくする */
+@media (orientation:landscape) and (max-height:820px){
+  #app:has(.gacha-layout) .banner-hero{padding-top:14px;padding-bottom:12px}
+  #app:has(.gacha-layout) .b-name{font-size:clamp(24px,9.5cqw,38px)}
+  #app:has(.gacha-layout) .pickup .pk-tile{width:25cqw;height:25cqw}
+  #app:has(.gacha-layout) .pickup.pk-center .pk-tile{width:31cqw;height:31cqw}
+  #app:has(.gacha-layout) .pickup .pk-blocks{grid-template-columns:repeat(2,10cqw);gap:1.2cqw;padding:2.2cqw}
+  #app:has(.gacha-layout) .pickup .pk-blocks i{width:10cqw;height:10cqw}
+  #app:has(.gacha-layout) .pickup.pk-center .pk-blocks{grid-template-columns:repeat(2,13cqw)}
+  #app:has(.gacha-layout) .pickup.pk-center .pk-blocks i{width:13cqw;height:13cqw}
+  #app:has(.gacha-layout) .pickup-stage{margin-top:10px}
+  #app:has(.gacha-layout) .pity-panel{margin-top:10px;padding:10px 12px}
+  #app:has(.gacha-layout) .gacha-actions{margin-top:10px}
+  #app:has(.gacha-layout) .gacha-pull-btn{min-height:clamp(84px,24cqw,104px)}
+  #app:has(.gacha-layout) .gacha-note{font-size:13px;margin-top:8px;line-height:1.6}
+  #app:has(.gacha-layout) .banner-list{max-height:calc(100dvh - 190px)}
 }

@@ -1089,6 +1089,11 @@ function show(next, params) {
   stages: renderStages, cpuSelect: renderCpuSelect, onlineMenu: renderOnlineMenu, versus: renderVersusMenu,
   localSetup: renderLocalSetup, play: renderPlayScreen, onlineWait: renderOnlineWait
  };
+ var prevInnerScroll = 0;
+ if (next === prevScreen) {
+  var bl = document.querySelector('#app .banner-list');
+  if (bl) prevInnerScroll = bl.scrollTop;
+ }
  app.innerHTML = (renderers[next] || renderHome)();
  /* 同じ画面の描き直し（ミッション受取・ガチャのバナー切替・ショップ購入など）では
     画面遷移アニメーションを再発火させず、スクロール位置も保つ。
@@ -1100,6 +1105,10 @@ function show(next, params) {
   window.scrollTo(0, 0);
  } else {
   app.classList.remove('screen-in');
+  if (prevInnerScroll) {
+   var bl2 = document.querySelector('#app .banner-list');
+   if (bl2) bl2.scrollTop = prevInnerScroll;
+  }
  }
  if (screenParams.anchor) {
   setTimeout(function () {
@@ -1118,9 +1127,9 @@ var NAV_ITEMS = [
  { key: 'versus', icon: 'swords', label: '対戦', arg: 'versus' },
  { key: 'stages', icon: 'map', label: 'ステージ', arg: 'stages' },
  { key: 'gacha', icon: 'dice', label: 'ガチャ', arg: 'gacha', badge: 'gacha' },
- { key: 'missions', icon: 'flag', label: 'ミッション・実績', arg: 'missions', badge: 'missions' },
- { key: 'shop', icon: 'cart', label: 'ショップ・コレクション', arg: 'shop' },
- { key: 'stats', icon: 'chart', label: 'ランキング・記録', arg: 'stats' },
+ { key: 'missions', icon: 'flag', label: 'ミッション', extra: '・実績', arg: 'missions', badge: 'missions' },
+ { key: 'shop', icon: 'cart', label: 'ショップ', extra: '・コレクション', arg: 'shop' },
+ { key: 'stats', icon: 'chart', label: 'ランキング', extra: '・記録', arg: 'stats' },
  { key: 'settings', icon: 'gear', label: '設定', arg: 'settings' },
  { key: 'help', icon: 'help', label: '遊び方', arg: 'help' }
 ];
@@ -1144,7 +1153,8 @@ function topNavHTML(opts) {
   var n = navBadgeCount(it.key);
   return '<button class="nav-item'+ (active === it.key ? ' active': '') + '" data-act="nav" data-arg="'+ it.arg + '"'+
    (active === it.key ? ' aria-current="page"': '') + '>'+
-   ico(it.icon, 18) + '<span class="nav-label">'+ it.label + '</span>'+
+   ico(it.icon, 18) + '<span class="nav-label">'+ it.label +
+   (it.extra ? '<span class="nav-extra">'+ it.extra + '</span>' : '') + '</span>'+
    (n ? '<span class="badge">'+ n + '</span>': '') + '</button>';
  }).join('');
  return '<div class="topnav" data-tour="nav">'+
@@ -3548,6 +3558,7 @@ function advanceLocalTurn() {
   addBattleLog(side.name + ' コンボ！1ターン追加！');
   toast(side.name + ' コンボ！1ターン追加（あと3個置ける）', 2000);
   bigPop('追加ターン！');
+  turnCutin(activeSide().name + 'の追加ターン！', G.turn === 0 ? 'p1' : 'p2');
  } else {
   G.turn = 1 - G.turn;
   toast(activeSide().name + 'の番！', 1600);
