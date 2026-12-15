@@ -2014,6 +2014,11 @@ function fitHomeStats() {
  if (!rows.length && !list.querySelector('.hs-empty') && over()) {
   list.style.display = 'none';
  }
+ /* 最近のプレイが並ぶときは、余った高さをセクション間に配分して間延びを防ぐ。
+    記録がまだ無いとき（空メッセージだけ）は上詰めのまま。 */
+ var hasRow = !!list.querySelector('.hs-recent-row') && list.style.display !== 'none';
+ if (hasRow && card.className.indexOf('hs-spread') < 0) card.className += ' hs-spread';
+ if (!hasRow && card.className.indexOf('hs-spread') >= 0) card.className = card.className.replace(/\s*hs-spread/, '');
 }
 function afterRenderHome() {
  fitHomeStats();
