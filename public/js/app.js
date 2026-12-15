@@ -4920,27 +4920,35 @@ var GIMMICKS = {
  targetColor: { label: '指定色消し', short: '指定色', icon: 'target', desc: '決められた色のブロックを消す' },
  timeLimit: { label: '制限時間', short: '時間', icon: 'clock', desc: '手数に加えて時間制限あり' }
 };
-/* ステージ番号からギミックを決める（同じステージはいつも同じ） */
+/* ステージ番号からギミックを決める（同じステージはいつも同じ）
+   ワールドごとに主役のギミックが入れ替わり、進むほど組み合わさる。 */
+var WORLD_GIMMICK_SETS = [
+ ['ice'],
+ ['coin', 'ice'],
+ ['x2', 'ice'],
+ ['bomb', 'coin'],
+ ['ice', 'junkRain'],
+ ['targetColor', 'coin', 'ice'],
+ ['timeLimit', 'bomb', 'x2'],
+ ['x2', 'junkRain', 'coin'],
+ ['ice', 'bomb', 'timeLimit'],
+ ['targetColor', 'junkRain', 'bomb', 'x2']
+];
 function stageGimmickIds(stage) {
  var id = Number(stage && stage.id) || 0;
  if (!id) return [];
  var world = Number(stage.world || Math.ceil(id / 30)) || 1;
  var inW = ((id - 1) % 30) + 1;
- var ids = [];
- if (inW >= 4 && inW % 3 === 0) ids.push('ice');
- if (world >= 2 && inW >= 7 && inW % 5 === 0) ids.push('coin');
- if (world >= 3 && inW >= 9 && inW % 4 === 2) ids.push('x2');
- if (world >= 4 && inW >= 11 && inW % 5 === 3) ids.push('bomb');
- if (world >= 5 && inW >= 13 && inW % 6 === 0) ids.push('junkRain');
- if (world >= 6 && inW >= 16 && inW % 7 === 1) ids.push('targetColor');
- if (world >= 7 && inW >= 18 && inW % 9 === 4) ids.push('timeLimit');
- if (stage && stage.isBoss) {
-  if (ids.indexOf('bomb') < 0) ids.push('bomb');
-  if (ids.indexOf('junkRain') < 0) ids.push('junkRain');
- }
- var out = [];
- ids.forEach(function (k) { if (out.indexOf(k) < 0) out.push(k); });
- return out.slice(0, 4);
+ if (inW <= 2) return []; /* 各ワールドの1〜2は素のステージ */
+ var set = WORLD_GIMMICK_SETS[(world - 1) % WORLD_GIMMICK_SETS.length];
+ var ids = [set[inW % set.length]];
+ function add(k) { if (k && ids.indexOf(k) < 0 && ids.length < 4) ids.push(k); }
+ if (inW >= 12) add(set[(inW + 2) % set.length]);
+ if (inW >= 22 && world >= 6) add(set[(inW + 4) % set.length]);
+ if (stage && stage.isBoss) { add('bomb'); add('junkRain'); }
+ /* 指定色消しは後半のワールドだけ */
+ ids = ids.filter(function (k) { return k !== 'targetColor' || (world >= 6 && inW >= 16); });
+ return ids;
 }
 function stageGimmicks(stage) {
  return (stage && stage.gimmicks ? stage.gimmicks : stageGimmickIds(stage)).map(function (k) {

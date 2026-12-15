@@ -3177,7 +3177,7 @@ body.dragging-piece #app{touch-action:none}
 @keyframes vdIn{from{opacity:0}to{opacity:1}}
 @keyframes vdOut{to{opacity:0;transform:scale(1.07)}}
 .vd-bg{position:absolute;inset:-12%;z-index:-3;background:radial-gradient(circle at 50% 48%,#0e2f68 0%,#04122e 68%,#04040c 100%)}
-.v-win .vd-bg{background:radial-gradient(circle at 50% 44%,#4a3400 0%,#1a1000 52%,#05050c 100%)}
+.v-win .vd-bg{background:radial-gradient(circle at 50% 44%,#8a5c00 0%,#4a2c00 34%,#160d00 68%,#08060a 100%)}
 .v-lose .vd-bg{background:radial-gradient(circle at 50% 44%,#33061a 0%,#150410 55%,#04040c 100%)}
 .v-draw .vd-bg{background:radial-gradient(circle at 50% 44%,#0b3352 0%,#061428 55%,#04040c 100%)}
 .vd-rays{
@@ -3188,7 +3188,7 @@ body.dragging-piece #app{touch-action:none}
   mask-image:radial-gradient(circle at 50% 50%,#000 0 12%,transparent 55%);
   animation:vdSpin 11s linear infinite;opacity:.6;
 }
-.v-win .vd-rays{background:repeating-conic-gradient(from 0deg at 50% 50%,rgba(255,214,90,.45) 0deg 2.4deg,transparent 2.4deg 9deg)}
+.v-win .vd-rays{background:repeating-conic-gradient(from 0deg at 50% 50%,rgba(255,226,140,.6) 0deg 2.6deg,transparent 2.6deg 8.5deg);opacity:.8}
 .v-lose .vd-rays{background:repeating-conic-gradient(from 0deg at 50% 50%,rgba(120,170,255,.22) 0deg 2deg,transparent 2deg 10deg)}
 @keyframes vdSpin{to{transform:translate(-50%,-50%) rotate(360deg)}}
 .vd-shock{
@@ -3201,7 +3201,7 @@ body.dragging-piece #app{touch-action:none}
 @keyframes vdShock{0%{opacity:.95;transform:translate(-50%,-50%) scale(.18)}100%{opacity:0;transform:translate(-50%,-50%) scale(4.4)}}
 .vd-band{position:absolute;left:-12%;right:-12%;top:50%;height:clamp(90px,26vh,230px);z-index:-1;
   transform:translateY(-50%) rotate(-7deg);
-  background:linear-gradient(180deg,rgba(0,0,0,0),rgba(0,0,0,.62),rgba(0,0,0,0))}
+  background:linear-gradient(180deg,rgba(0,0,0,0),rgba(0,0,0,.42),rgba(0,0,0,0))}
 .vd-text{display:flex;align-items:center;justify-content:center;gap:.02em;line-height:1;
   font-size:clamp(52px,17vh,170px);font-weight:900;letter-spacing:.02em;transform:skewX(-8deg);max-width:96vw}
 .vd-text b{
