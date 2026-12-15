@@ -1577,11 +1577,12 @@ function statusCardHTML(opts) {
    相手のデータを入れて作る（CPUもオンライン相手もこの1種類）。 */
 function versusOppCardHTML(o) {
  o = o || {};
+ var extraCls = o.cls ? ' ' + o.cls : '';
  var stats = (o.stats || []).slice(0, 5).map(function (st) {
   return '<span class="sc-stat' + (st.cls ? ' ' + st.cls : '') + '"><i>' + ico(st.icon || 'swords', 17) + '</i>' +
    '<b>' + esc(String(st.value)) + '</b><small>' + esc(String(st.label)) + '</small></span>';
  }).join('');
- return '<div class="status-card vs-opp-card">' +
+ return '<div class="status-card vs-opp-card' + extraCls + '">' +
   '<div class="sc-ava">' + ico(o.icon || 'robot', 50) + '</div>' +
   '<div class="sc-main">' +
    '<div class="sc-head">' +
@@ -2575,7 +2576,7 @@ function showVersusIntro() {
  if (G.mode === 'local') {
   var p1 = G.local.players[0], p2 = G.local.players[1];
   myCard = versusOppCardHTML({
-   name: p1.name, icon: 'people', title: '1P', lv: 1,
+   cls: 'vs-me-card', name: P.name || p1.name, icon: (equippedItem('icon') || {}).icon || 'cube_classic', title: '1P', lv: P.level || 1,
    barPct: p1.hp / Math.max(1, p1.maxHp) * 100, barText: 'HP ' + Math.ceil(p1.hp) + '/' + p1.maxHp,
    stats: [
     { icon: 'shield', value: 'HP' + Math.ceil(p1.hp), label: 'たいりょく' },
@@ -2586,7 +2587,7 @@ function showVersusIntro() {
    ]
   });
   oppCard = versusOppCardHTML({
-   name: p2.name, icon: 'people', title: '2P', lv: 1,
+   name: p2.name, icon: 'people', title: '2Pのプレイヤー', lv: 1,
    barPct: p2.hp / Math.max(1, p2.maxHp) * 100, barText: 'HP ' + Math.ceil(p2.hp) + '/' + p2.maxHp,
    stats: [
     { icon: 'shield', value: 'HP' + Math.ceil(p2.hp), label: 'たいりょく' },
@@ -9325,6 +9326,8 @@ if (isDebugMode()) {
     startGame(mode || 'solo');
     return true;
    },
+   /* 画面を名前で開く（検証用） */
+   go: function (name, params) { show(name || 'home', params || {}); return screen; },
    /* いまの画面の名前・レイアウト数値 */
    metrics: function () {
     var app = document.getElementById('app');
