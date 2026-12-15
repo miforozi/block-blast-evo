@@ -3316,8 +3316,8 @@ function renderPlayScreen() {
  html += '<div class="status-line" id="statusLine"></div>'+
   (G.mode === 'online'? '<div class="idle-warn hidden" id="idleWarn"></div>': '') +
   '<div class="combo-bar"><i id="comboBarFill"></i></div>';
- html += '</div>';
  html += '<div id="targetBanner"></div>';
+ html += '</div>';
  html += '<div class="play-main">';
  var fxNow = equippedSkinFx();
  var skinCls = skinEffectClass(equippedSkinId());
