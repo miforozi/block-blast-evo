@@ -1881,7 +1881,7 @@ function renderHome() {
   '<button class="play-btn online" data-act="nav" data-arg="onlineMenu"><span class="ico">'+ ico('globe', 30) + '</span>オンライン対戦<span class="sub">レート'+ fmt(P.rating) + '</span></button>'+
   '<button class="play-btn daily" data-act="nav" data-arg="daily"><span class="ico">'+ ico('calendar', 30) + '</span>デイリー<span class="sub">' + (dailyClearedToday() ? '今日はクリア済み' : '今日の1問') + '</span>'+
    (dailyClearedToday() ? '' : '<span class="badge dot">!</span>') + '</button>'+
-  '</div>'; /* home-mid */
+  '</div></div>'; /* play-buttons / home-mid */
  /* デイリーミッション（今日の5件／全部受け取り済みならもうすぐ達成の5件） */
  var hm = homeMissionEntries();
  html += '<div class="home-col home-right">';
