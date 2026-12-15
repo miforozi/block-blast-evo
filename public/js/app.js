@@ -2968,7 +2968,7 @@ function modeTitle() {
   case 'chaos': return 'カオスモード';
   case 'oneblock': return 'ワンブロックモード' + (G.oneShape ? '（' + shapeLabel(G.oneShape) + '）' : '');
   case 'time': return 'タイムアタック';
-  case 'stage': return 'ステージ '+ (G.stage ? G.stage.id : '');
+  case 'stage': return (G.daily ? 'デイリーチャレンジ ' + G.daily.date : 'ステージ '+ (G.stage ? G.stage.id : ''));
   case 'cpu': return 'CPU対戦・同時進行（'+ (G.cpu ? G.cpu.name + '／'+ G.cpu.tier : '') + '）';
   case 'local': return 'ローカル対戦 '+ activeSide().name + '（ターン制・公平ルール）';
   case 'online': return (G.onlineMode === 'gachi' || (ON && ON.mode === 'gachi')) ? 'ガチマッチ・同時対戦（公平ルール）' : 'オンライン対戦・同時対戦';
@@ -6098,32 +6098,51 @@ var CHAOS_PAL = {
  UR: ['#ff5f6d', '#43064f', '#ffe98a']
 };
 function chaosDropSVG() {
- var star = gfxStarPoints(100, 100, 92, 40, 5);
- var inner = gfxStarPoints(100, 100, 62, 27, 5);
+ var star = gfxStarPoints(100, 100, 90, 42, 5);
+ var inner = gfxStarPoints(100, 100, 74, 34, 5);
  return '<svg class="cd-svg" viewBox="0 0 200 200" aria-hidden="true">' +
   '<defs>' +
-   '<linearGradient id="cdGrad" x1="0" y1="0" x2="0.4" y2="1">' +
-    '<stop offset="0" stop-color="var(--cd-1)"/><stop offset="0.62" stop-color="var(--cd-2)"/><stop offset="1" stop-color="#08040f"/>' +
+   '<linearGradient id="cdGrad" x1="0.15" y1="0" x2="0.55" y2="1">' +
+    '<stop offset="0" stop-color="var(--cd-1)"/>' +
+    '<stop offset="0.45" stop-color="var(--cd-2)"/>' +
+    '<stop offset="1" stop-color="#06030f"/>' +
    '</linearGradient>' +
-   '<radialGradient id="cdAura" cx="0.5" cy="0.45" r="0.6">' +
-    '<stop offset="0" stop-color="var(--cd-3)" stop-opacity="0.55"/><stop offset="1" stop-color="var(--cd-3)" stop-opacity="0"/>' +
+   '<radialGradient id="cdAura" cx="0.5" cy="0.48" r="0.55">' +
+    '<stop offset="0" stop-color="var(--cd-3)" stop-opacity="0.5"/>' +
+    '<stop offset="0.55" stop-color="var(--cd-1)" stop-opacity="0.18"/>' +
+    '<stop offset="1" stop-color="var(--cd-1)" stop-opacity="0"/>' +
    '</radialGradient>' +
+   '<clipPath id="cdMouthClip"><path d="M66 110 Q100 146 134 110 Q100 130 66 110 Z"/></clipPath>' +
   '</defs>' +
-  '<circle cx="100" cy="100" r="96" fill="url(#cdAura)" class="cd-svg-aura"/>' +
-  '<polygon points="' + star + '" fill="url(#cdGrad)" stroke="var(--cd-3)" stroke-width="3" stroke-linejoin="round" class="cd-star"/>' +
-  '<polygon points="' + inner + '" fill="none" stroke="var(--cd-3)" stroke-opacity=".38" stroke-width="1.6" class="cd-star-in"/>' +
+  '<circle cx="100" cy="100" r="97" fill="url(#cdAura)" class="cd-svg-aura"/>' +
+  /* 角を丸めた星（同色の太い線で角を落とす） */
+  '<polygon points="' + star + '" fill="url(#cdGrad)" stroke="url(#cdGrad)" stroke-width="12" stroke-linejoin="round" class="cd-star"/>' +
+  '<polygon points="' + star + '" fill="none" stroke="var(--cd-3)" stroke-opacity=".55" stroke-width="2.4" stroke-linejoin="round" class="cd-star-edge"/>' +
+  '<polygon points="' + inner + '" fill="none" stroke="var(--cd-3)" stroke-opacity=".22" stroke-width="1.6" class="cd-star-in"/>' +
   '<g class="cd-face">' +
-   '<path d="M60 74 L92 66 L88 84 L64 90 Z" class="cd-eye"/>' +
-   '<path d="M140 74 L108 66 L112 84 L136 90 Z" class="cd-eye"/>' +
-   '<circle cx="78" cy="79" r="4" class="cd-pupil"/><circle cx="122" cy="79" r="4" class="cd-pupil"/>' +
-   '<path d="M64 112 C82 142 118 142 136 112 C118 126 82 126 64 112 Z" class="cd-mouth"/>' +
-   '<path d="M74 117 L80 126 M88 120 L92 130 M100 121 L100 132 M112 120 L108 130 M126 117 L120 126" class="cd-teeth"/>' +
+   /* 不敵な眉 */
+   '<path d="M60 68 L94 78" class="cd-brow"/><path d="M140 68 L106 78" class="cd-brow"/>' +
+   /* 目（つり上がった形＋光る瞳） */
+   '<path d="M62 80 Q80 70 96 82 Q80 94 64 90 Z" class="cd-eye"/>' +
+   '<path d="M138 80 Q120 70 104 82 Q120 94 136 90 Z" class="cd-eye"/>' +
+   '<circle cx="80" cy="82" r="6" class="cd-pupil"/><circle cx="120" cy="82" r="6" class="cd-pupil"/>' +
+   '<circle cx="78" cy="80" r="2" class="cd-gleam"/><circle cx="118" cy="80" r="2" class="cd-gleam"/>' +
+   /* ニヤリ口＋歯 */
+   '<path d="M66 110 Q100 146 134 110 Q100 130 66 110 Z" class="cd-mouth"/>' +
+   '<g clip-path="url(#cdMouthClip)" class="cd-teeth-g">' +
+    '<rect x="70" y="108" width="7" height="18" class="cd-tooth"/>' +
+    '<rect x="81" y="110" width="7" height="20" class="cd-tooth"/>' +
+    '<rect x="92" y="111" width="7" height="21" class="cd-tooth"/>' +
+    '<rect x="103" y="111" width="7" height="21" class="cd-tooth"/>' +
+    '<rect x="114" y="110" width="7" height="20" class="cd-tooth"/>' +
+    '<rect x="125" y="108" width="7" height="18" class="cd-tooth"/>' +
+   '</g>' +
   '</g>' +
   '<g class="cd-cracks">' +
-   '<path d="M100 14 L92 46 L104 56 L92 84"/>' +
-   '<path d="M188 78 L156 92 L166 104 L138 118"/>' +
-   '<path d="M16 96 L46 104 L38 118 L66 130"/>' +
-   '<path d="M104 186 L96 156 L108 146 L98 122"/>' +
+   '<path d="M100 12 L91 44 L105 54 L92 84"/>' +
+   '<path d="M190 76 L156 91 L167 103 L137 117"/>' +
+   '<path d="M14 94 L45 103 L37 117 L66 129"/>' +
+   '<path d="M104 188 L95 156 L108 146 L97 122"/>' +
   '</g>' +
  '</svg>';
 }
