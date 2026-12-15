@@ -2701,9 +2701,12 @@ function oneBlockTray(shape) {
  for (var i = 0; i < 3; i++) out.push(normalizePiece({ shape: shape, color: 1 + Math.floor(Math.random() * 9) }));
  return out;
 }
-function shapeHTML(shape, size) {
+/* 形をコンテナに描く（pieceEl はDOM要素を返すので appendChild で入れる） */
+function mountShape(container, shape, size) {
+ if (!container || !shape) return;
  var p = normalizePiece({ shape: shape, color: 1 + Math.floor(Math.random() * 9) });
- return pieceEl(p, size || 22);
+ container.innerHTML = '';
+ try { container.appendChild(pieceEl(p, size || 22)); } catch (e) { /* noop */ }
 }
 function oneBlockRoulette(onDone) {
  initAudio();
@@ -2725,7 +2728,7 @@ function oneBlockRoulette(onDone) {
  function tick() {
   if (done) return;
   var s = shapes[idx % shapes.length];
-  if (shapeEl) shapeEl.innerHTML = shapeHTML(s, 26);
+  mountShape(shapeEl, s, 26);
   if (nameEl) nameEl.textContent = shapeLabel(s);
   audioCall('rouletteTick', elapsed);
   idx++;
@@ -2737,7 +2740,7 @@ function oneBlockRoulette(onDone) {
  function land() {
   if (done) return;
   done = true;
-  if (shapeEl) shapeEl.innerHTML = shapeHTML(chosen, 30);
+  mountShape(shapeEl, chosen, 30);
   if (nameEl) nameEl.textContent = shapeLabel(chosen) + 'に決定！';
   root.classList.add('landed');
   audioCall('rouletteLand');
