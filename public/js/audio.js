@@ -27,9 +27,13 @@
   var masterGain = null;
   var sfxGain = null;
   var bgmGain = null;
+  var sfxVolGain = null;     // SE音量（BGMとは別スライダー）
+  var bgmVolGain = null;     // BGM音量（SEとは別スライダー）
   var noiseBuffer = null;
 
   var volume = 0.9;          // 0..1
+  var sfxVolume = 1.0;       // 0..1（SE個別）
+  var bgmVolume = 1.0;       // 0..1（BGM個別）
   var bgmEnabled = true;     // デフォルトON
   var sfxEnabled = true;
   var vibrationEnabled = true;
@@ -68,13 +72,21 @@
     masterGain.connect(comp);
     comp.connect(ctx.destination);
 
+    sfxVolGain = ctx.createGain();
+    sfxVolGain.gain.value = sfxVolume;
+    sfxVolGain.connect(masterGain);
+
     sfxGain = ctx.createGain();
     sfxGain.gain.value = 1.0;
-    sfxGain.connect(masterGain);
+    sfxGain.connect(sfxVolGain);
+
+    bgmVolGain = ctx.createGain();
+    bgmVolGain.gain.value = bgmVolume;
+    bgmVolGain.connect(masterGain);
 
     bgmGain = ctx.createGain();
     bgmGain.gain.value = 0.5;
-    bgmGain.connect(masterGain);
+    bgmGain.connect(bgmVolGain);
 
     // ノイズバッファ（1秒）を1回だけ作って使い回す
     var len = ctx.sampleRate;
@@ -122,6 +134,23 @@
   }
 
   function getVolume() { return volume; }
+
+  /* BGM と SE の音量を個別に。0..1（100 までなら割合として受ける）。 */
+  function normVol(v, fallback) {
+    if (typeof v !== 'number' || isNaN(v)) return fallback;
+    if (v > 1 && v <= 100) v = v / 100;
+    return Math.max(0, Math.min(1, v));
+  }
+  function setSfxVolume(v) {
+    sfxVolume = normVol(v, sfxVolume);
+    if (sfxVolGain) sfxVolGain.gain.setTargetAtTime(sfxVolume, now(), 0.02);
+  }
+  function getSfxVolume() { return sfxVolume; }
+  function setBgmVolume(v) {
+    bgmVolume = normVol(v, bgmVolume);
+    if (bgmVolGain) bgmVolGain.gain.setTargetAtTime(bgmVolume, now(), 0.02);
+  }
+  function getBgmVolume() { return bgmVolume; }
 
   function setSfxEnabled(on) { sfxEnabled = !!on; }
 
@@ -805,6 +834,173 @@
     });
     thump(t + 0.42, { from: 110, to: 40, dur: 0.6, gain: 0.28 });
   }
+  /* ---- UIタップ音（ナビ／決定／戻る／トグル） ---- */
+  function uiNav() {
+    if (!ready()) return;
+    var ch = sfxCharacter(sfxPack);
+    var t = now();
+    tone(t, 660 * ch.pitch, 0.055, { wave: 'triangle', freqEnd: 880 * ch.pitch, gain: 0.06, lowpass: 6000 });
+    noiseBurst(t, { filterType: 'highpass', freq: 3200, dur: 0.03, gain: 0.06 });
+  }
+  function uiConfirm() {
+    if (!ready()) return;
+    var ch = sfxCharacter(sfxPack);
+    var t = now();
+    tone(t, 784 * ch.pitch, 0.07, { wave: 'triangle', gain: 0.07, lowpass: 7000 });
+    tone(t + 0.06, 1175 * ch.pitch, 0.13, { wave: 'triangle', gain: 0.07, lowpass: 8000 });
+  }
+  function uiBack() {
+    if (!ready()) return;
+    var ch = sfxCharacter(sfxPack);
+    var t = now();
+    tone(t, 523 * ch.pitch, 0.07, { wave: 'triangle', gain: 0.055, lowpass: 5000 });
+    tone(t + 0.05, 392 * ch.pitch, 0.11, { wave: 'triangle', gain: 0.055, lowpass: 4400 });
+  }
+  function uiToggle(on) {
+    if (!ready()) return;
+    var ch = sfxCharacter(sfxPack);
+    var t = now();
+    var f = on === false ? 420 : 720;
+    tone(t, f * ch.pitch, 0.045, { wave: 'square', gain: 0.05, lowpass: 4200 });
+  }
+
+  /* ---- WIN / LOSE 専用の決着音（フルスクリーン演出用） ---- */
+  function verdictWin() {
+    if (!ready()) return;
+    var ch = sfxCharacter(sfxPack);
+    var t = now();
+    thump(t, { from: 190, to: 46, dur: 0.42, gain: 0.5 });
+    noiseBurst(t, { filterType: 'lowpass', freq: 2600, freqEnd: 320, dur: 0.45, gain: 0.3 });
+    [523, 659, 784, 1047, 1319].forEach(function (f, i) {
+      tone(t + 0.09 + i * 0.075, f * ch.pitch, 0.36, { wave: 'triangle', gain: 0.1, lowpass: 9000 });
+    });
+    tone(t + 0.5, 1568 * ch.pitch, 0.75, { wave: 'triangle', gain: 0.075, lowpass: 10000 });
+    tone(t + 0.5, 2093 * ch.pitch, 0.6, { wave: 'sine', gain: 0.05 });
+  }
+  function verdictLose() {
+    if (!ready()) return;
+    var ch = sfxCharacter(sfxPack);
+    var t = now();
+    thump(t, { from: 120, to: 34, dur: 0.7, gain: 0.48 });
+    noiseBurst(t, { filterType: 'lowpass', freq: 700, freqEnd: 90, dur: 0.7, gain: 0.24 });
+    [349, 311, 262, 196].forEach(function (f, i) {
+      tone(t + 0.05 + i * 0.15, f * ch.pitch, 0.42, { wave: 'sawtooth', gain: 0.075, lowpass: 2000 });
+    });
+  }
+  function verdictDraw() {
+    if (!ready()) return;
+    var ch = sfxCharacter(sfxPack);
+    var t = now();
+    [440, 440].forEach(function (f, i) {
+      tone(t + i * 0.17, f * ch.pitch, 0.28, { wave: 'square', gain: 0.07, lowpass: 3200 });
+    });
+    thump(t + 0.34, { from: 120, to: 60, dur: 0.4, gain: 0.3 });
+  }
+
+  /* ---- 虹色ドパドパ用: チャージ→加速→爆発→ファンファーレ ---- */
+  function rainbowCharge(totalMs) {
+    if (!ready()) return;
+    var ch = sfxCharacter(sfxPack);
+    var total = Math.max(600, Number(totalMs) || 2000) / 1000;
+    var t0 = now() + 0.02;
+    // 上昇ドローン
+    tone(t0, 90 * ch.pitch, total, { wave: 'sawtooth', freqEnd: 900 * ch.pitch, gain: 0.075, lowpass: 3400 });
+    tone(t0, 135 * ch.pitch, total, { wave: 'square', freqEnd: 1350 * ch.pitch, gain: 0.03, lowpass: 2600 });
+    // 加速するアルペジオ（どんどん間隔が縮まる）
+    var t = t0;
+    var gap = total * 0.13;
+    var step = 0;
+    var scale = [0, 4, 7, 12, 16, 19, 24, 28];
+    while (t < t0 + total * 0.94 && step < 42) {
+      var f = 392 * Math.pow(2, scale[step % scale.length] / 12) * ch.pitch;
+      tone(t, f, gap * 1.6, { wave: 'triangle', gain: 0.05, lowpass: 9000 });
+      t += gap;
+      gap *= 0.9;
+      step++;
+    }
+    // ドラムロール
+    for (var i = 0; i < 20; i++) {
+      var tt = t0 + total * 0.55 + i * (total * 0.4 / 20);
+      noiseBurst(tt, { filterType: 'bandpass', freq: 2400, q: 0.8, dur: 0.05, gain: 0.045 + i * 0.004 });
+    }
+  }
+  function rainbowAccel(n) {
+    if (!ready()) return;
+    var ch = sfxCharacter(sfxPack);
+    var k = Math.max(0, Math.min(1, Number(n) || 0));
+    var t = now();
+    var f = 500 + 1500 * k;
+    tone(t, f * ch.pitch, 0.05, { wave: 'square', gain: 0.05, lowpass: 7000 });
+  }
+  function rainbowBurst() {
+    if (!ready()) return;
+    var ch = sfxCharacter(sfxPack);
+    var t = now();
+    thump(t, { from: 260, to: 32, dur: 0.75, gain: 0.7 });
+    noiseBurst(t, { filterType: 'highpass', freq: 1600, dur: 0.6, gain: 0.3, attack: 0.001 });
+    noiseBurst(t, { filterType: 'lowpass', freq: 3200, freqEnd: 120, dur: 0.9, gain: 0.4 });
+    tone(t, 196 * ch.pitch, 0.6, { wave: 'sawtooth', freqEnd: 49 * ch.pitch, gain: 0.09, lowpass: 2400 });
+    // 虹色の粒
+    for (var i = 0; i < 12; i++) {
+      var f = 1046 * Math.pow(2, (i % 7) / 12) * ch.pitch;
+      tone(t + 0.05 + i * 0.045, f, 0.3, { wave: 'triangle', gain: 0.045, lowpass: 11000 });
+    }
+  }
+  function rainbowFanfare(level) {
+    if (!ready()) return;
+    var ch = sfxCharacter(sfxPack);
+    var t = now();
+    var lv = Math.max(1, Math.min(5, Number(level) || 3));
+    var seq = [523, 659, 784, 1047, 1319, 1568];
+    for (var i = 0; i < seq.length; i++) {
+      tone(t + i * 0.085, seq[i] * ch.pitch, 0.45, { wave: 'triangle', gain: 0.085, lowpass: 12000 });
+      if (lv >= 3) tone(t + i * 0.085, seq[i] * 2 * ch.pitch, 0.3, { wave: 'sine', gain: 0.035 });
+    }
+    var end = t + seq.length * 0.085;
+    tone(end, 2093 * ch.pitch, 1.1, { wave: 'sine', gain: 0.05 });
+    tone(end, 1046 * ch.pitch, 1.0, { wave: 'triangle', gain: 0.06, lowpass: 12000 });
+    if (lv >= 4) {
+      noiseBurst(end, { filterType: 'highpass', freq: 4200, dur: 0.8, gain: 0.09 });
+    }
+  }
+  function prismSparkle(hi) {
+    if (!ready()) return;
+    var ch = sfxCharacter(sfxPack);
+    var t = now();
+    var f = (hi ? 1760 : 1319) * ch.pitch;
+    tone(t, f, 0.09, { wave: 'sine', gain: 0.045, freqEnd: f * 1.5 });
+  }
+  function comboCut(n) {
+    if (!ready()) return;
+    var ch = sfxCharacter(sfxPack);
+    var t = now();
+    var k = Math.min(8, Math.max(1, Number(n) || 1));
+    tone(t, 440 * k / 2 * ch.pitch, 0.09, { wave: 'square', freqEnd: 880 * k / 2 * ch.pitch, gain: 0.055, lowpass: 6000 });
+    noiseBurst(t, { filterType: 'highpass', freq: 2600, dur: 0.12, gain: 0.05 });
+  }
+  function gimmickBreak(kind) {
+    if (!ready()) return;
+    var ch = sfxCharacter(sfxPack);
+    var t = now();
+    if (kind === 'bomb') {
+      thump(t, { from: 200, to: 40, dur: 0.5, gain: 0.55 });
+      noiseBurst(t, { filterType: 'lowpass', freq: 2400, freqEnd: 180, dur: 0.5, gain: 0.35 });
+    } else if (kind === 'coin') {
+      [1046, 1568, 2093].forEach(function (f, i) {
+        tone(t + i * 0.05, f * ch.pitch, 0.16, { wave: 'triangle', gain: 0.06 });
+      });
+    } else {
+      noiseBurst(t, { filterType: 'highpass', freq: 3000, dur: 0.16, gain: 0.14 });
+      tone(t, 1400 * ch.pitch, 0.12, { wave: 'triangle', freqEnd: 2600 * ch.pitch, gain: 0.035 });
+    }
+  }
+  function bombTick(urgent) {
+    if (!ready()) return;
+    var ch = sfxCharacter(sfxPack);
+    var t = now();
+    tone(t, (urgent ? 1200 : 820) * ch.pitch, 0.06, { wave: 'square', gain: urgent ? 0.07 : 0.045, lowpass: 4000 });
+  }
+
   function chaosOpen(rarity) {
     if (!ready()) return;
     var ch = sfxCharacter(sfxPack);
@@ -958,6 +1154,42 @@
       melody: [0, 4, 2, 4, 7, -1, 4, 2, 0, 4, 5, 4, 2, -1, 0, -1],
       bass: [0, -1, 0, -1, 4, -1, 4, -1, 2, -1, 2, -1, 5, -1, 3, -1],
       hat: 1, gain: 0.4
+    },
+    /* 画面ごとの専用BGM（ホーム／対戦／ステージ／ミッション／記録） */
+    home: {
+      bpm: 102, root: 60, wave: 'triangle', bassWave: 'sine',
+      scale: [0, 2, 4, 7, 9, 12, 14, 16],
+      melody: [4, -1, 2, 4, 7, -1, 4, 2, 5, -1, 4, 2, 0, -1, 2, -1],
+      bass: [0, -1, 2, -1, 4, -1, 4, -1, 5, -1, 4, -1, 2, -1, 0, -1],
+      hat: 1, gain: 0.4
+    },
+    versusMenu: {
+      bpm: 120, root: 58, wave: 'square', bassWave: 'triangle',
+      scale: [0, 2, 4, 5, 7, 9, 11, 12],
+      melody: [7, -1, 5, 7, 4, -1, 2, 4, 7, 8, 7, 5, 4, -1, 2, -1],
+      bass: [0, 0, 0, 4, 4, 4, 2, 2, 0, 0, 0, 4, 5, 5, 4, 2],
+      hat: 1, gain: 0.43
+    },
+    stage: {
+      bpm: 110, root: 55, wave: 'sine', bassWave: 'triangle',
+      scale: [0, 2, 3, 5, 7, 9, 10, 12],
+      melody: [0, -1, 3, 5, -1, 4, 3, -1, 7, -1, 5, 4, -1, 3, 0, -1],
+      bass: [0, -1, -1, 3, -1, -1, 2, -1, 4, -1, -1, 3, -1, -1, 5, -1],
+      hat: 0, gain: 0.38
+    },
+    mission: {
+      bpm: 94, root: 63, wave: 'triangle', bassWave: 'sine',
+      scale: [0, 2, 4, 7, 9, 11, 12, 14],
+      melody: [2, -1, 4, 2, 5, 4, -1, 2, 0, -1, 2, 4, 5, -1, 4, -1],
+      bass: [0, -1, -1, 4, -1, -1, 5, -1, 4, -1, -1, 2, -1, -1, 0, -1],
+      hat: 0, gain: 0.36
+    },
+    record: {
+      bpm: 82, root: 57, wave: 'sine', bassWave: 'sine',
+      scale: [0, 2, 3, 5, 7, 8, 10, 12],
+      melody: [0, -1, -1, 2, -1, 3, -1, -1, 4, -1, 3, -1, 2, -1, -1, -1],
+      bass: [0, -1, -1, -1, 5, -1, -1, -1, 3, -1, -1, -1, 5, -1, 2, -1],
+      hat: 0, gain: 0.33
     },
     roulette: {
       bpm: 168, root: 61, wave: 'square', bassWave: 'triangle',
@@ -1184,6 +1416,10 @@
     isBgmPlaying: isBgmPlaying,
     setVolume: setVolume,
     getVolume: getVolume,
+    setSfxVolume: setSfxVolume,
+    getSfxVolume: getSfxVolume,
+    setBgmVolume: setBgmVolume,
+    getBgmVolume: getBgmVolume,
     setBgmEnabled: setBgmEnabled,
     isBgmEnabled: isBgmEnabled,
     setSfxEnabled: setSfxEnabled,
@@ -1210,6 +1446,21 @@
     buy: buy,
     error: error,
     uiTap: uiTap,
+    uiNav: uiNav,
+    uiConfirm: uiConfirm,
+    uiBack: uiBack,
+    uiToggle: uiToggle,
+    verdictWin: verdictWin,
+    verdictLose: verdictLose,
+    verdictDraw: verdictDraw,
+    rainbowCharge: rainbowCharge,
+    rainbowAccel: rainbowAccel,
+    rainbowBurst: rainbowBurst,
+    rainbowFanfare: rainbowFanfare,
+    prismSparkle: prismSparkle,
+    comboCut: comboCut,
+    gimmickBreak: gimmickBreak,
+    bombTick: bombTick,
     comboUp: comboUp,
     countTick: countTick,
     reviveAsk: reviveAsk,
