@@ -1986,12 +1986,20 @@ function fitHomeStats() {
  if (!card) return;
  var list = card.querySelector('.hs-recent');
  if (!list) return;
+ function over() { return card.scrollHeight > card.clientHeight + 1; }
+ function fitOneRow() {
+  /* まず「これまでの積み上げ」と余白を詰めて、最近のプレイを残せるか試す */
+  if (over() && card.className.indexOf('hs-tight') < 0) {
+   card.className += ' hs-tight';
+  }
+ }
+ fitOneRow();
  var rows = Array.prototype.slice.call(list.querySelectorAll('.hs-recent-row'));
- while (rows.length && card.scrollHeight > card.clientHeight + 1) {
+ while (rows.length && over()) {
   var last = rows.pop();
   if (last && last.parentNode) last.parentNode.removeChild(last);
  }
- if (!rows.length && !list.querySelector('.hs-empty') && card.scrollHeight > card.clientHeight + 1) {
+ if (!rows.length && !list.querySelector('.hs-empty') && over()) {
   list.style.display = 'none';
  }
 }
