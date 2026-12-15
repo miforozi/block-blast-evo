@@ -1,4 +1,4 @@
-<!DOCTYPE html><html lang="ja"><head><meta charset="utf-8"><title>GAS paste</title><style>html,body{margin:0;height:100%;background:#fff}textarea{box-sizing:border-box;width:100%;height:100%;border:0;font:12px/1.4 monospace;white-space:pre;overflow:auto}#m{position:fixed;right:8px;bottom:8px;background:#222;color:#0f0;font:12px monospace;padding:4px 8px;border-radius:4px}</style></head><body><div id="m">chars=762639 md5=59a50277de6246c92ecd1684d2393e7f</div><textarea id="t" readonly spellcheck="false" autofocus>&lt;!DOCTYPE html&gt;
+<!DOCTYPE html><html lang="ja"><head><meta charset="utf-8"><title>GAS paste</title><style>html,body{margin:0;height:100%;background:#fff}textarea{box-sizing:border-box;width:100%;height:100%;border:0;font:12px/1.4 monospace;white-space:pre;overflow:auto}#m{position:fixed;right:8px;bottom:8px;background:#222;color:#0f0;font:12px monospace;padding:4px 8px;border-radius:4px}</style></head><body><div id="m">chars=762692 md5=2ae6296276cf91f81c8384faa2fa8d33</div><textarea id="t" readonly spellcheck="false" autofocus>&lt;!DOCTYPE html&gt;
 &lt;html lang="ja"&gt;
 &lt;head&gt;
 &lt;!-- Goblockogle (Google Apps Script 版) — Code.gs とセットで使う単一HTML。
@@ -10469,7 +10469,7 @@ function updateTrayUI() {
 
 
  if (drag) {
-  if (!G.over &amp;&amp; drag.srcEl &amp;&amp; drag.srcEl.isConnected !== false &amp;&amp; side.tray[drag.idx] === drag.piece) {
+  if (!G.over &amp;&amp; drag.srcEl &amp;&amp; drag.srcEl.isConnected !== false &amp;&amp; side.tray === drag.trayRef &amp;&amp; side.tray[drag.idx] === drag.piece) {
    G._trayDirty = true;
    var slots = tray.querySelectorAll('.tray-slot');
    for (var si = 0; si &lt; slots.length; si++) {
@@ -10834,6 +10834,7 @@ function onPieceDown(ev, el) {
   drag = {
    pointerId: ev.pointerId, idx: idx, piece: piece, clone: clone, srcEl: el,
    cell: cell, baseCell: cell, gx: null, gy: null, valid: false, hoverValid: false, moved: false,
+   trayRef: side.tray,
    captureEl: captured ? el : null
   };
   setDragLock(true);

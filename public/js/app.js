@@ -3080,7 +3080,7 @@ function updateTrayUI() {
     「掴んだまま動かない」状態になる（CPU戦・オンライン戦のダメージ／おじゃまがこの経路）。
     中身が同じなら作り直さず、置けるかどうかの見た目だけその場で更新する。 */
  if (drag) {
-  if (!G.over && drag.srcEl && drag.srcEl.isConnected !== false && side.tray[drag.idx] === drag.piece) {
+  if (!G.over && drag.srcEl && drag.srcEl.isConnected !== false && side.tray === drag.trayRef && side.tray[drag.idx] === drag.piece) {
    G._trayDirty = true;
    var slots = tray.querySelectorAll('.tray-slot');
    for (var si = 0; si < slots.length; si++) {
@@ -3445,6 +3445,7 @@ function onPieceDown(ev, el) {
   drag = {
    pointerId: ev.pointerId, idx: idx, piece: piece, clone: clone, srcEl: el,
    cell: cell, baseCell: cell, gx: null, gy: null, valid: false, hoverValid: false, moved: false,
+   trayRef: side.tray,
    captureEl: captured ? el : null
   };
   setDragLock(true);
