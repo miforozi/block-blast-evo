@@ -6506,6 +6506,7 @@ var EFFECT_META = {
 };
 function effectValueText(ef) {
  if (!ef) return '';
+ if (ef.key === 'item_discount') return '-' + Math.round(Number(ef.value || 0) * 100) + '%';
  if (ef.unit === 'ratio') return '+' + Math.round(Number(ef.value || 0) * 100) + '%';
  if (ef.key === 'junk_cut') return '-' + ef.value + '個';
  if (ef.key === 'revive') return ef.value + '回';
