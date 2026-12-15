@@ -3894,3 +3894,17 @@ html.no-cutin .turn-cutin{display:none!important}
   #app:has(.home-grid) .home-right{gap:14px}
   #app:has(.home-grid) .home-mid .play-buttons{gap:14px}
 }
+
+/* v14: アイテム名はボタン幅に合わせて必ず1行に収める（CPU戦などレールが狭い時も折り返さない） */
+@media (orientation:landscape) and (min-width:760px){
+  .play .item-btn{container-type:inline-size}
+  .play .item-btn .item-label{
+    font-size:clamp(9.5px,10cqw,14px);white-space:nowrap;word-break:normal;
+    overflow:hidden;text-overflow:ellipsis;line-height:1.12;
+  }
+  /* 相手のミニ盤面が縦長に伸びないよう、正方形を保つ */
+  .play .hp-panel .mini-board{align-self:flex-start}
+  /* 対戦のHPは2人分を横に並べて、上部の高さを抑え盤面を広く取る */
+  .play .hp-main #hpRows{display:grid;grid-template-columns:1fr 1fr;gap:clamp(6px,1.4vw,16px)}
+  .play .hp-panel{padding:clamp(5px,0.9vh,10px) clamp(7px,0.8vw,12px)}
+}
