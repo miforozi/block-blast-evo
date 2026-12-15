@@ -733,6 +733,133 @@
     }
   }
 
+
+  /* ------------------------------------------------------------------ */
+  /* 追加の効果音（VS・勝敗・リザルト・カオス・ルーレット）             */
+  /* ------------------------------------------------------------------ */
+  function comboUp(combo) {
+    if (!ready()) return;
+    var ch = sfxCharacter(sfxPack);
+    var t = now();
+    var base = 660 + Math.min(14, Number(combo) || 1) * 46;
+    tone(t, base * ch.pitch, 0.09 * ch.decay, { wave: 'triangle', gain: 0.11, lowpass: 6000 });
+    tone(t + 0.06, base * 1.5 * ch.pitch, 0.14 * ch.decay, { wave: 'triangle', gain: 0.09, lowpass: 7000 });
+  }
+  function countTick(n) {
+    if (!ready()) return;
+    var ch = sfxCharacter(sfxPack);
+    var t = now();
+    var step = Math.max(0, 3 - (Number(n) || 1));
+    tone(t, (520 + step * 90) * ch.pitch, 0.09, { wave: 'square', gain: 0.10, lowpass: 4200 });
+    thump(t, { from: 150, to: 80, dur: 0.09, gain: 0.12 });
+  }
+  function reviveAsk() {
+    if (!ready()) return;
+    var ch = sfxCharacter(sfxPack);
+    var t = now();
+    [784, 988, 1319].forEach(function (f, i) {
+      tone(t + i * 0.09, f * ch.pitch, 0.24, { wave: 'triangle', gain: 0.09, lowpass: 7200 });
+    });
+  }
+  function expGauge() {
+    if (!ready()) return;
+    var ch = sfxCharacter(sfxPack);
+    var t = now();
+    tone(t, 320 * ch.pitch, 0.55, { wave: 'sawtooth', freqEnd: 1500 * ch.pitch, gain: 0.05, lowpass: 3200 });
+    tone(t + 0.5, 1320 * ch.pitch, 0.16, { wave: 'triangle', gain: 0.07, lowpass: 7000 });
+  }
+  function vsStart() {
+    if (!ready()) return;
+    var ch = sfxCharacter(sfxPack);
+    var t = now();
+    thump(t, { from: 120, to: 40, dur: 0.5, gain: 0.45 });
+    noiseBurst(t, { filterType: 'lowpass', freq: 900, freqEnd: 200, dur: 0.4, gain: 0.22 });
+    [392, 523, 659].forEach(function (f, i) {
+      tone(t + 0.06 + i * 0.07, f * ch.pitch, 0.3, { wave: 'triangle', gain: 0.07, lowpass: 6000 });
+    });
+  }
+  function vsClash() {
+    if (!ready()) return;
+    var ch = sfxCharacter(sfxPack);
+    var t = now();
+    noiseBurst(t, { filterType: 'highpass', freq: 2400, dur: 0.28, gain: 0.5, attack: 0.001 });
+    noiseBurst(t, { filterType: 'lowpass', freq: 1400, freqEnd: 120, dur: 0.5, gain: 0.45 });
+    thump(t, { from: 190, to: 38, dur: 0.55, gain: 0.5 });
+    tone(t, 1046 * ch.pitch, 0.4, { wave: 'square', gain: 0.06, lowpass: 5200 });
+  }
+  function winJingle() {
+    if (!ready()) return;
+    var ch = sfxCharacter(sfxPack);
+    var t = now();
+    [523, 659, 784, 1047].forEach(function (f, i) {
+      tone(t + i * 0.11, f * ch.pitch, 0.34, { wave: 'triangle', gain: 0.11, lowpass: 8000 });
+    });
+    tone(t + 0.46, 1568 * ch.pitch, 0.5, { wave: 'triangle', gain: 0.08, lowpass: 9000 });
+  }
+  function loseSting() {
+    if (!ready()) return;
+    var ch = sfxCharacter(sfxPack);
+    var t = now();
+    [392, 330, 262, 196].forEach(function (f, i) {
+      tone(t + i * 0.13, f * ch.pitch, 0.32, { wave: 'sawtooth', gain: 0.07, lowpass: 2400 });
+    });
+    thump(t + 0.42, { from: 110, to: 40, dur: 0.6, gain: 0.28 });
+  }
+  function chaosOpen(rarity) {
+    if (!ready()) return;
+    var ch = sfxCharacter(sfxPack);
+    var t = now();
+    noiseBurst(t, { filterType: 'bandpass', freq: 700, q: 1.2, dur: 0.5, gain: 0.22 });
+    tone(t, 180 * ch.pitch, 0.7, { wave: 'sawtooth', freqEnd: 520 * ch.pitch, gain: 0.06, lowpass: 2600 });
+  }
+  function chaosHit(power) {
+    if (!ready()) return;
+    var ch = sfxCharacter(sfxPack);
+    var t = now();
+    var p = Math.max(0, Math.min(1, Number(power) || 0));
+    tone(t, (300 + p * 700) * ch.pitch, 0.07, { wave: 'square', gain: 0.08, lowpass: 5200 });
+    noiseBurst(t, { filterType: 'bandpass', freq: 1400 + p * 2200, q: 5, dur: 0.05, gain: 0.10 });
+  }
+  function chaosSting(kind) {
+    if (!ready()) return;
+    var ch = sfxCharacter(sfxPack);
+    var t = now();
+    var good = kind === 'good';
+    var seq = good ? [659, 880, 1175] : kind === 'bad' ? [330, 247, 175] : [523, 392, 622];
+    seq.forEach(function (f, i) {
+      tone(t + i * 0.08, f * ch.pitch, 0.26, { wave: good ? 'triangle' : 'sawtooth', gain: 0.09, lowpass: 6200 });
+    });
+    noiseBurst(t, { filterType: good ? 'highpass' : 'lowpass', freq: good ? 3000 : 900, dur: 0.25, gain: 0.16 });
+  }
+  function chaosBurst(rarity) {
+    if (!ready()) return;
+    var ch = sfxCharacter(sfxPack);
+    var t = now();
+    noiseBurst(t, { filterType: 'lowpass', freq: 2200, freqEnd: 120, dur: 0.7, gain: 0.5 });
+    thump(t, { from: 210, to: 36, dur: 0.7, gain: 0.5 });
+    [784, 988, 1319, 1568].forEach(function (f, i) {
+      tone(t + 0.05 + i * 0.07, f * ch.pitch, 0.4, { wave: 'triangle', gain: 0.08, lowpass: 9000 });
+    });
+  }
+  function rouletteTick(elapsed) {
+    if (!ready()) return;
+    var ch = sfxCharacter(sfxPack);
+    var t = now();
+    var e = Number(elapsed) || 0;
+    var f = 900 + (e % 400) * 0.6;
+    tone(t, f * ch.pitch, 0.035, { wave: 'square', gain: 0.05, lowpass: 6000 });
+  }
+  function rouletteLand() {
+    if (!ready()) return;
+    var ch = sfxCharacter(sfxPack);
+    var t = now();
+    noiseBurst(t, { filterType: 'highpass', freq: 2600, dur: 0.22, gain: 0.3 });
+    thump(t, { from: 180, to: 50, dur: 0.4, gain: 0.4 });
+    [659, 988, 1319].forEach(function (f, i) {
+      tone(t + i * 0.07, f * ch.pitch, 0.3, { wave: 'triangle', gain: 0.10, lowpass: 8000 });
+    });
+  }
+
   /* ------------------------------------------------------------------ */
   /* BGM: 簡易ステップシーケンサ                                         */
   /* 16ステップ（1小節）をループ。場面ごとにテンポ・音階・波形・          */
@@ -789,6 +916,55 @@
       melody: [0, 2, 4, 5, 4, 2, 4, 7, 5, 4, 2, 4, 1, 2, 0, -1],
       bass: [0, -1, -1, 4, -1, -1, 3, -1, 4, -1, -1, 3, -1, -1, 4, -1],
       hat: 1, gain: 0.4
+    },
+    collection: {
+      bpm: 88, root: 63, wave: 'sine', bassWave: 'sine',
+      scale: [0, 2, 4, 7, 9, 11, 12, 14],
+      melody: [0, -1, 4, -1, 2, -1, 5, 4, -1, 2, -1, 0, -1, 3, -1, -1],
+      bass: [0, -1, -1, -1, 3, -1, -1, -1, 5, -1, -1, -1, 3, -1, -1, -1],
+      hat: 0, gain: 0.34
+    },
+    daily: {
+      bpm: 104, root: 62, wave: 'triangle', bassWave: 'sine',
+      scale: [0, 2, 4, 6, 7, 9, 11, 12],
+      melody: [0, 2, 4, 2, 5, -1, 4, 2, 7, -1, 5, 4, 2, -1, 0, -1],
+      bass: [0, -1, 2, -1, 4, -1, 2, -1, 5, -1, 4, -1, 2, -1, 0, -1],
+      hat: 1, gain: 0.38
+    },
+    tournament: {
+      bpm: 138, root: 57, wave: 'square', bassWave: 'triangle',
+      scale: [0, 2, 3, 5, 7, 9, 10, 12],
+      melody: [4, 4, 5, 4, 2, -1, 4, 5, 7, 7, 5, 4, 2, -1, 0, -1],
+      bass: [0, 0, 3, 0, 5, 5, 3, 0, 0, 0, 3, 0, 4, 4, 5, 2],
+      hat: 2, gain: 0.42
+    },
+    versusIntro: {
+      bpm: 150, root: 55, wave: 'sawtooth', bassWave: 'square',
+      scale: [0, 1, 3, 5, 7, 8, 10, 12],
+      melody: [0, 0, 7, 0, 5, 0, 3, 0, 7, 7, 5, 3, 2, 0, -1, -1],
+      bass: [0, 0, 0, 0, 5, 5, 5, 5, 3, 3, 3, 3, 2, 2, 1, 1],
+      hat: 2, gain: 0.4
+    },
+    chaos: {
+      bpm: 158, root: 54, wave: 'square', bassWave: 'sawtooth',
+      scale: [0, 1, 3, 4, 6, 8, 10, 11],
+      melody: [7, -1, 6, 7, 3, -1, 4, 3, 7, 8, 7, 4, 3, -1, 1, -1],
+      bass: [0, 0, 1, 0, 0, 3, 0, 1, 0, 0, 1, 0, 4, 4, 1, 0],
+      hat: 2, gain: 0.42
+    },
+    oneblock: {
+      bpm: 126, root: 60, wave: 'triangle', bassWave: 'triangle',
+      scale: [0, 2, 4, 7, 9, 11, 12, 14],
+      melody: [0, 4, 2, 4, 7, -1, 4, 2, 0, 4, 5, 4, 2, -1, 0, -1],
+      bass: [0, -1, 0, -1, 4, -1, 4, -1, 2, -1, 2, -1, 5, -1, 3, -1],
+      hat: 1, gain: 0.4
+    },
+    roulette: {
+      bpm: 168, root: 61, wave: 'square', bassWave: 'triangle',
+      scale: [0, 2, 4, 5, 7, 9, 11, 12],
+      melody: [0, 2, 4, 6, 7, 6, 4, 2, 0, 2, 4, 6, 7, 6, 4, 2],
+      bass: [0, 0, 0, 0, 4, 4, 4, 4, 2, 2, 2, 2, 5, 5, 5, 5],
+      hat: 2, gain: 0.42
     }
   };
 
@@ -1034,6 +1210,20 @@
     buy: buy,
     error: error,
     uiTap: uiTap,
+    comboUp: comboUp,
+    countTick: countTick,
+    reviveAsk: reviveAsk,
+    expGauge: expGauge,
+    vsStart: vsStart,
+    vsClash: vsClash,
+    winJingle: winJingle,
+    loseSting: loseSting,
+    chaosOpen: chaosOpen,
+    chaosHit: chaosHit,
+    chaosSting: chaosSting,
+    chaosBurst: chaosBurst,
+    rouletteTick: rouletteTick,
+    rouletteLand: rouletteLand,
     playBgm: playBgm,
     stopBgm: stopBgm,
     currentScene: currentBgmScene,
