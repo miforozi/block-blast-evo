@@ -6100,34 +6100,32 @@ var CHAOS_PAL = {
 function chaosDropSVG() {
  var star = gfxStarPoints(100, 100, 90, 42, 5);
  var inner = gfxStarPoints(100, 100, 74, 34, 5);
+ var shine = gfxStarPoints(100, 100, 66, 30, 5);
  return '<svg class="cd-svg" viewBox="0 0 200 200" aria-hidden="true">' +
   '<defs>' +
-   '<linearGradient id="cdGrad" x1="0.15" y1="0" x2="0.55" y2="1">' +
-    '<stop offset="0" stop-color="var(--cd-1)"/>' +
-    '<stop offset="0.45" stop-color="var(--cd-2)"/>' +
-    '<stop offset="1" stop-color="#06030f"/>' +
+   '<linearGradient id="cdGrad" x1="0.2" y1="0" x2="0.6" y2="1">' +
+    '<stop offset="0" class="cd-s1"/>' +
+    '<stop offset="0.42" class="cd-s2"/>' +
+    '<stop offset="1" class="cd-s3"/>' +
    '</linearGradient>' +
-   '<radialGradient id="cdAura" cx="0.5" cy="0.48" r="0.55">' +
-    '<stop offset="0" stop-color="var(--cd-3)" stop-opacity="0.5"/>' +
-    '<stop offset="0.55" stop-color="var(--cd-1)" stop-opacity="0.18"/>' +
-    '<stop offset="1" stop-color="var(--cd-1)" stop-opacity="0"/>' +
+   '<radialGradient id="cdAura" cx="0.5" cy="0.46" r="0.56">' +
+    '<stop offset="0" class="cd-a1"/>' +
+    '<stop offset="0.55" class="cd-a2"/>' +
+    '<stop offset="1" class="cd-a3"/>' +
    '</radialGradient>' +
    '<clipPath id="cdMouthClip"><path d="M66 110 Q100 146 134 110 Q100 130 66 110 Z"/></clipPath>' +
   '</defs>' +
   '<circle cx="100" cy="100" r="97" fill="url(#cdAura)" class="cd-svg-aura"/>' +
-  /* 角を丸めた星（同色の太い線で角を落とす） */
-  '<polygon points="' + star + '" fill="url(#cdGrad)" stroke="url(#cdGrad)" stroke-width="12" stroke-linejoin="round" class="cd-star"/>' +
-  '<polygon points="' + star + '" fill="none" stroke="var(--cd-3)" stroke-opacity=".55" stroke-width="2.4" stroke-linejoin="round" class="cd-star-edge"/>' +
-  '<polygon points="' + inner + '" fill="none" stroke="var(--cd-3)" stroke-opacity=".22" stroke-width="1.6" class="cd-star-in"/>' +
+  '<polygon points="' + star + '" class="cd-star"/>' +
+  '<polygon points="' + star + '" class="cd-star-edge"/>' +
+  '<polygon points="' + inner + '" class="cd-star-in"/>' +
+  '<polygon points="' + shine + '" class="cd-star-shine"/>' +
   '<g class="cd-face">' +
-   /* 不敵な眉 */
    '<path d="M60 68 L94 78" class="cd-brow"/><path d="M140 68 L106 78" class="cd-brow"/>' +
-   /* 目（つり上がった形＋光る瞳） */
    '<path d="M62 80 Q80 70 96 82 Q80 94 64 90 Z" class="cd-eye"/>' +
    '<path d="M138 80 Q120 70 104 82 Q120 94 136 90 Z" class="cd-eye"/>' +
    '<circle cx="80" cy="82" r="6" class="cd-pupil"/><circle cx="120" cy="82" r="6" class="cd-pupil"/>' +
    '<circle cx="78" cy="80" r="2" class="cd-gleam"/><circle cx="118" cy="80" r="2" class="cd-gleam"/>' +
-   /* ニヤリ口＋歯 */
    '<path d="M66 110 Q100 146 134 110 Q100 130 66 110 Z" class="cd-mouth"/>' +
    '<g clip-path="url(#cdMouthClip)" class="cd-teeth-g">' +
     '<rect x="70" y="108" width="7" height="18" class="cd-tooth"/>' +
