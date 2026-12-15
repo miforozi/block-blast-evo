@@ -2897,22 +2897,22 @@ html{scrollbar-gutter:stable}
   100%{transform:skewX(-10deg) translateX(110%);opacity:0}}
 
 /* ---------- カオス効果（盤面の見た目） ---------- */
-body.chaos-dark #board .blk,body.chaos-dark #board .bb-cell{filter:brightness(.07) saturate(.2)}
+body.chaos-dark #board .bb-cell svg,body.chaos-dark #board .cell svg{filter:brightness(.08) saturate(.2)}
 body.chaos-dark #board{background:#05060f}
 body.chaos-spotlight #board{-webkit-mask-image:radial-gradient(circle at 50% 52%,#000 0 20%,transparent 42%);
   mask-image:radial-gradient(circle at 50% 52%,#000 0 20%,transparent 42%)}
-body.chaos-fog #board .blk{filter:blur(2.6px) brightness(.85)}
-body.chaos-blink #board .blk{animation:chaosBlink .46s steps(2,end) infinite}
+body.chaos-fog #board .bb-cell svg,body.chaos-fog #board .cell svg{filter:blur(2.4px) brightness(.85)}
+body.chaos-blink #board .bb-cell svg,body.chaos-blink #board .cell svg{animation:chaosBlink .46s steps(2,end) infinite}
 @keyframes chaosBlink{0%,49%{opacity:1}50%,100%{opacity:.15}}
 body.chaos-shake #boardWrap{animation:chaosShake .34s linear infinite}
 @keyframes chaosShake{0%,100%{transform:translate(0,0)}25%{transform:translate(-3px,2px)}
   50%{transform:translate(3px,-2px)}75%{transform:translate(-2px,-2px)}}
 body.chaos-tilt #app{transform:rotate(-2.2deg)}
-body.chaos-flipH .board-grid{transform:scaleX(-1)}
-body.chaos-flipV .board-grid{transform:scaleY(-1)}
-body.chaos-rot90 .board-grid{transform:rotate(90deg)}
-body.chaos-colorLock #board .blk,body.chaos-colorLock .tray-piece .blk{filter:grayscale(1) brightness(1.12)}
-body.chaos-colorShuffle .board-grid{animation:hueSpin 1.5s linear infinite}
+body.chaos-flipH #board{transform:scaleX(-1)}
+body.chaos-flipV #board{transform:scaleY(-1)}
+body.chaos-rot90 #board{transform:rotate(90deg)}
+body.chaos-colorLock #board svg rect,body.chaos-colorLock .tray-piece svg rect{filter:grayscale(1) brightness(1.15)}
+body.chaos-colorShuffle #board{animation:hueSpin 1.5s linear infinite}
 @keyframes hueSpin{to{filter:hue-rotate(360deg)}}
 
 /* ---------- ワンブロックモード ---------- */
