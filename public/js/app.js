@@ -1987,18 +1987,19 @@ function fitHomeStats() {
  var list = card.querySelector('.hs-recent');
  if (!list) return;
  function over() { return card.scrollHeight > card.clientHeight + 1; }
- function fitOneRow() {
-  /* まず「これまでの積み上げ」と余白を詰めて、最近のプレイを残せるか試す */
-  if (over() && card.className.indexOf('hs-tight') < 0) {
-   card.className += ' hs-tight';
-  }
- }
- fitOneRow();
  var rows = Array.prototype.slice.call(list.querySelectorAll('.hs-recent-row'));
- while (rows.length && over()) {
+ function drop() {
   var last = rows.pop();
   if (last && last.parentNode) last.parentNode.removeChild(last);
  }
+ /* 1) 入るまで下から間引く（最後の1件は残す） */
+ while (rows.length > 1 && over()) drop();
+ /* 2) 1件でも入らないときは、副題と余白を詰めて再挑戦 */
+ if (rows.length && over() && card.className.indexOf('hs-tight') < 0) {
+  card.className += ' hs-tight';
+ }
+ /* 3) それでも入らないときは最近のプレイごと畳んで、成績タイルだけ見せる */
+ if (rows.length && over()) drop();
  if (!rows.length && !list.querySelector('.hs-empty') && over()) {
   list.style.display = 'none';
  }
