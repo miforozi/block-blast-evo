@@ -3326,12 +3326,14 @@ function renderPlayScreen() {
   '<div id="board"></div><div class="ghost-layer" id="ghostLayer"></div><div class="fx-layer" id="fxLayer"></div></div>';
 
  html += '</div>';
+ html += '<div class="play-rail">';
  if (versus) html += '<div class="battle-log" id="battleLog"></div>';
  html += '<aside class="board-side" id="boardSide" style="display:none"></aside>';
  html += '<div class="tray'+ skinCls +'" id="tray" data-fx="'+ fxNow.fam +'" style="--skin-glow:'+ esc(fxNow.glow) +'"></div>';
  html += '<div class="drag-hint">ドラッグで置く／タップで選んで盤面タップでもOK</div>';
  html += '<div class="item-bar" id="itemBar"></div>';
- html += '</div>';
+ html += '</div>'; /* play-rail */
+ html += '</div>'; /* play */
  return html;
 }
 

@@ -3118,18 +3118,21 @@ body.dragging-piece #app{touch-action:none}
   .play{
     flex:1 1 auto;min-height:0;width:100%;max-width:1180px;
     display:grid;
-    grid-template-columns:minmax(0,1fr) clamp(200px,26vw,310px);
-    grid-template-rows:auto minmax(0,1fr) auto auto auto;
-    grid-template-areas:"hud hud" "board side" "board tray" "board items" "board hint";
+    grid-template-columns:minmax(0,1fr) clamp(196px,25vw,308px);
+    grid-template-rows:auto minmax(0,1fr);
+    grid-template-areas:"hud hud" "board rail";
     column-gap:clamp(8px,1.4vw,18px);row-gap:clamp(3px,0.8vh,9px);
     align-items:stretch;
   }
   .play .hud-all{grid-area:hud;min-height:0}
   .play .play-main{grid-area:board;min-height:0;display:flex;align-items:center;justify-content:center;overflow:hidden}
-  .play .battle-log{grid-area:log;min-height:0;max-height:clamp(30px,6vh,58px);overflow:hidden}
-  .play .tray{grid-area:tray;min-height:0}
-  .play .item-bar{grid-area:items;min-height:0}
-  .play .drag-hint{grid-area:hint;min-height:0;font-size:clamp(10px,1.5vh,13px);line-height:1.2}
+  .play-rail{grid-area:rail;min-height:0;min-width:0;display:flex;flex-direction:column;
+    gap:clamp(4px,0.9vh,10px);justify-content:flex-end}
+  .play .battle-log{flex:0 0 auto;min-height:0;max-height:clamp(26px,6.5vh,58px);overflow:hidden;font-size:clamp(10px,1.5vh,14.5px)}
+  .play .tray{flex:0 0 auto;min-height:0;align-items:stretch}
+  .play .drag-hint{flex:0 0 auto;min-height:0;font-size:clamp(9px,1.4vh,13px);line-height:1.2}
+  .play .item-bar{flex:0 0 auto;min-height:0;grid-template-columns:repeat(5,minmax(0,1fr))}
+  .play .item-bar.versus-items{grid-template-columns:repeat(5,minmax(0,1fr))}
   .play .board-side{display:none!important}
   /* 盤面は「残りの高さ」に合わせて自動で縮む */
   .play .board-wrap{
@@ -3154,7 +3157,7 @@ body.dragging-piece #app{touch-action:none}
   .play .hp-bar{height:clamp(8px,1.7vh,16px);margin-top:3px}
   .play .hp-head{font-size:clamp(10px,1.6vh,15px)}
   .play .turn-line{font-size:clamp(11px,1.8vh,16px);padding:2px}
-  .play .tray-slot{min-height:0;border-radius:clamp(10px,1.7vh,19px)}
+  .play .tray-slot{min-height:clamp(52px,11vh,104px);border-radius:clamp(10px,1.7vh,19px)}
   .play .tray{gap:clamp(5px,1vw,13px)}
   .play .item-bar{gap:clamp(4px,0.8vw,11px)}
   .play .item-btn{min-height:0;padding:clamp(3px,0.9vh,10px) 2px;font-size:clamp(9px,1.4vh,13px);line-height:1.15;border-radius:12px}
@@ -3409,3 +3412,6 @@ html.no-shake.chaos-shake #boardWrap,
 html.no-shake .board-wrap.recoil{animation:none!important}
 html.no-shake .mf-rays,html.no-shake .vsi-rays{animation:none!important}
 html.no-cutin .turn-cutin{display:none!important}
+
+/* プレイ画面の右レール（縦積み・縦画面でも自然に並ぶ） */
+.play-rail{display:flex;flex-direction:column;gap:9px;min-width:0;min-height:0}
