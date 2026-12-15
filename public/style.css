@@ -3876,3 +3876,21 @@ html.no-cutin .turn-cutin{display:none!important}
   .play .status-line{font-size:clamp(11px,1.95vh,16px);line-height:1.25}
   .play .combo-bar{height:clamp(5px,1vh,9px)}
 }
+
+/* ============================================================
+   2026-12-16 v14: ホーム画面の余白バランス
+   ヘッダー（ナビ）はそのまま。その下のホーム全体をひと回り小さくして、
+   カード間に少し呼吸できる余白を作る（1画面に収まる範囲で）。
+   ============================================================ */
+@media (orientation:landscape) and (min-width:840px) and (min-height:480px){
+  #app:has(.home-grid){padding:8px 20px calc(14px + env(safe-area-inset-bottom))}
+  #app:has(.home-grid) .home-grid{
+    transform:scale(0.94);transform-origin:50% 50%;
+    gap:clamp(11px,1.25vw,17px);
+  }
+  #app:has(.home-grid) .home-col{gap:14px}
+  #app:has(.home-grid) .home-left{gap:14px}
+  #app:has(.home-grid) .home-mid{gap:14px}
+  #app:has(.home-grid) .home-right{gap:14px}
+  #app:has(.home-grid) .home-mid .play-buttons{gap:14px}
+}
