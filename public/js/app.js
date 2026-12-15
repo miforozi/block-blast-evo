@@ -4718,6 +4718,9 @@ function openPause() {
   html += '<button class="btn blue" data-act="stage-retry">最初から</button>'+
    '<button class="btn green" data-act="stage-save-home">中断して保存（ホームへ）</button>'+
    '<button class="btn ghost" data-act="stage-save-list">中断して保存（ステージ一覧へ）</button>';
+ } else if (G.mode === 'chaos' || G.mode === 'oneblock') {
+  html += '<button class="btn blue" data-act="' + (G.mode === 'chaos' ? 'play-chaos' : 'play-oneblock') + '">最初から</button>' +
+   '<button class="btn ghost" data-act="quit-mode">ゲームを終了してホームへ</button>';
  } else if (versus) {
   html += '<button class="btn red" data-act="surrender">降参する</button>';
  }
@@ -7637,6 +7640,12 @@ document.addEventListener('click', function (ev) {
   case 'play-time': closeModal(true); if (G) G.paused = false; startGame('time'); break;
   case 'daily-play': closeModal(true); startDaily(); break;
   case 'play-chaos': closeModal(true); if (G) G.paused = false; startGame('chaos'); break;
+  case 'quit-mode':
+   closeModal(true);
+   if (G && !G.over) { G.over = true; G.finished = true; stopDrag(); recordScoreHistory(G.mode, G.me.score || 0); clearChaosCss(); }
+   show('home');
+   toast('ゲームを終了したよ');
+   break;
   case 'play-oneblock':
    closeModal(true);
    if (G) G.paused = false;
