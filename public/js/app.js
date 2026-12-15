@@ -1986,7 +1986,18 @@ function fitHomeStats() {
  if (!card) return;
  var list = card.querySelector('.hs-recent');
  if (!list) return;
- function over() { return card.scrollHeight > card.clientHeight + 1; }
+ /* 3カラムの高さで決まった「カードに入る高さ」。縦並びの画面（高さ自動）では 0 扱い */
+ var boxH = card.clientHeight;
+ /* 今の中身が本来必要とする高さ。いったん height:auto にして測るので、
+    下パディングにはみ出している分も正しく数えられる（offsetHeight は transform の影響も受けない） */
+ function natural() {
+  var ph = card.style.height, pf = card.style.flex, pm = card.style.minHeight;
+  card.style.height = 'auto'; card.style.flex = '0 0 auto'; card.style.minHeight = '0';
+  var h = card.offsetHeight;
+  card.style.height = ph; card.style.flex = pf; card.style.minHeight = pm;
+  return h;
+ }
+ function over() { return natural() > boxH + 1; }
  var rows = Array.prototype.slice.call(list.querySelectorAll('.hs-recent-row'));
  function drop() {
   var last = rows.pop();
