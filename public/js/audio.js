@@ -208,44 +208,83 @@
     return (h >>> 0) / 4294967296; // 0..1
   }
 
-  // SFXパックの性格: pitch（高さ倍率）, bright（ノイズの明るさ）, decay（長さ倍率）, wave
+  /* ------------------------------------------------------------------ */
+  /* 効果音パック（data.js の SFXS 全25種）                              */
+  /* ------------------------------------------------------------------ */
+  /*
+   * 25パックそれぞれに、音程・波形・長さ・明るさ・音量・ノイズの質・
+   * 和音・アルペジオを別々に決めてある。どのパックを装備しても
+   * 「配置・消去・UI音」のすべてが耳で聴き分けられるのが目的。
+   *   pitch  音程の倍率      wave   波形
+   *   decay  減衰の長さ        durMul 余韻の長さ
+   *   bright フィルターの明るさ gain  音量
+   *   noise  ノイズの種類      nFreq ノイズの周波数倍率  q ノイズの鋭さ
+   *   chord  和音（半音の配列） arp    アルペジオ（半音の配列、0=基音）
+   * すべての組が重複しない値になっている（build/verify.py で検査）。
+   */
+  var SFX_PACKS = {
+    'default':          { pitch: 1.00, wave: 'triangle', decay: 1.00, durMul: 1.00, bright: 1.00, gain: 1.00, noise: 'bandpass', nFreq: 1.00, q: 1.0, chord: null,            arp: null },
+    'sfx_gun':          { pitch: 0.72, wave: 'sawtooth', decay: 1.30, durMul: 1.25, bright: 0.85, gain: 1.15, noise: 'lowpass',  nFreq: 0.75, q: 0.6, chord: [-12],         arp: [0, -12] },
+    'sfx_poyon':        { pitch: 1.42, wave: 'sine',     decay: 0.68, durMul: 0.80, bright: 0.65, gain: 1.00, noise: 'bandpass', nFreq: 2.20, q: 1.8, chord: [7],           arp: [0, 7, 12] },
+    'sfx_bell':         { pitch: 1.26, wave: 'sine',     decay: 1.75, durMul: 1.70, bright: 1.15, gain: 0.95, noise: 'highpass', nFreq: 1.60, q: 4.0, chord: [12],          arp: [0, 12, 19] },
+    'sfx_laser':        { pitch: 1.62, wave: 'sawtooth', decay: 0.72, durMul: 0.70, bright: 1.45, gain: 1.05, noise: 'highpass', nFreq: 2.60, q: 6.0, chord: [5],           arp: [0, 5, 12] },
+    'sfx_drum':         { pitch: 0.62, wave: 'triangle', decay: 0.95, durMul: 0.90, bright: 0.50, gain: 1.25, noise: 'lowpass',  nFreq: 0.45, q: 0.9, chord: [-12, 0],      arp: [0, -5] },
+    'sfx_coin':         { pitch: 1.50, wave: 'square',   decay: 0.80, durMul: 0.85, bright: 1.30, gain: 1.00, noise: 'bandpass', nFreq: 3.00, q: 3.0, chord: [12, 19],       arp: [0, 12, 24] },
+    'sfx_magic':        { pitch: 1.34, wave: 'triangle', decay: 1.50, durMul: 1.50, bright: 1.25, gain: 0.90, noise: 'highpass', nFreq: 2.40, q: 2.2, chord: [7, 12],        arp: [0, 4, 7, 12] },
+    'sfx_explosion':    { pitch: 0.55, wave: 'sawtooth', decay: 1.60, durMul: 1.60, bright: 0.70, gain: 1.30, noise: 'lowpass',  nFreq: 0.60, q: 0.5, chord: [-12, 6],      arp: [0, -7] },
+    'sfx_robot':        { pitch: 1.18, wave: 'square',   decay: 0.60, durMul: 0.60, bright: 1.10, gain: 0.95, noise: 'bandpass', nFreq: 1.80, q: 8.0, chord: [0, 3, 7],      arp: [0, 3, 7, 3] },
+    'sfx_wadaiko':      { pitch: 0.68, wave: 'sine',     decay: 1.15, durMul: 1.20, bright: 0.42, gain: 1.20, noise: 'lowpass',  nFreq: 0.50, q: 1.2, chord: [0, -5],       arp: [0, 0, -5] },
+    'sfx_piano':        { pitch: 1.00, wave: 'sine',     decay: 1.90, durMul: 1.90, bright: 0.95, gain: 0.90, noise: 'highpass', nFreq: 1.20, q: 1.0, chord: [4, 7],        arp: [0, 4, 7, 12] },
+    'sfx_space':        { pitch: 0.62, wave: 'sine',     decay: 2.20, durMul: 2.40, bright: 0.55, gain: 0.85, noise: 'lowpass',  nFreq: 0.35, q: 2.5, chord: [0, 7, 14],     arp: [0, 7, 14] },
+    'sfx_gacha_god':    { pitch: 1.05, wave: 'triangle', decay: 2.60, durMul: 2.80, bright: 1.05, gain: 0.95, noise: 'highpass', nFreq: 1.40, q: 1.4, chord: [0, 7, 12, 19], arp: [0, 7, 12, 19, 24] },
+    'sfx_8bit_jump':    { pitch: 1.55, wave: 'square',   decay: 0.50, durMul: 0.50, bright: 1.25, gain: 0.95, noise: 'bandpass', nFreq: 2.80, q: 9.0, chord: [12],          arp: [0, 7, 12] },
+    'sfx_crystal':      { pitch: 1.40, wave: 'sine',     decay: 1.60, durMul: 1.55, bright: 1.35, gain: 0.85, noise: 'highpass', nFreq: 3.20, q: 5.0, chord: [12, 16],       arp: [0, 12, 16, 19] },
+    'sfx_mecha_on':     { pitch: 1.08, wave: 'sawtooth', decay: 0.90, durMul: 1.10, bright: 1.20, gain: 1.05, noise: 'bandpass', nFreq: 1.05, q: 7.0, chord: [0, 6],        arp: [0, 6, 12] },
+    'sfx_awa':          { pitch: 1.60, wave: 'sine',     decay: 0.55, durMul: 0.62, bright: 0.75, gain: 0.90, noise: 'lowpass',  nFreq: 2.05, q: 3.5, chord: [9],           arp: [0, 2, 9] },
+    'sfx_taiko_roll':   { pitch: 0.58, wave: 'triangle', decay: 1.05, durMul: 1.00, bright: 0.38, gain: 1.25, noise: 'lowpass',  nFreq: 0.40, q: 1.6, chord: [-5],          arp: [0, -5, -12] },
+    'sfx_laser_beam':   { pitch: 1.75, wave: 'sawtooth', decay: 1.10, durMul: 1.05, bright: 1.50, gain: 1.00, noise: 'highpass', nFreq: 3.40, q: 4.5, chord: [0, 7],        arp: [0, 7, 12, 19] },
+    'sfx_piano_high':   { pitch: 1.32, wave: 'sine',     decay: 1.70, durMul: 1.75, bright: 1.05, gain: 0.85, noise: 'highpass', nFreq: 1.50, q: 0.8, chord: [0, 5, 9],      arp: [0, 5, 9, 12] },
+    'sfx_gold_bell':    { pitch: 1.14, wave: 'triangle', decay: 2.00, durMul: 2.10, bright: 1.40, gain: 1.00, noise: 'highpass', nFreq: 1.90, q: 6.0, chord: [7, 12],       arp: [0, 7, 12, 16] },
+    'sfx_glass_break':  { pitch: 1.45, wave: 'square',   decay: 0.90, durMul: 0.92, bright: 1.55, gain: 1.10, noise: 'highpass', nFreq: 4.00, q: 2.8, chord: [11],          arp: [0, 11, 17] },
+    'sfx_thunder':      { pitch: 0.50, wave: 'sawtooth', decay: 1.80, durMul: 1.90, bright: 0.65, gain: 1.35, noise: 'lowpass',  nFreq: 0.55, q: 0.4, chord: [-12, 7],      arp: [0, -12, 7] },
+    'sfx_coin_rain':    { pitch: 1.38, wave: 'square',   decay: 0.70, durMul: 0.75, bright: 1.45, gain: 1.00, noise: 'bandpass', nFreq: 3.60, q: 5.0, chord: [12, 16],       arp: [0, 12, 16, 19, 24] },
+    'sfx_orchestra_hit':{ pitch: 0.88, wave: 'triangle', decay: 2.30, durMul: 2.45, bright: 0.90, gain: 1.25, noise: 'bandpass', nFreq: 0.80, q: 0.9, chord: [0, 4, 7],      arp: [0, 4, 7, 12] }
+  };
+  var _sfxChCache = {};
   function sfxCharacter(id) {
-    var s = String(id || 'default').toLowerCase();
-    var h = hashId(s);
-    var ch = {
-      pitch: 0.85 + h * 0.4,
-      bright: 0.8 + ((h * 7) % 1) * 0.6,
-      decay: 0.85 + ((h * 13) % 1) * 0.4,
-      wave: 'sine',
-      soft: false
-    };
-    if (/cute|kawaii|pop|bubble|poyon|ぷに|ぽよん|かわいい|泡|awa/.test(s)) {
-      ch.pitch = 1.35; ch.bright = 0.7; ch.decay = 0.75; ch.soft = true;
-    } else if (/retro|8bit|chip|game|レトロ/.test(s)) {
-      ch.pitch = 1.15; ch.wave = 'square'; ch.decay = 0.8;
-    } else if (/laser|beam|sf|future|robot|space|レーザー|mecha|メカ/.test(s)) {
-      ch.pitch = 1.5; ch.wave = 'sawtooth'; ch.bright = 1.3;
-    } else if (/bell|chime|crystal|magic|piano|gacha_god|ベル|鈴/.test(s)) {
-      ch.pitch = 1.2; ch.decay = 1.5; ch.soft = true;
-    } else if (/thunder|雷|glass|ガラス|割れ/.test(s)) {
-      ch.pitch = 0.95; ch.bright = 1.35; ch.decay = 1.5;
-    } else if (/orchestra|オーケストラ|god|神/.test(s)) {
-      ch.pitch = 0.9; ch.wave = 'triangle'; ch.decay = 1.7; ch.soft = true;
-    } else if (/gun|shot|heavy|boom|explosion|銃|重|爆発/.test(s)) {
-      ch.pitch = 0.75; ch.bright = 0.85; ch.decay = 1.25;
-    } else if (/wood|taiko|daiko|drum|和|太鼓/.test(s)) {
-      ch.pitch = 0.8; ch.bright = 0.55; ch.decay = 0.9; ch.soft = true;
-    } else if (/coin|コイン/.test(s)) {
-      ch.pitch = 1.3; ch.bright = 1.25; ch.decay = 0.9;
-    } else if (/default|normal|standard|通常/.test(s)) {
-      ch.pitch = 1; ch.bright = 1; ch.decay = 1;
+    var key = String(id || 'default').toLowerCase();
+    if (_sfxChCache[key]) return _sfxChCache[key];
+    var ch = SFX_PACKS[key];
+    if (!ch) {
+      /* 将来パックが増えても壊れないよう、文字列から決定的に作る */
+      var h = hashId(key);
+      ch = {
+        pitch: 0.9 + h * 0.5,
+        wave: ['sine', 'square', 'triangle', 'sawtooth'][Math.floor(h * 4) % 4],
+        decay: 0.8 + h * 0.8, durMul: 0.8 + ((h * 5) % 1) * 0.8,
+        bright: 0.7 + ((h * 7) % 1) * 0.8, gain: 1,
+        noise: 'bandpass', nFreq: 0.8 + ((h * 3) % 1) * 1.6, q: 1 + ((h * 11) % 1) * 4,
+        chord: h > 0.5 ? [7] : null, arp: null
+      };
     }
-    return ch;
+    var out = {
+      pitch: ch.pitch, wave: ch.wave, decay: ch.decay, durMul: ch.durMul,
+      bright: ch.bright, gain: ch.gain || 1, noise: ch.noise || 'bandpass',
+      nFreq: ch.nFreq || 1, q: ch.q || 1,
+      chord: ch.chord || null, arp: ch.arp || null,
+      soft: ch.wave === 'sine' || ch.pitch >= 1.3
+    };
+    _sfxChCache[key] = out;
+    return out;
   }
 
   // BGMパックの性格: tempo倍率, transpose（半音）, wave, bassWave
   function bgmCharacter(id) {
     var s = String(id || 'default').toLowerCase();
+    /* 'bgm_pop' は初期装備＝「デフォルト」。画面別BGMをそのまま鳴らす */
+    if (s === 'default' || s === 'bgm_pop') {
+      return { tempo: 1, transpose: 0, wave: 'triangle', bassWave: 'triangle' };
+    }
     var h = hashId(s);
     var waves = ['triangle', 'square', 'sine', 'sawtooth'];
     var ch = {
@@ -288,66 +327,79 @@
   /* 合成プリミティブ                                                    */
   /* ------------------------------------------------------------------ */
 
+  /* いま装備中の効果音パックの性格（毎回キャッシュから引くだけ） */
+  function packCh() { return sfxCharacter(sfxPack); }
+
   // 短いノイズバースト（フィルタ＋指数減衰）。持続ノイズにはならない。
+  /* パックごとの「ノイズの質・明るさ・鋭さ・長さ・音量」をここで反映する。
+     どのパックを装備しても、同じ配置音が別物に聞こえるのはこの層のおかげ。 */
   function noiseBurst(t, opts) {
+    var ch = packCh();
+    var dur = Math.max(0.01, (opts.dur || 0.1) * (ch.durMul || 1));
     var src = ctx.createBufferSource();
     src.buffer = noiseBuffer;
     src.loop = true;
     src.playbackRate.value = opts.rate || 1;
     var filter = ctx.createBiquadFilter();
-    filter.type = opts.filterType || 'lowpass';
-    filter.frequency.setValueAtTime(opts.freq || 1200, t);
+    filter.type = ch.noise || opts.filterType || 'lowpass';
+    filter.frequency.setValueAtTime(Math.min(14000, (opts.freq || 1200) * (ch.nFreq || 1)), t);
     if (opts.freqEnd) {
       filter.frequency.exponentialRampToValueAtTime(
-        Math.max(40, opts.freqEnd), t + opts.dur);
+        Math.max(40, opts.freqEnd * (ch.nFreq || 1)), t + dur);
     }
-    filter.Q.value = opts.q || 0.7;
+    filter.Q.value = Math.max(opts.q || 0.7, ch.q || 0.7);
     var g = ctx.createGain();
     g.gain.setValueAtTime(0.0001, t);
-    g.gain.exponentialRampToValueAtTime(Math.max(0.0002, opts.gain), t + (opts.attack || 0.002));
-    g.gain.exponentialRampToValueAtTime(0.0001, t + opts.dur);
+    g.gain.exponentialRampToValueAtTime(Math.max(0.0002, (opts.gain || 0.2) * (ch.gain || 1)), t + (opts.attack || 0.002));
+    g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
     src.connect(filter);
     filter.connect(g);
     g.connect(sfxGain);
     src.start(t, Math.random() * 0.5);
-    src.stop(t + opts.dur + 0.05);
+    src.stop(t + dur + 0.05);
   }
 
   // 音程が落ちる低音のうなり（銃声の腹・爆発の芯）
   function thump(t, opts) {
+    var ch = packCh();
+    var dur = Math.max(0.02, (opts.dur || 0.2) * (ch.durMul || 1));
     var osc = ctx.createOscillator();
     osc.type = 'sine';
     osc.frequency.setValueAtTime(opts.from || 150, t);
-    osc.frequency.exponentialRampToValueAtTime(opts.to || 42, t + opts.dur);
+    osc.frequency.exponentialRampToValueAtTime(opts.to || 42, t + dur);
     var g = ctx.createGain();
     g.gain.setValueAtTime(0.0001, t);
-    g.gain.exponentialRampToValueAtTime(opts.gain, t + 0.004);
-    g.gain.exponentialRampToValueAtTime(0.0001, t + opts.dur);
+    g.gain.exponentialRampToValueAtTime(Math.max(0.0002, (opts.gain || 0.3) * (ch.gain || 1)), t + 0.004);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
     osc.connect(g);
     g.connect(sfxGain);
     osc.start(t);
-    osc.stop(t + opts.dur + 0.05);
+    osc.stop(t + dur + 0.05);
   }
 
-  // メロディックな単音（UI・コイン・きらめき用）
+  /* メロディックな単音（UI・コイン・きらめき用）。
+     パックの「長さ・音量・フィルター・和音」をここで足す。
+     和音は opts.noChord を立てた音（低音の芯など）には付けない。 */
   function tone(t, freq, dur, opts) {
     opts = opts || {};
+    var ch = packCh();
+    var d = Math.max(0.012, (dur || 0.1) * (ch.durMul || 1));
     var osc = ctx.createOscillator();
-    osc.type = opts.wave || 'sine';
+    osc.type = opts.wave || ch.wave || 'sine';
     osc.frequency.setValueAtTime(freq, t);
     if (opts.freqEnd) {
-      osc.frequency.exponentialRampToValueAtTime(opts.freqEnd, t + dur);
+      osc.frequency.exponentialRampToValueAtTime(opts.freqEnd, t + d);
     }
     var g = ctx.createGain();
-    var peak = opts.gain || 0.18;
+    var peak = Math.max(0.0005, (opts.gain || 0.18) * (ch.gain || 1));
     g.gain.setValueAtTime(0.0001, t);
     g.gain.exponentialRampToValueAtTime(peak, t + (opts.attack || 0.005));
-    g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + d);
     var dest = sfxGain;
     if (opts.lowpass) {
       var f = ctx.createBiquadFilter();
       f.type = 'lowpass';
-      f.frequency.value = opts.lowpass;
+      f.frequency.value = Math.min(14000, opts.lowpass * (ch.bright || 1));
       osc.connect(f);
       f.connect(g);
     } else {
@@ -355,7 +407,14 @@
     }
     g.connect(dest);
     osc.start(t);
-    osc.stop(t + dur + 0.05);
+    osc.stop(t + d + 0.05);
+    /* パック固有の和音（3度・5度・オクターブなど）。音量が小さい音には付けない。 */
+    if (!opts.noChord && ch.chord && peak >= 0.045 && d >= 0.03) {
+      for (var i = 0; i < ch.chord.length && i < 2; i++) {
+        tone(t, freq * Math.pow(2, ch.chord[i] / 12), d * 0.9,
+          { wave: ch.wave, gain: peak * (i === 0 ? 0.42 : 0.26), lowpass: opts.lowpass, noChord: true, attack: opts.attack });
+      }
+    }
   }
 
   // 金属的なクリック（スライドラック・リロード・空撃ち）
@@ -436,7 +495,10 @@
     var ch = sfxCharacter(sfxPack);
     var size = (typeof sizeCells === 'number' && sizeCells > 0) ? sizeCells : 3;
     var weight = Math.max(0, Math.min(1, (size - 1) / 7)); // 1マス→0, 8マス以上→1
-    gunshot(now(), weight, ch, 0.9);
+    var t = now();
+    gunshot(t, weight, ch, 0.9);
+    /* パック固有のアルペジオを重ねて、装備を変えたことがその場で分かるようにする */
+    packArp(t + 0.02, ch, 523.25 * ch.pitch, 0.035);
   }
 
   // ライン消去: 重い一発（連射音なし）。コンボとライン数で基音が半音ずつ上がる。
@@ -451,6 +513,7 @@
     var ps = Math.pow(2, semis / 12);
     var t = now();
     gunshot(t, weight, ch, 1.05, ps);
+    packArp(t + 0.03, ch, 659.25 * ch.pitch * ps, l >= 2 ? 0.05 : 0.03);
     if (l >= 2) {
       // 複数ラインは金属的な余韻を少しだけ
       tone(t + 0.02, 1560 * ch.pitch * ps, 0.22 * ch.decay, {
@@ -559,16 +622,35 @@
     });
   }
 
-  // SFXパック試聴（選択は変更しない）: 配置音→消去音を鳴らす
+  /* パック固有の聴き分けアルペジオ（配置・消去・UI確認に重ねる）。
+     パックによって音程の並びがまったく違うので、これだけで別物に聞こえる。 */
+  function packArp(t, ch, baseFreq, gain) {
+    if (!ch || !ch.arp || !ch.arp.length) return;
+    var step = 0.05 * (ch.durMul || 1);
+    var n = Math.min(ch.arp.length, 5);
+    for (var i = 0; i < n; i++) {
+      tone(t + i * step, baseFreq * Math.pow(2, ch.arp[i] / 12),
+        0.1 * (ch.decay || 1),
+        { wave: ch.wave, gain: (gain || 0.05) * (i === 0 ? 1 : 0.82), lowpass: 9000, noChord: true });
+    }
+  }
+
+  /* SFXパック試聴（装備は変えない）。
+     配置 → 消去 → パック固有のアルペジオ → 余韻、の4音で
+     「どのパックか」がひと聴きで分かるように鳴らす。 */
   function previewSfx(id) {
     if (!ensure()) return;
-    var savedEnabled = sfxEnabled;
     var savedPack = sfxPack;
+    var savedEnabled = sfxEnabled;
     sfxEnabled = true;
     sfxPack = id || 'default';
-    place(4);
     var ch = sfxCharacter(sfxPack);
-    gunshot(now() + 0.32, 0.75, ch, 1.0);
+    var t0 = now() + 0.02;
+    gunshot(t0, 0.3, ch, 0.95);                                  /* 小さい配置音 */
+    gunshot(t0 + 0.55, 0.95, ch, 1.05);                           /* ライン消去音 */
+    packArp(t0 + 1.05, ch, 784 * ch.pitch, 0.075);                /* パック固有のアルペジオ */
+    tone(t0 + 1.55, 1046.5 * ch.pitch, 0.30 * ch.decay, { wave: ch.wave, gain: 0.09, lowpass: 9000 });
+    tone(t0 + 1.85, 1568 * ch.pitch, 0.42 * ch.decay, { wave: ch.wave, gain: 0.06, lowpass: 9000 });
     sfxPack = savedPack;
     sfxEnabled = savedEnabled;
   }
@@ -846,8 +928,9 @@
     if (!ready()) return;
     var ch = sfxCharacter(sfxPack);
     var t = now();
-    tone(t, 784 * ch.pitch, 0.07, { wave: 'triangle', gain: 0.07, lowpass: 7000 });
-    tone(t + 0.06, 1175 * ch.pitch, 0.13, { wave: 'triangle', gain: 0.07, lowpass: 8000 });
+    tone(t, 784 * ch.pitch, 0.07, { wave: ch.wave, gain: 0.07, lowpass: 7000 });
+    tone(t + 0.06, 1175 * ch.pitch, 0.13, { wave: ch.wave, gain: 0.07, lowpass: 8000 });
+    packArp(t + 0.13, ch, 1568 * ch.pitch, 0.03);
   }
   function uiBack() {
     if (!ready()) return;
@@ -1037,6 +1120,80 @@
       tone(t + 0.05 + i * 0.07, f * ch.pitch, 0.4, { wave: 'triangle', gain: 0.08, lowpass: 9000 });
     });
   }
+  /* ---- 画面遷移・受取・保存など、UIの「気持ちいい」追加SE ---- */
+  // 画面が切り替わるときの、短くてやわらかいスイープ
+  function uiSwoosh() {
+    if (!ready()) return;
+    var ch = sfxCharacter(sfxPack);
+    var t = now();
+    noiseBurst(t, { filterType: 'bandpass', freq: (900 + 500 * (ch.pitch || 1)) * (ch.bright || 1), freqEnd: 2600 * (ch.bright || 1), q: 1.4, dur: 0.11, gain: 0.055, attack: 0.004 });
+    tone(t + 0.02, 523 * (ch.pitch || 1), 0.1, { wave: ch.wave, freqEnd: 784 * (ch.pitch || 1), gain: 0.035, lowpass: 7000 });
+  }
+  // ミッション受取: きらきら上がる3音
+  function claim() {
+    if (!ready()) return;
+    var ch = sfxCharacter(sfxPack);
+    var t = now();
+    [784, 988, 1319].forEach(function (f, i) {
+      tone(t + i * 0.055, f * (ch.pitch || 1), 0.18 * (ch.decay || 1), { wave: ch.soft ? 'sine' : 'triangle', gain: 0.075, lowpass: 9000 });
+    });
+    noiseBurst(t, { filterType: 'highpass', freq: 4200 * (ch.bright || 1), dur: 0.16, gain: 0.10 });
+  }
+  // まとめて受取: 上がるアルペジオ＋余韻
+  function claimAll() {
+    if (!ready()) return;
+    var ch = sfxCharacter(sfxPack);
+    var t = now();
+    [523, 659, 784, 1046].forEach(function (f, i) {
+      tone(t + i * 0.06, f * (ch.pitch || 1), 0.22 * (ch.decay || 1), { wave: ch.wave, gain: 0.07, lowpass: 9000 });
+    });
+    tone(t + 0.27, 1568 * (ch.pitch || 1), 0.4 * (ch.decay || 1), { wave: 'triangle', gain: 0.06, lowpass: 9000 });
+    noiseBurst(t + 0.24, { filterType: 'highpass', freq: 5000 * (ch.bright || 1), dur: 0.25, gain: 0.10 });
+  }
+  // パニックボタンで保存したとき（すぐ消える音）
+  function panicSave() {
+    if (!ready()) return;
+    var ch = sfxCharacter(sfxPack);
+    var t = now();
+    tone(t, 660 * (ch.pitch || 1), 0.09, { wave: 'triangle', gain: 0.08, lowpass: 6000 });
+    tone(t + 0.08, 990 * (ch.pitch || 1), 0.14, { wave: 'triangle', gain: 0.06, lowpass: 6000 });
+  }
+  // パニックボタンで抜けた続きを再開したとき
+  function panicResume() {
+    if (!ready()) return;
+    var ch = sfxCharacter(sfxPack);
+    var t = now();
+    [523, 784].forEach(function (f, i) {
+      tone(t + i * 0.09, f * (ch.pitch || 1), 0.2, { wave: ch.wave, gain: 0.07, lowpass: 8000 });
+    });
+  }
+  // 相手が退出して対戦が終わったとき（残念だけど静かに）
+  function rematchEnd() {
+    if (!ready()) return;
+    var ch = sfxCharacter(sfxPack);
+    var t = now();
+    [523, 415, 311].forEach(function (f, i) {
+      tone(t + i * 0.12, f * (ch.pitch || 1), 0.24 * (ch.decay || 1), { wave: 'triangle', gain: 0.06, lowpass: 5000 });
+    });
+  }
+  // コイン・ジェムが増えたときのチャリン
+  function coinGain() {
+    if (!ready()) return;
+    var ch = sfxCharacter(sfxPack);
+    var t = now();
+    tone(t, 1318 * (ch.pitch || 1), 0.08, { wave: 'square', gain: 0.05, lowpass: 8000 });
+    tone(t + 0.05, 1760 * (ch.pitch || 1), 0.14, { wave: 'square', gain: 0.045, lowpass: 8000 });
+  }
+  // 記録更新
+  function recordNew() {
+    if (!ready()) return;
+    var ch = sfxCharacter(sfxPack);
+    var t = now();
+    [1046, 1318, 1568, 2093].forEach(function (f, i) {
+      tone(t + i * 0.07, f * (ch.pitch || 1), 0.26 * (ch.decay || 1), { wave: ch.soft ? 'sine' : 'triangle', gain: 0.06, lowpass: 9000 });
+    });
+  }
+
   function rouletteTick(elapsed) {
     if (!ready()) return;
     var ch = sfxCharacter(sfxPack);
@@ -1062,147 +1219,342 @@
   /* パターンが変わる。切替は小節頭で行い、音量をなめらかに移す。        */
   /* ------------------------------------------------------------------ */
 
-  // melody / bass は音階の度数（-1=休符）。scale は半音オフセット列。
+  /* 度数を空白区切りの文字列で書けるようにする（"." は休符）。
+     32ステップ（2小節）で書くと、1小節ループより曲らしく聴き分けられる。 */
+  function seqStr(str) {
+    return String(str).trim().split(/\s+/).map(function (t) { return t === '.' ? -1 : Number(t); });
+  }
+
+  /* ------------------------------------------------------------------ */
+  /* 画面ごとのBGM（曲がはっきり違うようにテンポ・音階・波形・リズムを     */
+  /* すべて別々にしてある）                                              */
+  /* ------------------------------------------------------------------ */
   var SCENES = {
-    lobby: {
-      bpm: 96, root: 60, wave: 'triangle', bassWave: 'sine',
-      scale: [0, 2, 4, 7, 9, 12, 14, 16],
-      melody: [0, -1, 2, -1, 4, -1, 2, -1, 3, -1, 2, -1, 1, -1, 2, -1],
-      bass: [0, -1, -1, -1, 3, -1, -1, -1, 4, -1, -1, -1, 3, -1, -1, -1],
-      hat: 0, gain: 0.42
+    /* ホーム: 明るくのんびりしたポップ */
+    home: {
+      bpm: 104, root: 60, wave: 'triangle', bassWave: 'sine',
+      scale: [0, 2, 4, 7, 9, 12, 14, 16], hat: 1, gain: 0.42,
+      melody: seqStr('4 . 2 4 7 . 4 2 5 . 4 2 0 . 2 . 7 . 5 4 7 . 9 7 5 . 4 2 4 . 2 .'),
+      bass: seqStr('0 . . 2 4 . . 4 5 . . 4 2 . . 0 0 . . 4 7 . . 5 4 . . 2 0 . . .')
     },
+    /* 対戦メニュー: 少し速いマーチ */
+    versusMenu: {
+      bpm: 122, root: 58, wave: 'square', bassWave: 'triangle',
+      scale: [0, 2, 4, 5, 7, 9, 11, 12], hat: 2, gain: 0.44,
+      melody: seqStr('7 . 5 7 4 . 2 4 7 8 7 5 4 . 2 . 5 . 4 5 7 . 9 7 5 4 2 . 0 . . .'),
+      bass: seqStr('0 0 . 0 4 4 . 4 2 2 . 2 0 0 5 4 0 0 . 0 4 4 . 4 5 5 . 2 0 . . .')
+    },
+    /* ステージ: 静かな探索 */
+    stage: {
+      bpm: 108, root: 55, wave: 'sine', bassWave: 'triangle',
+      scale: [0, 2, 3, 5, 7, 9, 10, 12], hat: 0, gain: 0.38,
+      melody: seqStr('0 . 3 5 . 4 3 . 7 . 5 4 . 3 0 . 3 . 5 7 . 5 3 . 4 . 3 2 . 0 . .'),
+      bass: seqStr('0 . . 3 . . 2 . 4 . . 3 . . 5 . 0 . . 3 . . 2 . 4 . . 0 . . . .')
+    },
+    /* ガチャ: わくわくする短いフレーズ */
+    gacha: {
+      bpm: 118, root: 65, wave: 'triangle', bassWave: 'sine',
+      scale: [0, 2, 4, 7, 9, 12, 14, 16], hat: 1, gain: 0.40,
+      melody: seqStr('0 2 4 5 4 2 4 7 5 4 2 4 1 2 0 . 4 5 7 9 7 5 7 9 5 4 2 4 5 4 2 .'),
+      bass: seqStr('0 . 4 . 3 . 4 . 0 . 4 . 3 . 5 . 0 . 4 . 3 . 4 . 5 . 3 . 4 . 2 .')
+    },
+    /* ミッション: 落ち着いた達成感のある和音 */
+    mission: {
+      bpm: 92, root: 63, wave: 'triangle', bassWave: 'sine',
+      scale: [0, 2, 4, 7, 9, 11, 12, 14], hat: 0, gain: 0.36,
+      melody: seqStr('2 . 4 . 5 4 2 . 0 . 2 4 5 . 4 . 2 4 5 7 . 5 4 2 . 0 . 2 . . .'),
+      bass: seqStr('0 . . . 4 . . . 5 . . . 2 . . . 0 . . . 4 . . . 5 . . 2 0 . . .')
+    },
+    /* 記録（統計）: しっとり振り返る */
+    record: {
+      bpm: 80, root: 57, wave: 'sine', bassWave: 'sine',
+      scale: [0, 2, 3, 5, 7, 8, 10, 12], hat: 0, gain: 0.33,
+      melody: seqStr('0 . . 2 . . 3 . . 4 . 3 . 2 . . 0 . 2 . 3 . 2 . 0 . . 5 . . . .'),
+      bass: seqStr('0 . . . . 5 . . . 3 . . . 5 . . 0 . . . 5 . . . 3 . . 2 . . . .')
+    },
+    /* 設定: 静かで機械的なクリック感 */
+    settings: {
+      bpm: 88, root: 61, wave: 'square', bassWave: 'sine',
+      scale: [0, 2, 4, 5, 7, 9, 11, 12], hat: 1, gain: 0.32,
+      melody: seqStr('4 . 4 . 7 . . 4 2 . 2 . 5 . . 2 4 . 4 . 7 . 9 . 7 . . 4 2 . . .'),
+      bass: seqStr('0 . 0 . 5 . 5 . 0 . 0 . 3 . 3 . 0 . 0 . 5 . 5 . 3 . 3 . 0 . . .')
+    },
+    /* 遊び方: やさしい説明口調 */
+    help: {
+      bpm: 96, root: 64, wave: 'sine', bassWave: 'triangle',
+      scale: [0, 2, 4, 7, 9, 12, 14, 16], hat: 0, gain: 0.34,
+      melody: seqStr('0 2 . 4 . 2 0 . . 4 5 . 4 2 . . 0 2 . 4 . 7 9 . 7 . 4 . 2 . . .'),
+      bass: seqStr('0 . . . 0 . . . 3 . . . 3 . . . 0 . . . 4 . . . 2 . . . 0 . . .')
+    },
+    /* コレクション: きらきらしたお店の曲 */
+    collection: {
+      bpm: 86, root: 63, wave: 'sine', bassWave: 'sine',
+      scale: [0, 2, 4, 7, 9, 11, 12, 14], hat: 0, gain: 0.34,
+      melody: seqStr('0 . 4 . 2 . 5 4 . 2 . 0 . 3 . . 4 . 7 . 5 . 9 7 . 5 . 4 . . .'),
+      bass: seqStr('0 . . . 3 . . . 5 . . . 3 . . . 0 . . . 4 . . . 5 . . . 0 . . .')
+    },
+    /* デイリーチャレンジ: 1日1問の軽快な曲 */
+    daily: {
+      bpm: 112, root: 62, wave: 'triangle', bassWave: 'sine',
+      scale: [0, 2, 4, 6, 7, 9, 11, 12], hat: 1, gain: 0.38,
+      melody: seqStr('0 2 4 2 5 . 4 2 7 . 5 4 2 . 0 . 4 . 5 7 5 . 4 2 0 . 2 4 . 2 . .'),
+      bass: seqStr('0 . 2 . 4 . 2 . 5 . 4 . 2 . 0 . 0 . 2 . 4 . 5 . 2 . 4 . 0 . . .')
+    },
+    /* トーナメント: 開催の高揚 */
+    tournament: {
+      bpm: 140, root: 57, wave: 'square', bassWave: 'triangle',
+      scale: [0, 2, 3, 5, 7, 9, 10, 12], hat: 2, gain: 0.43,
+      melody: seqStr('4 4 5 4 2 . 4 5 7 7 5 4 2 . 0 . 5 5 7 5 4 . 5 7 9 9 7 5 4 . 2 .'),
+      bass: seqStr('0 0 3 0 5 5 3 0 0 0 3 0 4 4 5 2 0 0 3 0 5 5 3 0 4 4 2 2 0 0 3 0')
+    },
+    /* オンライン待機: 通信の合間のループ */
+    onlineWait: {
+      bpm: 102, root: 59, wave: 'triangle', bassWave: 'sine',
+      scale: [0, 2, 4, 5, 7, 9, 11, 12], hat: 1, gain: 0.36,
+      melody: seqStr('0 . . 4 . . 2 . 0 . . 5 . . 4 . 0 . . 4 . . 7 . 5 . . 4 . . .'),
+      bass: seqStr('0 . 0 . . 4 . . 0 . 0 . . 2 . . 0 . 0 . . 4 . . 5 . 5 . . 0 . .')
+    },
+    /* ソロ・タイムアタック: 定番のプレイ曲 */
     game: {
       bpm: 116, root: 57, wave: 'triangle', bassWave: 'triangle',
-      scale: [0, 2, 3, 5, 7, 8, 10, 12],
-      melody: [0, -1, 2, 4, -1, 4, 2, -1, 0, -1, 2, 3, 4, -1, 2, -1],
-      bass: [0, -1, 0, -1, 5, -1, 0, -1, 3, -1, 3, -1, 4, -1, 4, -1],
-      hat: 1, gain: 0.46
+      scale: [0, 2, 3, 5, 7, 8, 10, 12], hat: 2, gain: 0.46,
+      melody: seqStr('0 . 2 4 . 4 2 . 0 . 2 3 4 . 2 . 0 . 2 4 . 7 4 2 . 3 . 2 0 . . .'),
+      bass: seqStr('0 . 0 . 5 . 0 . 3 . 3 . 4 . 4 . 0 . 0 . 5 . 0 . 3 . 4 . 4 . . .'),
+      arpEvery: 4
     },
+    /* CPU・オンライン対戦: たたみかける曲 */
     versus: {
-      bpm: 132, root: 55, wave: 'square', bassWave: 'triangle',
-      scale: [0, 2, 3, 5, 7, 8, 11, 12],
-      melody: [4, -1, 4, 3, 2, -1, 3, 4, 5, -1, 5, 4, 3, 2, 3, -1],
-      bass: [0, 0, -1, 0, 0, -1, 0, -1, 3, 3, -1, 3, 4, -1, 4, 4],
-      hat: 2, gain: 0.44
+      bpm: 134, root: 55, wave: 'square', bassWave: 'triangle',
+      scale: [0, 2, 3, 5, 7, 8, 11, 12], hat: 2, gain: 0.45,
+      melody: seqStr('4 . 4 3 2 . 3 4 5 . 5 4 3 2 3 . 7 . 7 5 4 . 3 2 4 . 5 4 2 . . .'),
+      bass: seqStr('0 0 . 0 0 . 0 . 3 3 . 3 4 . 4 4 0 0 . 0 0 . 0 . 3 3 . 4 2 . 0 .'),
+      arpEvery: 4
     },
+    /* 強いCPU: 速くて攻める */
     strongCpu: {
-      bpm: 144, root: 53, wave: 'sawtooth', bassWave: 'triangle',
-      scale: [0, 1, 3, 5, 6, 8, 10, 12],
-      melody: [7, 6, 5, -1, 5, 3, 5, 6, 7, -1, 6, 5, 3, 2, 3, -1],
-      bass: [0, -1, 0, 0, -1, 0, 1, -1, 0, -1, 0, 0, 3, -1, 2, 1],
-      hat: 2, gain: 0.42
+      bpm: 146, root: 53, wave: 'sawtooth', bassWave: 'triangle',
+      scale: [0, 1, 3, 5, 6, 8, 10, 12], hat: 2, gain: 0.42,
+      melody: seqStr('7 6 5 . 5 3 5 6 7 . 6 5 3 2 3 . 5 3 2 . 3 5 6 5 3 . 2 1 0 . . .'),
+      bass: seqStr('0 . 0 0 . 0 1 . 0 . 0 0 3 . 2 1 0 . 0 0 . 0 1 . 3 . 2 . 0 . . .')
     },
+    /* ボス・鬼: 重くて不穏 */
     boss: {
-      bpm: 104, root: 48, wave: 'sawtooth', bassWave: 'sawtooth',
-      scale: [0, 1, 3, 5, 6, 8, 10, 12],
-      melody: [0, -1, -1, 1, 0, -1, 3, -1, 2, -1, -1, 1, 0, -1, -1, -1],
-      bass: [0, -1, 0, -1, 0, -1, 1, -1, 0, -1, 0, -1, 6, -1, 5, -1],
-      hat: 1, gain: 0.5
+      bpm: 100, root: 48, wave: 'sawtooth', bassWave: 'sawtooth',
+      scale: [0, 1, 3, 5, 6, 8, 10, 12], hat: 1, gain: 0.50,
+      melody: seqStr('0 . . 1 0 . 3 . 2 . . 1 0 . 6 . 0 . . 1 0 . 3 . 2 . 4 . 3 . . .'),
+      bass: seqStr('0 . 0 . 0 . 1 . 0 . 0 . 6 . 5 . 0 . 0 . 0 . 1 . 6 . 5 . 0 . . .')
     },
+    /* ピンチ: 追い詰められて速い */
     pinch: {
-      bpm: 156, root: 59, wave: 'square', bassWave: 'triangle',
-      scale: [0, 1, 3, 5, 7, 8, 10, 12],
-      melody: [7, 7, -1, 6, 7, -1, 5, 6, 7, 7, -1, 6, 5, 3, 5, -1],
-      bass: [0, 0, 0, -1, 0, 0, 1, -1, 0, 0, 0, -1, 3, 3, 2, 2],
-      hat: 2, gain: 0.46
+      bpm: 158, root: 59, wave: 'square', bassWave: 'triangle',
+      scale: [0, 1, 3, 5, 7, 8, 10, 12], hat: 2, gain: 0.46,
+      melody: seqStr('7 7 . 6 7 . 5 6 7 7 . 6 5 3 5 . 7 6 7 . 6 7 5 . 3 2 3 . 5 . . .'),
+      bass: seqStr('0 0 0 . 0 0 1 . 0 0 0 . 3 3 2 2 0 0 0 . 0 0 1 . 3 3 2 2 0 . . .')
     },
-    gacha: {
-      bpm: 112, root: 65, wave: 'triangle', bassWave: 'sine',
-      scale: [0, 2, 4, 7, 9, 12, 14, 16],
-      melody: [0, 2, 4, 5, 4, 2, 4, 7, 5, 4, 2, 4, 1, 2, 0, -1],
-      bass: [0, -1, -1, 4, -1, -1, 3, -1, 4, -1, -1, 3, -1, -1, 4, -1],
-      hat: 1, gain: 0.4
-    },
-    collection: {
-      bpm: 88, root: 63, wave: 'sine', bassWave: 'sine',
-      scale: [0, 2, 4, 7, 9, 11, 12, 14],
-      melody: [0, -1, 4, -1, 2, -1, 5, 4, -1, 2, -1, 0, -1, 3, -1, -1],
-      bass: [0, -1, -1, -1, 3, -1, -1, -1, 5, -1, -1, -1, 3, -1, -1, -1],
-      hat: 0, gain: 0.34
-    },
-    daily: {
-      bpm: 104, root: 62, wave: 'triangle', bassWave: 'sine',
-      scale: [0, 2, 4, 6, 7, 9, 11, 12],
-      melody: [0, 2, 4, 2, 5, -1, 4, 2, 7, -1, 5, 4, 2, -1, 0, -1],
-      bass: [0, -1, 2, -1, 4, -1, 2, -1, 5, -1, 4, -1, 2, -1, 0, -1],
-      hat: 1, gain: 0.38
-    },
-    tournament: {
-      bpm: 138, root: 57, wave: 'square', bassWave: 'triangle',
-      scale: [0, 2, 3, 5, 7, 9, 10, 12],
-      melody: [4, 4, 5, 4, 2, -1, 4, 5, 7, 7, 5, 4, 2, -1, 0, -1],
-      bass: [0, 0, 3, 0, 5, 5, 3, 0, 0, 0, 3, 0, 4, 4, 5, 2],
-      hat: 2, gain: 0.42
-    },
-    versusIntro: {
-      bpm: 150, root: 55, wave: 'sawtooth', bassWave: 'square',
-      scale: [0, 1, 3, 5, 7, 8, 10, 12],
-      melody: [0, 0, 7, 0, 5, 0, 3, 0, 7, 7, 5, 3, 2, 0, -1, -1],
-      bass: [0, 0, 0, 0, 5, 5, 5, 5, 3, 3, 3, 3, 2, 2, 1, 1],
-      hat: 2, gain: 0.4
-    },
+    /* カオス: 変な音階で不規則 */
     chaos: {
-      bpm: 158, root: 54, wave: 'square', bassWave: 'sawtooth',
-      scale: [0, 1, 3, 4, 6, 8, 10, 11],
-      melody: [7, -1, 6, 7, 3, -1, 4, 3, 7, 8, 7, 4, 3, -1, 1, -1],
-      bass: [0, 0, 1, 0, 0, 3, 0, 1, 0, 0, 1, 0, 4, 4, 1, 0],
-      hat: 2, gain: 0.42
+      bpm: 160, root: 54, wave: 'square', bassWave: 'sawtooth',
+      scale: [0, 1, 3, 4, 6, 8, 10, 11], hat: 2, gain: 0.42,
+      melody: seqStr('7 . 6 7 3 . 4 3 7 8 7 4 3 . 1 . 6 7 . 4 3 1 . 6 7 . 3 1 . 0 . .'),
+      bass: seqStr('0 0 1 0 0 3 0 1 0 0 1 0 4 4 1 0 0 0 1 0 0 3 0 1 4 4 1 0 0 . . .')
     },
+    /* ワンブロック: 反復する軽い曲 */
     oneblock: {
       bpm: 126, root: 60, wave: 'triangle', bassWave: 'triangle',
-      scale: [0, 2, 4, 7, 9, 11, 12, 14],
-      melody: [0, 4, 2, 4, 7, -1, 4, 2, 0, 4, 5, 4, 2, -1, 0, -1],
-      bass: [0, -1, 0, -1, 4, -1, 4, -1, 2, -1, 2, -1, 5, -1, 3, -1],
-      hat: 1, gain: 0.4
+      scale: [0, 2, 4, 7, 9, 11, 12, 14], hat: 1, gain: 0.40,
+      melody: seqStr('0 4 2 4 7 . 4 2 0 4 5 4 2 . 0 . 4 2 4 7 9 . 7 4 2 . 4 . 2 . .'),
+      bass: seqStr('0 . 0 . 4 . 4 . 2 . 2 . 5 . 3 . 0 . 0 . 4 . 4 . 2 . 5 . 3 . . .')
     },
-    /* 画面ごとの専用BGM（ホーム／対戦／ステージ／ミッション／記録） */
-    home: {
-      bpm: 102, root: 60, wave: 'triangle', bassWave: 'sine',
-      scale: [0, 2, 4, 7, 9, 12, 14, 16],
-      melody: [4, -1, 2, 4, 7, -1, 4, 2, 5, -1, 4, 2, 0, -1, 2, -1],
-      bass: [0, -1, 2, -1, 4, -1, 4, -1, 5, -1, 4, -1, 2, -1, 0, -1],
-      hat: 1, gain: 0.4
-    },
-    versusMenu: {
-      bpm: 120, root: 58, wave: 'square', bassWave: 'triangle',
-      scale: [0, 2, 4, 5, 7, 9, 11, 12],
-      melody: [7, -1, 5, 7, 4, -1, 2, 4, 7, 8, 7, 5, 4, -1, 2, -1],
-      bass: [0, 0, 0, 4, 4, 4, 2, 2, 0, 0, 0, 4, 5, 5, 4, 2],
-      hat: 1, gain: 0.43
-    },
-    stage: {
-      bpm: 110, root: 55, wave: 'sine', bassWave: 'triangle',
-      scale: [0, 2, 3, 5, 7, 9, 10, 12],
-      melody: [0, -1, 3, 5, -1, 4, 3, -1, 7, -1, 5, 4, -1, 3, 0, -1],
-      bass: [0, -1, -1, 3, -1, -1, 2, -1, 4, -1, -1, 3, -1, -1, 5, -1],
-      hat: 0, gain: 0.38
-    },
-    mission: {
-      bpm: 94, root: 63, wave: 'triangle', bassWave: 'sine',
-      scale: [0, 2, 4, 7, 9, 11, 12, 14],
-      melody: [2, -1, 4, 2, 5, 4, -1, 2, 0, -1, 2, 4, 5, -1, 4, -1],
-      bass: [0, -1, -1, 4, -1, -1, 5, -1, 4, -1, -1, 2, -1, -1, 0, -1],
-      hat: 0, gain: 0.36
-    },
-    record: {
-      bpm: 82, root: 57, wave: 'sine', bassWave: 'sine',
-      scale: [0, 2, 3, 5, 7, 8, 10, 12],
-      melody: [0, -1, -1, 2, -1, 3, -1, -1, 4, -1, 3, -1, 2, -1, -1, -1],
-      bass: [0, -1, -1, -1, 5, -1, -1, -1, 3, -1, -1, -1, 5, -1, 2, -1],
-      hat: 0, gain: 0.33
-    },
+    /* ルーレット: 回転する短いループ */
     roulette: {
       bpm: 168, root: 61, wave: 'square', bassWave: 'triangle',
+      scale: [0, 2, 4, 5, 7, 9, 11, 12], hat: 2, gain: 0.42,
+      melody: seqStr('0 2 4 6 7 6 4 2 0 2 4 6 7 6 4 2 1 3 5 7 8 7 5 3 1 3 5 7 8 7 5 3'),
+      bass: seqStr('0 0 0 0 4 4 4 4 2 2 2 2 5 5 5 5 0 0 0 0 4 4 4 4 2 2 2 2 5 5 5 5')
+    },
+    /* VS演出: 短く派手に */
+    versusIntro: {
+      bpm: 152, root: 55, wave: 'sawtooth', bassWave: 'square',
+      scale: [0, 1, 3, 5, 7, 8, 10, 12], hat: 2, gain: 0.40,
+      melody: seqStr('0 0 7 0 5 0 3 0 7 7 5 3 2 0 . . 0 0 7 0 5 0 3 0 8 7 5 3 2 0 . .'),
+      bass: seqStr('0 0 0 0 5 5 5 5 3 3 3 3 2 2 1 1 0 0 0 0 5 5 5 5 3 3 2 2 1 1 0 0')
+    },
+    /* 最初の読み込み中 */
+    lobby: {
+      bpm: 98, root: 60, wave: 'triangle', bassWave: 'sine',
+      scale: [0, 2, 4, 7, 9, 12, 14, 16], hat: 0, gain: 0.36,
+      melody: seqStr('0 . 2 . 4 . 2 . 3 . 2 . 1 . 2 . 0 . . 4 . . 2 . . 0 . . 2 . . .'),
+      bass: seqStr('0 . . . 3 . . . 4 . . . 3 . . . 0 . . . 3 . . . 4 . . . 0 . . .')
+    }
+  };
+
+  /* ------------------------------------------------------------------ */
+  /* コレクションのBGM 25曲（data.js の BGMS 全25種）                    */
+  /* ------------------------------------------------------------------ */
+  /* 1曲ずつテンポ・音階・波形・メロディ・ベースが別物。
+     装備／試聴すると「その曲」がそのまま鳴る。 */
+  var BGM_PACKS = {
+    bgm_pop: {
+      bpm: 128, root: 60, wave: 'triangle', bassWave: 'square', hat: 2, gain: 0.44,
+      scale: [0, 2, 4, 7, 9, 12, 14, 16],
+      melody: seqStr('4 . 4 7 . 4 2 . 0 . 2 4 7 . 4 . 5 . 5 9 . 7 4 . 2 . 4 7 9 . 7 .'),
+      bass: seqStr('0 . . 0 3 . . 3 4 . . 4 2 . . 2 0 . . 0 5 . . 5 4 . . 4 2 . . 2')
+    },
+    bgm_cafe: {
+      bpm: 92, root: 57, wave: 'sine', bassWave: 'sine', hat: 0, gain: 0.34,
+      scale: [0, 2, 3, 5, 7, 9, 10, 12],
+      melody: seqStr('2 . . 4 . 3 . . 5 . 4 . . 2 . . 3 . . 5 . 4 . . 7 . 5 . 3 . . .'),
+      bass: seqStr('0 . . . 3 . . . 5 . . . 2 . . . 0 . . . 4 . . . 3 . . . 0 . . .')
+    },
+    bgm_rock: {
+      bpm: 150, root: 52, wave: 'sawtooth', bassWave: 'sawtooth', hat: 2, gain: 0.46,
+      scale: [0, 3, 5, 7, 10, 12, 14, 15],
+      melody: seqStr('0 0 3 0 5 . 3 0 7 . 5 3 0 0 3 0 0 0 3 0 5 . 7 5 3 . 0 . . . . .'),
+      bass: seqStr('0 0 0 0 3 3 3 3 5 5 5 5 3 3 3 3 0 0 0 0 3 3 3 3 7 7 5 5 0 0 0 0')
+    },
+    bgm_chiptune: {
+      bpm: 140, root: 64, wave: 'square', bassWave: 'square', hat: 1, gain: 0.40,
+      scale: [0, 2, 4, 7, 9, 12, 14, 16],
+      melody: seqStr('0 4 7 4 2 4 7 4 0 4 7 4 5 9 5 4 1 5 8 5 3 5 8 5 1 5 8 5 4 7 4 2'),
+      bass: seqStr('0 . 0 . 4 . 4 . 2 . 2 . 5 . 5 . 0 . 0 . 4 . 4 . 2 . 5 . 4 . 2 .')
+    },
+    bgm_jazz: {
+      bpm: 110, root: 55, wave: 'triangle', bassWave: 'sine', hat: 1, gain: 0.36,
+      scale: [0, 3, 5, 6, 7, 10, 12, 14],
+      melody: seqStr('0 . 5 . 3 5 . 6 7 . 5 3 . 0 . . 2 . 5 . 6 5 3 . 7 . 6 5 . 3 . .'),
+      bass: seqStr('0 . . 5 . . 3 . . 6 . . 5 . . . 0 . . 5 . . 3 . . 6 . . 2 0 . .')
+    },
+    bgm_japanese: {
+      bpm: 100, root: 62, wave: 'sine', bassWave: 'triangle', hat: 0, gain: 0.34,
+      scale: [0, 1, 5, 7, 8, 10, 12, 13],
+      melody: seqStr('0 . 2 . 3 . 5 . 3 . 2 . 0 . . . 5 . 3 . 2 . 0 . 2 . 3 . 5 . . .'),
+      bass: seqStr('0 . . . 0 . . . 3 . . . 5 . . . 0 . . . 0 . . . 3 . . . 0 . . .')
+    },
+    bgm_synth: {
+      bpm: 118, root: 50, wave: 'sawtooth', bassWave: 'square', hat: 2, gain: 0.42,
+      scale: [0, 3, 5, 7, 10, 12, 15, 17],
+      melody: seqStr('0 . . 3 . . 5 . 7 . . 5 . 3 . . 0 . . 3 . 5 . 7 10 . 7 . 5 . . .'),
+      bass: seqStr('0 . 0 . 0 . 3 . 5 . 5 . 3 . 3 . 0 . 0 . 0 . 3 . 7 . 5 . 3 . . .')
+    },
+    bgm_piano: {
+      bpm: 84, root: 60, wave: 'sine', bassWave: 'sine', hat: 0, gain: 0.32,
       scale: [0, 2, 4, 5, 7, 9, 11, 12],
-      melody: [0, 2, 4, 6, 7, 6, 4, 2, 0, 2, 4, 6, 7, 6, 4, 2],
-      bass: [0, 0, 0, 0, 4, 4, 4, 4, 2, 2, 2, 2, 5, 5, 5, 5],
-      hat: 2, gain: 0.42
+      melody: seqStr('0 . 4 . 7 . 4 . 2 . 5 . 4 . 2 . 0 . 4 . 5 . 4 . 2 . 0 . . . . .'),
+      bass: seqStr('0 . . . 0 . . . 5 . . . 5 . . . 3 . . . 3 . . . 4 . . . 0 . . .')
+    },
+    bgm_dance: {
+      bpm: 132, root: 58, wave: 'square', bassWave: 'sawtooth', hat: 2, gain: 0.44,
+      scale: [0, 2, 3, 5, 7, 8, 10, 12],
+      melody: seqStr('0 . 0 4 . 0 7 . 0 . 0 4 . 0 5 . 0 . 0 4 . 0 8 . 7 . 5 4 0 . . .'),
+      bass: seqStr('0 0 . 0 0 0 . 0 4 4 . 4 4 4 . 4 2 2 . 2 2 2 . 2 5 5 . 5 0 0 . 0'),
+      arpEvery: 2
+    },
+    bgm_boss: {
+      bpm: 160, root: 48, wave: 'sawtooth', bassWave: 'sawtooth', hat: 2, gain: 0.50,
+      scale: [0, 1, 3, 5, 6, 8, 10, 12],
+      melody: seqStr('0 0 1 0 3 . 1 0 6 . 3 1 0 0 1 0 0 0 1 0 3 . 5 3 1 . 0 . . . . .'),
+      bass: seqStr('0 0 0 0 0 0 1 0 0 0 0 0 6 6 5 5 0 0 0 0 0 0 1 0 6 6 5 5 0 0 0 0')
+    },
+    bgm_festival: {
+      bpm: 138, root: 60, wave: 'square', bassWave: 'triangle', hat: 2, gain: 0.42,
+      scale: [0, 2, 3, 5, 7, 8, 10, 12],
+      melody: seqStr('4 5 7 . 5 4 2 . 4 5 7 9 . 7 5 . 4 5 7 . 9 7 5 4 2 . 4 . 2 . . .'),
+      bass: seqStr('0 . 0 . 3 . 3 . 0 . 0 . 5 . 5 . 0 . 0 . 3 . 3 . 5 . 4 . 0 . . .')
+    },
+    bgm_gacha_orchestra: {
+      bpm: 96, root: 53, wave: 'triangle', bassWave: 'triangle', hat: 1, gain: 0.40,
+      scale: [0, 2, 3, 5, 7, 8, 10, 12],
+      melody: seqStr('0 . 2 . 4 5 . 4 7 . 5 4 2 . 0 . 5 . 4 . 5 7 . 9 7 . 5 4 . 2 . .'),
+      bass: seqStr('0 . . . 5 . . . 3 . . . 5 . . . 0 . . . 4 . . . 3 . . . 0 . . .')
+    },
+    bgm_pico_cute: {
+      bpm: 152, root: 67, wave: 'square', bassWave: 'triangle', hat: 1, gain: 0.38,
+      scale: [0, 2, 4, 7, 9, 12, 14, 16],
+      melody: seqStr('0 2 0 2 7 . 4 2 0 2 0 2 9 . 7 4 0 4 0 4 9 . 7 4 2 . 0 . 2 . . .'),
+      bass: seqStr('0 . 0 . 4 . 4 . 2 . 2 . 5 . 5 . 0 . 0 . 4 . 4 . 2 . 5 . 0 . . .')
+    },
+    bgm_cyber_punk: {
+      bpm: 126, root: 45, wave: 'sawtooth', bassWave: 'square', hat: 2, gain: 0.46,
+      scale: [0, 1, 3, 5, 6, 8, 10, 12],
+      melody: seqStr('0 . 0 3 . 0 6 . 0 . 0 3 . 0 5 . 0 . 0 3 . 0 8 . 6 . 5 3 0 . . .'),
+      bass: seqStr('0 0 . 0 0 0 . 0 3 3 . 3 3 3 . 3 0 0 . 0 0 0 . 0 6 6 . 6 0 0 . 0')
+    },
+    bgm_lofi_chill: {
+      bpm: 82, root: 57, wave: 'sine', bassWave: 'sine', hat: 0, gain: 0.30,
+      scale: [0, 2, 3, 5, 7, 9, 10, 12],
+      melody: seqStr('0 . . 3 . . 2 . . 5 . . 3 . . . 0 . . 3 . 2 . . 4 . 3 . 2 . . .'),
+      bass: seqStr('0 . . . . 0 . . . 5 . . . 3 . . 0 . . . . 0 . . . 4 . . 0 . . .')
+    },
+    bgm_edm_rave: {
+      bpm: 136, root: 59, wave: 'sawtooth', bassWave: 'square', hat: 2, gain: 0.46,
+      scale: [0, 2, 3, 5, 7, 8, 10, 12],
+      melody: seqStr('7 . 7 7 . 5 . 7 4 . 4 4 . 2 . 4 7 . 7 7 . 5 . 4 2 . 2 2 . 0 . .'),
+      bass: seqStr('0 0 . 0 0 0 . 0 0 0 . 0 3 3 . 3 0 0 . 0 0 0 . 0 5 5 . 5 0 0 . 0'),
+      arpEvery: 2
+    },
+    bgm_ambient_room: {
+      bpm: 70, root: 55, wave: 'sine', bassWave: 'sine', hat: 0, gain: 0.26,
+      scale: [0, 2, 4, 7, 9, 11, 12, 14],
+      melody: seqStr('0 . . . . . . . 4 . . . . . . . 2 . . . . . . . 0 . . . . . . .'),
+      bass: seqStr('0 . . . . . . . . . . . . . . . 3 . . . . . . . . . . . 0 . . .')
+    },
+    bgm_battle_cry: {
+      bpm: 154, root: 52, wave: 'square', bassWave: 'sawtooth', hat: 2, gain: 0.46,
+      scale: [0, 2, 3, 5, 7, 8, 10, 12],
+      melody: seqStr('0 0 5 0 7 . 5 3 0 0 5 0 8 . 7 5 0 0 5 0 7 . 8 10 7 . 5 . 3 . . .'),
+      bass: seqStr('0 0 0 . 0 0 0 . 5 5 5 . 5 5 5 . 0 0 0 . 0 0 0 . 7 7 5 5 0 0 . .')
+    },
+    bgm_metal_drive: {
+      bpm: 168, root: 50, wave: 'sawtooth', bassWave: 'sawtooth', hat: 2, gain: 0.48,
+      scale: [0, 1, 3, 5, 6, 8, 10, 12],
+      melody: seqStr('0 0 3 0 0 0 3 0 5 . 3 0 0 0 1 0 0 0 3 0 0 0 3 0 6 . 5 3 0 0 0 0'),
+      bass: seqStr('0 0 0 0 3 3 3 3 0 0 0 0 3 3 3 3 0 0 0 0 5 5 5 5 3 3 1 1 0 0 0 0')
+    },
+    bgm_funk_groove: {
+      bpm: 106, root: 54, wave: 'triangle', bassWave: 'square', hat: 1, gain: 0.40,
+      scale: [0, 2, 3, 5, 7, 9, 10, 12],
+      melody: seqStr('0 . 3 . 5 3 . 0 . 2 . 5 . 3 2 . 0 . 3 . 5 3 . 7 . 5 . 3 . 0 . .'),
+      bass: seqStr('0 . 0 3 . 0 . 5 0 . 0 3 . 2 . 0 0 . 0 3 . 0 . 7 0 . 5 3 . 0 . .')
+    },
+    bgm_tropical: {
+      bpm: 116, root: 62, wave: 'triangle', bassWave: 'sine', hat: 1, gain: 0.40,
+      scale: [0, 2, 4, 7, 9, 12, 14, 16],
+      melody: seqStr('0 4 7 . 4 2 . 4 0 4 7 . 9 7 . 4 2 . 4 7 . 5 4 . 2 . 0 . 4 . . .'),
+      bass: seqStr('0 . 4 . 0 . 4 . 2 . 5 . 2 . 5 . 0 . 4 . 0 . 4 . 3 . 5 . 0 . . .')
+    },
+    bgm_hiphop_beat: {
+      bpm: 88, root: 46, wave: 'sawtooth', bassWave: 'sine', hat: 2, gain: 0.44,
+      scale: [0, 2, 3, 5, 6, 8, 10, 12],
+      melody: seqStr('0 . . . 3 . . . 0 . . 5 . . . . 0 . . . 3 . . . 6 . . . 0 . . .'),
+      bass: seqStr('0 . . 0 . . 0 . . 3 . . 3 . . . 0 . . 0 . . 0 . . 5 . . 0 . . .')
+    },
+    bgm_sakura_mai: {
+      bpm: 98, root: 63, wave: 'sine', bassWave: 'triangle', hat: 0, gain: 0.33,
+      scale: [0, 2, 3, 5, 7, 8, 10, 12],
+      melody: seqStr('0 2 . 3 . 5 . 3 2 . 0 . . 5 . . 3 . 2 . 0 . 2 3 . 5 . 3 . 0 . . .'),
+      bass: seqStr('0 . . . 3 . . . 5 . . . 3 . . . 0 . . . 3 . . . 5 . . . 0 . . .')
+    },
+    bgm_space_float: {
+      bpm: 66, root: 51, wave: 'sine', bassWave: 'sine', hat: 0, gain: 0.28,
+      scale: [0, 2, 4, 7, 9, 11, 12, 14],
+      melody: seqStr('0 . . . . 4 . . . . . 7 . . . . 5 . . . . . . . 0 . . . . . . .'),
+      bass: seqStr('0 . . . . . . . . . . . . . . . 3 . . . . . . . . . . . . . . .')
+    },
+    bgm_gold_fanfare: {
+      bpm: 120, root: 60, wave: 'triangle', bassWave: 'triangle', hat: 2, gain: 0.44,
+      scale: [0, 2, 4, 7, 9, 12, 14, 16],
+      melody: seqStr('0 4 7 12 . 7 4 . 5 9 12 16 . 12 9 . 0 4 7 12 16 . 12 7 4 . 0 . . . . .'),
+      bass: seqStr('0 . 0 . 5 . 5 . 3 . 3 . 4 . 4 . 0 . 0 . 5 . 5 . 3 . 4 . 0 . . .')
     }
   };
 
   function sceneConfig(name) {
-    return SCENES[name] || SCENES.lobby;
+    if (SCENES[name]) return SCENES[name];
+    if (BGM_PACKS[name]) return BGM_PACKS[name];
+    return SCENES.lobby;
   }
+  function isPackSong(name) { return !!BGM_PACKS[name]; }
+  function bgmLoopLen(cfg) { return (cfg && cfg.melody && cfg.melody.length) || 16; }
 
   function midiToFreq(m) {
     return 440 * Math.pow(2, (m - 69) / 12);
@@ -1249,28 +1601,41 @@
 
   function scheduleStep(step, t) {
     var cfg = sceneConfig(currentScene);
+    var packSong = isPackSong(currentScene);
     var ch = bgmCharacter(previewBgmPack || bgmPack);
-    var stepDur = 60 / (cfg.bpm * ch.tempo) / 4; // 16分音符
-    var wave = (ch.wave && previewBgmPack) || (bgmPack !== 'default')
-      ? ch.wave : cfg.wave;
-    var bassWave = (bgmPack !== 'default' || previewBgmPack)
-      ? ch.bassWave : cfg.bassWave;
+    var len = bgmLoopLen(cfg);
+    var i = step % len;
+    /* 画面別BGMのときだけ、装備中パックのテンポ感と移調を少し借りる。
+       旋律・音階・波形は曲ごとに固定なので、パックを装備しても
+       画面ごとの曲の違いは消えない（試聴中・パック曲再生中は完全にその曲）。 */
+    var tempoMul = packSong ? 1 : (ch.tempo || 1);
+    var tr = packSong ? 0 : (ch.transpose || 0);
+    var stepDur = 60 / ((cfg.bpm || 100) * tempoMul) / 4; // 16分音符
+    var wave = cfg.wave;
+    var bassWave = cfg.bassWave;
 
-    var deg = cfg.melody[step];
+    var deg = cfg.melody[i];
     if (deg >= 0) {
       var semi = cfg.scale[Math.min(deg, cfg.scale.length - 1)];
-      bgmNote(t, midiToFreq(cfg.root + 12 + semi + ch.transpose),
+      bgmNote(t, midiToFreq(cfg.root + 12 + semi + tr),
         stepDur * 1.8, wave, 0.16, wave === 'sawtooth' ? 2400 : 5200);
     }
-    var bdeg = cfg.bass[step];
+    var bdeg = cfg.bass[i];
     if (bdeg >= 0) {
       var bsemi = cfg.scale[Math.min(bdeg, cfg.scale.length - 1)];
-      bgmNote(t, midiToFreq(cfg.root - 12 + bsemi + ch.transpose),
+      bgmNote(t, midiToFreq(cfg.root - 12 + bsemi + tr),
         stepDur * 2.2, bassWave, 0.20, 900);
     }
-    if (cfg.hat === 2 && step % 2 === 0) bgmHat(t, 0.05);
-    else if (cfg.hat === 1 && step % 4 === 2) bgmHat(t, 0.04);
-    if ((cfg.hat >= 1) && (step === 4 || step === 12)) {
+    /* ダンス／EDM系は16分のアルペジオを重ねて、画面ごとの差を強くする */
+    if (cfg.arpEvery && i % cfg.arpEvery === 0) {
+      var arpDeg = cfg.melody[(i + 2) % len];
+      var ad = arpDeg >= 0 ? arpDeg : (cfg.melody[i] >= 0 ? cfg.melody[i] : 0);
+      bgmNote(t, midiToFreq(cfg.root + 24 + cfg.scale[Math.min(ad, cfg.scale.length - 1)] + tr),
+        stepDur * 0.9, 'square', 0.06, 7000);
+    }
+    if (cfg.hat === 2 && i % 2 === 0) bgmHat(t, 0.05);
+    else if (cfg.hat === 1 && i % 4 === 2) bgmHat(t, 0.04);
+    if ((cfg.hat >= 1) && (i === 4 || i === 12 || i === 20 || i === 28)) {
       // 軽いスネア代わり（短いノイズ、持続させない）
       var src = ctx.createBufferSource();
       src.buffer = noiseBuffer;
@@ -1300,9 +1665,12 @@
         pendingScene = null;
         rampBgmGain();
       }
+      var cfgNow = sceneConfig(currentScene);
+      var len = bgmLoopLen(cfgNow);
+      if (bgmStep >= len) bgmStep = 0;
       var dur = scheduleStep(bgmStep, bgmNextTime);
       bgmNextTime += dur;
-      bgmStep = (bgmStep + 1) % 16;
+      bgmStep = (bgmStep + 1) % len;
     }
   }
 
@@ -1350,7 +1718,7 @@
    */
   function playBgm(scene) {
     previewBgmPack = null;
-    var name = SCENES[scene] ? scene : 'lobby';
+    var name = (SCENES[scene] || BGM_PACKS[scene]) ? scene : 'lobby';
     if (!ctx) {
       currentScene = name;
       return;
@@ -1392,14 +1760,29 @@
 
   function currentBgmScene() { return pendingScene || currentScene; }
 
-  // BGMパック試聴（選択は変更しない）。次の playBgm 等で試聴は終わる。
+  /* BGMパック試聴（装備は変えない）。
+     そのパックの「曲そのもの」へ即座に切り替えるので、押した瞬間に
+     別の曲が鳴り始める（画面別BGMの上に味付けするだけ、にはしない）。 */
   function previewBgm(id) {
     previewBgmPack = id || 'default';
+    var song = BGM_PACKS[previewBgmPack] ? previewBgmPack : null;
     if (!ctx) {
-      if (!currentScene) currentScene = 'lobby';
+      if (song) currentScene = song;
+      else if (!currentScene) currentScene = 'lobby';
       return;
     }
     ensure();
+    if (song) {
+      currentScene = song;
+      pendingScene = null;
+      if (bgmEnabled) {
+        bgmStep = 0;
+        bgmNextTime = ctx.currentTime + 0.03;
+        rampBgmGain();
+        if (bgmTimer) restartBgmNow(); else startSequencer();
+      }
+      return;
+    }
     if (!currentScene) currentScene = 'lobby';
     if (bgmEnabled) {
       rampBgmGain();
@@ -1422,6 +1805,21 @@
     getBgmVolume: getBgmVolume,
     setBgmEnabled: setBgmEnabled,
     isBgmEnabled: isBgmEnabled,
+    /* 曲の定義（テスト・確認用） */
+    songTable: function () {
+      var out = { scenes: {}, packs: {} };
+      Object.keys(SCENES).forEach(function (k) { out.scenes[k] = { bpm: SCENES[k].bpm, melody: SCENES[k].melody.slice() }; });
+      Object.keys(BGM_PACKS).forEach(function (k) { out.packs[k] = { bpm: BGM_PACKS[k].bpm, melody: BGM_PACKS[k].melody.slice(), wave: BGM_PACKS[k].wave }; });
+      return out;
+    },
+    sfxPackTable: function () {
+      var out = {};
+      Object.keys(SFX_PACKS).forEach(function (k) {
+        var v = SFX_PACKS[k];
+        out[k] = { pitch: v.pitch, wave: v.wave, decay: v.decay, durMul: v.durMul, bright: v.bright, gain: v.gain, noise: v.noise, nFreq: v.nFreq, q: v.q };
+      });
+      return out;
+    },
     setSfxEnabled: setSfxEnabled,
     setSfxPack: setSfxPack,
     getSfxPack: getSfxPack,
@@ -1465,6 +1863,14 @@
     countTick: countTick,
     reviveAsk: reviveAsk,
     expGauge: expGauge,
+    uiSwoosh: uiSwoosh,
+    claim: claim,
+    claimAll: claimAll,
+    panicSave: panicSave,
+    panicResume: panicResume,
+    rematchEnd: rematchEnd,
+    coinGain: coinGain,
+    recordNew: recordNew,
     vsStart: vsStart,
     vsClash: vsClash,
     winJingle: winJingle,

@@ -531,17 +531,45 @@ function endedByForfeit(state) {
 // 試合を降参で終了させる（winnerRole が勝ち、surrenderedBy が降参した側）
 function finishByForfeit(state, winnerRole, loserRole, reason) {
   state.status = "finished";
+  state.finishedAt = Date.now();
   state.winner = winnerRole;
   state.endReason = reason;
   state.surrenderedBy = state.players[loserRole] ? state.players[loserRole].id : null;
   if (state.players[loserRole]) state.players[loserRole].ready = false;
 }
 
+// 試合後の「相手が退出した」印を付ける（再戦待ちで固まらないため）
+function markClosed(state, role, reason, now) {
+  if (!state || state.closedBy) return false;
+  state.closedBy = role;
+  state.closedReason = reason;
+  state.closedAt = now;
+  return true;
+}
+
 // ポーリング/アクション時に見る「切断・放置」の自動終了。
 // 戻り値: 終了させたら true
 function checkForfeit(state, now, viewerRole) {
-  if (state.status !== "playing") return false;
   const opponentRole = viewerRole === "host" ? "guest" : "host";
+  const opponentForCheck = state.players ? state.players[opponentRole] : null;
+  /* 試合が終わったあと（リザルト・再戦待ち）に相手が閉じた／切れた場合。
+     自分が再戦を押しているか、試合終了から15秒経っていれば部屋を閉じる印を付ける。
+     相手がまだ見ている（ポーリングが続いている）間は何もしない。 */
+  if (state.status === "finished") {
+    if (!state.closedBy && opponentForCheck) {
+      const meForCheck = state.players[viewerRole];
+      const oppSeenFinished = Number(opponentForCheck.lastSeen || opponentForCheck.connectedAt || 0);
+      const finishedAt = Number(state.finishedAt || 0) || now;
+      const waitingRematch = !!(meForCheck && meForCheck.ready);
+      if (oppSeenFinished && now - oppSeenFinished >= DISCONNECT_MS &&
+          (waitingRematch || now - finishedAt >= 15000)) {
+        markClosed(state, opponentRole, "disconnect", now);
+        return false;
+      }
+    }
+    return false;
+  }
+  if (state.status !== "playing") return false;
   const me = state.players[viewerRole];
   const opponent = state.players[opponentRole];
   if (!me || !opponent) return false;
@@ -869,6 +897,7 @@ async function handleRoomAction(env, request) {
         me.hp = Math.min(me.maxHp, me.hp + heal);
         if (opponent.hp <= 0) {
           state.status = "finished";
+          state.finishedAt = now;
           state.winner = role;
           state.endReason = "ko";
           state.surrenderedBy = null;
@@ -887,6 +916,7 @@ async function handleRoomAction(env, request) {
         me.hp = Math.max(0, me.hp - (damage - absorbed));
         if (me.hp <= 0 && opponent) {
           state.status = "finished";
+          state.finishedAt = now;
           state.winner = opponentRole;
           state.endReason = "ko";
           state.surrenderedBy = null;
@@ -951,8 +981,9 @@ async function handleRoomAction(env, request) {
           consumeSeq();
           return { kind: "apply", value: { applied: true } };
         }
-        // finished 中の leave は再戦待ちを解除するだけ
+        // finished 中の leave は再戦待ちを解除し、相手に「退出した」ことを伝える
         me.ready = false;
+        markClosed(state, role, "leave", now);
         consumeSeq();
         return { kind: "apply", value: { applied: true } };
       }
