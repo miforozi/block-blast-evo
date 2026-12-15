@@ -1273,7 +1273,7 @@ button{min-height:40px}
 
   /* 中央カラム下部: 「今までの成績」。カラムの残り高さいっぱいに広げて下端を揃える。
      高さが足りないときは afterRenderHome() が「最近のプレイ」を間引く。 */
-  .home-mid .home-stats-card{flex:1 1 auto;min-height:0;overflow:hidden;justify-content:space-between;padding:clamp(9px,1.4vh,18px)}
+  .home-mid .home-stats-card{flex:1 1 auto;min-height:0;overflow:hidden;justify-content:flex-start;padding:clamp(9px,1.4vh,18px)}
   .hs-head{gap:clamp(7px,1vh,11px)}
   .hs-head .hs-flag svg{width:clamp(20px,3vh,30px);height:clamp(20px,3vh,30px)}
   .hs-head .hs-title{font-size:clamp(16px,1.95vh,21px)}
