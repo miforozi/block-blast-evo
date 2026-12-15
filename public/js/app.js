@@ -9326,6 +9326,15 @@ if (isDebugMode()) {
     startGame(mode || 'solo');
     return true;
    },
+   /* 復活の羽コンティニュー画面の確認用 */
+   reviveDemo: function () {
+    if (!G) return null;
+    var f = findItemByKeyword(/feather|revive|羽|復活/);
+    if (!f) return null;
+    G.paused = true;
+    reviveCountdown(f);
+    return f.id;
+   },
    /* 画面を名前で開く（検証用） */
    go: function (name, params) { show(name || 'home', params || {}); return screen; },
    /* いまの画面の名前・レイアウト数値 */
@@ -9426,7 +9435,8 @@ function boot() {
    }, 400);
   }
   checkDailyBonus(function () {
-   if (!P.tourDone) setTimeout(startTour, 250);
+   /* パニックボタンから復帰した直後は、ツアーでホームに引き戻さない */
+   if (!P.tourDone && !resumedByPanic) setTimeout(startTour, 250);
   });
  }).catch(function () {
   if (!P) P = mergeProfile(null);
