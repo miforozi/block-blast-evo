@@ -1866,7 +1866,7 @@ function renderHome() {
   var srSum = stageResumeSummary(P.stageResume);
   html += '<div class="banner-card resume stage-resume"><div class="b-head"><div style="flex:1;min-width:0">'+
    '<div class="b-title">ステージ'+ P.stageResume.stageId + 'のつづきがあるよ！</div>'+
-   '<div class="b-sub">'+ (srStageHome ? '目標：'+ esc(stageGoalText(srStageHome)) + (srSum ? '・': '') : '') + esc(srSum || '中断したところから再開できるよ') + '</div></div></div>'+
+   '<div class="b-sub">'+ (srStageHome ? '目標：'+ esc(stageGoalText(srStageHome)) + (srSum ? '・': '<br>') : '') + esc(srSum || '中断したところから再開できるよ') + '</div></div></div>'+
    '<div class="resume-actions"><button class="btn green" data-act="stage-resume">つづきから</button>'+
    '<button class="btn ghost" data-act="stage-fresh" data-arg="'+ P.stageResume.stageId + '">最初から</button></div></div>';
  }
@@ -2037,7 +2037,7 @@ function anyPlaceable(board, tray) {
  return tray.some(function (p) { return p && piecePlaceable(board, p); });
 }
 /* 配置シミュレーション（消去ライン・セル・全消しを自前で確定させる）
-   ステージギミック（氷・爆彈・コイン・2倍マス）もここで処理する。 */
+   ステージギミック（氷・爆弾・コイン・2倍マス）もここで処理する。 */
 function simulatePlace(board, piece, gx, gy) {
  var next = board.slice();
  piece.cells.forEach(function (c) { next[(gy + c[1]) * 8 + (gx + c[0])] = piece.color; });
@@ -2058,7 +2058,7 @@ function simulatePlace(board, piece, gx, gy) {
   else if (v === CELL_X2) x2Hits++;
   else if (v > 0 && v < 10) colorHits[v] = (colorHits[v] || 0) + 1;
  });
- /* 爆彈は周囲3x3も消す（氷も碎ける） */
+ /* 爆弾は周囲3x3も消す（氷も碎ける） */
  var boomCells = [];
  bombs.forEach(function (i) {
   var bx = i % 8, by = Math.floor(i / 8);
@@ -2119,7 +2119,7 @@ function gimmickCellHTML(v, idx) {
    (n !== '' ? '<b class="gim-num' + (n <= 2 ? ' urgent' : '') + '">' + n + '</b>' : '');
  }
  if (v === CELL_COIN) return '<span class="gim-base"></span><span class="gim-sym">' + ico('coin', 26) + '</span>';
- if (v === CELL_X2) return '<span class="gim-base"></span><b class="gim-x2">x2</b>';
+ if (v === CELL_X2) return '<span class="gim-base"></span><b class="gim-x2t">x2</b>';
  return '';
 }
 /* エンジン描画のあとに、ギミックマスの見た目を上書きする（毎回呼んでも軽い） */
@@ -4267,7 +4267,7 @@ function doPlace(idx, gx, gy) {
  if (sim.allClear) toast('全消しボーナス +300！', 2200);
  updateBoardUI(piece.cells.map(function (c) { return [gx + c[0], gy + c[1]]; }));
  placementEffects(piece, gx, gy, sim, points);
- /* ステージギミック：爆彈のカウントダウンとおじゃま降り */
+ /* ステージギミック：爆弾のカウントダウンとおじゃま降り */
  if (G.mode === 'stage' && !G.finished) {
   var boomNow = false;
   if (G.bombTurns) {
@@ -4278,7 +4278,7 @@ function doPlace(idx, gx, gy) {
     if (G.bombTurns[k] <= 0) boomNow = true;
    });
   }
-  if (boomNow) { updateBoardUI(); stageFail('爆彈が爆発した！'); return; }
+  if (boomNow) { updateBoardUI(); stageFail('爆弾が爆発した！'); return; }
   var gidsNow = G.stage.gimmicks || stageGimmickIds(G.stage);
   if (gidsNow.indexOf('junkRain') >= 0) {
    G.rainCount = (G.rainCount || 0) + 1;
@@ -4913,7 +4913,7 @@ var CELL_ICE = 11, CELL_ICE2 = 16, CELL_BOMB = 13, CELL_COIN = 14, CELL_X2 = 15;
 var COLOR_NAMES = ['赤', 'オレンジ', '黄', '緑', '水色', '青', '紫', 'ピンク', '茶'];
 var GIMMICKS = {
  ice: { label: '氷ブロック', short: '氷', icon: 'ice', desc: '2回消すと割れる' },
- bomb: { label: '爆彈', short: '爆彈', icon: 'bomb', desc: '手数以内に消す。消すと周囲3x3も消える' },
+ bomb: { label: '爆弾', short: '爆弾', icon: 'bomb', desc: '手数以内に消す。消すと周囲3x3も消える' },
  coin: { label: 'コインマス', short: 'コイン', icon: 'coin', desc: '消すとコインがもらえる' },
  x2: { label: '2倍マス', short: '2倍', icon: 'sparkle', desc: '消すとその消去のスコアが2倍' },
  junkRain: { label: 'おじゃま発生', short: 'おじゃま', icon: 'skull', desc: '3手ごとにおじゃまが降る' },
@@ -4964,7 +4964,7 @@ function gimmickChipsHTML(stage, cls) {
    ico(g.icon, 14) + esc(g.short) + '</span>';
  }).join('') + '</div>';
 }
-/* ステージにギミックの条件を適用（目標・制限時間・爆彈の手数） */
+/* ステージにギミックの条件を適用（目標・制限時間・爆弾の手数） */
 function applyStageGimmickRules(st) {
  var ids = stageGimmickIds(st);
  st.gimmicks = ids;
