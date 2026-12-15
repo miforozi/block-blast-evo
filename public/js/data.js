@@ -874,7 +874,7 @@
   var GACHA_BANNERS = [
     banner({
       id: 'gacha_daily', name: 'デイリーガチャ', icon: 'sun',
-      desc: '毎日1回だけ引けるお得な10連！SR以上1個確定、URは出ないけどSSRは出るよ。',
+      desc: '毎日1回だけ引けるお得な10連！R以上1個確定、URは出ないけどSSRがごくたまに出るよ。',
       availability: { type: 'always' }, costType: 'ten', pulls: 10, cost: { coin: 1500, gem: 0 },
       rates: { N: 55, R: 37, SR: 7, SSR: 1, UR: 0 },
       guaranteedSlotRates: { N: 0, R: 88, SR: 10.5, SSR: 1.5, UR: 0 },
@@ -882,28 +882,28 @@
     }),
     banner({
       id: 'gacha_weekly', name: 'ウィークリーガチャ', icon: 'calendar',
-      desc: '週に1回だけ引ける特別な10連！SR以上1個確定で、デイリーより豪華だよ。',
+      desc: '週に1回だけ引ける特別な10連！R以上1個確定で、デイリーより豪華だよ。',
       availability: { type: 'always' }, costType: 'ten', pulls: 10, cost: { coin: 0, gem: 150 },
       rates: { N: 50, R: 38, SR: 10, SSR: 1.7, UR: 0.3 },
       pickup: pickup([['skin', 'skin_sakura'], ['skin', 'skin_cat'], ['skin', 'skin_panda']])
     }),
     banner({
       id: 'gacha_weekend', name: '土日限定ガチャ', icon: 'gift',
-      desc: '土日だけ開催！週末はガチャ日和。10連でSR以上1個確定だよ。',
+      desc: '土日だけ開催！週末はガチャ日和。10連でR以上1個確定だよ。',
       availability: { type: 'weekend', weekdays: [0, 6] }, costType: 'ten', pulls: 10, cost: { coin: 3000, gem: 0 },
       rates: { N: 45, R: 40, SR: 12, SSR: 2.7, UR: 0.3 },
       pickup: pickup([['skin', 'skin_rainbow'], ['skin', 'skin_sunset'], ['skin', 'skin_ocean']])
     }),
     banner({
       id: 'gacha_holiday', name: '祝日限定ガチャ', icon: 'flag',
-      desc: '祝日だけの特別ガチャ。URも出る！10連でSR以上1個確定だよ。',
+      desc: '祝日だけの特別ガチャ。URも出る！10連でR以上1個確定だよ。',
       availability: { type: 'holiday' }, costType: 'ten', pulls: 10, cost: { coin: 0, gem: 200 },
       rates: { N: 40, R: 40, SR: 15, SSR: 4, UR: 1 },
       pickup: pickup([['skin', 'skin_gold'], ['skin', 'skin_angel'], ['skin', 'skin_pirate']])
     }),
     banner({
       id: 'gacha_seasonal', name: '冬の雪ガチャ', icon: 'snow',
-      desc: '冬だけの雪景色ピックアップ！UR1.5%、10連でSR以上1個確定だよ。',
+      desc: '冬だけの雪景色ピックアップ！UR1.5%、10連でR以上1個確定だよ。',
       availability: { type: 'season', seasons: ['spring', 'summer', 'autumn', 'winter'] },
       costType: 'ten', pulls: 10, cost: { coin: 0, gem: 200 },
       rates: { N: 50, R: 38, SR: 9.5, SSR: 2, UR: 0.5 },
@@ -911,7 +911,7 @@
     }),
     banner({
       id: 'gacha_standard', name: '通常ガチャ', icon: 'dice',
-      desc: 'いつでも引ける基本のガチャ。10連はSR以上1個確定だよ！',
+      desc: 'いつでも引ける基本のガチャ。10連はR以上1個確定だよ！',
       availability: { type: 'always' }, costType: 'single', cost: { coin: 600, gem: 0 },
       rates: { N: 62, R: 30, SR: 6.5, SSR: 1.4, UR: 0.1 },
       pickup: pickup([['skin', 'skin_dragon'], ['skin', 'skin_wizard'], ['skin', 'skin_ninja']])
@@ -954,22 +954,22 @@
   var SEASONAL_PRESET = {
     spring: {
       name: '春の桜ガチャ', icon: 'flower', label: '春', kicker: '春の桜ピックアップ開催中',
-      desc: '春だけの桜ピックアップ！UR1.5%、10連でSR以上1個確定だよ。',
+      desc: '春だけの桜ピックアップ！UR1.5%、10連でR以上1個確定だよ。',
       pickup: [['skin', 'skin_sakura'], ['skin', 'skin_candy'], ['skin', 'skin_angel']]
     },
     summer: {
       name: '夏の海ガチャ', icon: 'beach', label: '夏', kicker: '夏の海ピックアップ開催中',
-      desc: '夏だけの海ピックアップ！UR1.5%、10連でSR以上1個確定だよ。',
+      desc: '夏だけの海ピックアップ！UR1.5%、10連でR以上1個確定だよ。',
       pickup: [['skin', 'skin_ocean'], ['skin', 'skin_rainbow'], ['skin', 'skin_soda']]
     },
     autumn: {
       name: '秋の森ガチャ', icon: 'leaf', label: '秋', kicker: '秋の森ピックアップ開催中',
-      desc: '秋だけの森ピックアップ！UR1.5%、10連でSR以上1個確定だよ。',
+      desc: '秋だけの森ピックアップ！UR1.5%、10連でR以上1個確定だよ。',
       pickup: [['skin', 'skin_forest'], ['skin', 'skin_sunset'], ['skin', 'skin_dragon']]
     },
     winter: {
       name: '冬の雪ガチャ', icon: 'snow', label: '冬', kicker: '冬の雪景色ピックアップ開催中',
-      desc: '冬だけの雪景色ピックアップ！UR1.5%、10連でSR以上1個確定だよ。',
+      desc: '冬だけの雪景色ピックアップ！UR1.5%、10連でR以上1個確定だよ。',
       pickup: [['skin', 'skin_gacha_aurora'], ['skin', 'skin_crystal'], ['skin', 'skin_phoenix']]
     }
   };

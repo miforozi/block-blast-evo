@@ -7443,7 +7443,7 @@ function renderHelp() {
  html += helpSection('BGM', '<p>BGMはロビー、ゲーム中、対戦、強いCPU、ピンチ、ガチャなど場面で変わるよ。コレクションで試聴して、好きな曲を装備しよう。</p>');
  html += helpSection('フォント・BGM・効果音パック', '<p>フォントは文字全体の見た目、BGMは場面ごとの曲、効果音パックは置く音や消す音を変えるよ。買う前やガチャで手に入れたときは、プレビューを見て今すぐ使うか選べるよ。</p>');
  html += helpSection('コレクション', '<p>買うのも着せ替えも同じ画面でできるよ。未所持はグレーに透けて見えて、タップすると入手方法が分かるよ。「ガチャでのみ入手可能」はガチャ限定だよ。</p>');
- html += helpSection('ガチャ・天井', '<p>ガチャは全11種類。いつでも引けるガチャが上に、終わったデイリーは一番下に並ぶよ。デイリーは1日1回10連、ウィークリーは週1回10連、UR3つ確定はコイン3000＋ジェム100、ミッション全クリアガチャは無料10連、レベルガチャはレベルでレア率アップ。天井は全ガチャ共通50連でSSR以上確定、10連はSR以上1個確定だよ。流れ星は虹色UR、金色SSR、紫SR、青R以下。</p>');
+ html += helpSection('ガチャ・天井', '<p>ガチャは全10種類。いつでも引けるガチャが上に、終わったデイリーは一番下に並ぶよ。デイリーは1日1回10連、ウィークリーは週1回10連、ミッション全クリアガチャは無料10連、レベルガチャはレベルでレア率アップ。天井は全ガチャ共通50連でSSR以上確定、10連はR以上1個確定だよ。演出はカオスドロップを連打して開ける！画面下のチェックで「演出スキップ」と、10連を「コインがなくなるまでずっと回す」もできるよ。</p>');
  html += helpSection('アイテム', '<p>'+ arr(D.ITEMS).slice().sort(function (a, b) {
   var ia = ITEM_ORDER.indexOf(a.id), ib = ITEM_ORDER.indexOf(b.id);
   return (ia < 0 ? 99 : ia) - (ib < 0 ? 99 : ib);
@@ -7669,9 +7669,10 @@ document.addEventListener('click', function (ev) {
   case 'stage-fresh': closeModal(true); if (G) G.paused = false; clearStageResume(arg); playStage(arg); break;
   case 'stage-save-home': {
    var stageIdHome = G && G.stage ? G.stage.id : null;
+   var wasDaily = !!(G && G.daily);
    if (G) recordScoreHistory('stage', G.me.score);
    saveStage(); closeModal(true); if (G) G.paused = false; show('home');
-   toast('ステージ'+ (stageIdHome || '') + 'のつづきを保存したよ');
+   toast(wasDaily ? 'デイリーチャレンジを中断したよ（何度でも挑戦できる）' : 'ステージ'+ (stageIdHome || '') + 'のつづきを保存したよ');
    break;
   }
   case 'stage-save-list': {
