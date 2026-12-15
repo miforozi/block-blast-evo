@@ -3464,6 +3464,8 @@ html.no-cutin .turn-cutin{display:none!important}
 
 /* プレイ画面の右レール（縦積み・縦画面でも自然に並ぶ） */
 .play-rail{display:flex;flex-direction:column;gap:9px;min-width:0;min-height:0}
+.rail-group{display:flex;flex-direction:column;gap:9px;min-width:0;min-height:0}
+.rail-fill{display:none}
 
 /* プレイ画面：アイテム名は2行まで折り返して読めるように */
 @media (orientation:landscape) and (min-width:820px){
@@ -3836,7 +3838,7 @@ html.no-cutin .turn-cutin{display:none!important}
     justify-content:flex-start;overflow:hidden;
     padding-bottom:clamp(58px,10vh,92px);
   }
-  .play-rail .rail-fill{flex:1 1 0;min-height:0;pointer-events:none}
+  .play-rail .rail-fill{display:block;flex:1 1 0;min-height:0;pointer-events:none}
   .play-rail .rail-fill-top{flex-grow:0.85}
   .play-rail .rail-fill-bottom{flex-grow:1.15}
   .play-rail .rail-group{
