@@ -4606,6 +4606,8 @@ function updateVersusBgm() {
   setBgmScene('chaos');
  } else if (G.mode === 'oneblock') {
   setBgmScene('oneblock');
+ } else if (G.mode === 'time') {
+  setBgmScene('time');
  } else if (G.mode === 'stage' && G.daily) {
   setBgmScene('daily');
  } else {

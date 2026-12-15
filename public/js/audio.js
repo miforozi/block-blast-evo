@@ -1365,6 +1365,14 @@
       melody: seqStr('0 4 2 4 7 . 4 2 0 4 5 4 2 . 0 . 4 2 4 7 9 . 7 4 2 . 4 . 2 . .'),
       bass: seqStr('0 . 0 . 4 . 4 . 2 . 2 . 5 . 3 . 0 . 0 . 4 . 4 . 2 . 5 . 3 . . .')
     },
+    /* タイムアタック: 秒針のような速い曲（ソロの曲とは別） */
+    time: {
+      bpm: 148, root: 61, wave: 'square', bassWave: 'triangle',
+      scale: [0, 2, 3, 5, 7, 8, 10, 12], hat: 2, gain: 0.44,
+      melody: seqStr('0 0 0 5 0 0 5 0 0 0 0 7 0 0 5 0 3 3 3 7 3 3 7 3 3 3 3 5 3 3 0 0'),
+      bass: seqStr('0 0 0 0 0 0 0 0 3 3 3 3 3 3 3 3 0 0 0 0 5 5 5 5 3 3 3 3 0 0 0 0'),
+      arpEvery: 2
+    },
     /* ルーレット: 回転する短いループ */
     roulette: {
       bpm: 168, root: 61, wave: 'square', bassWave: 'triangle',
