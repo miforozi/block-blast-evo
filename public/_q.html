@@ -1,4 +1,4 @@
-<!DOCTYPE html><html lang="ja"><head><meta charset="utf-8"><title>GAS paste</title><style>html,body{margin:0;height:100%;background:#fff}textarea{box-sizing:border-box;width:100%;height:100%;border:0;font:12px/1.4 monospace;white-space:pre;overflow:auto}#m{position:fixed;right:8px;bottom:8px;background:#222;color:#0f0;font:12px monospace;padding:4px 8px;border-radius:4px}</style></head><body><div id="m">chars=821575 md5=917579834ee0c4fad01acc1058aa9825</div><textarea id="t" readonly spellcheck="false" autofocus>&lt;!DOCTYPE html&gt;
+<!DOCTYPE html><html lang="ja"><head><meta charset="utf-8"><title>GAS paste</title><style>html,body{margin:0;height:100%;background:#fff}textarea{box-sizing:border-box;width:100%;height:100%;border:0;font:12px/1.4 monospace;white-space:pre;overflow:auto}#m{position:fixed;right:8px;bottom:8px;background:#222;color:#0f0;font:12px monospace;padding:4px 8px;border-radius:4px}</style></head><body><div id="m">chars=821604 md5=55db870d4acdf00a67bd1b71caef0dcb</div><textarea id="t" readonly spellcheck="false" autofocus>&lt;!DOCTYPE html&gt;
 &lt;html lang="ja"&gt;
 &lt;head&gt;
 &lt;!-- Goblockogle (Google Apps Script 版) — Code.gs とセットで使う単一HTML。
@@ -3331,7 +3331,7 @@ body.dragging-piece #app{touch-action:none}
   text-shadow:0 1px 3px #000,0 0 6px rgba(0,0,0,.8);line-height:1}
 .gim-num.urgent{color:#ff5252;animation:gimUrgent .45s infinite alternate}
 @keyframes gimUrgent{to{transform:scale(1.28)}}
-.gim-x2{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;
+.bb-cell .gim-x2t{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;
   font-size:clamp(11px,2.2vh,22px);font-weight:900;color:#fff;text-shadow:0 2px 5px rgba(0,0,0,.7)}
 .stage-time{margin-left:8px;font-weight:900;color:#ffe066}
 .stage-time.low{color:#ff6b6b;animation:gimUrgent .5s infinite alternate}
@@ -3436,7 +3436,7 @@ html.no-cutin .turn-cutin{display:none!important}
 @media (orientation:landscape) and (min-width:820px){
   .play .item-btn{padding:clamp(3px,0.8vh,9px) 2px;gap:1px}
   .play .item-btn .item-label{
-    display:block;white-space:normal;overflow:visible;text-overflow:clip;
+    display:block;flex:0 0 auto;white-space:normal;overflow:visible;text-overflow:clip;
     line-height:1.06;font-size:clamp(8px,1.15vh,10.5px);word-break:break-all;
   }
   .play .item-btn .ico svg{width:clamp(13px,2.3vh,22px);height:clamp(13px,2.3vh,22px)}
@@ -9875,7 +9875,7 @@ function renderHome() {
   var srSum = stageResumeSummary(P.stageResume);
   html += '&lt;div class="banner-card resume stage-resume"&gt;&lt;div class="b-head"&gt;&lt;div style="flex:1;min-width:0"&gt;'+
    '&lt;div class="b-title"&gt;ステージ'+ P.stageResume.stageId + 'のつづきがあるよ！&lt;/div&gt;'+
-   '&lt;div class="b-sub"&gt;'+ (srStageHome ? '目標：'+ esc(stageGoalText(srStageHome)) + (srSum ? '・': '') : '') + esc(srSum || '中断したところから再開できるよ') + '&lt;/div&gt;&lt;/div&gt;&lt;/div&gt;'+
+   '&lt;div class="b-sub"&gt;'+ (srStageHome ? '目標：'+ esc(stageGoalText(srStageHome)) + (srSum ? '・': '&lt;br&gt;') : '') + esc(srSum || '中断したところから再開できるよ') + '&lt;/div&gt;&lt;/div&gt;&lt;/div&gt;'+
    '&lt;div class="resume-actions"&gt;&lt;button class="btn green" data-act="stage-resume"&gt;つづきから&lt;/button&gt;'+
    '&lt;button class="btn ghost" data-act="stage-fresh" data-arg="'+ P.stageResume.stageId + '"&gt;最初から&lt;/button&gt;&lt;/div&gt;&lt;/div&gt;';
  }
@@ -10128,7 +10128,7 @@ function gimmickCellHTML(v, idx) {
    (n !== '' ? '&lt;b class="gim-num' + (n &lt;= 2 ? ' urgent' : '') + '"&gt;' + n + '&lt;/b&gt;' : '');
  }
  if (v === CELL_COIN) return '&lt;span class="gim-base"&gt;&lt;/span&gt;&lt;span class="gim-sym"&gt;' + ico('coin', 26) + '&lt;/span&gt;';
- if (v === CELL_X2) return '&lt;span class="gim-base"&gt;&lt;/span&gt;&lt;b class="gim-x2"&gt;x2&lt;/b&gt;';
+ if (v === CELL_X2) return '&lt;span class="gim-base"&gt;&lt;/span&gt;&lt;b class="gim-x2t"&gt;x2&lt;/b&gt;';
  return '';
 }
 
@@ -12287,7 +12287,7 @@ function doPlace(idx, gx, gy) {
     if (G.bombTurns[k] &lt;= 0) boomNow = true;
    });
   }
-  if (boomNow) { updateBoardUI(); stageFail('爆彈が爆発した！'); return; }
+  if (boomNow) { updateBoardUI(); stageFail('爆弾が爆発した！'); return; }
   var gidsNow = G.stage.gimmicks || stageGimmickIds(G.stage);
   if (gidsNow.indexOf('junkRain') &gt;= 0) {
    G.rainCount = (G.rainCount || 0) + 1;
@@ -12922,7 +12922,7 @@ var CELL_ICE = 11, CELL_ICE2 = 16, CELL_BOMB = 13, CELL_COIN = 14, CELL_X2 = 15;
 var COLOR_NAMES = ['赤', 'オレンジ', '黄', '緑', '水色', '青', '紫', 'ピンク', '茶'];
 var GIMMICKS = {
  ice: { label: '氷ブロック', short: '氷', icon: 'ice', desc: '2回消すと割れる' },
- bomb: { label: '爆彈', short: '爆彈', icon: 'bomb', desc: '手数以内に消す。消すと周囲3x3も消える' },
+ bomb: { label: '爆弾', short: '爆弾', icon: 'bomb', desc: '手数以内に消す。消すと周囲3x3も消える' },
  coin: { label: 'コインマス', short: 'コイン', icon: 'coin', desc: '消すとコインがもらえる' },
  x2: { label: '2倍マス', short: '2倍', icon: 'sparkle', desc: '消すとその消去のスコアが2倍' },
  junkRain: { label: 'おじゃま発生', short: 'おじゃま', icon: 'skull', desc: '3手ごとにおじゃまが降る' },
