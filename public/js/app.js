@@ -1877,7 +1877,7 @@ function renderVersusMenu() {
  html += versusSectionHead('versus-local', 'people', 'ローカル対戦',
   '<span class="vs-chip blue">ターン制（交互）</span><span class="vs-chip yellow">公平ルール</span>', '');
  html += '<div class="versus-card local-card"><div class="vc-main"><div class="vc-title">1台で2人・3個ずつバトル（ターン制）</div>'+
-  '<div class="vc-desc">1Pと2Pが交互に3個置いて、コンボすると1ターン追加！アイテム・スキン効果・イベントなしの公平ルール（スキンは見た目だけ）。</div></div>'+
+  '<div class="vc-desc">1Pと2Pが交互に3個ずつ置くよ（コンボしても追加ターンなし）。アイテム・スキン効果・イベントなしの公平ルール（スキンは見た目だけ）。</div></div>'+
   '<button class="btn blue vc-btn" data-act="local-start">開始</button></div>';
  html += versusSectionHead('versus-online', 'globe', 'オンライン対戦',
   '<span class="vs-chip teal">同時対戦</span><span class="vs-chip bronze">'+ esc(rankOf(P.rating)) + ' レート'+ fmt(P.rating) + '</span>', '');
@@ -1906,7 +1906,8 @@ function missionEntryOf(m, kind) {
  return {
   m: m, kind: kind, target: target,
   prog: Math.min(raw, target), ratio: target ? raw / target : 0,
-  done: missionDone(m, kind)
+  done: missionDone(m, kind),
+  claimed: missionClaimed(m, kind)
  };
 }
 function homeMissionEntries() {
@@ -2113,7 +2114,9 @@ function renderHome() {
    (r.gem ? '<span class="rg">ジェム'+ fmt(r.gem) + '</span>': '') +
    '</span></div>'+
    '<div class="m-bar-row"><div class="progress"><i style="width:'+ clamp(entry.ratio * 100, 0, 100) + '%"></i></div>'+
-   (entry.done
+   (entry.claimed
+    ? '<button class="btn small claim-btn" disabled>受取済</button>'
+    : entry.done
     ? '<button class="btn small green" data-act="claim-mission" data-arg="'+ entry.kind + ':'+ esc(m.id) + '">受け取る</button>'
     : '<span class="m-count">'+ fmt(prog) + '/'+ fmt(target) + '</span>') +
    '</div></div>';
@@ -3583,11 +3586,15 @@ function renderPlayScreen() {
 
  html += '</div>';
  html += '<div class="play-rail">';
+ html += '<div class="rail-fill rail-fill-top"></div>';
+ html += '<div class="rail-group">';
  if (versus) html += '<div class="battle-log" id="battleLog"></div>';
  html += '<aside class="board-side" id="boardSide" style="display:none"></aside>';
  html += '<div class="tray'+ skinCls +'" id="tray" data-fx="'+ fxNow.fam +'" style="--skin-glow:'+ esc(fxNow.glow) +'"></div>';
  html += '<div class="drag-hint">ドラッグで置く／タップで選んで盤面タップでもOK</div>';
  html += '<div class="item-bar" id="itemBar"></div>';
+ html += '</div>';
+ html += '<div class="rail-fill rail-fill-bottom"></div>';
  html += '</div>'; /* play-rail */
  html += '</div>'; /* play */
  return html;
@@ -3616,14 +3623,20 @@ function layoutPlay() {
  var gap = 9;
  var availH = ph - hudH - gap;
  if (availH <= 0) availH = ph * 0.72;
- var railW = Math.round(clamp(pw * 0.26, 176, 320));
+ /* 盤面は高さで決まる（正方形）。右レールは「余った幅」をできるだけ使って
+    トレイとアイテムを大きく見せる。盤面の1.35倍を上限にして、
+    全体を中央に置いたときに左右の余白がそろうようにする。 */
+ var railW = Math.round(clamp(pw * 0.44, 220, 660));
  var availW = pw - railW - gap;
  var size = Math.floor(Math.min(availW, availH));
  if (!isFinite(size) || size <= 0) size = Math.min(availW, availH);
  size = clamp(size, 150, 900);
+ var railFit = Math.round(pw - size - gap);
+ var railMax = Math.round(size * 1.35);
+ railW = Math.round(clamp(Math.min(railFit, railMax), 210, 700));
  /* 盤面が小さくなりすぎるときは、レールを少し細くして盤面を優先する */
- if (size < 260 && railW > 176) {
-  railW = 176;
+ if (size < 260) {
+  railW = Math.round(clamp(Math.min(railFit, size * 1.2), 190, 700));
   availW = pw - railW - gap;
   size = clamp(Math.floor(Math.min(availW, availH)), 150, 900);
  }
@@ -3660,8 +3673,13 @@ function updateBoardUI(popCells) {
 }
 function trayCellSize() {
  var tray = $('#tray');
- var slotW = tray && tray.clientWidth ? (tray.clientWidth - 26) / 3 : window.innerWidth / 3.4;
- return clamp(Math.floor(Math.min(slotW / 5.2, window.innerWidth / 16.5)), 14, 24);
+ var tw = tray && tray.clientWidth ? tray.clientWidth : 0;
+ var th = tray && tray.clientHeight ? tray.clientHeight : 0;
+ var slotW = tw ? (tw - 26) / 3 : window.innerWidth / 3.4;
+ var slotH = th || slotW;
+ /* 枠の高さも見て決める（大きい画面ではトレイのブロックを盤面に近い大きさに） */
+ var cell = Math.min(slotW / 5.15, slotH / 5.15);
+ return clamp(Math.floor(cell), 14, 42);
 }
 function updateTrayUI() {
  var tray = $('#tray');
@@ -3807,8 +3825,8 @@ function updateHudUI() {
  if (status) {
   if (G.mode === 'stage'&& G.stage) status.textContent = '目標：'+ stageGoalText(G.stage) + '（現在 '+ stageProgressText() + '）';
   else if (side.combo <= 0) status.textContent = 'ラインを消してコンボを繋ごう';
-  else if (side.grace >= graceMax) status.textContent = side.combo === 1 ? 'コンボ開始！次も消そう': side.combo + 'コンボ！';
-  else status.textContent = side.combo + 'コンボ！あと'+ (side.grace + 1) + '回セーフ';
+  else if (side.grace >= graceMax) status.textContent = side.combo === 1 ? 'コンボ開始・次も消そう' : 'コンボ ' + side.combo;
+  else status.textContent = 'コンボ ' + side.combo + '・あと'+ (side.grace + 1) + '回セーフ';
  }
  var fill = $('#comboBarFill');
  if (fill) {
@@ -3818,7 +3836,7 @@ function updateHudUI() {
  var banner = $('#turnBanner');
  if (banner && G.mode === 'local') {
   banner.innerHTML = '<span class="turn-chip p'+ (G.turn + 1) + '">'+ esc(activeSide().name) + 'のターン</span>'+
-   '<span class="turn-sub">あと'+ (3 - G.placedThisTurn) + '個置ける・コンボで1ターン追加</span>';
+   '<span class="turn-sub">あと'+ (3 - G.placedThisTurn) + '個置ける</span>';
  }
  var hudMode = $('#hudMode');
  if (hudMode) hudMode.textContent = modeTitle();
@@ -4462,8 +4480,7 @@ function placementEffects(piece, gx, gy, sim, points) {
   allClearFx();
   setTimeout(function () { confetti(70); }, 300);
  } else if (sim.lines >0 && sim.comboAfter >= 2) {
-  /* コンボは実際に伸びたときだけ表示する（猶予中は何も出さない） */
-  bigPop(sim.comboAfter + 'Combo!');
+  /* コンボの「○Combo!」文字は出さない（音とスコア・コンボ数の加算だけ） */
   audioCall('comboUp', sim.comboAfter);
  } else if (sim.lines >= 3) bigPop('Amazing!');
  else if (sim.lines === 2) bigPop('Great!');
@@ -4502,12 +4519,11 @@ function doPlace(idx, gx, gy) {
   if (G.stage && G.stage.goal && G.stage.goal.type === 'color') {
    G.colorCleared = (G.colorCleared || 0) + (sim.colorHits[G.stage.goal.color] || 0);
   }
-  /* コンボカットイン（設定でOFFにできる） */
+  /* コンボのカットイン（黒い「○ COMBO!」の帯）は出さない。音だけ鳴らす */
   if (side.combo >= 5 && (!P.settings || P.settings.comboCutin !== false) && effectScale() > 0) {
    var lastCut = G._lastCutCombo || 0;
    if (side.combo - lastCut >= 3) {
     G._lastCutCombo = side.combo;
-    turnCutin(side.combo + ' COMBO!', 'combo');
     audioCall('comboCut', side.combo);
    }
   }
@@ -5844,6 +5860,18 @@ function checkVersusEnd() {
  if (G.me.hp <= 0) { finishVersus(false, 'HPが0になっちゃった…'); return true; }
  return false;
 }
+/* CPUのレート（ランキングのリーグと同じ計算） */
+function cpuRatingOf(cpu) { return 965 + (Number(cpu && cpu.no) || 0) * 4; }
+/* オンラインと同じElo式でCPU対戦のレート変動を出す（難易度が高い相手ほど勝ちで増える） */
+function cpuRatingDelta(cpu, won) {
+ var my = Number(P.rating || 1000);
+ var opp = cpuRatingOf(cpu);
+ var exp = 1 / (1 + Math.pow(10, (opp - my) / 400));
+ var d = Math.round(24 * ((won ? 1 : 0) - exp));
+ if (won && d < 3) d = 3;
+ if (!won && d > -3) d = -3;
+ return clamp(d, -40, 40);
+}
 function finishVersus(won, reason, opts) {
  if (!G || G.finished) return;
  opts = opts || {};
@@ -5862,6 +5890,13 @@ function finishVersus(won, reason, opts) {
   gemBase = won ? rewardCpu.gem : 0;
   expBase = won ? Math.floor(30 + G.cpu.no) : 12;
   track(won ? 'cpuWins' : 'cpuLosses', 1);
+  /* CPU対戦もランク表示と同じ共通レート（P.rating）を動かす。
+     トーナメントは別途 tourneyAfterMatch で固定の増減があるので二重にしない。 */
+  if (!G.tourney) {
+   var cpuDelta = cpuRatingDelta(G.cpu, won);
+   P.rating = Math.max(0, Number(P.rating || 0) + cpuDelta);
+   G._ratingDelta = cpuDelta;
+  }
  } else {
   coinBase = won ? 150 : 40;
   gemBase = won ? 2 : 0;
@@ -5930,6 +5965,8 @@ function advanceLocalTurn() {
  }
  side.tray = dealTray(side.board, side);
  var extra = G.clearedThisTurn;
+ /* ローカル2P対戦はコンボでも追加ターンをあげない（必ず1ターンずつ交代） */
+ if (G.mode === 'local') extra = false;
  G.placedThisTurn = 0;
  G.clearedThisTurn = false;
  if (extra) {
@@ -8461,8 +8498,12 @@ function panicPos() {
 function applyPanicPos(btn) {
  var size = btn.offsetWidth || 46;
  var pos = panicPos();
+ /* 横画面のプレイでは、右レールの一番下にパニックボタン用の空きを作ってあるので
+    画面の右下すみに置く（アイテムと重ならない）。縦画面は従来どおり上に逃がす。 */
+ var land = false;
+ try { land = window.matchMedia('(orientation:landscape) and (min-width:760px)').matches; } catch (e) { land = window.innerWidth > window.innerHeight; }
  var x = pos ? pos.x : window.innerWidth - size - 12;
- var y = pos ? pos.y : window.innerHeight - size - 96;
+ var y = pos ? pos.y : window.innerHeight - size - (land ? 12 : 96);
  x = Math.min(Math.max(4, x), Math.max(4, window.innerWidth - size - 2));
  y = Math.min(Math.max(4, y), Math.max(4, window.innerHeight - size - 2));
  btn.style.left = x + 'px';
@@ -8747,7 +8788,7 @@ var TOUR_STEPS = [
  { sel: '[data-tour="play"]', title: '遊ぶのはここ！', text: 'ソロ、タイムアタック、ステージ、CPU対戦、オンライン対戦。好きなのを押すだけ！', color: 'green' },
  { sel: '[data-tour="gacha"]', title: 'ガチャとコレクション', text: 'スキンや背景、フォント、BGMが手に入るよ。毎日引けるガチャや無料ガチャもあるからチェックしてね。', color: 'pink' },
  { sel: '[data-tour="event"]', title: '曜日イベント', text: 'イベントは曜日ごとに変わるよ。月曜はコイン2倍、金曜はスコア1.5倍、日曜はガチャ30%オフなど、その日のボーナスをチェックしてね。', color: 'teal' },
- { sel: '', requireKey: true, title: 'パニックボタンのキーを決めよう', text: 'とっさに画面を隠せる「発動キー」を決めるよ。下のボタンを押してから、好きなキーを1つ押してね（Esc・F9・p など）。決めるまで先に進めないよ。', color: 'red' },
+ { sel: '', requireKey: true, title: 'パニックボタンのキーを決めよう', text: 'とっさに画面を隠せる「発動キー」を決めるよ。下のボタンを押してから、好きなキーを1つ押してね（Esc・F9・p など）。決めなくても「つぎへ」で進めるよ（あとから設定でも変えられるよ）。', color: 'red' },
  { sel: '[data-tour="panic-btn"]', title: '右下のパニックボタン', text: 'タップすると、設定した飛び先URLがすぐ開くよ。ドラッグで好きな位置に動かせて、位置は保存されるよ。設定は「設定」画面から変えられるよ。', color: 'blue' }
 ];
 var tourIndex = -1;
@@ -8783,7 +8824,7 @@ function renderTourStep() {
   (step.requireKey
    ? '<div class="tour-key-box"><div class="tour-key-now">いまの発動キー：<b id="tourKeyLabel">'+ esc(keyLabel(P.settings.panicKey)) + '</b></div>'+
      '<button type="button" class="tour-key-btn' + (keyReady ? '' : ' waiting') + '" id="tourPanicKey">'+ (keyReady ? 'キーを押しなおす' : 'キーを押して設定') + '</button>'+
-     '<div class="tour-key-hint">' + (keyReady ? '決まったよ。つぎへ進めるよ。' : 'キーを決めると「つぎへ」が押せるようになるよ。') + '</div></div>'
+     '<div class="tour-key-hint">' + (keyReady ? '決まったよ。つぎへ進めるよ。' : 'キーを決めなくても「つぎへ」で進めるよ。') + '</div></div>'
    : '') +
   '<div class="tour-dots">'+ TOUR_STEPS.map(function (_, i) {
    return '<i class="'+ (i === tourIndex ? 'on': '') + '"></i>';
@@ -8791,7 +8832,7 @@ function renderTourStep() {
   '<div class="tour-actions">'+
   '<button class="tour-btn dark" id="tourPrev"'+ (tourIndex === 0 ? ' disabled' : '') + '>もどる</button>'+
   '<button class="tour-btn dark" id="tourSkip">スキップ</button>'+
-  '<button class="tour-btn white" id="tourNext"'+ ((step.requireKey && !keyReady) ? ' disabled' : '') + '>'+ (last ? 'はじめる！' : 'つぎへ') + '</button></div>'+
+  '<button class="tour-btn white" id="tourNext">'+ (last ? 'はじめる！' : 'つぎへ') + '</button></div>'+
   '<p class="tour-hint">画面のどこをタップしても進むよ（'+ (tourIndex + 1) + '/'+ TOUR_STEPS.length + '）</p></div>';
  document.body.appendChild(root);
  function position() {
@@ -8809,10 +8850,6 @@ function renderTourStep() {
  window.addEventListener('resize', position);
  onCleanup(function () { window.removeEventListener('resize', position); });
  function next() {
-  if (step.requireKey && !P.settings.panicKey) {
-   toast('先に発動キーを決めてね', 2600);
-   return;
-  }
   tourIndex++;
   renderTourStep();
  }
@@ -8823,7 +8860,7 @@ function renderTourStep() {
  var nextBtn = $('#tourNext');
  if (nextBtn) nextBtn.addEventListener('click', function (ev) { ev.stopPropagation(); next(); });
  var skipBtn = $('#tourSkip');
- if (skipBtn) skipBtn.addEventListener('click', function (ev) { ev.stopPropagation(); endTour(false); toast('パニックボタンの発動キーを決めると、ツアーの続きが見られるよ', 3000); });
+ if (skipBtn) skipBtn.addEventListener('click', function (ev) { ev.stopPropagation(); endTour(false); toast('設定の「画面ツアー」からいつでも見直せるよ', 3000); });
  var keyBtn = $('#tourPanicKey');
  if (keyBtn) keyBtn.addEventListener('click', function (ev) { ev.stopPropagation(); startPanicCapture(); });
 }
