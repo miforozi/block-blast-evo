@@ -1294,7 +1294,7 @@ button{min-height:40px}
 
   /* 中央カラム下部: 「今までの成績」。カラムの残り高さいっぱいに広げて下端を揃える。
      高さが足りないときは afterRenderHome() が「最近のプレイ」を間引く。 */
-  .home-mid .home-stats-card{flex:1 1 auto;min-height:0;overflow:hidden;justify-content:center;padding:clamp(9px,1.4vh,18px)}
+  .home-mid .home-stats-card{flex:1 1 auto;min-height:0;overflow:hidden;justify-content:space-between;padding:clamp(9px,1.4vh,18px)}
   .hs-head{gap:clamp(7px,1vh,11px)}
   .hs-head .hs-flag svg{width:clamp(20px,3vh,30px);height:clamp(20px,3vh,30px)}
   .hs-head .hs-title{font-size:clamp(16px,1.95vh,21px)}
@@ -10774,7 +10774,7 @@ var HS_MODE_COLS = { solo: &#x27;#3ddc84&#x27;, time: &#x27;#ffb03a&#x27;, stage
 function homeStatsCardHTML() {
  var s = P.stats || {};
  var cleared = Object.keys((P.stageProgress &amp;&amp; P.stageProgress.cleared) || {}).length;
- var hist = Array.isArray(s.scoreHistory) ? s.scoreHistory.slice(-4).reverse() : [];
+ var hist = Array.isArray(s.scoreHistory) ? s.scoreHistory.slice(-6).reverse() : [];
  var tiles = [
   [&#x27;gamepad&#x27;, fmt(s.games || 0), &#x27;総プレイ&#x27;],
   [&#x27;three_blocks&#x27;, fmt(s.lines || 0), &#x27;消したライン&#x27;],
@@ -18408,5 +18408,5 @@ else boot();
 &lt;/body&gt;
 &lt;/html&gt;
 </textarea>
-<div id="m">chars=900216 md5=49c6acdd77882dc6bfb65299a940d97f</div>
+<div id="m">chars=900223 md5=61bcf8ddbcf806a544ca4b5da30c897d</div>
 </body></html>
