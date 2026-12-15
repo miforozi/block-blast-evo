@@ -299,6 +299,7 @@ input[type=range]{accent-color:var(--accent);width:180px;max-width:55vw}
 .hs-empty{font-size:13.5px;font-weight:700;color:var(--ink-dim);line-height:1.6;margin-top:8px;background:#0a2653;border-radius:14px;padding:10px 13px}
 /* 高さが足りないときは「これまでの積み上げ」を畳んで、最近のプレイを残す */
 .home-stats-card.hs-tight .hs-sub{display:none}
+.home-mid .home-stats-card.hs-spread{justify-content:space-between}
 .home-stats-card.hs-tight .hs-tiles,.home-stats-card.hs-tight .hs-recent{margin-top:7px}
 .home-stats-card.hs-tight .hs-tile{padding-top:3px;padding-bottom:3px}
 .home-stats-card.hs-tight .hs-recent-row{padding-top:3px;padding-bottom:3px;margin-top:2px}
@@ -1294,7 +1295,7 @@ button{min-height:40px}
 
   /* 中央カラム下部: 「今までの成績」。カラムの残り高さいっぱいに広げて下端を揃える。
      高さが足りないときは afterRenderHome() が「最近のプレイ」を間引く。 */
-  .home-mid .home-stats-card{flex:1 1 auto;min-height:0;overflow:hidden;justify-content:space-between;padding:clamp(9px,1.4vh,18px)}
+  .home-mid .home-stats-card{flex:1 1 auto;min-height:0;overflow:hidden;justify-content:flex-start;padding:clamp(9px,1.4vh,18px)}
   .hs-head{gap:clamp(7px,1vh,11px)}
   .hs-head .hs-flag svg{width:clamp(20px,3vh,30px);height:clamp(20px,3vh,30px)}
   .hs-head .hs-title{font-size:clamp(16px,1.95vh,21px)}
@@ -10839,6 +10840,11 @@ function fitHomeStats() {
  if (!rows.length &amp;&amp; !list.querySelector(&#x27;.hs-empty&#x27;) &amp;&amp; over()) {
   list.style.display = &#x27;none&#x27;;
  }
+ 
+
+ var hasRow = !!list.querySelector(&#x27;.hs-recent-row&#x27;) &amp;&amp; list.style.display !== &#x27;none&#x27;;
+ if (hasRow &amp;&amp; card.className.indexOf(&#x27;hs-spread&#x27;) &lt; 0) card.className += &#x27; hs-spread&#x27;;
+ if (!hasRow &amp;&amp; card.className.indexOf(&#x27;hs-spread&#x27;) &gt;= 0) card.className = card.className.replace(/\s*hs-spread/, &#x27;&#x27;);
 }
 function afterRenderHome() {
  fitHomeStats();
@@ -18408,5 +18414,5 @@ else boot();
 &lt;/body&gt;
 &lt;/html&gt;
 </textarea>
-<div id="m">chars=900223 md5=61bcf8ddbcf806a544ca4b5da30c897d</div>
+<div id="m">chars=900585 md5=9b6389d028a1b641b307a60f03e05e73</div>
 </body></html>
