@@ -3415,3 +3415,13 @@ html.no-cutin .turn-cutin{display:none!important}
 
 /* プレイ画面の右レール（縦積み・縦画面でも自然に並ぶ） */
 .play-rail{display:flex;flex-direction:column;gap:9px;min-width:0;min-height:0}
+
+/* プレイ画面：アイテム名は2行まで折り返して読めるように */
+@media (orientation:landscape) and (min-width:820px){
+  .play .item-btn{padding:clamp(3px,0.8vh,9px) 2px;gap:1px}
+  .play .item-btn .item-label{
+    display:block;white-space:normal;overflow:visible;text-overflow:clip;
+    line-height:1.06;font-size:clamp(8px,1.15vh,10.5px);word-break:break-all;
+  }
+  .play .item-btn .ico svg{width:clamp(13px,2.3vh,22px);height:clamp(13px,2.3vh,22px)}
+}

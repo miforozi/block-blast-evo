@@ -8,7 +8,7 @@ var h = Number(q.get('h') || 768);
 var f = document.createElement('iframe');
 f.id = 'f';
 f.width = w; f.height = h;
-f.src = '/?harness=1&cb=' + Date.now();
+f.src = '/?harness=1&cb=' + Date.now() + (q.get('extra') ? '&' + q.get('extra') : '');
 document.body.appendChild(f);
 var m = document.createElement('div');
 m.id = 'm';

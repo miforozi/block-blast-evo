@@ -8641,6 +8641,24 @@ if (isDebugMode()) {
    dragState: function () { return drag ? { pointerId: drag.pointerId, idx: drag.idx, moved: !!drag.moved } : null; },
    cancelDrag: function () { hardCancelDrag(); },
    playing: function () { return !!G && !G.over; },
+   /* WIN/LOSE の全画面演出を試し見 */
+   verdict: function (kind) { showVerdict(kind || 'win', { onDone: function () { /* デモ */ } }); return kind || 'win'; },
+   /* ステージのギミックを試し見（ロックを無視して開始・セーブは変えない） */
+   stageDemo: function (id) {
+    var want = Number(id || 6), st = null;
+    allStages().forEach(function (s) { if (s.id === want) st = s; });
+    if (!st) return 'none';
+    startGame('stage', { stage: st });
+    return want + ':' + (st.gimmicks || []).join(',');
+   },
+   /* カオスドロップ（虹色）の演出を試し見 */
+   chaosDemo: function (rarity) {
+    var want = String(rarity || 'UR').toUpperCase();
+    var pool = catItems('skin').filter(function (it) { return rarityOf(it) === want; });
+    var base = pool[0] || catItems('skin')[0];
+    chaosDropPerformance([{ cat: 'skin', item: base, isNew: true, dupCoin: 0 }], function () { /* デモ */ }, 0);
+    return want;
+   },
    /* セーブデータを減らさずにガチャ演出だけを再生（スクショ確認用） */
    playDemo: function (rarity, count, holdAtMs) {
     var old = document.getElementById('gfxDemo');
