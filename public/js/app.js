@@ -1470,6 +1470,7 @@ function show(next, params) {
   }, 60);
  }
  syncSkinEngine();
+ if (next === 'home') afterRenderHome();
  if (next === 'play') afterRenderPlay();
  if (next === 'shop') afterRenderShop();
  if (next === 'stats') { bindScoreChart(); bindModeChart(); }
@@ -1940,6 +1941,63 @@ function modeButton(cls, act, iconName, label, sub, arg, extra) {
   '<span class="mtxt"><b>' + esc(label) + '</b><span class="sub">' + esc(sub) + '</span></span>' +
   (extra || '') + '</button>';
 }
+/* ホーム中央カラムの下部に置く「今までの成績」ミニカード。
+   ・総プレイ／消したライン／全消し／ステージクリアをまとめて見せる
+   ・直近のプレイ結果（モード・スコア・日時）を最大4件（高さに合わせて間引く）
+   ・「記録を見る」で記録画面へ */
+var HS_MODE_COLS = { solo: '#3ddc84', time: '#ffb03a', stage: '#b388ff', cpu: '#ff5252', online: '#42a5f5', local: '#7cc4ff', chaos: '#ff5fc8', oneblock: '#2fd6c3' };
+function homeStatsCardHTML() {
+ var s = P.stats || {};
+ var cleared = Object.keys((P.stageProgress && P.stageProgress.cleared) || {}).length;
+ var hist = Array.isArray(s.scoreHistory) ? s.scoreHistory.slice(-4).reverse() : [];
+ var tiles = [
+  ['gamepad', fmt(s.games || 0), '総プレイ'],
+  ['three_blocks', fmt(s.lines || 0), '消したライン'],
+  ['star', fmt(s.allClears || 0), '全消し'],
+  ['map', fmt(cleared) + '/300', 'ステージ']
+ ];
+ var html = '<div class="home-stats-card" data-tour="home-stats"><div class="hs-head">' +
+  '<span class="hs-flag">' + ico('chart', 30) + '</span>' +
+  '<div class="hs-head-txt"><div class="hs-title">今までの成績</div>' +
+  '<div class="hs-sub">これまでの積み上げ</div></div>' +
+  '<button class="hs-btn" data-act="nav" data-arg="stats">記録を見る</button></div>' +
+  '<div class="hs-tiles">' + tiles.map(function (t) {
+   return '<div class="hs-tile"><span class="hs-tile-ico">' + ico(t[0], 22) + '</span>' +
+    '<b>' + t[1] + '</b><small>' + t[2] + '</small></div>';
+  }).join('') + '</div>';
+ html += '<div class="hs-recent"><div class="hs-recent-head">最近のプレイ</div>';
+ if (!hist.length) {
+  html += '<div class="hs-empty">まだ記録がないよ。1回プレイすると、ここに直近の結果が出るよ。</div>';
+ } else {
+  hist.forEach(function (h) {
+   html += '<div class="hs-recent-row"><span class="hs-mode" style="background:' + (HS_MODE_COLS[h.mode] || '#ffd83d') + '">' +
+    esc(modeLabelOf(h.mode)) + '</span><span class="hs-score">' + fmt(h.score) + '</span>' +
+    '<span class="hs-date">' + chartDateStr(h.at) + '</span></div>';
+  });
+ }
+ html += '</div></div>';
+ return html;
+}
+/* 「今までの成績」カードが入りきらない高さのとき（横画面でソロ／ステージの
+   つづきカードが2枚出ているときなど）は、「最近のプレイ」を下から間引く。
+   カード自体の高さはカラムの残り全部なので、これで3カラムの下端が揃う。 */
+function fitHomeStats() {
+ var card = document.querySelector('.home-stats-card');
+ if (!card) return;
+ var list = card.querySelector('.hs-recent');
+ if (!list) return;
+ var rows = Array.prototype.slice.call(list.querySelectorAll('.hs-recent-row'));
+ while (rows.length && card.scrollHeight > card.clientHeight + 1) {
+  var last = rows.pop();
+  if (last && last.parentNode) last.parentNode.removeChild(last);
+ }
+ if (!rows.length && !list.querySelector('.hs-empty') && card.scrollHeight > card.clientHeight + 1) {
+  list.style.display = 'none';
+ }
+}
+function afterRenderHome() {
+ fitHomeStats();
+}
 function renderHome() {
  ensureMissions();
  var ev = todaysEvent();
@@ -2007,7 +2065,9 @@ function renderHome() {
   modeButton('online', 'nav', 'globe', 'オンライン対戦', 'レート' + fmt(P.rating), 'onlineMenu') +
   modeButton('daily', 'nav', 'calendar', 'デイリー', (dailyClearedToday() ? '今日はクリア済み' : '今日の1問'), 'daily',
    dailyClearedToday() ? '' : '<span class="badge dot">!</span>') +
-  '</div></div>'; /* play-buttons / home-mid */
+  '</div>'; /* play-buttons */
+ html += homeStatsCardHTML();
+ html += '</div>'; /* home-mid */
  /* デイリーミッション（今日の5件／全部受け取り済みならもうすぐ達成の5件） */
  var hm = homeMissionEntries();
  html += '<div class="home-col home-right">';
@@ -9257,6 +9317,7 @@ window.addEventListener('resize', function () {
  if (_resizeTimer) clearTimeout(_resizeTimer);
  _resizeTimer = setTimeout(function () {
   if (screen === 'play') { layoutPlay(); if (G && !drag) updateTrayUI(); }
+  if (screen === 'home') fitHomeStats();
   var pb = document.getElementById('panicBtn');
   if (pb) applyPanicPos(pb);
  }, 120);
