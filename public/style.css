@@ -3510,13 +3510,13 @@ html.no-cutin .turn-cutin{display:none!important}
     flex-direction:row;align-items:center;justify-content:flex-start;
     gap:clamp(4px,0.55vw,8px);
     padding:clamp(5px,0.9vh,10px) clamp(6px,0.7vw,12px);
-    font-size:clamp(11px,8.6cqw,17px);border-radius:clamp(12px,1.7vh,18px);
+    font-size:clamp(9px,10cqw,15px);border-radius:clamp(12px,1.7vh,18px);
     text-align:left;container-type:inline-size;
   }
   .mode-grid .play-btn .ico{margin:0;flex:0 0 auto}
-  .mode-grid .play-btn .ico svg{width:clamp(16px,13.5cqw,26px);height:clamp(16px,13.5cqw,26px)}
-  .mode-grid .play-btn .mtxt b{font-size:clamp(11px,8.6cqw,17px)}
-  .mode-grid .play-btn .sub{font-size:clamp(9.5px,7.3cqw,13px);margin:0;opacity:.94}
+  .mode-grid .play-btn .ico svg{width:clamp(13px,13.5cqw,24px);height:clamp(13px,13.5cqw,24px)}
+  .mode-grid .play-btn .mtxt b{font-size:clamp(9px,10cqw,15px)}
+  .mode-grid .play-btn .sub{font-size:clamp(8px,8.4cqw,12.5px);margin:0;opacity:.94}
   .mode-grid .play-btn .badge{top:-8px;right:8px}
 }
 @media (orientation:portrait), (max-width:839px){
