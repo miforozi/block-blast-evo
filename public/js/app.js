@@ -3076,6 +3076,28 @@ function updateTrayUI() {
  var tray = $('#tray');
  if (!tray || !G) return;
  var side = activeSide();
+ /* ドラッグ中にトレイを作り直すと、setPointerCapture を持っている .tray-slot がDOMから消えて
+    「掴んだまま動かない」状態になる（CPU戦・オンライン戦のダメージ／おじゃまがこの経路）。
+    中身が同じなら作り直さず、置けるかどうかの見た目だけその場で更新する。 */
+ if (drag) {
+  if (!G.over && drag.srcEl && drag.srcEl.isConnected !== false && side.tray[drag.idx] === drag.piece) {
+   G._trayDirty = true;
+   var slots = tray.querySelectorAll('.tray-slot');
+   for (var si = 0; si < slots.length; si++) {
+    var sIdx = Number(slots[si].dataset ? slots[si].dataset.idx : NaN);
+    var sPiece = side.tray[sIdx];
+    var sWrap = slots[si].querySelector('.tray-piece');
+    if (!sPiece || !sWrap || sWrap.classList.contains('hidden-piece')) continue;
+    var sOk = piecePlaceable(side.board, sPiece);
+    sWrap.classList.toggle('unplaceable', !sOk);
+   }
+   return;
+  }
+  /* おじゃま・ゲーム終了などでトレイ自体が入れ替わった → 先にドラッグを安全に解いてから作り直す */
+  stopDrag(true);
+  if (!G.over) return; /* stopDrag 側で作り直し済み */
+ }
+ G._trayDirty = false;
  tray.innerHTML = '';
  side.tray.forEach(function (piece, idx) {
   var slot = document.createElement('div');
@@ -3388,11 +3410,6 @@ function onPieceDown(ev, el) {
  var piece = side && side.tray ? side.tray[idx] : null;
  if (!piece) return;
  if (ev.cancelable !== false && ev.preventDefault) ev.preventDefault();
- /* 指がスロットの外・iframeの外へ出てもドラッグを追い続ける */
- var captured = false;
- try {
-  if (el && el.setPointerCapture && ev.pointerId != null) { el.setPointerCapture(ev.pointerId); captured = true; }
- } catch (e) { captured = false; }
  initAudio();
  if (G.targeting && G.targetingMode === 'piece') { applyRotateItem(idx); return; }
  if (!piecePlaceable(side.board, piece)) {
@@ -3420,6 +3437,11 @@ function onPieceDown(ev, el) {
   clone.style.transformOrigin = '0 0';
   document.body.appendChild(clone);
   el.classList.add('dragging-src');
+  /* 実際にドラッグを始める直前にだけポインタを捕まえる（掴まないタップで capture を残さない） */
+  var captured = false;
+  try {
+   if (el && el.setPointerCapture && ev.pointerId != null) { el.setPointerCapture(ev.pointerId); captured = true; }
+  } catch (e) { captured = false; }
   drag = {
    pointerId: ev.pointerId, idx: idx, piece: piece, clone: clone, srcEl: el,
    cell: cell, baseCell: cell, gx: null, gy: null, valid: false, hoverValid: false, moved: false,
@@ -3462,6 +3484,7 @@ function dragCellFromEvent(ev) {
 function onDragMove(ev) {
  if (!drag) return;
  if (ev.pointerId !== drag.pointerId) return; /* 2本目の指は無視 */
+ if (drag.srcEl && drag.srcEl.isConnected === false) { hardCancelDrag(); return; } /* トレイが作り直されたら解除 */
  if (ev.preventDefault) ev.preventDefault();
  drag.moved = true;
  try { moveDrag(ev); } catch (e) { stopDrag(true); }
@@ -3516,6 +3539,8 @@ function onDragUp(ev) {
  var d = drag;
  stopDrag(false);
  if (!G || G.over) return;
+ /* おじゃま等でトレイが作り直されていたら、古い index のピースは置かない */
+ if (d.srcEl && d.srcEl.isConnected === false) return;
  if (d.valid && d.gx != null && d.moved) {
   selectedPieceIdx = null;
   doPlace(d.idx, d.gx, d.gy);
@@ -3545,6 +3570,7 @@ function stopDrag(canceled) {
  removeDragListeners();
  var d = drag;
  drag = null;
+ if (d && G) G._trayDirty = false; /* ここから先で必要なら作り直す */
  if (!d) return;
  try { if (d.clone && d.clone.remove) d.clone.remove(); } catch (e) { /* noop */ }
  try { if (d.srcEl && d.srcEl.classList) d.srcEl.classList.remove('dragging-src'); } catch (e) { /* noop */ }
@@ -3574,6 +3600,8 @@ document.addEventListener('visibilitychange', function () { if (document.hidden)
 document.addEventListener('touchcancel', function () { hardCancelDrag(); }, true);
 document.addEventListener('lostpointercapture', function (ev) {
  if (!drag || !ev) return;
+ /* 掴んでいた要素がDOMから消えた（トレイ作り直し等）場合は、pointerup を待たず必ず解除する */
+ if (drag.srcEl && drag.srcEl.isConnected === false) { hardCancelDrag(); return; }
  if (drag.captureEl) return; /* setPointerCapture を使ったときは pointerup に任せる */
  if (ev.target === drag.srcEl) hardCancelDrag();
 }, true);
