@@ -1949,7 +1949,7 @@ var HS_MODE_COLS = { solo: '#3ddc84', time: '#ffb03a', stage: '#b388ff', cpu: '#
 function homeStatsCardHTML() {
  var s = P.stats || {};
  var cleared = Object.keys((P.stageProgress && P.stageProgress.cleared) || {}).length;
- var hist = Array.isArray(s.scoreHistory) ? s.scoreHistory.slice(-4).reverse() : [];
+ var hist = Array.isArray(s.scoreHistory) ? s.scoreHistory.slice(-6).reverse() : [];
  var tiles = [
   ['gamepad', fmt(s.games || 0), '総プレイ'],
   ['three_blocks', fmt(s.lines || 0), '消したライン'],
