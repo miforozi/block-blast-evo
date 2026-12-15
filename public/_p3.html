@@ -2963,9 +2963,12 @@ function oneBlockTray(shape) {
  for (var i = 0; i &lt; 3; i++) out.push(normalizePiece({ shape: shape, color: 1 + Math.floor(Math.random() * 9) }));
  return out;
 }
-function shapeHTML(shape, size) {
+
+function mountShape(container, shape, size) {
+ if (!container || !shape) return;
  var p = normalizePiece({ shape: shape, color: 1 + Math.floor(Math.random() * 9) });
- return pieceEl(p, size || 22);
+ container.innerHTML = '';
+ try { container.appendChild(pieceEl(p, size || 22)); } catch (e) {  }
 }
 function oneBlockRoulette(onDone) {
  initAudio();
@@ -2987,7 +2990,7 @@ function oneBlockRoulette(onDone) {
  function tick() {
   if (done) return;
   var s = shapes[idx % shapes.length];
-  if (shapeEl) shapeEl.innerHTML = shapeHTML(s, 26);
+  mountShape(shapeEl, s, 26);
   if (nameEl) nameEl.textContent = shapeLabel(s);
   audioCall('rouletteTick', elapsed);
   idx++;
@@ -2999,7 +3002,7 @@ function oneBlockRoulette(onDone) {
  function land() {
   if (done) return;
   done = true;
-  if (shapeEl) shapeEl.innerHTML = shapeHTML(chosen, 30);
+  mountShape(shapeEl, chosen, 30);
   if (nameEl) nameEl.textContent = shapeLabel(chosen) + 'に決定！';
   root.classList.add('landed');
   audioCall('rouletteLand');
@@ -3230,7 +3233,7 @@ function modeTitle() {
   case 'chaos': return 'カオスモード';
   case 'oneblock': return 'ワンブロックモード' + (G.oneShape ? '（' + shapeLabel(G.oneShape) + '）' : '');
   case 'time': return 'タイムアタック';
-  case 'stage': return 'ステージ '+ (G.stage ? G.stage.id : '');
+  case 'stage': return (G.daily ? 'デイリーチャレンジ ' + G.daily.date : 'ステージ '+ (G.stage ? G.stage.id : ''));
   case 'cpu': return 'CPU対戦・同時進行（'+ (G.cpu ? G.cpu.name + '／'+ G.cpu.tier : '') + '）';
   case 'local': return 'ローカル対戦 '+ activeSide().name + '（ターン制・公平ルール）';
   case 'online': return (G.onlineMode === 'gachi' || (ON &amp;&amp; ON.mode === 'gachi')) ? 'ガチマッチ・同時対戦（公平ルール）' : 'オンライン対戦・同時対戦';
@@ -4014,4 +4017,15 @@ function placementEffects(piece, gx, gy, sim, points) {
   var palette = skinPalette();
   clearBurstParticles(sim);
   var center = sim.clearedCells[Math.floor(sim.clearedCells.length / 2)] || [gx, gy];
-</textarea><script>var t=document.getElementById("t");t.focus();t.setSelectionRange(0,0);t.scrollTop=0;t.select();</script></body></html>
+  fxAtCell(center[0], center[1], '&lt;div class="muzzle"&gt;&lt;/div&gt;');
+  var particleCount = Math.round((14 + sim.lines * 10) * scale);
+  for (var i = 0; i &lt; particleCount; i++) {
+   var c = pick(sim.clearedCells);
+   var star = Math.random() &lt; 0.35;
+   var size = star ? 13 : 6 + Math.random() * 6;
+   var ang = Math.random() * Math.PI * 2, dist = 34 + Math.random() * 86;
+   var el = document.createElement('div');
+   el.className = 'particle';
+   if (star) { el.innerHTML = ico('star', size); el.style.color = '#ffd83d'; }
+   el.style.fontSize = size + 'px';
+</textarea><script>var t=document.getElementById("t");t.focus();t.select();t.scrollTop=0;</script></body></html>

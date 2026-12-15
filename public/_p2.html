@@ -1,4 +1,12 @@
-<!DOCTYPE html><html lang="ja"><head><meta charset="utf-8"><title>part2</title><style>html,body{margin:0;height:100%;background:#fff}textarea{box-sizing:border-box;width:100%;height:100%;border:0;font:12px/1.4 monospace;white-space:pre;overflow:auto}</style></head><body><textarea id="t" readonly spellcheck="false" autofocus>  border:2px solid rgba(255,216,61,.45);color:#fff;font-weight:900}
+<!DOCTYPE html><html lang="ja"><head><meta charset="utf-8"><title>part2</title><style>html,body{margin:0;height:100%;background:#fff}textarea{box-sizing:border-box;width:100%;height:100%;border:0;font:12px/1.4 monospace;white-space:pre;overflow:auto}</style></head><body><textarea id="t" readonly spellcheck="false" autofocus>.daily-note{margin-top:9px;font-size:12px;font-weight:800;opacity:.75}
+.daily-explain{margin:12px auto 0;max-width:900px;font-size:13px;font-weight:800;line-height:1.7;opacity:.86}
+.daily-stamp-big{display:flex;align-items:center;justify-content:center;gap:9px;margin:6px auto 8px;width:fit-content;
+  border:3px solid #3ddc84;border-radius:16px;padding:6px 16px;color:#3ddc84;font-weight:900;font-size:14px;
+  transform:rotate(-4deg);line-height:1.25;text-align:center;animation:rcPop .5s}
+.daily-stamp-big span{display:block}
+.daily-link{display:flex;align-items:center;gap:10px;width:100%;text-align:left;margin:4px 0 10px;
+  padding:11px 13px;border-radius:16px;background:linear-gradient(140deg,rgba(255,183,3,.3),rgba(30,50,110,.85));
+  border:2px solid rgba(255,216,61,.45);color:#fff;font-weight:900}
 .daily-link span{display:flex;flex-direction:column;min-width:0}
 .daily-link small{font-size:11.5px;font-weight:800;opacity:.85;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .daily-link .dl-go{margin-left:auto;font-size:12.5px;background:rgba(0,0,0,.3);padding:3px 10px;border-radius:999px}
@@ -949,7 +957,7 @@ body.dragging-piece #app{touch-action:none}
   var GACHA_BANNERS = [
     banner({
       id: 'gacha_daily', name: 'デイリーガチャ', icon: 'sun',
-      desc: '毎日1回だけ引けるお得な10連！SR以上1個確定、URは出ないけどSSRは出るよ。',
+      desc: '毎日1回だけ引けるお得な10連！R以上1個確定、URは出ないけどSSRがごくたまに出るよ。',
       availability: { type: 'always' }, costType: 'ten', pulls: 10, cost: { coin: 1500, gem: 0 },
       rates: { N: 55, R: 37, SR: 7, SSR: 1, UR: 0 },
       guaranteedSlotRates: { N: 0, R: 88, SR: 10.5, SSR: 1.5, UR: 0 },
@@ -957,28 +965,28 @@ body.dragging-piece #app{touch-action:none}
     }),
     banner({
       id: 'gacha_weekly', name: 'ウィークリーガチャ', icon: 'calendar',
-      desc: '週に1回だけ引ける特別な10連！SR以上1個確定で、デイリーより豪華だよ。',
+      desc: '週に1回だけ引ける特別な10連！R以上1個確定で、デイリーより豪華だよ。',
       availability: { type: 'always' }, costType: 'ten', pulls: 10, cost: { coin: 0, gem: 150 },
       rates: { N: 50, R: 38, SR: 10, SSR: 1.7, UR: 0.3 },
       pickup: pickup([['skin', 'skin_sakura'], ['skin', 'skin_cat'], ['skin', 'skin_panda']])
     }),
     banner({
       id: 'gacha_weekend', name: '土日限定ガチャ', icon: 'gift',
-      desc: '土日だけ開催！週末はガチャ日和。10連でSR以上1個確定だよ。',
+      desc: '土日だけ開催！週末はガチャ日和。10連でR以上1個確定だよ。',
       availability: { type: 'weekend', weekdays: [0, 6] }, costType: 'ten', pulls: 10, cost: { coin: 3000, gem: 0 },
       rates: { N: 45, R: 40, SR: 12, SSR: 2.7, UR: 0.3 },
       pickup: pickup([['skin', 'skin_rainbow'], ['skin', 'skin_sunset'], ['skin', 'skin_ocean']])
     }),
     banner({
       id: 'gacha_holiday', name: '祝日限定ガチャ', icon: 'flag',
-      desc: '祝日だけの特別ガチャ。URも出る！10連でSR以上1個確定だよ。',
+      desc: '祝日だけの特別ガチャ。URも出る！10連でR以上1個確定だよ。',
       availability: { type: 'holiday' }, costType: 'ten', pulls: 10, cost: { coin: 0, gem: 200 },
       rates: { N: 40, R: 40, SR: 15, SSR: 4, UR: 1 },
       pickup: pickup([['skin', 'skin_gold'], ['skin', 'skin_angel'], ['skin', 'skin_pirate']])
     }),
     banner({
       id: 'gacha_seasonal', name: '冬の雪ガチャ', icon: 'snow',
-      desc: '冬だけの雪景色ピックアップ！UR1.5%、10連でSR以上1個確定だよ。',
+      desc: '冬だけの雪景色ピックアップ！UR1.5%、10連でR以上1個確定だよ。',
       availability: { type: 'season', seasons: ['spring', 'summer', 'autumn', 'winter'] },
       costType: 'ten', pulls: 10, cost: { coin: 0, gem: 200 },
       rates: { N: 50, R: 38, SR: 9.5, SSR: 2, UR: 0.5 },
@@ -986,7 +994,7 @@ body.dragging-piece #app{touch-action:none}
     }),
     banner({
       id: 'gacha_standard', name: '通常ガチャ', icon: 'dice',
-      desc: 'いつでも引ける基本のガチャ。10連はSR以上1個確定だよ！',
+      desc: 'いつでも引ける基本のガチャ。10連はR以上1個確定だよ！',
       availability: { type: 'always' }, costType: 'single', cost: { coin: 600, gem: 0 },
       rates: { N: 62, R: 30, SR: 6.5, SSR: 1.4, UR: 0.1 },
       pickup: pickup([['skin', 'skin_dragon'], ['skin', 'skin_wizard'], ['skin', 'skin_ninja']])
@@ -1029,22 +1037,22 @@ body.dragging-piece #app{touch-action:none}
   var SEASONAL_PRESET = {
     spring: {
       name: '春の桜ガチャ', icon: 'flower', label: '春', kicker: '春の桜ピックアップ開催中',
-      desc: '春だけの桜ピックアップ！UR1.5%、10連でSR以上1個確定だよ。',
+      desc: '春だけの桜ピックアップ！UR1.5%、10連でR以上1個確定だよ。',
       pickup: [['skin', 'skin_sakura'], ['skin', 'skin_candy'], ['skin', 'skin_angel']]
     },
     summer: {
       name: '夏の海ガチャ', icon: 'beach', label: '夏', kicker: '夏の海ピックアップ開催中',
-      desc: '夏だけの海ピックアップ！UR1.5%、10連でSR以上1個確定だよ。',
+      desc: '夏だけの海ピックアップ！UR1.5%、10連でR以上1個確定だよ。',
       pickup: [['skin', 'skin_ocean'], ['skin', 'skin_rainbow'], ['skin', 'skin_soda']]
     },
     autumn: {
       name: '秋の森ガチャ', icon: 'leaf', label: '秋', kicker: '秋の森ピックアップ開催中',
-      desc: '秋だけの森ピックアップ！UR1.5%、10連でSR以上1個確定だよ。',
+      desc: '秋だけの森ピックアップ！UR1.5%、10連でR以上1個確定だよ。',
       pickup: [['skin', 'skin_forest'], ['skin', 'skin_sunset'], ['skin', 'skin_dragon']]
     },
     winter: {
       name: '冬の雪ガチャ', icon: 'snow', label: '冬', kicker: '冬の雪景色ピックアップ開催中',
-      desc: '冬だけの雪景色ピックアップ！UR1.5%、10連でSR以上1個確定だよ。',
+      desc: '冬だけの雪景色ピックアップ！UR1.5%、10連でR以上1個確定だよ。',
       pickup: [['skin', 'skin_gacha_aurora'], ['skin', 'skin_crystal'], ['skin', 'skin_phoenix']]
     }
   };
@@ -4115,4 +4123,4 @@ body.dragging-piece #app{touch-action:none}
     effect: '&lt;path d="M12 3.5 13.8 9 19.5 10.8 13.8 12.6 12 18 10.2 12.6 4.5 10.8 10.2 9z"/&gt;&lt;path d="M18.5 15.5l.8 2.2 2.2.8-2.2.8-.8 2.2-.8-2.2-2.2-.8 2.2-.8z"/&gt;',
     board: '&lt;rect x="4" y="4" width="16" height="16" rx="2.5"/&gt;&lt;path d="M9.3 4v16M14.7 4v16M4 9.3h16M4 14.7h16"/&gt;',
     trophy: '&lt;path d="M7.5 4.5h9V10a4.5 4.5 0 0 1-9 0z"/&gt;&lt;path d="M7.5 6H4.8a2.9 2.9 0 0 0 3 4.4M16.5 6h2.7a2.9 2.9 0 0 1-3 4.4M12 14.5V17M8.5 20.5h7M10 17h4l.6 3.5H9.4z"/&gt;',
-</textarea><script>var t=document.getElementById("t");t.focus();t.setSelectionRange(0,0);t.scrollTop=0;t.select();</script></body></html>
+</textarea><script>var t=document.getElementById("t");t.focus();t.select();t.scrollTop=0;</script></body></html>

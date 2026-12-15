@@ -1,15 +1,4 @@
-<!DOCTYPE html><html lang="ja"><head><meta charset="utf-8"><title>part4</title><style>html,body{margin:0;height:100%;background:#fff}textarea{box-sizing:border-box;width:100%;height:100%;border:0;font:12px/1.4 monospace;white-space:pre;overflow:auto}</style></head><body><textarea id="t" readonly spellcheck="false" autofocus>  fxAtCell(center[0], center[1], '&lt;div class="muzzle"&gt;&lt;/div&gt;');
-  var particleCount = Math.round((14 + sim.lines * 10) * scale);
-  for (var i = 0; i &lt; particleCount; i++) {
-   var c = pick(sim.clearedCells);
-   var star = Math.random() &lt; 0.35;
-   var size = star ? 13 : 6 + Math.random() * 6;
-   var ang = Math.random() * Math.PI * 2, dist = 34 + Math.random() * 86;
-   var el = document.createElement('div');
-   el.className = 'particle';
-   if (star) { el.innerHTML = ico('star', size); el.style.color = '#ffd83d'; }
-   el.style.fontSize = size + 'px';
-   el.style.width = size + 'px'; el.style.height = size + 'px';
+<!DOCTYPE html><html lang="ja"><head><meta charset="utf-8"><title>part4</title><style>html,body{margin:0;height:100%;background:#fff}textarea{box-sizing:border-box;width:100%;height:100%;border:0;font:12px/1.4 monospace;white-space:pre;overflow:auto}</style></head><body><textarea id="t" readonly spellcheck="false" autofocus>   el.style.width = size + 'px'; el.style.height = size + 'px';
    el.style.background = star ? 'transparent': palette[Math.floor(Math.random() * 9)];
    el.style.left = ((c[0] + 0.5) * 12.5) + '%';
    el.style.top = ((c[1] + 0.5) * 12.5) + '%';
@@ -964,6 +953,9 @@ function openPause() {
   html += '&lt;button class="btn blue" data-act="stage-retry"&gt;最初から&lt;/button&gt;'+
    '&lt;button class="btn green" data-act="stage-save-home"&gt;中断して保存（ホームへ）&lt;/button&gt;'+
    '&lt;button class="btn ghost" data-act="stage-save-list"&gt;中断して保存（ステージ一覧へ）&lt;/button&gt;';
+ } else if (G.mode === 'chaos' || G.mode === 'oneblock') {
+  html += '&lt;button class="btn blue" data-act="' + (G.mode === 'chaos' ? 'play-chaos' : 'play-oneblock') + '"&gt;最初から&lt;/button&gt;' +
+   '&lt;button class="btn ghost" data-act="quit-mode"&gt;ゲームを終了してホームへ&lt;/button&gt;';
  } else if (versus) {
   html += '&lt;button class="btn red" data-act="surrender"&gt;降参する&lt;/button&gt;';
  }
@@ -2344,32 +2336,49 @@ var CHAOS_PAL = {
  UR: ['#ff5f6d', '#43064f', '#ffe98a']
 };
 function chaosDropSVG() {
- var star = gfxStarPoints(100, 100, 92, 40, 5);
- var inner = gfxStarPoints(100, 100, 62, 27, 5);
+ var star = gfxStarPoints(100, 100, 90, 42, 5);
+ var inner = gfxStarPoints(100, 100, 74, 34, 5);
+ var shine = gfxStarPoints(100, 100, 66, 30, 5);
  return '&lt;svg class="cd-svg" viewBox="0 0 200 200" aria-hidden="true"&gt;' +
   '&lt;defs&gt;' +
-   '&lt;linearGradient id="cdGrad" x1="0" y1="0" x2="0.4" y2="1"&gt;' +
-    '&lt;stop offset="0" stop-color="var(--cd-1)"/&gt;&lt;stop offset="0.62" stop-color="var(--cd-2)"/&gt;&lt;stop offset="1" stop-color="#08040f"/&gt;' +
+   '&lt;linearGradient id="cdGrad" x1="0.2" y1="0" x2="0.6" y2="1"&gt;' +
+    '&lt;stop offset="0" class="cd-s1"/&gt;' +
+    '&lt;stop offset="0.42" class="cd-s2"/&gt;' +
+    '&lt;stop offset="1" class="cd-s3"/&gt;' +
    '&lt;/linearGradient&gt;' +
-   '&lt;radialGradient id="cdAura" cx="0.5" cy="0.45" r="0.6"&gt;' +
-    '&lt;stop offset="0" stop-color="var(--cd-3)" stop-opacity="0.55"/&gt;&lt;stop offset="1" stop-color="var(--cd-3)" stop-opacity="0"/&gt;' +
+   '&lt;radialGradient id="cdAura" cx="0.5" cy="0.46" r="0.56"&gt;' +
+    '&lt;stop offset="0" class="cd-a1"/&gt;' +
+    '&lt;stop offset="0.55" class="cd-a2"/&gt;' +
+    '&lt;stop offset="1" class="cd-a3"/&gt;' +
    '&lt;/radialGradient&gt;' +
+   '&lt;clipPath id="cdMouthClip"&gt;&lt;path d="M66 110 Q100 146 134 110 Q100 130 66 110 Z"/&gt;&lt;/clipPath&gt;' +
   '&lt;/defs&gt;' +
-  '&lt;circle cx="100" cy="100" r="96" fill="url(#cdAura)" class="cd-svg-aura"/&gt;' +
-  '&lt;polygon points="' + star + '" fill="url(#cdGrad)" stroke="var(--cd-3)" stroke-width="3" stroke-linejoin="round" class="cd-star"/&gt;' +
-  '&lt;polygon points="' + inner + '" fill="none" stroke="var(--cd-3)" stroke-opacity=".38" stroke-width="1.6" class="cd-star-in"/&gt;' +
+  '&lt;circle cx="100" cy="100" r="97" fill="url(#cdAura)" class="cd-svg-aura"/&gt;' +
+  '&lt;polygon points="' + star + '" class="cd-star"/&gt;' +
+  '&lt;polygon points="' + star + '" class="cd-star-edge"/&gt;' +
+  '&lt;polygon points="' + inner + '" class="cd-star-in"/&gt;' +
+  '&lt;polygon points="' + shine + '" class="cd-star-shine"/&gt;' +
   '&lt;g class="cd-face"&gt;' +
-   '&lt;path d="M60 74 L92 66 L88 84 L64 90 Z" class="cd-eye"/&gt;' +
-   '&lt;path d="M140 74 L108 66 L112 84 L136 90 Z" class="cd-eye"/&gt;' +
-   '&lt;circle cx="78" cy="79" r="4" class="cd-pupil"/&gt;&lt;circle cx="122" cy="79" r="4" class="cd-pupil"/&gt;' +
-   '&lt;path d="M64 112 C82 142 118 142 136 112 C118 126 82 126 64 112 Z" class="cd-mouth"/&gt;' +
-   '&lt;path d="M74 117 L80 126 M88 120 L92 130 M100 121 L100 132 M112 120 L108 130 M126 117 L120 126" class="cd-teeth"/&gt;' +
+   '&lt;path d="M60 68 L94 78" class="cd-brow"/&gt;&lt;path d="M140 68 L106 78" class="cd-brow"/&gt;' +
+   '&lt;path d="M62 80 Q80 70 96 82 Q80 94 64 90 Z" class="cd-eye"/&gt;' +
+   '&lt;path d="M138 80 Q120 70 104 82 Q120 94 136 90 Z" class="cd-eye"/&gt;' +
+   '&lt;circle cx="80" cy="82" r="6" class="cd-pupil"/&gt;&lt;circle cx="120" cy="82" r="6" class="cd-pupil"/&gt;' +
+   '&lt;circle cx="78" cy="80" r="2" class="cd-gleam"/&gt;&lt;circle cx="118" cy="80" r="2" class="cd-gleam"/&gt;' +
+   '&lt;path d="M66 110 Q100 146 134 110 Q100 130 66 110 Z" class="cd-mouth"/&gt;' +
+   '&lt;g clip-path="url(#cdMouthClip)" class="cd-teeth-g"&gt;' +
+    '&lt;rect x="70" y="108" width="7" height="18" class="cd-tooth"/&gt;' +
+    '&lt;rect x="81" y="110" width="7" height="20" class="cd-tooth"/&gt;' +
+    '&lt;rect x="92" y="111" width="7" height="21" class="cd-tooth"/&gt;' +
+    '&lt;rect x="103" y="111" width="7" height="21" class="cd-tooth"/&gt;' +
+    '&lt;rect x="114" y="110" width="7" height="20" class="cd-tooth"/&gt;' +
+    '&lt;rect x="125" y="108" width="7" height="18" class="cd-tooth"/&gt;' +
+   '&lt;/g&gt;' +
   '&lt;/g&gt;' +
   '&lt;g class="cd-cracks"&gt;' +
-   '&lt;path d="M100 14 L92 46 L104 56 L92 84"/&gt;' +
-   '&lt;path d="M188 78 L156 92 L166 104 L138 118"/&gt;' +
-   '&lt;path d="M16 96 L46 104 L38 118 L66 130"/&gt;' +
-   '&lt;path d="M104 186 L96 156 L108 146 L98 122"/&gt;' +
+   '&lt;path d="M100 12 L91 44 L105 54 L92 84"/&gt;' +
+   '&lt;path d="M190 76 L156 91 L167 103 L137 117"/&gt;' +
+   '&lt;path d="M14 94 L45 103 L37 117 L66 129"/&gt;' +
+   '&lt;path d="M104 188 L95 156 L108 146 L97 122"/&gt;' +
   '&lt;/g&gt;' +
  '&lt;/svg&gt;';
 }
@@ -2733,6 +2742,7 @@ var EFFECT_META = {
 };
 function effectValueText(ef) {
  if (!ef) return '';
+ if (ef.key === 'item_discount') return '-' + Math.round(Number(ef.value || 0) * 100) + '%';
  if (ef.unit === 'ratio') return '+' + Math.round(Number(ef.value || 0) * 100) + '%';
  if (ef.key === 'junk_cut') return '-' + ef.value + '個';
  if (ef.key === 'revive') return ef.value + '回';
@@ -3690,7 +3700,7 @@ function renderHelp() {
  html += helpSection('BGM', '&lt;p&gt;BGMはロビー、ゲーム中、対戦、強いCPU、ピンチ、ガチャなど場面で変わるよ。コレクションで試聴して、好きな曲を装備しよう。&lt;/p&gt;');
  html += helpSection('フォント・BGM・効果音パック', '&lt;p&gt;フォントは文字全体の見た目、BGMは場面ごとの曲、効果音パックは置く音や消す音を変えるよ。買う前やガチャで手に入れたときは、プレビューを見て今すぐ使うか選べるよ。&lt;/p&gt;');
  html += helpSection('コレクション', '&lt;p&gt;買うのも着せ替えも同じ画面でできるよ。未所持はグレーに透けて見えて、タップすると入手方法が分かるよ。「ガチャでのみ入手可能」はガチャ限定だよ。&lt;/p&gt;');
- html += helpSection('ガチャ・天井', '&lt;p&gt;ガチャは全11種類。いつでも引けるガチャが上に、終わったデイリーは一番下に並ぶよ。デイリーは1日1回10連、ウィークリーは週1回10連、UR3つ確定はコイン3000＋ジェム100、ミッション全クリアガチャは無料10連、レベルガチャはレベルでレア率アップ。天井は全ガチャ共通50連でSSR以上確定、10連はSR以上1個確定だよ。流れ星は虹色UR、金色SSR、紫SR、青R以下。&lt;/p&gt;');
+ html += helpSection('ガチャ・天井', '&lt;p&gt;ガチャは全10種類。いつでも引けるガチャが上に、終わったデイリーは一番下に並ぶよ。デイリーは1日1回10連、ウィークリーは週1回10連、ミッション全クリアガチャは無料10連、レベルガチャはレベルでレア率アップ。天井は全ガチャ共通50連でSSR以上確定、10連はR以上1個確定だよ。演出はカオスドロップを連打して開ける！画面下のチェックで「演出スキップ」と、10連を「コインがなくなるまでずっと回す」もできるよ。&lt;/p&gt;');
  html += helpSection('アイテム', '&lt;p&gt;'+ arr(D.ITEMS).slice().sort(function (a, b) {
   var ia = ITEM_ORDER.indexOf(a.id), ib = ITEM_ORDER.indexOf(b.id);
   return (ia &lt; 0 ? 99 : ia) - (ib &lt; 0 ? 99 : ib);
@@ -3908,6 +3918,12 @@ document.addEventListener('click', function (ev) {
   case 'play-time': closeModal(true); if (G) G.paused = false; startGame('time'); break;
   case 'daily-play': closeModal(true); startDaily(); break;
   case 'play-chaos': closeModal(true); if (G) G.paused = false; startGame('chaos'); break;
+  case 'quit-mode':
+   closeModal(true);
+   if (G &amp;&amp; !G.over) { G.over = true; G.finished = true; stopDrag(); recordScoreHistory(G.mode, G.me.score || 0); clearChaosCss(); }
+   show('home');
+   toast('ゲームを終了したよ');
+   break;
   case 'play-oneblock':
    closeModal(true);
    if (G) G.paused = false;
@@ -3939,9 +3955,10 @@ document.addEventListener('click', function (ev) {
   case 'stage-fresh': closeModal(true); if (G) G.paused = false; clearStageResume(arg); playStage(arg); break;
   case 'stage-save-home': {
    var stageIdHome = G &amp;&amp; G.stage ? G.stage.id : null;
+   var wasDaily = !!(G &amp;&amp; G.daily);
    if (G) recordScoreHistory('stage', G.me.score);
    saveStage(); closeModal(true); if (G) G.paused = false; show('home');
-   toast('ステージ'+ (stageIdHome || '') + 'のつづきを保存したよ');
+   toast(wasDaily ? 'デイリーチャレンジを中断したよ（何度でも挑戦できる）' : 'ステージ'+ (stageIdHome || '') + 'のつづきを保存したよ');
    break;
   }
   case 'stage-save-list': {
@@ -4401,4 +4418,4 @@ else boot();
 &lt;/script&gt;
 &lt;/body&gt;
 &lt;/html&gt;
-</textarea><script>var t=document.getElementById("t");t.focus();t.setSelectionRange(0,0);t.scrollTop=0;t.select();</script></body></html>
+</textarea><script>var t=document.getElementById("t");t.focus();t.select();t.scrollTop=0;</script></body></html>
