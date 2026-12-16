@@ -811,7 +811,7 @@
   });
 
   // ---------- ミッション＆実績 ----------
-  // metric は固定セット。daily=毎日5個抽選する候補プール、weekly=毎週15個（月曜リセット）。
+  // metric は固定セット。daily=毎日7個抽選する候補プール、weekly=毎週15個（月曜リセット）。
   var METRICS = {
     placements:      { label: 'ブロック配置', unit: '個', daily: [30, 80], weekly: [300, 800], ach: [10, 50, 100, 300, 500, 1000, 2000, 3500, 5000, 8000, 12000, 20000, 30000] },
     lines:           { label: 'ライン消去', unit: 'ライン', daily: [5, 12], weekly: [50, 120], ach: [5, 20, 50, 100, 200, 400, 700, 1000, 1500, 2500, 4000, 7000, 10000] },
@@ -878,12 +878,12 @@
     });
     return pool;
   }
-  var DAILY_MISSIONS = buildMissionPool('daily');   // 候補45個（毎日5個抽選）
+  var DAILY_MISSIONS = buildMissionPool('daily');   // 候補45個（毎日7個抽選）
   var WEEKLY_MISSIONS = buildMissionPool('weekly'); // 候補46個（毎週15個、月曜リセット）
   var MISSIONS = {
     daily: DAILY_MISSIONS,
     weekly: WEEKLY_MISSIONS,
-    dailyCount: 5,
+    dailyCount: 7,
     weeklyCount: 15,
     weeklyResetWeekday: 1 // 月曜
   };

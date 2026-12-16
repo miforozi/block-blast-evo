@@ -1006,9 +1006,20 @@ function ensureMissions() {
  var changed = false;
  if (P.missions.date !== today) {
   P.missions.date = today;
-  P.missions.dailyIds = pickSeeded(pools.daily, 5, 'daily-'+ today).map(function (m) { return m.id; });
+  P.missions.dailyIds = pickSeeded(pools.daily, 7, 'daily-'+ today).map(function (m) { return m.id; });
   P.missions.dailyCounters = {};
   P.missions.dailyClaimed = [];
+  changed = true;
+ } else if (Array.isArray(P.missions.dailyIds) && P.missions.dailyIds.length > 0 && P.missions.dailyIds.length < 7) {
+  /* デイリーが5件→7件になったので、今日の保存済みリストが短いときは不足分だけ足す（既存の進捗・受取済みはそのまま） */
+  var haveIds = P.missions.dailyIds.map(String);
+  pickSeeded(pools.daily, 7, 'daily-'+ today).forEach(function (m) {
+   if (haveIds.length < 7 && haveIds.indexOf(String(m.id)) < 0) haveIds.push(String(m.id));
+  });
+  pools.daily.forEach(function (m) {
+   if (haveIds.length < 7 && haveIds.indexOf(String(m.id)) < 0) haveIds.push(String(m.id));
+  });
+  P.missions.dailyIds = haveIds.slice(0, 7);
   changed = true;
  }
  if (P.missions.week !== wk) {
@@ -1029,7 +1040,7 @@ function currentMissions(kind) {
  var byId = {};
  pool.forEach(function (m) { byId[String(m.id)] = m; });
  var list = ids.map(function (id) { return byId[String(id)]; }).filter(Boolean);
- return list.length ? list : pool.slice(0, kind === 'daily'? 5 : 15);
+ return list.length ? list : pool.slice(0, kind === 'daily'? 7 : 15);
 }
 function missionProgress(m, kind) {
  var key = metricKey(m);
@@ -1487,7 +1498,7 @@ function show(next, params) {
  if (next === 'home') afterRenderHome();
  if (next === 'play') afterRenderPlay();
  if (next === 'shop') afterRenderShop();
- if (next === 'stats') { bindScoreChart(); bindModeChart(); }
+ if (next === 'stats') { bindScoreChart(); bindModeChart(); fitRankStats(); }
 }
 
 /* 画面上部の横並びナビゲーション（旧ドロワーのメニューを整理して1列に） */
@@ -1582,9 +1593,10 @@ function statusCardHTML(opts) {
    '<div class="sc-stats">' +
     stat('crown', fmt(P.bestScore), '最高スコア') +
     stat('flame', fmt(Math.max(P.bestCombo || 0, s.bestCombo || 0)), '最高コンボ') +
-    stat('medal', esc(rankOf(P.rating)) + ' ' + fmt(P.rating), 'ランク', 'rank') +
     stat('trophy', winRate + '%', '対戦勝率') +
     stat('swords', streak + '連勝', 'オンライン', streak > 0 ? 'hot' : '') +
+    /* ランクは最長「レジェンド」＋4桁レートでも収まるよう、最後の広いマス（2列ぶん）に置く */
+    stat('medal', '<span class="sc-rank-txt">' + esc(rankOf(P.rating)) + ' ' + fmt(P.rating) + '</span>', 'ランク', 'rank') +
    '</div>' +
   '</div></div>';
 }
@@ -1932,8 +1944,8 @@ function renderVersusMenu() {
 }
 
 /* ホーム右カラムのミッション表示
-   ・今日のデイリーミッション5件をそのまま全部並べる
-   ・5件とも受け取り済みになったら「もうすぐ達成できそうなミッション」を進捗率の高い順に5件 */
+   ・今日のデイリーミッション7件をそのまま全部並べる
+   ・7件とも受け取り済みになったら「もうすぐ達成できそうなミッション」を進捗率の高い順に7件 */
 function missionEntryOf(m, kind) {
  var target = missionTarget(m), raw = missionProgress(m, kind);
  return {
@@ -1964,7 +1976,7 @@ function homeMissionEntries() {
  pool.sort(function (a, b) { return (b.ratio - a.ratio) || (b.done - a.done); });
  return {
   mode: 'near', title: 'もうすぐ達成できそうなミッション', sub: '進捗率が高い順',
-  list: pool.slice(0, 5)
+  list: pool.slice(0, 7)
  };
 }
 /* ホームのモードボタン（横長カード）。左にアイコン、右に名前とひとこと。 */
@@ -1984,7 +1996,7 @@ function modeButton(cls, act, iconName, label, sub, arg, extra) {
 }
 /* ホーム中央カラムの下部に置く「今までの成績」ミニカード。
    ・総プレイ／消したライン／全消し／ステージクリアをまとめて見せる
-   ・直近のプレイ結果（モード・スコア・日時）を最大4件（高さに合わせて間引く）
+   ・最近やったモードとスコア・日時を新しい順に3件（高さが足りないときは対戦成績グラフを隠してでも3件を残す）
    ・「記録を見る」で記録画面へ */
 var HS_MODE_COLS = { solo: '#3ddc84', time: '#ffb03a', stage: '#b388ff', cpu: '#ff5252', online: '#42a5f5', local: '#7cc4ff', chaos: '#ff5fc8', oneblock: '#2fd6c3' };
 function homeStatsCardHTML() {
@@ -2022,29 +2034,78 @@ function homeStatsCardHTML() {
   return '<div class="hs-vs-row"><span class="hs-vs-lbl">' + r[0] + '</span>' +
    '<div class="hs-vs-bar"><i style="width:' + pct + '%;background:' + r[3] + '"></i></div>' +
    '<span class="hs-vs-num">' + (total ? pct + '%・' + r[1] + '勝' + r[2] + '敗' : 'まだ対戦なし') + '</span></div>';
- }).join('') + '</div></div>';
+ }).join('') + '</div>';
+ /* 最近やったモードとスコア（新しい順に3件）。モード名・スコア・日時を1行ずつ */
+ var hist = Array.isArray(s.scoreHistory) ? s.scoreHistory.slice(-3).reverse() : [];
+ html += '<div class="hs-recent"><div class="hs-recent-head">' + ico('clock', 13) + '最近のプレイ</div>';
+ if (!hist.length) {
+  html += '<div class="hs-empty">まだ記録がないよ。1回プレイすると、ここに直近の結果が出るよ。</div>';
+ } else {
+  hist.forEach(function (h) {
+   var mkey = String((h && h.mode) || '');
+   var col = HS_MODE_COLS[mkey] || '#ffd83d';
+   var label = MODE_LABEL[mkey] || mkey || 'プレイ';
+   html += '<div class="hs-recent-row"><span class="hs-mode" style="background:' + col + '">' + esc(label) + '</span>' +
+    '<b class="hs-score">' + fmt((h && h.score) || 0) + '</b>' +
+    '<span class="hs-date">' + esc(chartDateStr(h && h.at)) + '</span></div>';
+  });
+ }
+ html += '</div></div>';
  return html;
 }
 /* 「今までの成績」カードが入りきらない高さのとき（横画面でソロ／ステージの
-   つづきカードが2枚出ているときなど）は、「最近のプレイ」を下から間引く。
-   カード自体の高さはカラムの残り全部なので、これで3カラムの下端が揃う。 */
+   つづきカードが2枚出ているときなど）は、まず全体を詰め（hs-tight）、
+   それでも足りなければ余白用の対戦成績グラフを隠して（hs-hide-vs）
+   「最近のプレイ」3件を必ず残す。 */
 function fitHomeStats() {
  var card = document.querySelector('.home-stats-card');
  if (!card) return;
  var boxH = card.clientHeight;
  if (!boxH) return;
  var ph = card.style.height, pf = card.style.flex, pm = card.style.minHeight;
- card.style.height = 'auto'; card.style.flex = '0 0 auto'; card.style.minHeight = '0';
- var nat = card.offsetHeight;
- card.style.height = ph; card.style.flex = pf; card.style.minHeight = pm;
- if (nat > boxH + 1) {
-  if (card.className.indexOf('hs-tight') < 0) card.className += ' hs-tight';
- } else if (card.className.indexOf('hs-tight') >= 0) {
-  card.className = card.className.replace(/\s*hs-tight/, '');
+ function naturalHeight() {
+  card.style.height = 'auto'; card.style.flex = '0 0 auto'; card.style.minHeight = '0';
+  var h = card.offsetHeight;
+  card.style.height = ph; card.style.flex = pf; card.style.minHeight = pm;
+  return h;
+ }
+ card.className = card.className.replace(/\s*hs-tight/g, '').replace(/\s*hs-hide-vs/g, '');
+ if (naturalHeight() > boxH + 1) {
+  card.className += ' hs-tight';
+  if (naturalHeight() > boxH + 1) card.className += ' hs-hide-vs';
+ }
+}
+/* プレイヤーカードのランク表示（「ブロンズ」〜最長「レジェンド」＋レート）を
+   枠の幅に合わせて自動フィットさせる。切れ・省略（…）・はみ出しをなくす。 */
+function fitRankStats() {
+ var list = document.querySelectorAll ? document.querySelectorAll('.sc-stat.rank b') : [];
+ for (var i = 0; i < list.length; i++) {
+  var el = list[i], box = el.parentNode;
+  if (!el || !box) continue;
+  el.style.fontSize = '';
+  var avail = box.clientWidth - 4;
+  if (!avail || avail <= 0) continue;
+  var cur = 12.5;
+  try { cur = parseFloat(window.getComputedStyle(el).fontSize) || 12.5; } catch (e0) { cur = 12.5; }
+  var textW = 0;
+  try {
+   if (document.createRange) {
+    var rng = document.createRange();
+    rng.selectNodeContents(el);
+    textW = rng.getBoundingClientRect().width;
+   }
+  } catch (e1) { textW = 0; }
+  if (!textW) textW = el.scrollWidth || 0;
+  if (textW > avail) {
+   var next = Math.floor(cur * avail / textW * 10) / 10;
+   if (next < 8) next = 8;
+   el.style.fontSize = next + 'px';
+  }
  }
 }
 function afterRenderHome() {
  fitHomeStats();
+ fitRankStats();
  paintRanking();
  refreshRankings();
  setTimeout(maybeAskReview, 1500);
@@ -2063,9 +2124,6 @@ function renderHome() {
  var html = topNavHTML();
  html += '<div class="home-grid"><div class="home-col home-left">';
  html += statusCardHTML();
- if (claimable) {
-  html += '<div class="home-quick"><button class="btn small green" data-act="claim-all-home">報酬を受け取る（'+ claimable + '件）</button></div>';
- }
  var evSub = esc(ev.desc || '');
  var evBonus = [];
  if (ev.gachaDiscount >0) evBonus.push('ガチャ'+ Math.round(ev.gachaDiscount * 100) + '%OFF');
@@ -2087,9 +2145,6 @@ function renderHome() {
    '</div>'+ (P.dailySet.bought ? '<button class="b-side-btn" disabled>購入済み</button>' : '<button class="b-side-btn" data-act="nav-shop-set">見てみる</button>') + '</div></div>';
  }
  html += '<div id="homeRanking" class="home-ranking">'+ homeRankingInnerHTML() + '</div>';
- html += '<div class="home-quick home-quick-extra">'+
-  '<button class="btn small orange" data-act="open-redeem">'+ ico('gift', 17) + '引換コード</button>'+
-  '<button class="btn small blue" data-act="open-review">'+ ico('sparkle', 17) + 'レビュー</button></div>';
  html += '</div>'; /* home-left */
  html += '<div class="home-col home-mid">';
  if (P.soloSave) {
@@ -2123,7 +2178,7 @@ function renderHome() {
   '</div>'; /* play-buttons */
  html += homeStatsCardHTML();
  html += '</div>'; /* home-mid */
- /* デイリーミッション（今日の5件／全部受け取り済みならもうすぐ達成の5件） */
+ /* デイリーミッション（今日の7件／全部受け取り済みならもうすぐ達成の7件） */
  var hm = homeMissionEntries();
  html += '<div class="home-col home-right">';
  html += '<div class="missions-card" data-tour="missions" data-mode="'+ hm.mode +'"><div class="missions-head">'+
@@ -2139,7 +2194,7 @@ function renderHome() {
   html += '<div class="mission-mini-item"><div class="m-row"><span class="m-name">'+ esc(m.name) + '</span>'+
    '<span class="m-reward">'+
    (r.coin ? '<span class="rc">コイン'+ fmt(r.coin) + '</span>': '') +
-   (r.coin && r.gem ? '<br>': '') +
+   (r.coin && r.gem ? ' ': '') +
    (r.gem ? '<span class="rg">ジェム'+ fmt(r.gem) + '</span>': '') +
    '</span></div>'+
    '<div class="m-bar-row"><div class="progress"><i style="width:'+ clamp(entry.ratio * 100, 0, 100) + '%"></i></div>'+
@@ -8874,7 +8929,7 @@ function currencyGuideHTML() {
   '<div class="guide-currency-card gem"><h4>'+ gemIco(23) + 'ジェム</h4>'+ rows(gemRows) + '</div></div>'+
   '<div class="guide-flow"><h4>いちばん稼げる日の流れ</h4><ol>'+
   '<li>ログインしてデイリーボーナスを受け取る</li>'+
-  '<li>デイリーミッション5個を終わらせる</li>'+
+  '<li>デイリーミッション7個を終わらせる</li>'+
   '<li>デイリーガチャとミッション全クリアガチャを引く</li>'+
   '<li>今日のセットを見て、欲しいときだけ買う</li>'+
   '<li>強いCPUやオンライン対戦で報酬を狙う</li></ol></div>'+
@@ -8907,7 +8962,7 @@ function renderHelp() {
  }).map(function (it) {
   return itemIcon(it) + '<b>'+ esc(itemDisplayName(it)) + '</b>'+ (it.desc ? '：'+ esc(it.desc) : '');
  }).join('<br>') + '</p>');
- html += helpSection('レベル解放', '<p>Lv.1はソロだけ。Lv.2でCPU対戦、Lv.3でガチャ・コレクション・ミッション、Lv.4でステージ・カオス・ワンブロック・タイムアタック・デイリー・トーナメント・記録・設定が解放、Lv.5でオンライン対戦・ローカル対戦も解放されるよ。ソロで遊ぶと経験値がたまるよ。</p>');
+ html += helpSection('レベル解放', '<p>Lv.1はソロ・記録・設定。Lv.2でCPU対戦、Lv.3でガチャ・コレクション・ミッション、Lv.4でステージ・カオス・ワンブロック・タイムアタック・デイリー・トーナメント・遊び方が解放、Lv.5でオンライン対戦・ローカル対戦も解放されるよ。ソロで遊ぶと経験値がたまるよ。</p>');
  html += helpSection('メニュー', '<p>画面いちばん上の横並びメニューから、ホーム・対戦・ステージ・ガチャ・ミッション・コレクション・記録・設定へ1クリックで行けるよ。ロック中の項目はLv.が表示されるよ。遊び方は設定画面から見られるよ。赤いバッジは受け取れる報酬や無料ガチャの合図だよ。</p>');
  return html;
 }
@@ -8922,7 +8977,7 @@ var TOUR_STEPS = [
  { sel: '[data-tour="player"]', requireName: true, title: 'プレイヤー名を決めよう', text: 'あなたの名前だよ。対戦やランキングにもこの名前で出るから、好きな名前を入力して「この名前で決定」を押してね。名前を決めるまで先には進めないよ。', color: 'green' },
  { sel: '[data-tour="player"]', title: 'プレイヤーカード', text: 'あなたの名前・称号・レベルがここ。遊ぶと経験値がたまってレベルアップするよ。レベルが上がると新しいモードが解放されるよ（Lv.2でCPU対戦、Lv.3でガチャ・コレクション・ミッション、Lv.4でステージなど、Lv.5でオンライン・ローカル対戦）。', color: 'purple' },
  { sel: '[data-tour="currency"]', title: 'コインとジェム', text: 'ここをタップすると集め方ガイドが見られるよ。ガチャやコレクションで使う大事な通貨！', color: 'orange' },
- { sel: '[data-tour="missions"]', title: 'ミッション', text: '達成できそうなミッションが3つ出るよ。クリアしたら報酬を受け取ってね。', color: 'pink' },
+ { sel: '[data-tour="missions"]', title: 'ミッション', text: '今日のデイリーミッションが7つ出るよ。クリアしたら報酬を受け取ってね。', color: 'pink' },
  { sel: '[data-tour="play"]', title: '遊ぶのはここ！', text: 'ソロ、タイムアタック、ステージ、CPU対戦、オンライン対戦。好きなのを押すだけ！はじめはソロだけだけど、遊ぶほど解放されていくよ。', color: 'green' },
  { sel: '', title: 'アイテムの使い方と効果', html: itemsTourHTML(), text: 'プレイ中は画面下のアイテムボタンから、持っているアイテムを使えるよ。ボタンを押してから盤面やピースをタップするものと、押した瞬間に使えるものがあるよ。数が減ったらショップで買えるよ。', color: 'orange' },
  { sel: '[data-tour="gacha"]', title: 'ガチャとコレクション', text: 'スキンや背景、フォント、BGMが手に入るよ。毎日引けるガチャや無料ガチャもあるからチェックしてね。ガチャはLv.3で解放されるよ。', color: 'pink' },
@@ -9084,7 +9139,6 @@ document.addEventListener('click', function (ev) {
   case 'ranking-tab': setRankingMode(arg); break;
   case 'open-redeem': openRedeemModal(); break;
   case 'redeem-submit': submitRedeem(); break;
-  case 'open-review': openReviewModal((P.review && P.review.stars > 0 && !P.review.gemDone) ? 2 : 1); break;
   case 'review-star': submitReviewStars(Number(arg)); break;
   case 'review-submit': submitReviewReason(); break;
   case 'review-close': closeModal(); break;
@@ -9567,6 +9621,7 @@ window.addEventListener('resize', function () {
  _resizeTimer = setTimeout(function () {
   if (screen === 'play') { layoutPlay(); if (G && !drag) updateTrayUI(); }
   if (screen === 'home') fitHomeStats();
+  if (screen === 'home' || screen === 'stats') fitRankStats();
   var pb = document.getElementById('panicBtn');
   if (pb) applyPanicPos(pb);
  }, 120);
@@ -9608,8 +9663,8 @@ try {
 
 /* ---------------- レベルによる段階的機能解放 ---------------- */
 var FEATURE_LEVELS = {
- solo: 1, cpu: 2, gacha: 3, shop: 3, missions: 3,
- stages: 4, stage: 4, chaos: 4, time: 4, oneblock: 4, daily: 4, tournament: 4, stats: 4, settings: 4, help: 4,
+ solo: 1, stats: 1, settings: 1, cpu: 2, gacha: 3, shop: 3, missions: 3,
+ stages: 4, stage: 4, chaos: 4, time: 4, oneblock: 4, daily: 4, tournament: 4, help: 4,
  local: 5, online: 5
 };
 var FEATURE_NAMES = {
@@ -9621,7 +9676,7 @@ var FEATURE_NAMES = {
 var FEATURE_UNLOCKS_AT = {
  2: ['cpu'],
  3: ['gacha', 'shop', 'missions'],
- 4: ['stages', 'chaos', 'time', 'oneblock', 'daily', 'tournament', 'stats', 'settings', 'help'],
+ 4: ['stages', 'chaos', 'time', 'oneblock', 'daily', 'tournament', 'help'],
  5: ['local', 'online']
 };
 var NAV_FEATURE_KEYS = { home: '', versus: 'cpu', stages: 'stages', gacha: 'gacha', missions: 'missions', shop: 'shop', stats: 'stats', settings: 'settings' };
