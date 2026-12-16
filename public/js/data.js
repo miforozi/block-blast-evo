@@ -1016,8 +1016,8 @@
     }),
     banner({
       id: 'gacha_ur_kakutei', name: 'UR確定ガチャ', icon: 'crown_royal',
-      desc: '超・高額！コインとジェムの両方を使う特別ガチャ。10連でURが1枚以上確定するよ！',
-      availability: { type: 'always' }, costType: 'single', cost: { coin: 1500, gem: 15 }, guaranteedUR: 1,
+      desc: '超・高額！コインとジェムの両方を使う特別ガチャ。10連でURが3つ確定するよ！（1回はUR1つ確定）',
+      availability: { type: 'always' }, costType: 'single', cost: { coin: 1500, gem: 15 }, guaranteedUR: 3,
       rates: { N: 30, R: 40, SR: 20, SSR: 8, UR: 2 },
       pickup: pickup([['skin', 'skin_gacha_god'], ['skin', 'skin_cosmos'], ['skin', 'skin_crystal']])
     })

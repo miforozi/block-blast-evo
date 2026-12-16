@@ -413,6 +413,9 @@ const SHEET_TABLES = [
   "CREATE TABLE IF NOT EXISTS redeem_logs (id INTEGER PRIMARY KEY AUTOINCREMENT, code TEXT NOT NULL, player_id TEXT NOT NULL, used_at INTEGER NOT NULL)",
   "CREATE TABLE IF NOT EXISTS reviews (player_id TEXT PRIMARY KEY, name TEXT NOT NULL DEFAULT '', stars INTEGER NOT NULL DEFAULT 0, " +
     "reason TEXT NOT NULL DEFAULT '', coin_awarded INTEGER NOT NULL DEFAULT 0, gem_awarded INTEGER NOT NULL DEFAULT 0, updated_at INTEGER NOT NULL DEFAULT 0)",
+  "CREATE TABLE IF NOT EXISTS rank_rewards (player_id TEXT NOT NULL, date TEXT NOT NULL, category TEXT NOT NULL, " +
+    "rank INTEGER NOT NULL DEFAULT 0, reward TEXT NOT NULL DEFAULT '', claimed_at INTEGER NOT NULL DEFAULT 0, " +
+    "PRIMARY KEY (player_id, date, category))",
 ];
 let sheetTablesReady = false;
 async function ensureSheetTables(env) {
@@ -485,12 +488,12 @@ async function handleRankings(env, url) {
   const limit = clampInt(url.searchParams.get("limit"), 1, 50, 10);
   const today = jstDateStr();
   const totalRes = await env.DB.prepare(
-    "SELECT player_id, name, best_score, rating, level FROM rankings WHERE best_score > 0 ORDER BY best_score DESC, updated_at ASC LIMIT ?"
+    "SELECT player_id, name, best_score, rating, level FROM rankings WHERE best_score > 0 ORDER BY best_score DESC, updated_at ASC, player_id ASC LIMIT ?"
   )
     .bind(limit)
     .all();
   const dailyRes = await env.DB.prepare(
-    "SELECT player_id, name, best_score, rating, level, daily_best FROM rankings WHERE daily_date = ? AND daily_best > 0 ORDER BY daily_best DESC, updated_at ASC LIMIT ?"
+    "SELECT player_id, name, best_score, rating, level, daily_best FROM rankings WHERE daily_date = ? AND daily_best > 0 ORDER BY daily_best DESC, updated_at ASC, player_id ASC LIMIT ?"
   )
     .bind(today, limit)
     .all();
@@ -508,6 +511,115 @@ async function handleRankings(env, url) {
     total: (totalRes.results || []).map((r) => toRow(r, "total")),
     daily: (dailyRes.results || []).map((r) => toRow(r, "daily")),
   });
+}
+
+// ------------------------------------------------- ranking rewards
+// 順位報酬: 通算ランキングと今日のランキングを別枠で判定し、1日1回（JSTの日付）だけ受け取れる。
+//   1位: ジェム10 / 2位: ジェム5 / 3位: コイン1,000
+// 受取履歴は rank_rewards テーブル（player_id, date, category が主キー）で二重受取を防ぐ。
+
+function rankRewardForRank(rank) {
+  if (rank === 1) return { gem: 10 };
+  if (rank === 2) return { gem: 5 };
+  if (rank === 3) return { coin: 1000 };
+  return null;
+}
+
+async function computeRankRewardInfo(env, playerId) {
+  await ensureSheetTables(env);
+  const today = jstDateStr();
+  const res = await env.DB.prepare(
+    "SELECT player_id, best_score, daily_date, daily_best, updated_at FROM rankings"
+  ).all();
+  const rows = res.results || [];
+  const cmp = (scoreKey) => (a, b) => {
+    const d = (Number(b[scoreKey]) || 0) - (Number(a[scoreKey]) || 0);
+    if (d) return d;
+    const dt = (Number(a.updated_at) || 0) - (Number(b.updated_at) || 0);
+    if (dt) return dt;
+    const ap = String(a.player_id), bp = String(b.player_id);
+    return ap < bp ? -1 : ap > bp ? 1 : 0;
+  };
+  const totalList = rows.filter((r) => (Number(r.best_score) || 0) > 0).sort(cmp("best_score"));
+  const dailyList = rows
+    .filter((r) => String(r.daily_date || "") === today && (Number(r.daily_best) || 0) > 0)
+    .sort(cmp("daily_best"));
+  const totalIdx = totalList.findIndex((r) => r.player_id === playerId);
+  const dailyIdx = dailyList.findIndex((r) => r.player_id === playerId);
+  const claimRes = await env.DB.prepare(
+    "SELECT category FROM rank_rewards WHERE player_id = ? AND date = ?"
+  )
+    .bind(playerId, today)
+    .all();
+  const claimed = {};
+  for (const c of claimRes.results || []) claimed[c.category] = true;
+  const make = (category, idx) => {
+    const rank = idx >= 0 ? idx + 1 : 0;
+    const reward = rankRewardForRank(rank);
+    return {
+      category,
+      rank,
+      reward: reward || null,
+      eligible: !!reward,
+      claimed: !!claimed[category],
+      claimable: !!reward && !claimed[category],
+    };
+  };
+  return { date: today, total: make("total", totalIdx), daily: make("daily", dailyIdx) };
+}
+
+async function handleRankRewardStatus(env, url) {
+  const playerId = url.searchParams.get("playerId");
+  if (!validPlayerId(playerId)) return errorResponse(400, "playerIdが不正です");
+  const info = await computeRankRewardInfo(env, playerId);
+  return jsonResponse({ ok: true, date: info.date, total: info.total, daily: info.daily });
+}
+
+async function handleRankRewardClaim(env, request) {
+  const body = await readJsonBody(request);
+  const playerId = requirePlayerId(body);
+  const now = Date.now();
+  const today = jstDateStr(now);
+  const info = await computeRankRewardInfo(env, playerId);
+  const granted = [];
+  for (const cat of ["total", "daily"]) {
+    const it = info[cat];
+    if (!it || !it.claimable) continue;
+    // 主キー (player_id, date, category) の INSERT OR IGNORE で同時リクエストでも一度だけ付与
+    const ins = await env.DB.prepare(
+      "INSERT OR IGNORE INTO rank_rewards (player_id, date, category, rank, reward, claimed_at) VALUES (?, ?, ?, ?, ?, ?)"
+    )
+      .bind(playerId, today, cat, it.rank, JSON.stringify(it.reward), now)
+      .run();
+    if (changesOf(ins) < 1) continue;
+    granted.push({ category: cat, rank: it.rank, reward: it.reward });
+  }
+  if (granted.length) {
+    let addGem = 0, addCoin = 0;
+    for (const g of granted) {
+      addGem += Number(g.reward.gem) || 0;
+      addCoin += Number(g.reward.coin) || 0;
+    }
+    // サーバー側の保存プロフィールにも加算しておく（クライアントが閉じても消えないように）
+    try {
+      const row = await getProfileRow(env, playerId);
+      if (row) {
+        const prof = JSON.parse(row.data);
+        if (isPlainObject(prof)) {
+          prof.gems = Math.max(0, Math.floor(Number(prof.gems) || 0)) + addGem;
+          prof.coins = Math.max(0, Math.floor(Number(prof.coins) || 0)) + addCoin;
+          prof.updatedAt = now;
+          await env.DB.prepare("UPDATE profiles SET data = ?, updated_at = ? WHERE player_id = ?")
+            .bind(JSON.stringify(prof), now, playerId)
+            .run();
+        }
+      }
+    } catch {
+      /* 受取記録は残っているので、クライアント側の save() で反映される */
+    }
+  }
+  const after = await computeRankRewardInfo(env, playerId);
+  return jsonResponse({ ok: true, date: after.date, granted, total: after.total, daily: after.daily });
 }
 
 // 引換コードの報酬文字列を配列へ（JSON配列 / {"coin":100} / "coin:100;gem:5;skin:skin_gold;item:item_revive_feather:2"）
@@ -1249,6 +1361,11 @@ async function handleApi(request, env, url) {
   }
   if (path === "/api/rankings") {
     if (method === "GET") return handleRankings(env, url);
+    return errorResponse(405, "メソッドが許可されていません");
+  }
+  if (path === "/api/rank-reward") {
+    if (method === "GET") return handleRankRewardStatus(env, url);
+    if (method === "POST") return handleRankRewardClaim(env, request);
     return errorResponse(405, "メソッドが許可されていません");
   }
   const postRoutes = {

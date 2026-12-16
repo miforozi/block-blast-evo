@@ -341,6 +341,7 @@ var SFX_CATEGORY = {
  comboUp: 'game', countTick: 'game', expGauge: 'game',
  reviveAsk: 'ui', vsStart: 'game', vsClash: 'game', winJingle: 'game', loseSting: 'game',
  chaosOpen: 'gacha', chaosHit: 'gacha', chaosSting: 'gacha', chaosBurst: 'gacha',
+ urKakuteiCharge: 'gacha', urKakuteiBurst: 'gacha', urKakuteiReveal: 'gacha', urKakuteiFinale: 'gacha',
  rouletteTick: 'ui', rouletteLand: 'ui',
  uiSwoosh: 'ui', claim: 'ui', claimAll: 'ui', panicSave: 'ui', panicResume: 'ui',
  rematchEnd: 'ui', coinGain: 'ui', recordNew: 'game'
@@ -2357,6 +2358,60 @@ function normalizePiece(p) {
  var h = Math.max.apply(null, cells.map(function (c) { return c[1]; })) + 1;
  return { shape: shape, shapeId: shape.id, cells: cells, color: colorVal, w: w, h: h };
 }
+/* ================= スコア連動の配牌難易度 =================
+   スコアが上がるほど「ランダムなブロック」の割合を増やし、1,000,000 で完全ランダム（100%）にする。
+   0〜20,000 は従来どおり（スマート配牌＋約3回に1回の計画外ブロック）。
+   2万から動き出し、5万・10万・20万・35万・50万・75万・100万の刻みで、間も線形補間して滑らかに上げる。 */
+var TRAY_RANDOM_MAX = 1000000;
+var TRAY_RANDOM_CURVE = [
+ [0, 0], [20000, 0], [50000, 0.10], [100000, 0.20], [200000, 0.35],
+ [350000, 0.52], [500000, 0.68], [750000, 0.88], [1000000, 1]
+];
+function trayRandomRate(score) {
+ var s = Number(score) || 0;
+ if (s <= 0) return 0;
+ if (s >= TRAY_RANDOM_MAX) return 1;
+ for (var i = 1; i < TRAY_RANDOM_CURVE.length; i++) {
+  var a = TRAY_RANDOM_CURVE[i - 1], b = TRAY_RANDOM_CURVE[i];
+  if (s <= b[0]) {
+   var t = (s - a[0]) / (b[0] - a[0]);
+   return Math.round((a[1] + (b[1] - a[1]) * t) * 10000) / 10000;
+  }
+ }
+ return 1;
+}
+function trayOffPlanRate(rate) {
+ /* 従来の 1/3 からスタートし、ランダム率に応じて最大 1 まで計画外ブロックを増やす */
+ var r = clamp(Number(rate) || 0, 0, 1);
+ return Math.min(1, (1 / 3) + r * (2 / 3));
+}
+function trayDifficultyOpts(score) {
+ var rate = trayRandomRate(score);
+ return { randomRate: rate, offPlanRate: trayOffPlanRate(rate) };
+}
+/* 難易度の節目（このスコアに到達した瞬間にトーストで知らせる） */
+var TRAY_DIFF_STEPS = [
+ [20000, 'ここから配牌にランダムなブロックが混ざりはじめるよ！'],
+ [50000, '配牌が少しずつランダムに（ランダム率 10%）'],
+ [100000, '配牌がランダムに（ランダム率 20%）'],
+ [200000, '配牌がランダムに（ランダム率 35%）'],
+ [350000, '配牌がランダムに（ランダム率 52%）'],
+ [500000, '配牌がかなりランダムに（ランダム率 68%）'],
+ [750000, '配牌がかなりランダムに（ランダム率 88%）'],
+ [1000000, 'ついに完全ランダム配牌！スマート補正なしの運だめし！']
+];
+function notifyTrayDifficulty(before, after) {
+ var b = Number(before) || 0, a = Number(after) || 0;
+ if (a <= b) return;
+ for (var i = 0; i < TRAY_DIFF_STEPS.length; i++) {
+  var th = TRAY_DIFF_STEPS[i][0];
+  if (b < th && a >= th) {
+   toast('スコア ' + fmt(th) + ' 突破！' + TRAY_DIFF_STEPS[i][1], 2600);
+   audioCall('recordNew');
+   break;
+  }
+ }
+}
 function dealTray(board, side) {
  /* ワンブロックモード: ルーレットで決まった形だけを配る */
  if (typeof G !== 'undefined' && G && G.oneShape && side && side === G.me && G.mode === 'oneblock') {
@@ -2364,9 +2419,15 @@ function dealTray(board, side) {
  }
  /* side.randomTurnsLeft >0 の間は探索なしの完全ランダム配布。1回配るごとに減らす。 */
  var forceRandom = !!(side && side.randomTurnsLeft > 0);
+ var scoreNow = (side && typeof side.score === 'number') ? side.score : 0;
+ var diff = trayDifficultyOpts(scoreNow);
  var pieces = null;
  if (typeof E.dealTray === 'function') {
-  try { pieces = E.dealTray(board.slice(), Math.random, { forceRandom: forceRandom }); } catch (e) { pieces = null; }
+  try {
+   pieces = E.dealTray(board.slice(), Math.random, forceRandom
+    ? { forceRandom: true }
+    : { randomRate: diff.randomRate, offPlanRate: diff.offPlanRate });
+  } catch (e) { pieces = null; }
  }
  if (forceRandom) side.randomTurnsLeft -= 1;
  var out = arr(pieces).map(normalizePiece).filter(Boolean);
@@ -3700,6 +3761,7 @@ function renderPlayScreen() {
    '<div class="hp-main"><div id="oppCardBox" class="opp-card-box"></div><div id="hpRows"></div><div class="panel-meta" id="panelMeta"></div></div></div>';
  }
  html += '<div class="status-line" id="statusLine"></div>'+
+  '<div class="diff-line" id="diffLine"></div>'+
   (G.mode === 'online'? '<div class="idle-warn hidden" id="idleWarn"></div>': '') +
   '<div class="combo-bar"><i id="comboBarFill"></i></div>';
  html += '<div id="targetBanner"></div>';
@@ -3959,6 +4021,15 @@ function updateHudUI() {
  if (fill) {
   var w = side.combo >0 ? Math.min(100, side.combo * 12) * ((side.grace + 1) / (graceMax + 1)) : 0;
   fill.style.width = clamp(w, 0, 100) + '%';
+ }
+ var diffEl = $('#diffLine');
+ if (diffEl) {
+  var diffRate = trayRandomRate(side.score);
+  var diffPct = Math.round(diffRate * 100);
+  diffEl.innerHTML = diffPct >= 100
+   ? ico('dice', 14) + '配牌難易度：<b>完全ランダム</b>（スマート補正なし）'
+   : ico('dice', 14) + '配牌ランダム率 <b>' + diffPct + '%</b>';
+  diffEl.classList.toggle('max', diffPct >= 100);
  }
  var banner = $('#turnBanner');
  if (banner && G.mode === 'local') {
@@ -4743,6 +4814,7 @@ function doPlace(idx, gx, gy) {
  if (!isFinite(points)) points = 0;
  G.scoreBoost = 1;
  side.score += points;
+ if (side.score > scoreBefore && (side === G.me || G.mode === 'local')) notifyTrayDifficulty(scoreBefore, side.score);
  G._scoreAnim = { from: scoreBefore, to: side.score, points: points };
  track('totalScore', points);
  track('maxScore', side.score, true);
@@ -6867,7 +6939,12 @@ function chanceFromRates(item, b, rates) {
 function itemChancePerPull(item, b) {
  var rates = bannerRates(b);
  var pNormal = chanceFromRates(item, b, rates);
- if (b.costType !== 'ten') return pNormal;
+ if (b.costType !== 'ten') {
+  /* 1回タイプでも UR確定枠（guaranteedUR）があれば、その枠は必ず UR から出る */
+  var singleForced = Math.min(1, Number(b.guaranteedUR || 0));
+  if (singleForced > 0) return singleForced * chanceFromRates(item, b, { N: 0, R: 0, SR: 0, SSR: 0, UR: 100 }) + (1 - singleForced) * pNormal;
+  return pNormal;
+ }
  var g = b.guaranteedSlotRates || D.GUARANTEED_SLOT_RATES || { N: 0, R: 0, SR: 90, SSR: 9, UR: 1 };
  var pLast = chanceFromRates(item, b, g);
  var forced = Math.min(10, Number(b.guaranteedUR || 0));
@@ -7165,7 +7242,7 @@ function gachaFooterNote(kind) {
   standard: 'いつでも引ける基本ガチャ。10連は9回分の価格で、R以上1個確定だよ。',
   high: 'ジェムで引く高レア特化ガチャ。SR・SSR・URが出やすいよ。',
   level: 'レベルが上がるほどSSR・UR率が上がるよ。今のレートと次の目標レートを見比べてね。',
-  urKakutei: '超・高額！コインとジェムの両方を使うUR確定ガチャ。10連でURが1枚以上確定だよ。',
+  urKakutei: '超・高額！コインとジェムの両方を使うUR確定ガチャ。10連でURが3つ確定するよ！（1回はUR1つ確定）',
   daily: '1日1回だけの10連ガチャ。URは出ないけど、SSRはごくたまに出るよ。明日また引けるよ。',
   weekly: '週1回だけの10連ガチャ。月曜日にリセットされるよ。',
   weekend: '土日だけ開催する限定10連ガチャ。週末に見逃さないでね。',
@@ -7209,7 +7286,7 @@ function renderGacha() {
  else if (kind === 'weekly') kicker = '週1回・10連のみ';
  else if (kind === 'level') kicker = 'Lv'+ P.level + '専用レート';
  else if (kind === 'ur3') kicker = '10連でUR3つ確定！';
- else if (kind === 'urKakutei') kicker = '10連でUR1枚以上確定！コイン＋ジェム消費';
+ else if (kind === 'urKakutei') kicker = '10連でUR3つ確定！コイン＋ジェム消費';
  else if (kind === 'seasonal') kicker = b.kicker || (SEASON_LABELS[activeSeason()] + 'の季節限定ピックアップ開催中');
  else if (kind === 'missionDaily') kicker = 'デイリーミッション全クリア報酬・無料10連';
  else if (kind === 'missionWeekly') kicker = 'ウィークリーミッション全クリア報酬・無料10連';
@@ -7257,13 +7334,16 @@ function renderGacha() {
    '<span class="gp-title">10連ガチャ！</span><span class="gp-cost">'+ costHTML(cost10) + '・R以上1個確定</span></button></div>' +
    gachaOptionsHTML(true, kind) + '</div>';
  } else {
+  var tenNote = (kind === 'urKakutei' || kind === 'ur3') ? 'UR3つ確定！' : 'R以上1個確定';
+  var singleNote = (kind === 'urKakutei') ? 'UR確定' : '';
   html += '<div class="gacha-actions">'+
    '<button class="gacha-pull-btn single" data-act="gacha-pull" data-arg="1">'+
-   '<span class="gp-title">1回ガチャ</span><span class="gp-cost">'+ costHTML(cost1) + '</span></button>'+
-   '<button class="gacha-pull-btn ten" data-act="gacha-pull" data-arg="10">'+
+   '<span class="gp-title">1回ガチャ</span><span class="gp-cost">'+ costHTML(cost1) + '</span>'+
+   (singleNote ? '<span class="gp-cost ur-note">'+ singleNote + '</span>' : '') + '</button>'+
+   '<button class="gacha-pull-btn ten' + (kind === 'urKakutei' ? ' ur-kakutei-btn' : '') + '" data-act="gacha-pull" data-arg="10">'+
    tenSparkleHTML() +
    '<span class="gp-title">10連ガチャ！</span><span class="gp-cost">'+ costHTML(cost10) + '</span>'+
-   '<span class="gp-cost">R以上1個確定</span></button></div>' +
+   '<span class="gp-cost ur-note">'+ tenNote + '</span></button></div>' +
    gachaOptionsHTML(true, kind) + '</div>';
  }
  html += '<p class="gacha-note">'+ esc(gachaFooterNote(kind)) + '</p>';
@@ -7282,7 +7362,7 @@ function renderGacha() {
   if (e.kind === 'high') badge = '高レア率';
   else if (e.kind === 'level') badge = 'Lv'+ P.level;
   else if (e.kind === 'ur3') badge = 'UR3確定！';
-  else if (e.kind === 'urKakutei') badge = 'UR確定！';
+  else if (e.kind === 'urKakutei') badge = 'UR3つ確定！';
   else if (e.kind === 'daily') badge = '1日1回';
   else if (e.kind === 'weekly') badge = '週1回';
   else if (e.kind === 'weekend') badge = '土日限定';
@@ -7411,9 +7491,10 @@ function pullGacha(count) {
   /* 演出スキップ: 結果だけすぐ見せる */
   setTimeout(function () { showGachaResults(b, count, resultInfos, newEquips); }, 60);
  } else {
+  var perfOpts = (kind === 'urKakutei') ? { urKakutei: true } : null;
   gachaPerformance(resultInfos, function () {
    showGachaResults(b, count, resultInfos, newEquips);
-  });
+  }, 0, perfOpts);
  }
 }
 /* 10連を「コインがなくなるまで」自動で回す */
@@ -7560,17 +7641,76 @@ function chaosShardHTML(n) {
  }
  return out;
 }
-function chaosDropPerformance(results, onDone, holdAtMs) {
+/* ==================================================================
+   UR確定ガチャ専用の超ド派手演出（UR3つ確定）
+   カオスドロップのチャージをベースに、解放後は
+   虹色オーロラ・光の柱・衝撃波・雷・画面シェイク・金/虹パーティクル大爆発・
+   URカードの連続リビールを畳みかける。絵文字なし・SVGとCSSとWebAudioのみ。
+   ================================================================== */
+function urKakuteiEmbersHTML(n) {
+ var rnd = mulberry(0x0b51de);
+ var cols = ['#ffd83d', '#ff8a3d', '#ff5f6d', '#ff7ad9', '#7a5cff', '#3ad7ff', '#7be495'];
+ var out = '';
+ for (var i = 0; i < n; i++) {
+  out += '<i style="--x:' + Math.round(rnd() * 100) + '%;--d:' + (rnd() * 1.6).toFixed(2) + 's;--s:' + (0.6 + rnd() * 1.1).toFixed(2) + ';--c:' + cols[i % cols.length] + '"></i>';
+ }
+ return out;
+}
+function urKakuteiExtraHTML() {
+ var rays = '';
+ for (var i = 0; i < 12; i++) rays += '<i style="--i:' + i + '"></i>';
+ return '<div class="urk-extra" aria-hidden="true">' +
+  '<div class="urk-aurora"></div>' +
+  '<div class="urk-rainbow-ring r1"></div><div class="urk-rainbow-ring r2"></div><div class="urk-rainbow-ring r3"></div>' +
+  '<div class="urk-pillars">' + rays + '</div>' +
+  '<div class="urk-embers">' + urKakuteiEmbersHTML(30) + '</div>' +
+  '<div class="urk-lightning">' + chaosBoltHTML() + '</div>' +
+ '</div>';
+}
+function urKakuteiCardHTML(r, idx) {
+ var rar = rarityOf(r.item);
+ var stars = '';
+ for (var i = 0; i < 5; i++) stars += ico('star', 18);
+ var catLabel = r.cat === 'item' ? 'アイテム' : (CAT_BY_KEY[r.cat] ? CAT_BY_KEY[r.cat].label : '');
+ return '<div class="urk-card" data-i="' + idx + '" style="background:' + RARITY_GRAD[rar] + ';--k:' + idx + '">' +
+  '<span class="urk-card-shock" aria-hidden="true"></span>' +
+  '<span class="urk-card-sheen" aria-hidden="true"></span>' +
+  '<span class="urk-card-tag">UR確定</span>' +
+  '<div class="urk-card-ico">' + previewIconOnly(r.cat, r.item) + '</div>' +
+  '<div class="urk-card-stars">' + stars + '</div>' +
+  '<div class="urk-card-name">' + esc(r.item.name) + '</div>' +
+  '<div class="urk-card-cat">' + esc(catLabel) + '</div>' +
+  '</div>';
+}
+function urKakuteiRevealHTML(urList) {
+ var show = urList.slice(0, 5);
+ var cards = show.map(function (r, i) { return urKakuteiCardHTML(r, i); }).join('');
+ return '<div class="urk-finale" aria-hidden="true">' +
+  '<div class="urk-finale-bg"></div>' +
+  '<div class="urk-finale-rays">' + (function () { var s = ''; for (var i = 0; i < 24; i++) s += '<i style="--i:' + i + '"></i>'; return s; })() + '</div>' +
+  '<div class="urk-finale-rings"><i></i><i></i><i></i><i></i></div>' +
+  '<div class="urk-finale-bolts">' + chaosBoltHTML() + '</div>' +
+  '<div class="urk-finale-sparks">' + chaosShardHTML(56) + '</div>' +
+  '<div class="urk-title"><span class="urk-title-main">' + (show.length >= 2 ? ('UR ' + show.length + '連 降臨！') : 'UR 降臨！') + '</span><span class="urk-title-sub">確定演出・全力開放</span></div>' +
+  '<div class="urk-cards count-' + show.length + '">' + cards + '</div>' +
+  '<div class="urk-banner">' + ico('crown_royal', 26) + '<span>UR確定ガチャ・UR3つ確定</span></div>' +
+  '</div>';
+}
+function chaosDropPerformance(results, onDone, holdAtMs, opts) {
+ opts = opts || {};
  var order = { N: 0, R: 1, SR: 2, SSR: 3, UR: 4 };
  var best = 'N';
  results.forEach(function (r) { if (r && order[rarityOf(r.item)] > order[best]) best = rarityOf(r.item); });
+ var urList = [];
+ if (opts.urKakutei) results.forEach(function (r) { if (r && rarityOf(r.item) === 'UR') urList.push(r); });
+ var urKakutei = !!(opts.urKakutei && urList.length);
  var pal = CHAOS_PAL[best] || CHAOS_PAL.N;
  var isHigh = (best === 'SSR' || best === 'UR');
  /* 連打の必要回数（高レアは偽のヒビ割れ→昇格の2段構え） */
  var taps = isHigh ? 16 : best === 'SR' ? 14 : 12;
  var crackAt = Math.max(0.55, (taps - 4) / taps);
  var root = document.createElement('div');
- root.className = 'chaos-fx';
+ root.className = 'chaos-fx' + (urKakutei ? ' ur-kakutei-fx' : '');
  root.style.setProperty('--cd-1', pal[0]);
  root.style.setProperty('--cd-2', pal[1]);
  root.style.setProperty('--cd-3', pal[2]);
@@ -7584,9 +7724,10 @@ function chaosDropPerformance(results, onDone, holdAtMs) {
   '<div class="cd-prisms" aria-hidden="true">' +
    '<i class="p1"></i><i class="p2"></i><i class="p3"></i><i class="p4"></i><i class="p5"></i><i class="p6"></i></div>' +
   '<div class="cd-stars" aria-hidden="true">' + chaosShardHTML(Math.max(12, Math.round(30 * Math.max(0.6, effectScale())))) + '</div>' +
+  (urKakutei ? urKakuteiExtraHTML() : '') +
   '<div class="cd-dropwrap"><div class="cd-drop">' + chaosDropSVG() + '</div><div class="cd-halo" aria-hidden="true"></div></div>' +
   '<div class="cd-panel">' +
-   '<div class="cd-rank"><span class="cd-rank-chip">?</span><b>カオスドロップ</b></div>' +
+   '<div class="cd-rank"><span class="cd-rank-chip">?</span><b>' + (urKakutei ? 'UR確定チャージ' : 'カオスドロップ') + '</b></div>' +
    '<div class="cd-powerbar"><i></i></div>' +
    '<div class="cd-hint">画面を連打してパワーをためよう</div>' +
    '<div class="cd-count"></div>' +
@@ -7596,12 +7737,15 @@ function chaosDropPerformance(results, onDone, holdAtMs) {
   '<button class="cd-skip" type="button">スキップ</button>';
  document.body.appendChild(root);
  audioCall('chaosOpen', best);
+ if (urKakutei) audioCall('urKakuteiCharge', 5600);
  audioCall('rainbowCharge', isHigh ? 4600 : 3400);
 
  var power = 0;
  var lastStage = -1;
  var finished = false;
  var bursted = false;
+ var urKakuteiStarted = false;
+ var urkTimers = [];
  var idleTimer = null;
  var promptTimer = null;
  var powerBar = $('.cd-powerbar i', root);
@@ -7664,13 +7808,69 @@ function chaosDropPerformance(results, onDone, holdAtMs) {
    audioCall('rainbowFanfare', isHigh ? 5 : best === 'SR' ? 4 : 3);
   }, 260);
   setTimeout(function () { flashScreen(); }, 620);
+  if (urKakutei) { startUrKakuteiFinale(); return; }
   setTimeout(finish, 900);
+ }
+ /* UR確定ガチャ専用: バースト後にURカードを3枚連続リビール→大団円 */
+ function startUrKakuteiFinale() {
+  if (urKakuteiStarted) return;
+  urKakuteiStarted = true;
+  audioCall('urKakuteiBurst');
+  root.classList.add('urk-finale-on');
+  var finale = document.createElement('div');
+  finale.className = 'urk-finale-wrap';
+  finale.innerHTML = urKakuteiRevealHTML(urList);
+  root.appendChild(finale);
+  vibrate([0, 60, 40, 40, 120, 40, 160]);
+  root.classList.add('urk-shake');
+  urkTimers.push(setTimeout(function () { root.classList.remove('urk-shake'); }, 1400));
+  var cards = (root.querySelectorAll && root.querySelectorAll('.urk-card')) ? root.querySelectorAll('.urk-card') : [];
+  var cardCount = cards.length || urList.length;
+  var next = 0;
+  function revealOne() {
+   if (finished) return;
+   if (next >= cardCount) return;
+   var idx = next;
+   var card = cards[idx];
+   if (card && card.classList) card.classList.add('show');
+   audioCall('urKakuteiReveal', idx);
+   vibrate(idx === cardCount - 1 ? [40, 30, 120] : [30, 20, 60]);
+   confetti(idx === cardCount - 1 ? 160 : 90);
+   flashScreen();
+   root.classList.remove('urk-shake');
+   void root.offsetWidth;
+   root.classList.add('urk-shake');
+   next++;
+   if (next < cardCount) {
+    urkTimers.push(setTimeout(function () { root.classList.remove('urk-shake'); }, 500));
+    urkTimers.push(setTimeout(revealOne, 820));
+   } else {
+    urkTimers.push(setTimeout(function () {
+     if (finished) return;
+     root.classList.add('urk-all-revealed');
+     audioCall('urKakuteiFinale');
+     confetti(180);
+     urkTimers.push(setTimeout(function () { confetti(140); flashScreen(); }, 280));
+     flashScreen();
+     vibrate([60, 40, 140, 40, 220]);
+    }, 520));
+    urkTimers.push(setTimeout(function () { finish(); }, 2400));
+   }
+  }
+  urkTimers.push(setTimeout(revealOne, 620));
+  /* カード表示中に画面をタップすると次のカードへ早送り（スキップボタンは別に残る） */
+  root._urkAdvance = function () { if (!finished && next < cardCount) revealOne(); };
+  onCleanup(function () {
+   urkTimers.forEach(function (t) { clearTimeout(t); });
+   if (finale && finale.remove) finale.remove();
+  });
  }
  function finish() {
   if (finished) return;
   finished = true;
   if (idleTimer) clearInterval(idleTimer);
   if (promptTimer) clearInterval(promptTimer);
+  urkTimers.forEach(function (t) { clearTimeout(t); });
   document.removeEventListener('keydown', onKey);
   root.classList.add('out');
   setTimeout(function () { if (root.remove) root.remove(); }, 260);
@@ -7682,6 +7882,7 @@ function chaosDropPerformance(results, onDone, holdAtMs) {
  root.addEventListener('pointerdown', function (ev) {
   if (ev.target && ev.target.closest && ev.target.closest('.cd-skip')) return;
   ev.preventDefault();
+  if (bursted) { if (root._urkAdvance) root._urkAdvance(); return; }
   charge(1);
  });
  var skipBtn = $('.cd-skip', root);
@@ -7700,8 +7901,8 @@ function chaosDropPerformance(results, onDone, holdAtMs) {
  }
  onCleanup(function () { if (root.remove) root.remove(); finished = true; if (promptTimer) clearInterval(promptTimer); });
 }
-function gachaPerformance(results, onDone, holdAtMs) {
- chaosDropPerformance(results, onDone, holdAtMs);
+function gachaPerformance(results, onDone, holdAtMs, opts) {
+ chaosDropPerformance(results, onDone, holdAtMs, opts);
 }
 
 var pendingEquipAsks = [];
@@ -9260,6 +9461,7 @@ document.addEventListener('click', function (ev) {
   case 'currency-guide': openCurrencyGuide(); break;
   case 'locked-feature': showFeatureLock(arg); break;
   case 'ranking-tab': setRankingMode(arg); break;
+  case 'rank-reward-claim': claimRankReward(); break;
   case 'open-redeem': openRedeemModal(); break;
   case 'redeem-submit': submitRedeem(); break;
   case 'review-star': submitReviewStars(Number(arg)); break;
@@ -9895,6 +10097,120 @@ function showFeatureLock(arg) {
 
 /* ---------------- ランキング（上位10位・通算／今日） ---------------- */
 var rankingState = { total: [], daily: [], mode: 'total', fetchedAt: 0, loading: false, error: '' };
+/* 順位報酬: 通算・今日のランキングそれぞれで1日1回もらえる（1位ジェム10 / 2位ジェム5 / 3位コイン1000） */
+var rankRewardState = { total: null, daily: null, date: '', loading: false, fetchedAt: 0, error: '', claiming: false };
+var RANK_REWARD_RULES = [
+ { rank: 1, kind: 'gem', amount: 10, label: 'ジェム10' },
+ { rank: 2, kind: 'gem', amount: 5, label: 'ジェム5' },
+ { rank: 3, kind: 'coin', amount: 1000, label: 'コイン1,000' }
+];
+function rankRewardLabel(reward) {
+ if (!reward) return '';
+ if (reward.gem) return 'ジェム' + fmt(reward.gem);
+ if (reward.coin) return 'コイン' + fmt(reward.coin);
+ return '';
+}
+function rankRewardCatInfo(cat) { return rankRewardState[cat] || null; }
+function rankRewardCatText(cat) {
+ var info = rankRewardCatInfo(cat);
+ var name = cat === 'daily' ? '今日' : '通算';
+ if (!info) return name + '：--';
+ if (info.claimed) return name + '：受取済み' + (info.rank ? '（' + info.rank + '位）' : '');
+ if (info.eligible) return name + '：' + info.rank + '位 → ' + rankRewardLabel(info.reward);
+ if (info.rank > 0) return name + '：' + info.rank + '位（3位以内で報酬）';
+ return name + '：圏外';
+}
+function rankRewardClaimableList() {
+ var out = [];
+ ['total', 'daily'].forEach(function (cat) {
+  var info = rankRewardCatInfo(cat);
+  if (info && info.eligible && !info.claimed) out.push(info);
+ });
+ return out;
+}
+function rankRewardPanelHTML() {
+ var rules = RANK_REWARD_RULES.map(function (r) {
+  return '<span class="rk-rw-rule"><b class="rk-rw-n' + r.rank + '">' + r.rank + '位</b>' + (r.kind === 'gem' ? gemIco(13) : coinIco(13)) + '<span>' + r.label + '</span></span>';
+ }).join('');
+ var claimable = rankRewardClaimableList();
+ var parts = claimable.map(function (c) { return rankRewardLabel(c.reward); });
+ var btnLabel = claimable.length ? ('報酬を受け取る（' + parts.join('＋') + '）') : '報酬を受け取る';
+ var loaded = !!(rankRewardState.total || rankRewardState.daily);
+ var note = '';
+ if (!loaded) note = rankRewardState.error ? '順位報酬の情報を読み込めなかったよ' : '順位報酬を確認中…';
+ var totalInfo = rankRewardCatInfo('total'), dailyInfo = rankRewardCatInfo('daily');
+ return '<div class="rk-reward">' +
+  '<div class="rk-rw-head">' + ico('medal', 15) + '<span>順位報酬</span><small>1日1回・通算と今日の両方でもらえる</small></div>' +
+  '<div class="rk-rw-rules">' + rules + '</div>' +
+  '<div class="rk-rw-status"><span class="rk-rw-cat total' + (totalInfo && totalInfo.eligible && !totalInfo.claimed ? ' ok' : '') + '">' + esc(rankRewardCatText('total')) + '</span>' +
+   '<span class="rk-rw-cat daily' + (dailyInfo && dailyInfo.eligible && !dailyInfo.claimed ? ' ok' : '') + '">' + esc(rankRewardCatText('daily')) + '</span></div>' +
+  (note ? '<div class="rk-rw-note">' + esc(note) + '</div>' : '') +
+  '<button class="btn small rk-rw-btn' + (claimable.length ? ' green' : '') + '" data-act="rank-reward-claim"' + (claimable.length && !rankRewardState.claiming ? '' : ' disabled') + '>' +
+   ico('gift', 15) + esc(rankRewardState.claiming ? '受け取り中…' : btnLabel) + '</button>' +
+  '</div>';
+}
+function refreshRankReward(force) {
+ if (!playerId || rankRewardState.loading) return;
+ if (!force && rankRewardState.fetchedAt && Date.now() - rankRewardState.fetchedAt < 15000) return;
+ rankRewardState.loading = true;
+ api('/api/rank-reward?playerId=' + encodeURIComponent(playerId)).then(function (res) {
+  rankRewardState.total = res.total || null;
+  rankRewardState.daily = res.daily || null;
+  rankRewardState.date = res.date || '';
+  rankRewardState.error = '';
+  rankRewardState.fetchedAt = Date.now();
+  rankRewardState.loading = false;
+  paintRanking();
+ }).catch(function () {
+  rankRewardState.loading = false;
+  rankRewardState.fetchedAt = Date.now();
+  rankRewardState.error = 'offline';
+  paintRanking();
+ });
+}
+function claimRankReward() {
+ if (rankRewardState.claiming) return;
+ var claimable = rankRewardClaimableList();
+ if (!claimable.length) { toast('いま受け取れる順位報酬はないよ'); audioCall('error'); return; }
+ rankRewardState.claiming = true;
+ paintRanking();
+ api('/api/rank-reward', { playerId: playerId }).then(function (res) {
+  rankRewardState.claiming = false;
+  var granted = arr(res.granted);
+  var gem = 0, coin = 0, lines = [];
+  granted.forEach(function (g) {
+   var rw = g.reward || {};
+   gem += Number(rw.gem) || 0;
+   coin += Number(rw.coin) || 0;
+   lines.push('<div class="rr-item"><span class="rr-ico">' + ico(rw.gem ? 'gem' : 'coin', 30) + '</span><b>' +
+    (g.category === 'daily' ? '今日のランキング ' : '今までのランキング ') + g.rank + '位　' + esc(rankRewardLabel(rw)) + '</b></div>');
+  });
+  if (gem) { P.gems += gem; track('gemsEarned', gem); }
+  if (coin) { P.coins += coin; track('coinsEarned', coin); }
+  if (granted.length) save();
+  if (res.total !== undefined) rankRewardState.total = res.total || null;
+  if (res.daily !== undefined) rankRewardState.daily = res.daily || null;
+  if (res.date) rankRewardState.date = res.date;
+  rankRewardState.fetchedAt = Date.now();
+  paintRanking();
+  refreshRankings(true);
+  if (granted.length) {
+   confetti(120); flashScreen(); audioCall('claimAll'); vibrate([30, 20, 60]);
+   openModal('<h2>' + ico('medal', 26) + '順位報酬を受け取ったよ！</h2>' +
+    '<div class="rr-list">' + lines.join('') + '</div>' +
+    '<p class="center muted" style="font-weight:800">通算と今日は別枠だから、両方で上位なら両方もらえるよ。また明日も1位を目指そう！</p>' +
+    '<div class="actions"><button class="btn big green" data-act="modal-close">やった！</button></div>', { sticky: true });
+  } else {
+   toast('いま受け取れる報酬はなかったよ（もう受け取り済みかも）');
+   refreshRankReward(true);
+  }
+ }).catch(function (err) {
+  rankRewardState.claiming = false;
+  paintRanking();
+  toast('順位報酬を受け取れなかったよ（' + ((err && err.message) || '通信エラー') + '）');
+  audioCall('error');
+ });
+}
 function rankingRowsHTML() {
  var list = rankingState.mode === 'daily' ? rankingState.daily : rankingState.total;
  if (!list.length) {
@@ -9918,7 +10234,8 @@ function homeRankingInnerHTML() {
    '<button class="rk-tab' + (mode === 'total' ? ' active' : '') + '" role="tab" aria-selected="' + (mode === 'total' ? 'true' : 'false') + '" data-act="ranking-tab" data-arg="total">今までのランキング</button>' +
    '<button class="rk-tab' + (mode === 'daily' ? ' active' : '') + '" role="tab" aria-selected="' + (mode === 'daily' ? 'true' : 'false') + '" data-act="ranking-tab" data-arg="daily">今日だけ</button>' +
   '</div>' +
-  '<div class="rk-list">' + rankingRowsHTML() + '</div></div>';
+  '<div class="rk-list">' + rankingRowsHTML() + '</div>' +
+  rankRewardPanelHTML() + '</div>';
 }
 function paintRanking() {
  var el = document.getElementById('homeRanking');
@@ -9936,11 +10253,13 @@ function refreshRankings(force) {
   rankingState.loading = false;
   rankingState.error = '';
   paintRanking();
+  refreshRankReward(true);
  }).catch(function () {
   rankingState.loading = false;
   rankingState.fetchedAt = Date.now();
   rankingState.error = 'offline';
   paintRanking();
+  refreshRankReward(true);
  });
 }
 function setRankingMode(mode) {

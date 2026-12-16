@@ -606,6 +606,8 @@
    * dealTray(board, rng?, opts?) -> [{shapeId, colorIdx} x3]
    * opts.shapes で形状リストを差し替え可能（テスト・特殊モード用）。
    * opts.offPlanRate で計画外率を変更可能（デフォルト 1/3 = 約3回に1回・1個だけ）。
+   * opts.randomRate (0..1) でトレイごと完全ランダムになる割合を指定できる。
+   *   1 のときは探索・救済なしの完全ランダム（全候補から純粋抽選）。
    * opts.forceRandom === true で探索せず3個とも完全ランダムに配る。
    */
   function dealTray(board, rng, opts) {
@@ -621,6 +623,12 @@
       if (m) metas.push(m);
     });
     if (opts.forceRandom === true) return randomTray(metas, rng);
+
+    /* スコア連動の難易度: randomRate が高いほど「トレイごと完全ランダム」の割合が増える。
+       1 以上ならスマート補正・計画探索なしの完全ランダム配牌。 */
+    var randomRate = Number(opts.randomRate) || 0;
+    if (randomRate >= 1) return randomTray(metas, rng);
+    if (randomRate > 0 && rng() < randomRate) return randomTray(metas, rng);
 
     var offPlanRate = (typeof opts.offPlanRate === 'number') ? opts.offPlanRate : (1 / 3);
     var offPlan = rng() < offPlanRate;

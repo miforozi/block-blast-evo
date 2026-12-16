@@ -1120,6 +1120,97 @@
       tone(t + 0.05 + i * 0.07, f * ch.pitch, 0.4, { wave: 'triangle', gain: 0.08, lowpass: 9000 });
     });
   }
+  /* ---- UR確定ガチャ（UR3連確定）専用の超ド派手SE ---- */
+  function urKakuteiCharge(totalMs) {
+    if (!ready()) return;
+    var ch = sfxCharacter(sfxPack);
+    var total = Math.max(1200, Number(totalMs) || 5600) / 1000;
+    var t0 = now() + 0.02;
+    /* 重低音ドローン＋上昇シンセ＋聖歌風の和音 */
+    tone(t0, 55 * ch.pitch, total, { wave: 'sawtooth', freqEnd: 220 * ch.pitch, gain: 0.09, lowpass: 2600 });
+    tone(t0, 110 * ch.pitch, total, { wave: 'square', freqEnd: 880 * ch.pitch, gain: 0.035, lowpass: 3200 });
+    tone(t0, 220 * ch.pitch, total, { wave: 'triangle', freqEnd: 1760 * ch.pitch, gain: 0.04, lowpass: 9000 });
+    [261.6, 329.6, 392.0, 523.3].forEach(function (f, i) {
+      tone(t0 + 0.15, f * ch.pitch, total * 0.92, { wave: 'sine', gain: 0.03 + i * 0.004, lowpass: 5000, attack: 0.4 });
+    });
+    /* 加速するアルペジオ */
+    var t = t0;
+    var gap = total * 0.12;
+    var scale = [0, 4, 7, 12, 16, 19, 24, 28, 31, 36];
+    var step = 0;
+    while (t < t0 + total * 0.95 && step < 56) {
+      var f2 = 330 * Math.pow(2, scale[step % scale.length] / 12) * ch.pitch;
+      tone(t, f2, gap * 1.7, { wave: 'triangle', gain: 0.048, lowpass: 11000 });
+      tone(t, f2 * 2, gap * 1.2, { wave: 'sine', gain: 0.02 });
+      t += gap;
+      gap *= 0.9;
+      step++;
+    }
+    /* 雷鳴ロール */
+    for (var i = 0; i < 28; i++) {
+      var tt = t0 + total * 0.5 + i * (total * 0.46 / 28);
+      noiseBurst(tt, { filterType: 'bandpass', freq: 1800 + i * 90, q: 0.7, dur: 0.055, gain: 0.045 + i * 0.0042 });
+    }
+    /* 最後の一撃を予告する低いうなり */
+    thump(t0 + total * 0.93, { from: 90, to: 40, dur: total * 0.12, gain: 0.35 });
+  }
+  function urKakuteiBurst() {
+    if (!ready()) return;
+    var ch = sfxCharacter(sfxPack);
+    var t = now();
+    thump(t, { from: 320, to: 24, dur: 1.2, gain: 0.85 });
+    thump(t + 0.02, { from: 110, to: 30, dur: 1.5, gain: 0.5 });
+    noiseBurst(t, { filterType: 'highpass', freq: 1200, dur: 0.9, gain: 0.36, attack: 0.001 });
+    noiseBurst(t, { filterType: 'lowpass', freq: 5200, freqEnd: 80, dur: 1.3, gain: 0.45 });
+    [1046, 1318, 1568, 2093].forEach(function (f, i) {
+      noiseBurst(t + i * 0.02, { filterType: 'bandpass', freq: f, q: 9, dur: 0.5, gain: 0.1 });
+    });
+    var scale = [0, 4, 7, 12, 16, 19, 24, 28, 31];
+    for (var i2 = 0; i2 < scale.length; i2++) {
+      var f3 = 523.3 * Math.pow(2, scale[i2] / 12) * ch.pitch;
+      tone(t + 0.05 + i2 * 0.055, f3, 0.55, { wave: 'triangle', gain: 0.07, lowpass: 12000 });
+      tone(t + 0.05 + i2 * 0.055, f3 * 1.5, 0.3, { wave: 'sine', gain: 0.028 });
+    }
+  }
+  function urKakuteiReveal(index) {
+    if (!ready()) return;
+    var ch = sfxCharacter(sfxPack);
+    var t = now();
+    var i = Math.max(0, Number(index) || 0);
+    var base = [523.3, 659.3, 784.0, 1046.5, 1318.5][Math.min(4, i)];
+    var big = i >= 2;
+    thump(t, { from: big ? 240 : 170, to: 34, dur: big ? 0.9 : 0.55, gain: big ? 0.62 : 0.42 });
+    noiseBurst(t, { filterType: 'highpass', freq: 2600, dur: big ? 0.5 : 0.3, gain: big ? 0.24 : 0.15 });
+    [1, 1.25, 1.5, 2, 2.5, 3].forEach(function (mul, k) {
+      var f = base * mul * ch.pitch;
+      tone(t + 0.02 + k * 0.045, f, big ? 0.8 : 0.5, { wave: k % 2 ? 'sine' : 'triangle', gain: 0.065, lowpass: 13000 });
+    });
+    if (big) {
+      [196, 246.9, 293.7, 392].forEach(function (f2) {
+        tone(t + 0.12, f2 * ch.pitch, 1.2, { wave: 'sawtooth', gain: 0.03, lowpass: 4200, attack: 0.02 });
+      });
+      for (var s = 0; s < 14; s++) {
+        tone(t + 0.16 + s * 0.04, 1568 * Math.pow(2, (s % 7) / 12) * ch.pitch, 0.3, { wave: 'sine', gain: 0.028 });
+      }
+    }
+  }
+  function urKakuteiFinale() {
+    if (!ready()) return;
+    var ch = sfxCharacter(sfxPack);
+    var t = now();
+    var chord = [261.6, 329.6, 392.0, 523.3, 659.3, 784.0, 1046.5];
+    chord.forEach(function (f, i) {
+      tone(t + i * 0.03, f * ch.pitch, 1.9, { wave: i < 3 ? 'sawtooth' : 'triangle', gain: 0.045, lowpass: 8000, attack: 0.02 });
+      tone(t + i * 0.03, f * 2 * ch.pitch, 1.3, { wave: 'sine', gain: 0.028 });
+    });
+    thump(t, { from: 280, to: 28, dur: 1.3, gain: 0.7 });
+    noiseBurst(t, { filterType: 'highpass', freq: 3600, dur: 1.0, gain: 0.22, attack: 0.002 });
+    noiseBurst(t + 0.25, { filterType: 'lowpass', freq: 4000, freqEnd: 150, dur: 1.2, gain: 0.22 });
+    for (var k = 0; k < 18; k++) {
+      tone(t + 0.1 + k * 0.06, 1046 * Math.pow(2, ((k * 5) % 12) / 12) * ch.pitch, 0.35, { wave: 'triangle', gain: 0.032, lowpass: 12000 });
+    }
+    for (var r = 0; r < 5; r++) noiseBurst(t + 0.4 + r * 0.18, { filterType: 'bandpass', freq: 240 - r * 20, q: 0.6, dur: 0.3, gain: 0.15 });
+  }
   /* ---- 画面遷移・受取・保存など、UIの「気持ちいい」追加SE ---- */
   // 画面が切り替わるときの、短くてやわらかいスイープ
   function uiSwoosh() {
@@ -1887,6 +1978,10 @@
     chaosHit: chaosHit,
     chaosSting: chaosSting,
     chaosBurst: chaosBurst,
+    urKakuteiCharge: urKakuteiCharge,
+    urKakuteiBurst: urKakuteiBurst,
+    urKakuteiReveal: urKakuteiReveal,
+    urKakuteiFinale: urKakuteiFinale,
     rouletteTick: rouletteTick,
     rouletteLand: rouletteLand,
     playBgm: playBgm,
