@@ -1,0 +1,2039 @@
+<!DOCTYPE html><html lang="ja"><head><meta charset="utf-8"><title>idx 9/10</title><style>body{margin:0;background:#fff}pre{margin:0;padding:0;font:12px/1.4 monospace;white-space:pre-wrap;word-break:break-all}</style></head><body><pre>}
+function applyOnlineState(state) {
+ if (!ON || !state) return;
+ ON.state = state;
+ 
+ if (state.closedBy &amp;&amp; state.closedBy !== ON.role) {
+  onlineOpponentLeft(state.closedReason === 'disconnect'
+   ? '相手の通信が切れたため、対戦を終了しました'
+   : '相手が退出したため、対戦を終了しました');
+  return;
+ }
+ if (!G || G.mode !== 'online') return;
+ var me = myServerPlayer(state);
+ var opp = oppServerPlayer(state);
+ 
+ if (state.status === 'playing'&amp;&amp; G.finished &amp;&amp; state.round &gt;(ON.finishedRound || 0)) {
+  closeModal(true);
+  beginOnlineMatch(state);
+  return;
+ }
+ if (opp) {
+  G.opp.name = opp.name || G.opp.name;
+  if (opp.card) G.oppCard = opp.card;
+  G.opp.board = flatBoard(opp.board);
+  G.opp.score = opp.score || 0;
+  G.opp.combo = opp.combo || 0;
+  G.opp.pendingJunk = opp.pendingJunk || 0;
+ }
+ if (me) {
+  G.me.pendingJunk = Number(me.pendingJunk || 0);
+  
+  var pending = me.pendingJunk || 0;
+  if (pending &gt;ON.junkBaseline &amp;&amp; !G.over) {
+   var count = pending - ON.junkBaseline;
+   ON.junkBaseline = pending;
+   if (G.junkShield) {
+    G.junkShield = false;
+    toast('黄金のシールドでおじゃまを防いだ！', 1800);
+   } else {
+    var placedJ = materializeJunk(G.me, count);
+    addBattleLog(G.opp.name + 'の攻撃・おじゃま' + placedJ + '個');
+    toast('おじゃまブロック ' + placedJ + '個 落ちてきた！', 1700);
+   }
+   vibrate([40, 40, 70]);
+   updateBoardUI(); updateTrayUI();
+   onlineAction('consumeJunk', { count: count });
+   onlineSendUpdate();
+   if (!anyPlaceable(G.me.board, G.me.tray)) onlineSendKo();
+  } else if (pending &lt; ON.junkBaseline) {
+   ON.junkBaseline = pending;
+  }
+ }
+ updateSideUI();
+ updateVersusBgm();
+ if (state.status === 'finished'&amp;&amp; !G.finished) {
+  ON.finishedRound = state.round;
+  var info = onlineResultInfo(state, ON.role, ON.mode);
+  if (!info.noReward) P.rating = Math.max(0, P.rating + info.delta);
+  G._ratingDelta = info.delta;
+  track(info.won ? 'onlineWins': 'onlineLosses', 1);
+  finishVersus(info.won, info.text, { noReward: info.noReward });
+  save();
+ }
+}
+function onlineSurrender(silent, reasonText) {
+ if (!ON) { show('home'); return; }
+ onlineAction('surrender', {}).then(function () {
+  if (G &amp;&amp; !G.finished) {
+   ON.finishedRound = ON.state ? ON.state.round : 1;
+   var delta = ON.mode === 'gachi'? -26 : -18;
+   P.rating = Math.max(0, P.rating + delta);
+   G._ratingDelta = delta;
+   track('onlineLosses', 1);
+   finishVersus(false, reasonText || '降参したよ');
+   save();
+  }
+ });
+}
+
+
+function onlineOpponentLeft(message) {
+ if (!ON || ON.leftHandled) return;
+ ON.leftHandled = true;
+ var roomId = ON.roomId;
+ var seq = (ON.seq || 0) + 1;
+ try {
+  api('/api/room/action', { playerId: playerId, roomId: roomId, seq: seq, type: 'leave', payload: {} })
+   .catch(function () {  });
+ } catch (e) {  }
+ ON = null;
+ try { closeModal(true); } catch (e2) {  }
+ if (G &amp;&amp; G.mode === 'online') { G.over = true; G.finished = true; G._intro = false; }
+ audioCall('rematchEnd');
+ toast(message || '相手が退出したため、対戦を終了しました', 4200);
+ show('versus', { anchor: 'versus-online' });
+ openModal('&lt;h2 class="rv-h"&gt;対戦を終了しました&lt;/h2&gt;' +
+  '&lt;div class="rv-row"&gt;' + esc(message || '相手が退出したため、対戦を終了しました') + '&lt;/div&gt;' +
+  '&lt;div class="rv-row muted"&gt;相手がいないので、待機をやめて対戦メニューに戻ったよ。&lt;/div&gt;' +
+  '&lt;div class="actions"&gt;&lt;button class="btn green" data-act="nav" data-arg="home"&gt;ホームへ&lt;/button&gt;' +
+  '&lt;button class="btn ghost" data-act="modal-close"&gt;対戦メニューへ&lt;/button&gt;&lt;/div&gt;');
+}
+function onlineLeave() {
+ if (ON) {
+  var roomId = ON.roomId;
+  ON.seq++;
+  api('/api/room/action', { playerId: playerId, roomId: roomId, seq: ON.seq, type: 'leave', payload: {} }).catch(function () {  });
+  ON = null;
+ }
+ show('home');
+}
+
+
+function bannerKind(b) {
+ var s = (String(b.id) + ' '+ String(b.name)).toLowerCase();
+ if (/mission/.test(s) &amp;&amp; /week|ウィーク/.test(s)) return 'missionWeekly';
+ if (/ウィークリー.*ミッション|ミッション.*ウィークリー/.test(s)) return 'missionWeekly';
+ if (/mission/.test(s) &amp;&amp; /daily|デイリー/.test(s)) return 'missionDaily';
+ if (/デイリー.*ミッション|ミッション.*デイリー/.test(s)) return 'missionDaily';
+ if (/ur/.test(s) &amp;&amp; (/kakutei|ur確定|確定ガチャ/.test(s))) return 'urKakutei';
+ if (/ur/.test(s) &amp;&amp; (/3|確定/.test(s))) return 'ur3';
+ if (/weekend|土日/.test(s)) return 'weekend';
+ if (/holiday|祝日/.test(s)) return 'holiday';
+ if (/season|季節|シーズン/.test(s)) return 'seasonal';
+ if (/weekly|ウィークリー/.test(s)) return 'weekly';
+ if (/daily|デイリー/.test(s)) return 'daily';
+ if (/level|レベル/.test(s)) return 'level';
+ if (/high|高レア/.test(s)) return 'high';
+ return 'standard';
+}
+var ANYTIME_ORDER = { standard: 0, high: 1, level: 2, ur3: 3, urKakutei: 4 };
+function bannerCostBase(b) {
+ var kind = bannerKind(b);
+ if (kind === 'missionDaily'|| kind === 'missionWeekly') return { coin: 0, gem: 0 };
+ var c = b.cost;
+ var coin = 0, gem = 0;
+ if (typeof c === 'number') coin = c;
+ else if (c &amp;&amp; typeof c === 'object') {
+  coin = Number(c.coin || c.coins || 0) || 0;
+  gem = Number(c.gem || c.gems || 0) || 0;
+  if (!coin &amp;&amp; !gem &amp;&amp; c.amount) {
+   if (/gem|ジェム/i.test(String(c.currency || ''))) gem = Number(c.amount);
+   else coin = Number(c.amount);
+  }
+ }
+ if (!coin &amp;&amp; !gem) { coin = 300; }
+ return { coin: coin, gem: gem };
+}
+function bannerCost(b, count) {
+ var base = bannerCostBase(b);
+ var discount = clamp(todaysEvent().gachaDiscount + skinMods(false).gachaDiscount, 0, 0.9);
+ var mul = b.costType === 'ten'? count / 10 : (count === 10 ? 9 : count); 
+ return {
+  coin: Math.floor(base.coin * mul * (1 - discount)),
+  gem: Math.floor(base.gem * mul * (1 - discount)),
+  rawCoin: base.coin * mul, rawGem: base.gem * mul, discount: discount
+ };
+}
+function bannerRates(b) {
+ var r = b.rates || {};
+ var rates = {
+  N: Number(r.N || 0), R: Number(r.R || 0), SR: Number(r.SR || 0),
+  SSR: Number(r.SSR || 0), UR: Number(r.UR || 0)
+ };
+ var sum = rates.N + rates.R + rates.SR + rates.SSR + rates.UR;
+ if (sum &lt;= 0) rates = { N: 45, R: 38, SR: 14, SSR: 3, UR: 0 };
+ else if (sum &lt;= 1.5) { 
+  Object.keys(rates).forEach(function (k) { rates[k] *= 100; });
+ }
+ if (bannerKind(b) === 'level' &amp;&amp; typeof b.ratesForLevel === 'function') {
+  rates = b.ratesForLevel(P.level);
+ }
+ sum = rates.N + rates.R + rates.SR + rates.SSR + rates.UR;
+ Object.keys(rates).forEach(function (k) { rates[k] = rates[k] / sum * 100; });
+ return rates;
+}
+function bannerState(b) {
+ 
+ var kind = bannerKind(b);
+ var today = todayStr(), wk = weekKey();
+ if (ANYTIME_ORDER[kind] != null) return { group: 'anytime', label: 'いつでも引ける', canPull: true };
+ if (kind === 'daily') {
+  if (P.gacha.lastPull[b.id] === today) return { group: 'finished', label: '今日はもう引いたよ！明日また来てね', canPull: false };
+  return { group: 'limited', label: '1日1回限定', canPull: true };
+ }
+ if (kind === 'weekly') {
+  if (P.gacha.lastPullWeek[b.id] === wk) return { group: 'finished', label: '今週はもう引いたよ！月曜日にリセットされるよ', canPull: false };
+  return { group: 'limited', label: '週1回限定', canPull: true };
+ }
+ if (kind === 'weekend') {
+  var dow = new Date().getDay();
+  if (dow === 0 || dow === 6) return { group: 'limited', label: '土日限定・開催中！', canPull: true };
+  return { group: 'waiting', label: '土日限定・土曜日に開催', canPull: false };
+ }
+ if (kind === 'holiday') {
+  if (isHolidayToday()) return { group: 'limited', label: '祝日限定・開催中！', canPull: true };
+  return { group: 'waiting', label: '祝日限定・祝日に開催', canPull: false };
+ }
+ if (kind === 'seasonal') {
+  var months = b.months || b.month;
+  if (Array.isArray(months) &amp;&amp; months.indexOf(new Date().getMonth() + 1) &lt; 0) {
+   return { group: 'waiting', label: '季節が来たら開催', canPull: false };
+  }
+  return { group: 'limited', label: '季節限定・開催中！', canPull: true };
+ }
+ if (kind === 'missionDaily') {
+  if (P.gacha.lastPull[b.id] === today) return { group: 'finished', label: '今日はもう引いたよ！明日また来てね', canPull: false };
+  var daily = currentMissions('daily');
+  var doneD = daily.filter(function (m) { return missionClaimed(m, 'daily') || missionDone(m, 'daily'); }).length;
+  if (daily.length &amp;&amp; doneD &gt;= daily.length) return { group: 'limited', label: '無料で引けるよ！', canPull: true, progress: doneD + '/'+ daily.length };
+  return { group: 'waiting', label: 'デイリーミッション全クリアで解放', canPull: false, progress: doneD + '/'+ daily.length };
+ }
+ if (kind === 'missionWeekly') {
+  if (P.gacha.lastPullWeek[b.id] === wk) return { group: 'finished', label: '今週はもう引いたよ！月曜日にリセットされるよ', canPull: false };
+  var weekly = currentMissions('weekly');
+  var doneW = weekly.filter(function (m) { return missionClaimed(m, 'weekly') || missionDone(m, 'weekly'); }).length;
+  if (weekly.length &amp;&amp; doneW &gt;= weekly.length) return { group: 'limited', label: '無料で引けるよ！', canPull: true, progress: doneW + '/'+ weekly.length };
+  return { group: 'waiting', label: 'ウィークリーミッション全クリアで解放', canPull: false, progress: doneW + '/'+ weekly.length };
+ }
+ return { group: 'limited', label: '開催中', canPull: true };
+}
+function sortedBanners() {
+ var banners = arr(D.GACHA_BANNERS).map(function (b) {
+  return { b: b, kind: bannerKind(b), state: bannerState(b) };
+ });
+ var groupOrder = { anytime: 0, limited: 1, waiting: 2, finished: 3 };
+ banners.sort(function (a, b2) {
+  var g = groupOrder[a.state.group] - groupOrder[b2.state.group];
+  if (g) return g;
+  if (a.state.group === 'anytime') return ANYTIME_ORDER[a.kind] - ANYTIME_ORDER[b2.kind];
+  if (a.state.group === 'finished') {
+   
+   var ad = a.kind === 'daily'? 1 : 0, bd = b2.kind === 'daily'? 1 : 0;
+   if (ad !== bd) return ad - bd;
+  }
+  return 0;
+ });
+ return banners;
+}
+function gachaFreeAvailable() {
+ return arr(D.GACHA_BANNERS).some(function (b) {
+  var kind = bannerKind(b);
+  return (kind === 'missionDaily'|| kind === 'missionWeekly') &amp;&amp; bannerState(b).canPull;
+ });
+}
+
+
+function bannerById(id) {
+ var found = null;
+ arr(D.GACHA_BANNERS).forEach(function (b) { if (String(b.id) === String(id)) found = b; });
+ return found;
+}
+
+function bannerOpenNow(b) {
+ return bannerState(b).group !== 'waiting';
+}
+
+function gachaSourcesForItem(item) {
+ if (!item) return [];
+ var out = [];
+ arr(item.gachaSources).forEach(function (id) {
+  var b = bannerById(id);
+  if (b) out.push(b);
+ });
+ if (out.length) return out;
+ arr(D.GACHA_BANNERS).forEach(function (b) {
+  var inPickup = arr(b.pickup).some(function (p) { return String(p &amp;&amp; p.id) === String(item.id); });
+  if (inPickup) out.push(b);
+ });
+ if (out.length) return out;
+ var rar = rarityOf(item);
+ arr(D.GACHA_BANNERS).forEach(function (b) {
+  if (Number(bannerRates(b)[rar] || 0) &gt; 0) out.push(b);
+ });
+ return out;
+}
+
+function pickupChanceWithin(item, b, rar) {
+ var pool = gachaPool(rar, b);
+ var poolSize = Math.max(1, pool.length);
+ var pids = arr(b.pickup).map(function (p) { return String(p &amp;&amp; p.id != null ? p.id : p); });
+ if (!pids.length) return 1 / poolSize;
+ var pickPool = pool.filter(function (x) { return pids.indexOf(String(x.item.id)) &gt;= 0; });
+ if (!pickPool.length) return 1 / poolSize;
+ return 0.5 * (1 / pickPool.length) + 0.5 * (1 / poolSize);
+}
+function chanceFromRates(item, b, rates) {
+ var rar = rarityOf(item);
+ var p = Number(rates[rar] || 0) / 100;
+ if (p &lt;= 0) return 0;
+ return p * pickupChanceWithin(item, b, rar);
+}
+
+function itemChancePerPull(item, b) {
+ var rates = bannerRates(b);
+ var pNormal = chanceFromRates(item, b, rates);
+ if (b.costType !== 'ten') return pNormal;
+ var g = b.guaranteedSlotRates || D.GUARANTEED_SLOT_RATES || { N: 0, R: 0, SR: 90, SSR: 9, UR: 1 };
+ var pLast = chanceFromRates(item, b, g);
+ var forced = Math.min(10, Number(b.guaranteedUR || 0));
+ var pForced = chanceFromRates(item, b, { N: 0, R: 0, SR: 0, SSR: 0, UR: 100 });
+ var normalSlots = Math.max(0, 10 - forced - 1);
+ return (normalSlots * pNormal + forced * pForced + pLast) / 10;
+}
+function chanceText(p) {
+ var pct = p * 100;
+ if (pct &gt;= 1) return pct.toFixed(1) + '%';
+ if (pct &gt;= 0.1) return pct.toFixed(2) + '%';
+ if (pct &gt;= 0.01) return pct.toFixed(3) + '%';
+ if (pct &gt; 0) return '0.01%未満';
+ return '0%';
+}
+function gachaSourceLabel(item) {
+ var src = gachaSourcesForItem(item);
+ if (!src.length) return 'ガチャ限定';
+ var names = src.slice(0, 2).map(function (b) { return b.name; });
+ return '入手: '+ names.join('・') + (src.length &gt; 2 ? ' など' : '');
+}
+
+
+function gachaHunt(catKey, id) {
+ var item = itemById(catKey, id);
+ if (!item) {
+  var any = findAnyItem(id);
+  if (any) { item = any.item; catKey = any.cat; }
+ }
+ if (!item) return;
+ var sources = gachaSourcesForItem(item);
+ var open = sources.filter(bannerOpenNow);
+ if (open.length) {
+  var bestBanner = null;
+  var bestChance = -1;
+  open.forEach(function (b) {
+   var c = itemChancePerPull(item, b);
+   if (c &gt; bestChance) { bestChance = c; bestBanner = b; }
+  });
+  if (bestBanner) {
+   selectedBannerId = bestBanner.id;
+   var st = bannerState(bestBanner);
+   if ($('#modalRoot') &amp;&amp; $('#modalRoot').innerHTML) closeModal(true);
+   show('gacha');
+   audioCall('uiTap');
+   toast('「'+ item.name + '」は「'+ bestBanner.name + '」がいちばん出やすいよ（1回あたり約'+ chanceText(bestChance) + '）'+
+    (st.canPull ? '' : '。今は'+ st.label), 5600);
+   return;
+  }
+ }
+ var names = sources.map(function (b) { return '「'+ b.name + '」'; }).join('・');
+ var labels = sources.map(function (b) { return bannerState(b).label; }).join('／');
+ openModal('&lt;h2&gt;ガチャ限定アイテム&lt;/h2&gt;' +
+  previewHTML(catKey, item, true) +
+  '&lt;div class="center" style="font-weight:900;font-size:19px;margin-top:8px"&gt;'+ esc(item.name) + '　'+ rarityBadge(item) + '&lt;/div&gt;' +
+  (item.desc ? '&lt;p class="center muted" style="margin-top:7px;line-height:1.6"&gt;'+ esc(item.desc) + '&lt;/p&gt;' : '') +
+  '&lt;div class="gacha-src-box"&gt;&lt;div class="gsb-title"&gt;入手できるガチャ&lt;/div&gt;'+
+  (names ? '&lt;p class="gsb-line"&gt;'+ esc(names) + 'で手に入るアイテムだよ&lt;/p&gt;'
+         : '&lt;p class="gsb-line"&gt;ガチャでしか手に入らないアイテムだよ&lt;/p&gt;') +
+  (labels ? '&lt;p class="gsb-line dim"&gt;現在の状態：'+ esc(labels) + '&lt;/p&gt;' : '') +
+  (open.length ? '' : '&lt;p class="gsb-line dim"&gt;今は開催外だから、開催されたらこの画面から一番出やすいガチャへ直接飛べるよ。&lt;/p&gt;') +
+  '&lt;/div&gt;' +
+  '&lt;div class="actions"&gt;&lt;button class="btn" data-act="nav" data-arg="gacha"&gt;ガチャ画面を見る&lt;/button&gt;'+
+  '&lt;button class="btn ghost" data-act="modal-close"&gt;閉じる&lt;/button&gt;&lt;/div&gt;');
+}
+var selectedBannerId = null;
+
+var SEASONAL_GRAD = {
+ spring: 'linear-gradient(150deg,#b83b78,#480c33)',
+ summer: 'linear-gradient(150deg,#1f7fb8,#04173f)',
+ autumn: 'linear-gradient(150deg,#b4561d,#3a0f05)',
+ winter: 'linear-gradient(150deg,#5ba7ea,#1b3a7a)'
+};
+function bannerGrad(b) {
+ var kind = bannerKind(b);
+ var map = {
+  standard: 'linear-gradient(150deg,#7b3fe4,#4a1d9e)',
+  high: 'linear-gradient(150deg,#b13fd6,#6d28a8)',
+  level: 'linear-gradient(150deg,#e8485f,#315fc4)',
+  ur3: 'linear-gradient(150deg,#f5821f,#d92b4f)',
+  urKakutei: 'linear-gradient(150deg,#ff5f6d,#ffc371,#7b3fe4)',
+  daily: 'linear-gradient(150deg,#35c759,#159947)',
+  weekly: 'linear-gradient(150deg,#ff9ec7,#f65fa4)',
+  weekend: 'linear-gradient(150deg,#ff8a3d,#ec407a)',
+  holiday: 'linear-gradient(150deg,#f0443a,#a51f2d)',
+  seasonal: 'linear-gradient(150deg,#7cc4ff,#315fc4)',
+  missionDaily: 'linear-gradient(150deg,#ffb703,#f5821f)',
+  missionWeekly: 'linear-gradient(150deg,#35c4b5,#315fc4)'
+ };
+ if (kind === 'seasonal') return SEASONAL_GRAD[activeSeason()] || map.seasonal;
+ return map[kind] || map.standard;
+}
+
+function costText(cost) {
+ var parts = [];
+ if (cost.coin) parts.push('コイン'+ fmt(cost.coin));
+ if (cost.gem) parts.push('ジェム'+ fmt(cost.gem));
+ return parts.join('＋') || '無料';
+}
+function costHTML(cost) {
+ var parts = [];
+ if (cost.coin) parts.push(coinIco(21) + fmt(cost.coin));
+ if (cost.gem) parts.push(gemIco(21) + fmt(cost.gem));
+ var html = parts.join('＋') || '無料';
+ if (cost.discount &gt;0 &amp;&amp; (cost.rawCoin &gt;cost.coin || cost.rawGem &gt;cost.gem)) {
+  var raw = [];
+  if (cost.rawCoin) raw.push(fmt(cost.rawCoin));
+  if (cost.rawGem) raw.push(fmt(cost.rawGem));
+  html += '&lt;s&gt;'+ raw.join('＋') + '&lt;/s&gt;';
+ }
+ return html;
+}
+function pickupPreviewHTML(found) {
+ var cat = found.cat, item = found.item, r = rarityOf(item);
+ if (cat === 'skin') {
+  
+  var cols = skinPalette9(item);
+  var fxd = skinFxOfItem(item);
+  return '&lt;div class="pk-blocks pk-grid6'+ skinEffectClass(item) +'" data-fx="'+ fxd.fam +'" style="--skin-glow:'+ esc(fxd.glow) +'"&gt;'+ [0, 1, 2, 3, 4, 5].map(function (i) {
+   var svg = (E &amp;&amp; typeof E.blockHTML === 'function') ? E.blockHTML(i, null, cols, item.id) : '';
+   return '&lt;i style="--c:'+ esc(cols[i % cols.length]) + '"&gt;'+ svg + '&lt;/i&gt;';
+  }).join('') + '&lt;/div&gt;';
+ }
+ if (cat === 'background') {
+  var bg = item.css || item.gradient || item.background || item.color || RARITY_GRAD[r];
+  return '&lt;div class="pk-tile pk-bg" style="background:'+ esc(bg) + '"&gt;&lt;/div&gt;';
+ }
+ if (cat === 'title') {
+  return '&lt;div class="pk-tile pk-title" style="background:'+ esc(item.gradient || item.color || RARITY_GRAD[r]) + '"&gt;'+ esc(item.name) + '&lt;/div&gt;';
+ }
+ if (cat === 'font') {
+  loadGoogleFont(item);
+  return '&lt;div class="pk-tile pk-font" style="background:'+ RARITY_GRAD[r] + ';font-family:\''+
+   esc(fontFamilyOf(item) || 'sans-serif') + '\',sans-serif"&gt;あA&lt;/div&gt;';
+ }
+ return '&lt;div class="pk-tile" style="background:'+ RARITY_GRAD[r] + '"&gt;'+ previewIconOnly(cat, item) + '&lt;/div&gt;';
+}
+var RARITY_ORDER = { N: 0, R: 1, SR: 2, SSR: 3, UR: 4 };
+
+function pickupSkinList(b) {
+ var picked = [];
+ arr(b &amp;&amp; b.pickup).forEach(function (pk) {
+  var id = pk &amp;&amp; pk.id != null ? pk.id : pk;
+  var found = findAnyItem(id);
+  if (found &amp;&amp; found.cat === 'skin' &amp;&amp; !picked.some(function (p) { return String(p.id) === String(found.item.id); })) {
+   picked.push(found.item);
+  }
+ });
+ if (picked.length &lt; 3) {
+  var pool = arr(D.SKINS).slice().sort(function (x, y) {
+   return (RARITY_ORDER[rarityOf(y)] || 0) - (RARITY_ORDER[rarityOf(x)] || 0);
+  });
+  pool.forEach(function (s) {
+   if (picked.length &lt; 3 &amp;&amp; !picked.some(function (p) { return String(p.id) === String(s.id); })) picked.push(s);
+  });
+ }
+ return picked.slice(0, 3);
+}
+function pickupHTML(b) {
+ var frameCols = { N: '#8fa3ba', R: '#42a5f5', SR: '#f0a13a', SSR: '#f0a13a', UR: '#ff7ab8' };
+ var starCounts = { N: 1, R: 2, SR: 3, SSR: 4, UR: 5 };
+ var list = pickupSkinList(b);
+ if (!list.length) return '';
+ var centerIdx = Math.floor((list.length - 1) / 2);
+ return '&lt;div class="pickup-stage count-'+ list.length + '"&gt;' + list.map(function (item, idx) {
+  var r = rarityOf(item);
+  var stars = '';
+  for (var i = 0; i &lt; starCounts[r]; i++) stars += ico('star', idx === centerIdx ? 16 : 14);
+  var pos = idx === centerIdx ? ' pk-center' : '';
+  return '&lt;div class="pickup'+ pos + '" style="--pk-frame:'+ frameCols[r] + '"&gt;' +
+   pickupPreviewHTML({ cat: 'skin', item: item }) +
+   '&lt;div class="pk-stars"&gt;'+ stars + '&lt;/div&gt;' +
+   '&lt;div class="pk-name"&gt;'+ esc(item.name) + '&lt;/div&gt;' +
+   '&lt;div class="pk-tag '+ r.toLowerCase() + '"&gt;'+ r + ' ピックアップ&lt;/div&gt;' +
+   '&lt;div class="pk-effect"&gt;'+ esc(skinEffectText(item) || '') + '&lt;/div&gt;&lt;/div&gt;';
+ }).join('') + '&lt;/div&gt;';
+}
+
+function levelRatePanelHTML(b) {
+ var nextLv = P.level &lt; 5 ? 5 : P.level &lt; 10 ? 10 : P.level &lt; 20 ? 20 : P.level &lt; 50 ? 50 : null;
+ if (!nextLv || typeof b.ratesForLevel !== 'function') return '';
+ var rates = b.ratesForLevel(nextLv);
+ function rateText(r) { return Number(rates[r] || 0).toFixed(1).replace(/\.0$/, '') + '%'; }
+ return '&lt;div class="level-rate-panel"&gt;&lt;div class="lr-head"&gt;今のレート：Lv'+ P.level + ' → Lv'+ nextLv + 'でさらに豪華に！&lt;/div&gt;'+
+  '&lt;div class="rate-pills"&gt;'+ ['N','R','SR','SSR','UR'].map(function (r) {
+   return '&lt;span class="rate-pill '+ r + '"&gt;'+ r + ' '+ rateText(r) + '&lt;/span&gt;';
+  }).join('') + '&lt;/div&gt;&lt;/div&gt;';
+}
+
+
+
+function snowCrystalSVG() {
+ return '&lt;svg viewBox="0 0 24 24" aria-hidden="true"&gt;&lt;path d="M12 2.6v18.8M3.9 7.3l16.2 9.4M20.1 7.3 3.9 16.7"/&gt;'+
+  '&lt;path d="M12 2.6 9.7 5M12 2.6 14.3 5M12 21.4 9.7 19M12 21.4 14.3 19"/&gt;'+
+  '&lt;path d="M3.9 7.3 7 7.9M3.9 7.3l.6 3.1M20.1 16.7l-3.1-.6M20.1 16.7l-.6-3.1"/&gt;'+
+  '&lt;path d="M20.1 7.3 17 7.9M20.1 7.3l-.6 3.1M3.9 16.7l3.1-.6M3.9 16.7l.6-3.1"/&gt;&lt;/svg&gt;';
+}
+function mapleLeafSVG() {
+ return '&lt;svg viewBox="0 0 24 24" aria-hidden="true"&gt;&lt;path d="M12 2.1 13.6 6.2 17.4 4.7 16.2 8.9 20.6 9.4 17.2 12.1 19.3 15.5 14.9 15.4 14.8 19.6 12 17.1 9.2 19.6 9.1 15.4 4.7 15.5 6.8 12.1 3.4 9.4 7.8 8.9 6.6 4.7 10.4 6.2z"/&gt;&lt;/svg&gt;';
+}
+function sakuraPetalSVG() {
+ return '&lt;svg viewBox="0 0 24 24" aria-hidden="true"&gt;&lt;path d="M12 1.8c3.9 2.6 6.3 6.1 6.3 9.7 0 4.6-2.9 8.3-6.3 10.7-3.4-2.4-6.3-6.1-6.3-10.7 0-3.6 2.4-7.1 6.3-9.7z"/&gt;'+
+  '&lt;path d="M12 5.6v13.2" opacity=".45"/&gt;&lt;/svg&gt;';
+}
+function seasonParticleHTML(season) {
+ if (!season || !SEASON_LABELS[season]) return '';
+ var out = '&lt;div class="season-fx season-'+ season +'" aria-hidden="true"&gt;';
+ var i, rnd;
+ if (season === 'winter') {
+  rnd = mulberry(0x5eed01);
+  for (i = 0; i &lt; 26; i++) {
+   var wx = (rnd() * 100).toFixed(1);
+   var wt = (6.5 + rnd() * 7).toFixed(2);
+   var wd = (-rnd() * 13).toFixed(2);
+   var wsz = (4.5 + rnd() * 8).toFixed(1);
+   var wdrift = ((rnd() * 2 - 1) * 3.4).toFixed(2);
+   var wo = (0.4 + rnd() * 0.5).toFixed(2);
+   var crystal = i % 5 === 2;
+   out += '&lt;i class="sf-snow'+ (crystal ? ' sf-crystal' : '') +'" style="--x:'+ wx + '%;--t:'+ wt + 's;--d:'+ wd +
+    's;--sz:'+ wsz + 'px;--drift:'+ wdrift + 'vmin;--o:'+ wo + '"&gt;'+ (crystal ? snowCrystalSVG() : '') + '&lt;/i&gt;';
+  }
+ } else if (season === 'autumn') {
+  rnd = mulberry(0x5eed03);
+  var leafCols = ['#ff6a3d', '#ffa63d', '#ffd35c', '#e8452a', '#ff8a3a', '#d94a24'];
+  for (i = 0; i &lt; 20; i++) {
+   var lx = (rnd() * 100).toFixed(1);
+   var lt = (6 + rnd() * 6).toFixed(2);
+   var ld = (-rnd() * 11).toFixed(2);
+   var lsz = (13 + rnd() * 13).toFixed(1);
+   var ldrift = ((rnd() * 2 - 1) * 4).toFixed(2);
+   var lo = (0.65 + rnd() * 0.33).toFixed(2);
+   var lcol = leafCols[i % leafCols.length];
+   out += '&lt;i class="sf-leaf" style="--x:'+ lx + '%;--t:'+ lt + 's;--d:'+ ld + 's;--sz:'+ lsz + 'px;--drift:'+ ldrift +
+    'vmin;--o:'+ lo + ';--c:'+ lcol + '"&gt;'+ mapleLeafSVG() + '&lt;/i&gt;';
+  }
+ } else if (season === 'spring') {
+  rnd = mulberry(0x5eed02);
+  var petalCols = ['#ffe2ee', '#ffcbe0', '#ffb9d5', '#fff0f6', '#ffa8ca'];
+  for (i = 0; i &lt; 24; i++) {
+   var px2 = (rnd() * 100).toFixed(1);
+   var pt = (5.5 + rnd() * 5.5).toFixed(2);
+   var pd = (-rnd() * 10).toFixed(2);
+   var psz = (9 + rnd() * 10).toFixed(1);
+   var pdrift = (6 + rnd() * 10).toFixed(2);
+   var po = (0.65 + rnd() * 0.33).toFixed(2);
+   var pcol = petalCols[i % petalCols.length];
+   out += '&lt;i class="sf-petal" style="--x:'+ px2 + '%;--t:'+ pt + 's;--d:'+ pd + 's;--sz:'+ psz + 'px;--drift:'+ pdrift +
+    'vmin;--o:'+ po + ';--c:'+ pcol + '"&gt;'+ sakuraPetalSVG() + '&lt;/i&gt;';
+  }
+ } else {
+  
+  rnd = mulberry(0x5eed04);
+  for (i = 0; i &lt; 12; i++) {
+   var fx2 = (6 + rnd() * 88).toFixed(1);
+   var fy = (12 + rnd() * 74).toFixed(1);
+   var ft = (6 + rnd() * 6).toFixed(2);
+   var fd = (-rnd() * 9).toFixed(2);
+   var fsz = (4.5 + rnd() * 3.5).toFixed(1);
+   var fdx = ((rnd() * 2 - 1) * 4).toFixed(2);
+   var fdy = ((rnd() * 2 - 1) * 3.4).toFixed(2);
+   var fo = (0.5 + rnd() * 0.45).toFixed(2);
+   out += '&lt;i class="sf-firefly" style="--x:'+ fx2 + '%;--y:'+ fy + '%;--t:'+ ft + 's;--d:'+ fd + 's;--sz:'+ fsz +
+    'px;--fx:'+ fdx + 'vmin;--fy:'+ fdy + 'vmin;--o:'+ fo + '"&gt;&lt;/i&gt;';
+  }
+  var bursts = [[22, 30, '#ffe9a8'], [72, 22, '#9be7ff'], [52, 58, '#ffc2e2']];
+  bursts.forEach(function (bw, bi) {
+   var r2 = mulberry(0x77 + bi * 131);
+   var sparks = '';
+   for (var k = 0; k &lt; 8; k++) {
+    sparks += '&lt;i style="--a:'+ Math.round(k * 45) + 'deg;--r:'+ (26 + Math.round(r2() * 22)) + 'px;--d:'+
+     (bi * 1.6 + r2() * 0.5).toFixed(2) + 's"&gt;&lt;/i&gt;';
+   }
+   out += '&lt;span class="sf-fw" style="--x:'+ bw[0] + '%;--y:'+ bw[1] + '%;--t:6.5s;--c:'+ bw[2] + '"&gt;'+ sparks +
+    '&lt;b&gt;&lt;/b&gt;&lt;/span&gt;';
+  });
+ }
+ out += '&lt;/div&gt;';
+ return out;
+}
+
+
+var RARE_KINDS = { high: 1, ur3: 1, urKakutei: 1, holiday: 1, weekend: 1 };
+
+function tenSparkleHTML() {
+ var pts = [[12, 22, 0], [29, 76, 0.7], [47, 16, 1.4], [66, 72, 0.35], [84, 26, 1.95], [93, 62, 2.4], [38, 46, 1.1], [58, 52, 2.0]];
+ var out = '';
+ for (var i = 0; i &lt; pts.length; i++) {
+  out += '&lt;i style="--sx:'+ pts[i][0] + '%;--sy:'+ pts[i][1] + '%;--sd:'+ pts[i][2] + 's;--ss:'+ (0.8 + (i % 3) * 0.22).toFixed(2) + '"&gt;&lt;/i&gt;';
+ }
+ return '&lt;span class="gp-sheen" aria-hidden="true"&gt;&lt;/span&gt;&lt;span class="gp-sparkles" aria-hidden="true"&gt;'+ out + '&lt;/span&gt;';
+}
+
+function gachaFooterNote(kind) {
+ var notes = {
+  standard: 'いつでも引ける基本ガチャ。10連は9回分の価格で、R以上1個確定だよ。',
+  high: 'ジェムで引く高レア特化ガチャ。SR・SSR・URが出やすいよ。',
+  level: 'レベルが上がるほどSSR・UR率が上がるよ。今のレートと次の目標レートを見比べてね。',
+  urKakutei: '超・高額！コインとジェムの両方を使うUR確定ガチャ。10連でURが1枚以上確定だよ。',
+  daily: '1日1回だけの10連ガチャ。URは出ないけど、SSRはごくたまに出るよ。明日また引けるよ。',
+  weekly: '週1回だけの10連ガチャ。月曜日にリセットされるよ。',
+  weekend: '土日だけ開催する限定10連ガチャ。週末に見逃さないでね。',
+  holiday: '祝日だけ開催する特別10連ガチャ。URも狙えるよ。',
+  seasonal: '季節で名前とピックアップが変わる限定10連ガチャ。',
+  missionDaily: 'デイリーミッションを全部クリアすると無料で10連引けるよ。',
+  missionWeekly: 'ウィークリーミッションを全部クリアすると無料で10連引けるよ。'
+ };
+ return (notes[kind] || '') + ' スキン・背景・称号・フォント・BGM・効果音・アイコン・フレーム・ネームプレート・演出エフェクト・盤面フレーム・アイテム・コイン・ジェムが出るよ。'+
+  'ガチャでしか手に入らない限定品もある！流れ星が虹色ならUR、金色ならSSR、紫ならSR、青ならR以下！ダブりはコイン等に変換されるよ。';
+}
+
+function gachaOptionsHTML(tenAllowed, kind) {
+ var freeOnly = (kind === 'missionDaily' || kind === 'missionWeekly');
+ return '&lt;div class="gacha-opts"&gt;' +
+  '&lt;label class="gacha-opt"&gt;&lt;input type="checkbox" data-gacha-opt="skip"' + (P.settings.gachaSkip ? ' checked' : '') + '&gt;' +
+   '&lt;span class="go-box"&gt;&lt;/span&gt;&lt;span&gt;演出スキップ&lt;/span&gt;&lt;/label&gt;' +
+  (tenAllowed ? '&lt;label class="gacha-opt' + (freeOnly ? ' off' : '') + '"&gt;&lt;input type="checkbox" data-gacha-opt="auto"' +
+   (P.settings.gachaAutoTen &amp;&amp; !freeOnly ? ' checked' : '') + (freeOnly ? ' disabled' : '') + '&gt;' +
+   '&lt;span class="go-box"&gt;&lt;/span&gt;&lt;span&gt;コインがなくなるまでずっと回す&lt;small&gt;10連・結果表示の約2秒後に次へ&lt;/small&gt;&lt;/span&gt;&lt;/label&gt;' : '') +
+  '&lt;/div&gt;';
+}
+function renderGacha() {
+ var list = sortedBanners();
+ if (!list.length) return topbar('ガチャ') + '&lt;div class="card"&gt;ガチャは準備中だよ&lt;/div&gt;';
+ var selected = null;
+ list.forEach(function (e) { if (String(e.b.id) === String(selectedBannerId)) selected = e; });
+ if (!selected) selected = list[0];
+ selectedBannerId = selected.b.id;
+ var b = selected.b, state = selected.state, kind = selected.kind;
+ var rates = bannerRates(b);
+ var cost1 = bannerCost(b, 1), cost10 = bannerCost(b, 10);
+ var free = cost1.coin === 0 &amp;&amp; cost1.gem === 0;
+ var discountPct = Math.round((cost1.discount || 0) * 100);
+ var kickers = { standard: 'コインで引ける基本ガチャ', high: 'ジェムで引ける高レアガチャ', level: 'レベルでレア率アップ！',
+  ur3: 'URが3つ確定する特別ガチャ', urKakutei: 'URが確定で当たる超・高額ガチャ', daily: '毎日引けるお手軽ガチャ', weekly: '週に一度のお楽しみ',
+  weekend: '土日だけの限定ガチャ', holiday: '祝日だけの特別ガチャ', seasonal: '季節限定ピックアップ開催中',
+  missionDaily: 'デイリーミッション全クリアのごほうび', missionWeekly: 'ウィークリーミッション全クリアのごほうび' };
+ var kicker = kickers[kind] || state.label;
+ if (kind === 'daily') kicker = '1日1回・10連のみ';
+ else if (kind === 'weekly') kicker = '週1回・10連のみ';
+ else if (kind === 'level') kicker = 'Lv'+ P.level + '専用レート';
+ else if (kind === 'ur3') kicker = '10連でUR3つ確定！';
+ else if (kind === 'urKakutei') kicker = '10連でUR1枚以上確定！コイン＋ジェム消費';
+ else if (kind === 'seasonal') kicker = b.kicker || (SEASON_LABELS[activeSeason()] + 'の季節限定ピックアップ開催中');
+ else if (kind === 'missionDaily') kicker = 'デイリーミッション全クリア報酬・無料10連';
+ else if (kind === 'missionWeekly') kicker = 'ウィークリーミッション全クリア報酬・無料10連';
+ if (state.progress &amp;&amp; kind !== 'missionDaily' &amp;&amp; kind !== 'missionWeekly') kicker += '（' + state.progress + '）';
+ var heroDesc = b.desc || b.description || 'スキン・背景・フォント・BGMなど豪華アイテムが出るよ！';
+ if (kind === 'level') {
+  var nextLv = P.level &lt; 5 ? 5 : P.level &lt; 10 ? 10 : P.level &lt; 20 ? 20 : P.level &lt; 50 ? 50 : null;
+  heroDesc = 'キミのレベルに合わせてレア率が上がるガチャ！今はLv'+ P.level + 'レート' +
+   (nextLv ? '、Lv'+ nextLv + 'になるともっと豪華になるよ。' : '、最高ランクの豪華レートだよ。');
+ }
+ function rateText(r) { return rates[r].toFixed(2).replace(/\.?0+$/, '') + '%'; }
+ var isRare = !!RARE_KINDS[kind];
+ var bannerSeason = kind === 'seasonal' ? activeSeason() : '';
+ var seasonClass = bannerSeason ? ' season-'+ bannerSeason : '';
+ var html = topbar(ico('sparkle', 27) + 'ガチャ');
+ html += '&lt;div class="gacha-layout"&gt;&lt;div class="gacha-main"&gt;';
+ html += '&lt;div class="banner-hero kind-'+ kind + (isRare ? ' rare-stage' : '') + seasonClass + '" style="--banner-grad:'+ esc(bannerGrad(b)) + '"&gt;'+
+  seasonParticleHTML(bannerSeason) +
+  '&lt;span class="hero-sparkles" aria-hidden="true"&gt;&lt;/span&gt;'+
+  (isRare ? '&lt;span class="hero-aura" aria-hidden="true"&gt;&lt;/span&gt;&lt;span class="hero-sheen" aria-hidden="true"&gt;&lt;/span&gt;&lt;span class="hero-rare-badge"&gt;'+ ico('sparkle', 15) + 'レア確定級&lt;/span&gt;' : '') +
+  (kind === 'level' ? '&lt;span class="level-hero-badge"&gt;Lv'+ P.level + '&lt;/span&gt;' : '') +
+  (discountPct &gt;0 &amp;&amp; !free ? '&lt;span class="off-badge"&gt;'+ discountPct + '%OFF！&lt;/span&gt;': '') +
+  '&lt;div class="b-kicker"&gt;'+ esc(kicker) + '&lt;/div&gt;'+
+  '&lt;div class="b-name"&gt;'+ esc(b.name) + '&lt;/div&gt;'+
+  '&lt;div class="b-desc"&gt;'+ esc(heroDesc) + '&lt;/div&gt;'+
+  '&lt;div class="b-pity-line"&gt;SSR以上確定まであと'+ Math.max(0, 50 - P.gacha.pity) + '連・10連はR以上1個確定&lt;/div&gt;'+
+  pickupHTML(b) +
+  (kind === 'level' ? levelRatePanelHTML(b) : '') +
+  '&lt;div class="pity-panel"&gt;&lt;div class="pp-head"&gt;&lt;span&gt;天井（全ガチャ共通）&lt;/span&gt;&lt;span&gt;'+ P.gacha.pity + '/ 50連&lt;/span&gt;&lt;/div&gt;'+
+  '&lt;div class="progress"&gt;&lt;i style="width:'+ clamp(P.gacha.pity / 50 * 100, 0, 100) + '%"&gt;&lt;/i&gt;&lt;/div&gt;'+
+  '&lt;div class="rate-pills"&gt;'+ ['N', 'R', 'SR', 'SSR', 'UR'].map(function (r) {
+   return '&lt;span class="rate-pill '+ r + '"&gt;'+ r + ' '+ rateText(r) + '&lt;/span&gt;';
+  }).join('') + '&lt;/div&gt;'+
+  '&lt;div class="pity-total"&gt;&lt;span&gt;通算'+ fmt(P.gacha.totalPulls) + '連&lt;/span&gt;&lt;/div&gt;&lt;/div&gt;';
+ var onceKind = (kind === 'daily' || kind === 'weekly' || kind === 'missionDaily' || kind === 'missionWeekly' || b.costType === 'ten');
+ if (!state.canPull) {
+  html += '&lt;div class="gacha-locked"&gt;'+ ico('lock', 20) + '&lt;span&gt;'+ esc(state.label) + (state.progress ? '（'+ state.progress + '）' : '') + '&lt;/span&gt;&lt;/div&gt;';
+  if (kind === 'missionDaily' || kind === 'missionWeekly') {
+   html += '&lt;button class="gacha-pull-btn ten wide" data-act="nav" data-arg="missions"&gt;&lt;span class="gp-title"&gt;ミッションをクリアしに行く！&lt;/span&gt;&lt;/button&gt;';
+  }
+  html += '&lt;/div&gt;';
+ } else if (onceKind) {
+  html += '&lt;div class="gacha-actions"&gt;&lt;button class="gacha-pull-btn ten wide" data-act="gacha-pull" data-arg="10"&gt;'+
+   tenSparkleHTML() +
+   '&lt;span class="gp-title"&gt;10連ガチャ！&lt;/span&gt;&lt;span class="gp-cost"&gt;'+ costHTML(cost10) + '・R以上1個確定&lt;/span&gt;&lt;/button&gt;&lt;/div&gt;' +
+   gachaOptionsHTML(true, kind) + '&lt;/div&gt;';
+ } else {
+  html += '&lt;div class="gacha-actions"&gt;'+
+   '&lt;button class="gacha-pull-btn single" data-act="gacha-pull" data-arg="1"&gt;'+
+   '&lt;span class="gp-title"&gt;1回ガチャ&lt;/span&gt;&lt;span class="gp-cost"&gt;'+ costHTML(cost1) + '&lt;/span&gt;&lt;/button&gt;'+
+   '&lt;button class="gacha-pull-btn ten" data-act="gacha-pull" data-arg="10"&gt;'+
+   tenSparkleHTML() +
+   '&lt;span class="gp-title"&gt;10連ガチャ！&lt;/span&gt;&lt;span class="gp-cost"&gt;'+ costHTML(cost10) + '&lt;/span&gt;'+
+   '&lt;span class="gp-cost"&gt;R以上1個確定&lt;/span&gt;&lt;/button&gt;&lt;/div&gt;' +
+   gachaOptionsHTML(true, kind) + '&lt;/div&gt;';
+ }
+ html += '&lt;p class="gacha-note"&gt;'+ esc(gachaFooterNote(kind)) + '&lt;/p&gt;';
+ html += '&lt;/div&gt;';
+ var groupHeads = { anytime: 'いつでも引ける', limited: '開催中・限定', waiting: '開催待ち', finished: '終わった'};
+ html += '&lt;div class="banner-list"&gt;';
+ var lastGroup = null;
+ list.forEach(function (e) {
+  if (e.state.group !== lastGroup) {
+   html += '&lt;div class="banner-group-head"&gt;'+ groupHeads[e.state.group] + '&lt;/div&gt;';
+   lastGroup = e.state.group;
+  }
+  var c10 = bannerCost(e.b, 10);
+  var isFree = c10.coin === 0 &amp;&amp; c10.gem === 0;
+  var badge = '';
+  if (e.kind === 'high') badge = '高レア率';
+  else if (e.kind === 'level') badge = 'Lv'+ P.level;
+  else if (e.kind === 'ur3') badge = 'UR3確定！';
+  else if (e.kind === 'urKakutei') badge = 'UR確定！';
+  else if (e.kind === 'daily') badge = '1日1回';
+  else if (e.kind === 'weekly') badge = '週1回';
+  else if (e.kind === 'weekend') badge = '土日限定';
+  else if (e.kind === 'holiday') badge = '祝日限定';
+  else if (e.kind === 'seasonal') badge = '季節限定';
+  else if (e.kind === 'missionDaily' || e.kind === 'missionWeekly') badge = '無料';
+  else if (e.state.group === 'limited') badge = '限定';
+  var sub = isFree ? '無料': costText(c10) + '・10連';
+  if (e.state.group === 'waiting'|| e.state.group === 'finished') sub = e.state.label + (e.state.progress ? '（'+ e.state.progress + '）': '');
+  else if (e.state.progress) sub += '（'+ e.state.progress + '）';
+  html += '&lt;button class="banner-item kind-'+ e.kind + (RARE_KINDS[e.kind] ? ' rare-fx' : '') +
+   (String(e.b.id) === String(selectedBannerId) ? ' selected': '') +
+   (e.state.canPull ? '': ' dim') + '" style="background:'+ esc(bannerGrad(e.b)) + '" data-act="gacha-select" data-arg="'+ esc(e.b.id) + '"&gt;'+
+   (RARE_KINDS[e.kind] ? '&lt;span class="bn-aura" aria-hidden="true"&gt;&lt;/span&gt;&lt;span class="bn-sheen" aria-hidden="true"&gt;&lt;/span&gt;' : '') +
+   '&lt;span class="bn-watermark" aria-hidden="true"&gt;'+ ico(e.b.icon || 'dice', 92) + '&lt;/span&gt;'+
+   '&lt;div class="bn-row"&gt;&lt;span class="bn-ico"&gt;'+ ico(e.b.icon || 'dice', 26) + '&lt;/span&gt;'+
+   '&lt;span&gt;&lt;span class="bn"&gt;'+ esc(e.b.name) + '&lt;/span&gt;&lt;div class="bs"&gt;'+ esc(sub) + '&lt;/div&gt;&lt;/span&gt;&lt;/div&gt;'+
+   (String(e.b.id) === String(selectedBannerId) ? '&lt;div class="sel-mark"&gt;'+ ico('play', 13) + '選択中&lt;/div&gt;': '') +
+   (badge ? '&lt;span class="bn-badge"&gt;'+ esc(badge) + '&lt;/span&gt;': '') +
+   '&lt;/button&gt;';
+ });
+ html += '&lt;/div&gt;&lt;/div&gt;';
+ return html;
+}
+function rollRarity(rates) {
+ var roll = Math.random() * 100, acc = 0;
+ var order = ['UR', 'SSR', 'SR', 'R', 'N'];
+ for (var i = 0; i &lt; order.length; i++) {
+  acc += rates[order[i]];
+  if (roll &lt; acc) return order[i];
+ }
+ return 'N';
+}
+function gachaPool(rarity, banner) {
+ var pool = [];
+ CATS.forEach(function (c) {
+  catItems(c.key).forEach(function (item) {
+   if (rarityOf(item) === rarity) pool.push({ cat: c.key, item: item });
+  });
+ });
+ arr(D.ITEMS).forEach(function (item) {
+  if (rarityOf(item) === rarity) pool.push({ cat: 'item', item: item });
+ });
+ return pool;
+}
+function pullGacha(count) {
+ var list = sortedBanners();
+ var entry = null;
+ list.forEach(function (e) { if (String(e.b.id) === String(selectedBannerId)) entry = e; });
+ if (!entry || !entry.state.canPull) { toast('今は引けないよ'); audioCall('error'); return; }
+ var b = entry.b;
+ var kind0 = bannerKind(b);
+ if ((b.costType === 'ten' || kind0 === 'daily' || kind0 === 'weekly' || kind0 === 'missionDaily' || kind0 === 'missionWeekly') &amp;&amp; count !== 10) {
+  toast('このガチャは10連専用だよ'); audioCall('error'); return;
+ }
+ var cost = bannerCost(b, count);
+ if (!canAfford(cost)) {
+  toast(lackMessage(cost).replace('購入できません', 'ガチャできません'));
+  audioCall('error');
+  return;
+ }
+ spend(cost);
+ gachaPunchFx();
+ var rates = bannerRates(b);
+ var results = [];
+ var pickupIds = arr(b.pickup).map(function (p) { return String(p &amp;&amp; p.id != null ? p.id : p); });
+ var urSlots = {};
+ if (b.guaranteedUR) {
+  var idxs = shuffle([0,1,2,3,4,5,6,7,8,9].slice(0, count));
+  for (var u = 0; u &lt; Math.min(b.guaranteedUR, count); u++) urSlots[idxs[u]] = true;
+ }
+ for (var i = 0; i &lt; count; i++) {
+  var rarity;
+  if (urSlots[i]) rarity = 'UR';
+  else {
+  var isLastOf10 = count === 10 &amp;&amp; i === 9;
+  var noUR = !(rates.UR &gt;0); 
+  if (P.gacha.pity + 1 &gt;= 50) {
+   rarity = (!noUR &amp;&amp; Math.random() &lt; 0.1) ? 'UR': 'SSR';
+  } else if (isLastOf10) {
+   var r = Math.random() * 100;
+   var urCut = noUR ? 0 : 1;
+   rarity = r &lt; urCut ? 'UR': r &lt; urCut + 9 ? 'SSR': 'SR';
+  } else {
+   rarity = rollRarity(rates);
+  }
+  }
+  if (rarity === 'SSR'|| rarity === 'UR') P.gacha.pity = 0;
+  else P.gacha.pity++;
+  var pool = gachaPool(rarity, b);
+  if (!pool.length) pool = gachaPool('N', b);
+  var chosen = null;
+  if (pickupIds.length &amp;&amp; Math.random() &lt; 0.5) {
+   var pickupPool = pool.filter(function (p) { return pickupIds.indexOf(String(p.item.id)) &gt;= 0; });
+   if (pickupPool.length) chosen = pick(pickupPool);
+  }
+  if (!chosen) chosen = pick(pool);
+  results.push(chosen);
+ }
+ 
+ var newEquips = [], dupCoin = 0;
+ var resultInfos = results.map(function (res) {
+  if (!res) return null;
+  if (res.cat === 'item') {
+   P.items[res.item.id] = Number(P.items[res.item.id] || 0) + 1;
+   return { cat: 'item', item: res.item, isNew: false, dupCoin: 0, itemGain: 1 };
+  }
+  if (isOwned(res.cat, res.item.id)) {
+   var coin = RARITY_COIN[rarityOf(res.item)];
+   dupCoin += coin;
+   return { cat: res.cat, item: res.item, isNew: false, dupCoin: coin };
+  }
+  P.owned[res.cat].push(res.item.id);
+  newEquips.push({ cat: res.cat, item: res.item });
+  return { cat: res.cat, item: res.item, isNew: true, dupCoin: 0 };
+ }).filter(Boolean);
+ if (dupCoin) { P.coins += dupCoin; track('coinsEarned', dupCoin); }
+ track('gachaPulls', count);
+ P.gacha.totalPulls += count;
+ var kind = bannerKind(b);
+ if (kind === 'daily'|| kind === 'missionDaily') P.gacha.lastPull[b.id] = todayStr();
+ if (kind === 'weekly'|| kind === 'missionWeekly') P.gacha.lastPullWeek[b.id] = weekKey();
+ gainExp(count * 2);
+ save();
+ if (P.settings.gachaSkip) {
+  
+  setTimeout(function () { showGachaResults(b, count, resultInfos, newEquips); }, 60);
+ } else {
+  gachaPerformance(resultInfos, function () {
+   showGachaResults(b, count, resultInfos, newEquips);
+  });
+ }
+}
+
+var gachaAutoTimer = null;
+var gachaAutoTick = null;
+function clearGachaAuto() {
+ if (gachaAutoTimer) { clearTimeout(gachaAutoTimer); gachaAutoTimer = null; }
+ if (gachaAutoTick) { clearInterval(gachaAutoTick); gachaAutoTick = null; }
+}
+function scheduleGachaAuto(count) {
+ clearGachaAuto();
+ if (!P.settings.gachaAutoTen || Number(count) !== 10) return;
+ var entry = null;
+ sortedBanners().forEach(function (e) { if (String(e.b.id) === String(selectedBannerId)) entry = e; });
+ if (!entry || !entry.state.canPull) return;
+ var cost = bannerCost(entry.b, 10);
+ if (!canAfford(cost)) {
+  P.settings.gachaAutoTen = false;
+  save();
+  toast('コインが足りなくなったので自動を止めたよ', 3000);
+  if (screen === 'gacha') show('gacha');
+  return;
+ }
+ var left = 2.0;
+ var status = $('#gachaAutoStatus');
+ gachaAutoTick = setInterval(function () {
+  left -= 0.1;
+  var el = $('#gachaAutoStatus');
+  if (!el) { clearGachaAuto(); return; }
+  el.textContent = 'つぎの10連まで ' + Math.max(0, left).toFixed(1) + '秒…';
+  if (left &lt;= 0) clearGachaAuto();
+ }, 100);
+ gachaAutoTimer = setTimeout(function () {
+  clearGachaAuto();
+  if (!P.settings.gachaAutoTen) return;
+  closeModal(true);
+  pullGacha(10);
+ }, 2000);
+}
+
+function gfxStarPoints(cx, cy, rOuter, rInner, points) {
+ var out = [];
+ for (var i = 0; i &lt; points * 2; i++) {
+  var rr = i % 2 === 0 ? rOuter : rInner;
+  var a = (Math.PI / points) * i - Math.PI / 2;
+  out.push((cx + Math.cos(a) * rr).toFixed(1) + ',' + (cy + Math.sin(a) * rr).toFixed(1));
+ }
+ return out.join(' ');
+}
+
+
+
+
+
+
+var CHAOS_PAL = {
+ N:  ['#8fa2bd', '#26324a', '#dfeaff'],
+ R:  ['#4fc3f7', '#0d3e6b', '#dcf6ff'],
+ SR: ['#c07bff', '#341263', '#f4dcff'],
+ SSR:['#ffcb3f', '#7a2f00', '#fff4bd'],
+ UR: ['#ff5f6d', '#43064f', '#ffe98a']
+};
+function chaosDropSVG() {
+ var star = gfxStarPoints(100, 100, 90, 42, 5);
+ var inner = gfxStarPoints(100, 100, 74, 34, 5);
+ var shine = gfxStarPoints(100, 100, 66, 30, 5);
+ 
+ var facets = '';
+ for (var i = 0; i &lt; 6; i++) {
+  var a1 = (Math.PI / 3) * i - Math.PI / 2;
+  var a2 = a1 + Math.PI / 3;
+  var x1 = (100 + Math.cos(a1) * 96).toFixed(1), y1 = (100 + Math.sin(a1) * 96).toFixed(1);
+  var x2 = (100 + Math.cos(a2) * 96).toFixed(1), y2 = (100 + Math.sin(a2) * 96).toFixed(1);
+  facets += '&lt;polygon class="cd-facet f' + i + '" points="100,100 ' + x1 + ',' + y1 + ' ' + x2 + ',' + y2 + '"/&gt;';
+ }
+ 
+ var rays = '';
+ for (var k = 0; k &lt; 16; k++) {
+  var ra = (Math.PI * 2 / 16) * k;
+  var rx = (100 + Math.cos(ra) * 128).toFixed(1), ry = (100 + Math.sin(ra) * 128).toFixed(1);
+  rays += '&lt;line class="cd-ray r' + k + '" x1="100" y1="100" x2="' + rx + '" y2="' + ry + '"/&gt;';
+ }
+ return '&lt;svg class="cd-svg" viewBox="0 0 200 200" aria-hidden="true"&gt;' +
+  '&lt;defs&gt;' +
+   '&lt;linearGradient id="cdGrad" x1="0.2" y1="0" x2="0.6" y2="1"&gt;' +
+    '&lt;stop offset="0" class="cd-s1"/&gt;' +
+    '&lt;stop offset="0.42" class="cd-s2"/&gt;' +
+    '&lt;stop offset="1" class="cd-s3"/&gt;' +
+   '&lt;/linearGradient&gt;' +
+   '&lt;radialGradient id="cdAura" cx="0.5" cy="0.46" r="0.56"&gt;' +
+    '&lt;stop offset="0" class="cd-a1"/&gt;' +
+    '&lt;stop offset="0.55" class="cd-a2"/&gt;' +
+    '&lt;stop offset="1" class="cd-a3"/&gt;' +
+   '&lt;/radialGradient&gt;' +
+   '&lt;radialGradient id="cdRain" cx="0.5" cy="0.42" r="0.6"&gt;' +
+    '&lt;stop offset="0" stop-color="#ffffff"/&gt;' +
+    '&lt;stop offset="0.35" stop-color="#fff0a8"/&gt;' +
+    '&lt;stop offset="0.55" stop-color="#ff7ad9"/&gt;' +
+    '&lt;stop offset="0.75" stop-color="#7a5cff"/&gt;' +
+    '&lt;stop offset="1" stop-color="#3ad7ff"/&gt;' +
+   '&lt;/radialGradient&gt;' +
+  '&lt;/defs&gt;' +
+  '&lt;circle cx="100" cy="100" r="97" fill="url(#cdAura)" class="cd-svg-aura"/&gt;' +
+  '&lt;g class="cd-rays"&gt;' + rays + '&lt;/g&gt;' +
+  '&lt;polygon points="' + star + '" class="cd-star"/&gt;' +
+  '&lt;g class="cd-facets"&gt;' + facets + '&lt;/g&gt;' +
+  '&lt;polygon points="' + star + '" class="cd-star-edge"/&gt;' +
+  '&lt;polygon points="' + inner + '" class="cd-star-in"/&gt;' +
+  '&lt;polygon points="' + shine + '" class="cd-star-shine"/&gt;' +
+  '&lt;circle cx="100" cy="100" r="30" class="cd-core"/&gt;' +
+  '&lt;circle cx="100" cy="100" r="13" class="cd-core-in"/&gt;' +
+  '&lt;g class="cd-sparks"&gt;' +
+   '&lt;circle cx="100" cy="30" r="3.4"/&gt;&lt;circle cx="164" cy="120" r="2.6"/&gt;' +
+   '&lt;circle cx="40" cy="132" r="2.8"/&gt;&lt;circle cx="132" cy="58" r="2.2"/&gt;' +
+   '&lt;circle cx="66" cy="60" r="2"/&gt;&lt;circle cx="100" cy="172" r="2.4"/&gt;' +
+  '&lt;/g&gt;' +
+  '&lt;g class="cd-cracks"&gt;' +
+   '&lt;path d="M100 12 L91 44 L105 54 L92 84"/&gt;' +
+   '&lt;path d="M190 76 L156 91 L167 103 L137 117"/&gt;' +
+   '&lt;path d="M14 94 L45 103 L37 117 L66 129"/&gt;' +
+   '&lt;path d="M104 188 L95 156 L108 146 L97 122"/&gt;' +
+  '&lt;/g&gt;' +
+ '&lt;/svg&gt;';
+}
+function chaosBoltHTML() {
+ var bolts = [
+  ['M104 -10 L84 34 L114 44 L80 96 L108 104 L74 156 L98 162 L68 210', '-22deg', '0s', 1],
+  ['M96 -10 L118 32 L88 42 L122 94 L94 102 L128 154 L104 160 L134 210', '20deg', '.14s', .82],
+  ['M100 -10 L74 38 L108 50 L70 100 L102 108 L64 158 L94 164 L58 210', '-140deg', '.28s', .68]
+ ];
+ var out = '';
+ for (var i = 0; i &lt; bolts.length; i++) {
+  out += '&lt;svg style="--a:' + bolts[i][1] + ';--d:' + bolts[i][2] + ';--o:' + bolts[i][3] + '" viewBox="0 0 200 220" preserveAspectRatio="none"&gt;' +
+   '&lt;path d="' + bolts[i][0] + '"/&gt;&lt;/svg&gt;';
+ }
+ return out;
+}
+function chaosShardHTML(n) {
+ var rnd = mulberry(0x51ed2b);
+ var out = '';
+ for (var i = 0; i &lt; n; i++) {
+  out += '&lt;i style="--a:' + Math.round(rnd() * 360) + 'deg;--r:' + Math.round(120 + rnd() * 240) +
+   'px;--d:' + (rnd() * 0.18).toFixed(2) + 's;--s:' + (0.6 + rnd() * 0.9).toFixed(2) + '"&gt;&lt;/i&gt;';
+ }
+ return out;
+}
+function chaosDropPerformance(results, onDone, holdAtMs) {
+ var order = { N: 0, R: 1, SR: 2, SSR: 3, UR: 4 };
+ var best = 'N';
+ results.forEach(function (r) { if (r &amp;&amp; order[rarityOf(r.item)] &gt; order[best]) best = rarityOf(r.item); });
+ var pal = CHAOS_PAL[best] || CHAOS_PAL.N;
+ var isHigh = (best === 'SSR' || best === 'UR');
+ 
+ var taps = isHigh ? 16 : best === 'SR' ? 14 : 12;
+ var crackAt = Math.max(0.55, (taps - 4) / taps);
+ var root = document.createElement('div');
+ root.className = 'chaos-fx';
+ root.style.setProperty('--cd-1', pal[0]);
+ root.style.setProperty('--cd-2', pal[1]);
+ root.style.setProperty('--cd-3', pal[2]);
+ root.innerHTML =
+  '&lt;div class="cd-sky"&gt;&lt;/div&gt;' +
+  '&lt;div class="cd-rainbow" aria-hidden="true"&gt;&lt;/div&gt;' +
+  '&lt;div class="cd-noise" aria-hidden="true"&gt;&lt;/div&gt;' +
+  '&lt;div class="cd-aura" aria-hidden="true"&gt;&lt;/div&gt;' +
+  '&lt;div class="cd-shocks" aria-hidden="true"&gt;&lt;i&gt;&lt;/i&gt;&lt;i&gt;&lt;/i&gt;&lt;i&gt;&lt;/i&gt;&lt;i&gt;&lt;/i&gt;&lt;/div&gt;' +
+  '&lt;div class="cd-bolts" aria-hidden="true"&gt;' + chaosBoltHTML() + '&lt;/div&gt;' +
+  '&lt;div class="cd-prisms" aria-hidden="true"&gt;' +
+   '&lt;i class="p1"&gt;&lt;/i&gt;&lt;i class="p2"&gt;&lt;/i&gt;&lt;i class="p3"&gt;&lt;/i&gt;&lt;i class="p4"&gt;&lt;/i&gt;&lt;i class="p5"&gt;&lt;/i&gt;&lt;i class="p6"&gt;&lt;/i&gt;&lt;/div&gt;' +
+  '&lt;div class="cd-stars" aria-hidden="true"&gt;' + chaosShardHTML(Math.max(12, Math.round(30 * Math.max(0.6, effectScale())))) + '&lt;/div&gt;' +
+  '&lt;div class="cd-dropwrap"&gt;&lt;div class="cd-drop"&gt;' + chaosDropSVG() + '&lt;/div&gt;&lt;div class="cd-halo" aria-hidden="true"&gt;&lt;/div&gt;&lt;/div&gt;' +
+  '&lt;div class="cd-panel"&gt;' +
+   '&lt;div class="cd-rank"&gt;&lt;span class="cd-rank-chip"&gt;?&lt;/span&gt;&lt;b&gt;カオスドロップ&lt;/b&gt;&lt;/div&gt;' +
+   '&lt;div class="cd-powerbar"&gt;&lt;i&gt;&lt;/i&gt;&lt;/div&gt;' +
+   '&lt;div class="cd-hint"&gt;画面を連打してパワーをためよう&lt;/div&gt;' +
+   '&lt;div class="cd-count"&gt;&lt;/div&gt;' +
+  '&lt;/div&gt;' +
+  '&lt;div class="cd-shards" aria-hidden="true"&gt;&lt;/div&gt;' +
+  '&lt;div class="cd-flash" aria-hidden="true"&gt;&lt;/div&gt;' +
+  '&lt;button class="cd-skip" type="button"&gt;スキップ&lt;/button&gt;';
+ document.body.appendChild(root);
+ audioCall('chaosOpen', best);
+ audioCall('rainbowCharge', isHigh ? 4600 : 3400);
+
+ var power = 0;
+ var lastStage = -1;
+ var finished = false;
+ var bursted = false;
+ var idleTimer = null;
+ var promptTimer = null;
+ var powerBar = $('.cd-powerbar i', root);
+ var hintEl = $('.cd-hint', root);
+ var rankChip = $('.cd-rank-chip', root);
+ var countEl = $('.cd-count', root);
+ var RANKS = ['N', 'R', 'SR', 'SSR', 'UR'];
+
+ function paint() {
+  var pct = Math.round(power * 100);
+  if (powerBar) powerBar.style.width = pct + '%';
+  var dropEl = $('.cd-drop', root);
+  if (dropEl) dropEl.style.transform = 'scale(' + (1 + power * 0.24).toFixed(3) + ') rotate(' + (power * 4).toFixed(2) + 'deg)';
+  var stage = power &gt;= 1 ? 4 : Math.min(3, Math.floor(power * 4));
+  var shown = RANKS[Math.min(4, Math.floor(power * 4.999))];
+  if (rankChip &amp;&amp; power &gt; 0.2) rankChip.textContent = shown;
+  if (stage !== lastStage) {
+   lastStage = stage;
+   root.setAttribute('data-stage', String(stage));
+   if (stage &gt; 0) {
+    root.classList.remove('stage-up');
+    void root.offsetWidth;
+    root.classList.add('stage-up');
+    audioCall('rainbowAccel', stage / 4);
+    audioCall('prismSparkle', stage &gt;= 2);
+    vibrate(stage &gt;= 2 ? [18, 14, 26] : 14);
+   }
+   if (stage === 0 &amp;&amp; power &gt; 0) hintEl.textContent = 'いいぞ、もっと連打！';
+   else if (stage === 1) hintEl.textContent = '虹色に光ってきた…！';
+   else if (stage === 2) hintEl.textContent = 'プリズムが砕けかけてる！';
+   else if (stage === 3) hintEl.textContent = 'あと少し…！';
+  }
+  if (power &gt;= crackAt) root.classList.add('cracked');
+  if (power &gt;= 0.92) { root.classList.add('about-to-burst'); hintEl.textContent = 'はじける…！'; }
+  if (countEl) countEl.textContent = '';
+ }
+ function charge(amount) {
+  if (finished || bursted) return;
+  var before = power;
+  power = Math.min(1, power + amount / taps);
+  if (power !== before) {
+   audioCall('chaosHit', power);
+   vibrate(Math.round(6 + power * 14));
+   paint();
+  }
+  if (power &gt;= 1) burst();
+ }
+ function burst() {
+  if (bursted) return;
+  bursted = true;
+  audioCall('chaosBurst', best);
+  audioCall('rainbowBurst');
+  vibrate([0, 30, 40, 30, 90]);
+  root.classList.add('burst');
+  var shards = $('.cd-shards', root);
+  if (shards) shards.innerHTML = chaosShardHTML(Math.round(48 * Math.max(0.6, effectScale())));
+  confetti(isHigh ? 110 : best === 'SR' ? 70 : 40);
+  setTimeout(function () {
+   if (isHigh) { confetti(60); flashScreen(); }
+   audioCall('rainbowFanfare', isHigh ? 5 : best === 'SR' ? 4 : 3);
+  }, 260);
+  setTimeout(function () { flashScreen(); }, 620);
+  setTimeout(finish, 900);
+ }
+ function finish() {
+  if (finished) return;
+  finished = true;
+  if (idleTimer) clearInterval(idleTimer);
+  if (promptTimer) clearInterval(promptTimer);
+  document.removeEventListener('keydown', onKey);
+  root.classList.add('out');
+  setTimeout(function () { if (root.remove) root.remove(); }, 260);
+  onDone();
+ }
+ function onKey(ev) { if (ev.key === 'Escape') finish(); }
+ document.addEventListener('keydown', onKey);
+
+ root.addEventListener('pointerdown', function (ev) {
+  if (ev.target &amp;&amp; ev.target.closest &amp;&amp; ev.target.closest('.cd-skip')) return;
+  ev.preventDefault();
+  charge(1);
+ });
+ var skipBtn = $('.cd-skip', root);
+ if (skipBtn) skipBtn.addEventListener('click', function (ev) { ev.stopPropagation(); finish(); });
+
+ paint();
+ 
+ if (!(holdAtMs &gt; 0)) {
+  var lastPower = 0;
+  promptTimer = setInterval(function () {
+   if (finished || bursted) { clearInterval(promptTimer); return; }
+   if (power !== lastPower) { lastPower = power; return; }
+   hintEl.textContent = 'おまかせチャージ中…（連打でもっと速い）';
+   charge(0.9);
+  }, 900);
+ }
+ onCleanup(function () { if (root.remove) root.remove(); finished = true; if (promptTimer) clearInterval(promptTimer); });
+}
+function gachaPerformance(results, onDone, holdAtMs) {
+ chaosDropPerformance(results, onDone, holdAtMs);
+}
+
+var pendingEquipAsks = [];
+function showGachaResults(banner, count, results, newEquips) {
+ pendingEquipAsks = pendingEquipAsks.concat(newEquips);
+ var state = bannerState(banner);
+ var cost = bannerCost(banner, count);
+ var order = { N: 0, R: 1, SR: 2, SSR: 3, UR: 4 };
+ var best = 'N';
+ results.forEach(function (r) { if (order[rarityOf(r.item)] &gt; order[best]) best = rarityOf(r.item); });
+ var title = best === 'UR' ? 'UR降臨！！！' : best === 'SSR' ? 'SSR降臨！！！' : best === 'SR' ? 'SRゲット！！' : 'ガチャ結果';
+ var starCount = { N: 1, R: 2, SR: 3, SSR: 4, UR: 5 };
+ openModal('&lt;h2 class="gacha-result-title '+ best.toLowerCase() + '"&gt;'+ title + '&lt;/h2&gt;&lt;div class="gacha-results'+ (results.length === 1 ? ' single': '') + '"&gt;'+
+  results.map(function (r, i) {
+   var stars = '';
+   for (var si = 0; si &lt; starCount[rarityOf(r.item)]; si++) stars += ico('star', 13);
+   return '&lt;div class="result-card" style="background:'+ RARITY_GRAD[rarityOf(r.item)] + ';animation-delay:'+ (i * 0.09) + 's"&gt;'+
+    (r.isNew ? '&lt;span class="new-badge"&gt;NEW!&lt;/span&gt;': '') +
+    '&lt;div class="rc-ico"&gt;'+ previewIconOnly(r.cat, r.item) + '&lt;/div&gt;'+
+    '&lt;div class="rc-stars"&gt;'+ stars + '&lt;/div&gt;'+
+    '&lt;div&gt;'+ rarityBadge(r.item) + '&lt;/div&gt;'+
+    '&lt;div class="rc-name"&gt;'+ esc(r.item.name) + '&lt;/div&gt;'+
+    '&lt;div class="muted" style="color:rgba(255,255,255,.9);font-weight:800"&gt;'+ (r.cat === 'item'? 'アイテム': CAT_BY_KEY[r.cat].label) + '&lt;/div&gt;'+
+    (r.itemGain ? '&lt;div class="dup"&gt;アイテム +1個&lt;/div&gt;': '') +
+    (r.dupCoin ? '&lt;div class="dup"&gt;ダブり → コイン+'+ fmt(r.dupCoin) + '&lt;/div&gt;': '') +
+    '&lt;/div&gt;';
+  }).join('') + '&lt;/div&gt;'+
+  (pendingEquipAsks.length ? '&lt;p class="gacha-result-note"&gt;新しく手に入った'+ pendingEquipAsks.length + '個、閉じたら1個ずつ「今すぐ使う？」って聞くよ！&lt;/p&gt;' : '') +
+  (P.settings.gachaAutoTen &amp;&amp; count === 10 ? '&lt;div id="gachaAutoStatus" class="gacha-auto-status"&gt;つぎの10連まで 2.0秒…&lt;/div&gt;' : '') +
+  '&lt;div class="actions gacha-result-actions"&gt;'+
+  (state.canPull ? '&lt;button class="btn" data-act="gacha-again" data-arg="'+ count + '" '+ (canAfford(cost) ? '' : 'disabled') + '&gt;'+ (count === 10 ? 'もう10連ガチャ' : 'もう1回ガチャ') + '（'+ costText(cost) + '）&lt;/button&gt;': '') +
+  (P.settings.gachaAutoTen &amp;&amp; count === 10 ? '&lt;button class="btn red" data-act="gacha-auto-off"&gt;自動を止める&lt;/button&gt;' : '') +
+  '&lt;button class="btn cream" data-act="gacha-close"&gt;閉じる&lt;/button&gt;'+
+  '&lt;button class="btn outline" data-act="gacha-to-shop"&gt;コレクションで確認する&lt;/button&gt;&lt;/div&gt;',
+  { wide: true, sticky: true, onClose: function () {
+   var queue = pendingEquipAsks; pendingEquipAsks = [];
+   queueEquipAsk(queue, function () { if (screen === 'gacha') show('gacha'); });
+   if (!queue.length &amp;&amp; screen === 'gacha') show('gacha');
+  } });
+ scheduleGachaAuto(count);
+}
+function previewIconOnly(cat, item) {
+ if (!item) return ico('gift', 44);
+ if (cat === 'item') return itemIcon(item, 46);
+ if (cat === 'skin') {
+  var cols = skinPalette9(item);
+  var fxd = skinFxOfItem(item);
+  var cells = [[0, 0], [1, 0], [0, 1], [1, 1]];
+  var s0 = '';
+  cells.forEach(function (c, i) {
+   var svg = (E &amp;&amp; typeof E.blockHTML === 'function') ? E.blockHTML(i, 26, cols, item.id) : '';
+   s0 += '&lt;span style="position:absolute;left:'+ (c[0] * 28) + 'px;top:'+ (c[1] * 28) + 'px;width:26px;height:26px"&gt;'+ svg + '&lt;/span&gt;';
+  });
+  return '&lt;span class="gacha-skin-prev'+ skinEffectClass(item) +'" data-fx="'+ fxd.fam +'"&gt;'+ s0 + '&lt;/span&gt;';
+ }
+ if (cat === 'font') { loadGoogleFont(item); return '&lt;span style="font-family:\''+ esc(fontFamilyOf(item) || 'sans-serif') + '\',sans-serif;font-size:30px;font-weight:900"&gt;あA&lt;/span&gt;'; }
+ if (item.icon &amp;&amp; ICO_NAMES.indexOf(item.icon) &gt;= 0) return ico(item.icon, 46);
+ return ico(CAT_BY_KEY[cat] ? CAT_BY_KEY[cat].ico : 'gift', 46);
+}
+
+
+var shopTab = 'buy';
+function renderShop() {
+ var tabs = [{ key: 'buy', label: 'お買い物', sub: '今日のセット', ico: 'gift' }].concat(CATS.map(function (c) {
+  var items = catItems(c.key);
+  var owned = items.filter(function (it) { return isOwned(c.key, it.id); }).length;
+  return { key: c.key, label: c.label, sub: owned + '/' + items.length, ico: c.ico || 'tag' };
+ }));
+ if (!tabs.some(function (t) { return t.key === shopTab; })) shopTab = 'buy';
+ var html = topbar('');
+ html += '&lt;div class="coll-head"&gt;' +
+  '&lt;div class="coll-title"&gt;' + ico('cart', 24) + '&lt;span&gt;コレクション&lt;/span&gt;&lt;/div&gt;' +
+  '&lt;button class="coll-auto-btn" data-act="auto-equip"&gt;' + ico('sparkle', 20) + '自動でつける&lt;/button&gt;' +
+  '&lt;button class="coll-help-btn" data-act="coll-help"&gt;' + ico('help', 20) + '何が変わるの？&lt;/button&gt;' +
+  '&lt;button class="coll-gacha-btn" data-act="nav" data-arg="gacha"&gt;' + ico('dice', 20) + 'ガチャへ狙いに行く&lt;/button&gt;' +
+  '&lt;/div&gt;';
+ html += '&lt;div class="coll-layout"&gt;';
+ html += '&lt;div class="coll-rail" role="tablist"&gt;' + tabs.map(function (t) {
+  return '&lt;button class="coll-tab' + (shopTab === t.key ? ' active' : '') + '" role="tab" aria-selected="' +
+   (shopTab === t.key ? 'true' : 'false') + '" data-act="shop-tab" data-arg="' + t.key + '"&gt;' +
+   '&lt;span class="ct-ico"&gt;' + ico(t.ico, 18) + '&lt;/span&gt;' +
+   '&lt;span class="ct-label"&gt;' + esc(t.label) + '&lt;/span&gt;' +
+   '&lt;span class="ct-count"&gt;' + esc(t.sub) + '&lt;/span&gt;&lt;/button&gt;';
+ }).join('') + '&lt;/div&gt;';
+ html += '&lt;div class="coll-main"&gt;' + (shopTab === 'buy' ? renderShopBuy() : renderCollection(shopTab)) + '&lt;/div&gt;';
+ html += '&lt;/div&gt;';
+ return html;
+}
+
+function collHelpHTML() {
+ var icon = null, frame = null, plate = null, title = null;
+ try {
+  icon = equippedItem('icon'); frame = equippedItem('frame');
+  plate = equippedItem('nameplate'); title = equippedItem('title');
+ } catch (e) {  }
+ var lk = plateLook(plate);
+ var iconName = (icon &amp;&amp; icon.icon) || 'cube_classic';
+ function label(t) { return '&lt;span class="ch-label"&gt;' + esc(t) + '&lt;/span&gt;'; }
+ var skinCols = (function () {
+  try { var sk = equippedItem('skin'); return sk ? skinPalette9(sk) : ['#ff5252', '#ffd83d', '#3ddc84', '#42a5f5', '#ec407a', '#26d0b8']; }
+  catch (e2) { return ['#ff5252', '#ffd83d', '#3ddc84', '#42a5f5', '#ec407a', '#26d0b8']; }
+ })();
+ var blocks = '';
+ var cells = [[0, 0], [1, 0], [2, 0], [0, 1], [1, 1], [2, 1]];
+ cells.forEach(function (c, i) {
+  var svg = (E &amp;&amp; typeof E.blockHTML === 'function') ? E.blockHTML(i, 26, skinCols, (equippedItem('skin') || {}).id) : '';
+  blocks += '&lt;span class="ch-blk" style="left:' + (c[0] * 28) + 'px;top:' + (c[1] * 28) + 'px"&gt;' + svg + '&lt;/span&gt;';
+ });
+ return '&lt;h2 class="ch-title"&gt;' + ico('help', 24) + '何が変わるの？&lt;/h2&gt;' +
+  '&lt;p class="ch-lead"&gt;着せ替えは&lt;b&gt;見た目だけ&lt;/b&gt;。強さは変わらないから、好きなのを選んでOK。ガチマッチは見た目も公平ルールでそろうよ。&lt;/p&gt;' +
+  '&lt;div class="ch-block"&gt;' +
+   '&lt;div class="ch-block-title"&gt;' + ico('people', 18) + 'プレイヤーカードに出るもの&lt;/div&gt;' +
+   '&lt;div class="ch-demo ch-card-demo"&gt;' +
+    '&lt;div class="status-card ch-mini-card"&gt;' +
+     '&lt;div class="sc-ava" style="background:' + esc(frame &amp;&amp; frame.gradient ? frame.gradient : 'linear-gradient(150deg,#2f6fd6,#5aa7ff)') + '"&gt;' + ico(iconName, 40) + '&lt;/div&gt;' +
+     '&lt;div class="sc-main"&gt;' +
+      '&lt;div class="sc-head"&gt;&lt;span class="sc-name np-' + lk.design + '" style="background:' + esc(lk.bg) + ';color:' + lk.color + '"&gt;' + esc(P.name || 'プレイヤー') + '&lt;/span&gt;' +
+      (title ? '&lt;span class="sc-title"&gt;' + esc(title.name) + '&lt;/span&gt;' : '') + '&lt;/div&gt;' +
+      '&lt;div class="sc-exp"&gt;&lt;div class="progress"&gt;&lt;i style="width:60%"&gt;&lt;/i&gt;&lt;/div&gt;&lt;span&gt;EXP&lt;/span&gt;&lt;/div&gt;' +
+     '&lt;/div&gt;&lt;/div&gt;' +
+    '&lt;div class="ch-tags"&gt;' +
+     '&lt;span class="ch-tag t-frame"&gt;' + ico('frame', 16) + 'フレーム＝アイコンの&lt;b&gt;外わく&lt;/b&gt;&lt;/span&gt;' +
+     '&lt;span class="ch-tag t-icon"&gt;' + ico('cube_classic', 16) + 'アイコン＝&lt;b&gt;顔&lt;/b&gt;になる絵&lt;/span&gt;' +
+     '&lt;span class="ch-tag t-plate"&gt;' + ico('tag', 16) + 'ネームプレート＝&lt;b&gt;名前の背景&lt;/b&gt;&lt;/span&gt;' +
+     '&lt;span class="ch-tag t-title"&gt;' + ico('medal', 16) + '称号＝名前の&lt;b&gt;横のひとこと&lt;/b&gt;&lt;/span&gt;' +
+    '&lt;/div&gt;&lt;/div&gt;&lt;/div&gt;' +
+  '&lt;div class="ch-block"&gt;' +
+   '&lt;div class="ch-block-title"&gt;' + ico('board', 18) + '盤面に出るもの&lt;/div&gt;' +
+   '&lt;div class="ch-demo ch-board-demo"&gt;' +
+    '&lt;div class="ch-board-bg"&gt;&lt;/div&gt;' +
+    '&lt;div class="ch-board-frame"&gt;&lt;div class="ch-board-grid"&gt;' +
+     '&lt;i&gt;&lt;/i&gt;&lt;i&gt;&lt;/i&gt;&lt;i&gt;&lt;/i&gt;&lt;i class="on"&gt;&lt;/i&gt;&lt;i&gt;&lt;/i&gt;&lt;i&gt;&lt;/i&gt;&lt;i&gt;&lt;/i&gt;&lt;i&gt;&lt;/i&gt;&lt;i&gt;&lt;/i&gt;' +
+     '&lt;i class="on"&gt;&lt;/i&gt;&lt;i class="on"&gt;&lt;/i&gt;&lt;i class="on"&gt;&lt;/i&gt;&lt;i class="on"&gt;&lt;/i&gt;&lt;i class="on"&gt;&lt;/i&gt;&lt;i&gt;&lt;/i&gt;&lt;i&gt;&lt;/i&gt;&lt;i&gt;&lt;/i&gt;&lt;i&gt;&lt;/i&gt;' +
+     '&lt;i class="on"&gt;&lt;/i&gt;&lt;i class="on"&gt;&lt;/i&gt;&lt;i class="on"&gt;&lt;/i&gt;&lt;i class="on"&gt;&lt;/i&gt;&lt;i class="on"&gt;&lt;/i&gt;&lt;i class="on"&gt;&lt;/i&gt;&lt;i&gt;&lt;/i&gt;&lt;i&gt;&lt;/i&gt;&lt;i&gt;&lt;/i&gt;' +
+     '&lt;i&gt;&lt;/i&gt;&lt;i class="on"&gt;&lt;/i&gt;&lt;i class="on"&gt;&lt;/i&gt;&lt;i class="on"&gt;&lt;/i&gt;&lt;i class="on"&gt;&lt;/i&gt;&lt;i&gt;&lt;/i&gt;&lt;i&gt;&lt;/i&gt;&lt;i&gt;&lt;/i&gt;&lt;i&gt;&lt;/i&gt;' +
+     '&lt;i&gt;&lt;/i&gt;&lt;i&gt;&lt;/i&gt;&lt;i class="on"&gt;&lt;/i&gt;&lt;i class="on"&gt;&lt;/i&gt;&lt;i class="on"&gt;&lt;/i&gt;&lt;i&gt;&lt;/i&gt;&lt;i&gt;&lt;/i&gt;&lt;i&gt;&lt;/i&gt;&lt;i&gt;&lt;/i&gt;' +
+    '&lt;/div&gt;&lt;/div&gt;' +
+    '&lt;span class="ch-blocks" style="position:relative;width:84px;height:56px;display:block"&gt;' + blocks + '&lt;/span&gt;' +
+   '&lt;/div&gt;' +
+   '&lt;div class="ch-tags"&gt;' +
+    '&lt;span class="ch-tag t-skin"&gt;' + ico('brick', 16) + 'スキン＝ブロックの&lt;b&gt;中身の色・質感&lt;/b&gt;&lt;/span&gt;' +
+    '&lt;span class="ch-tag t-boardframe"&gt;' + ico('frame', 16) + '盤面フレーム＝盤面の&lt;b&gt;外わく&lt;/b&gt;&lt;/span&gt;' +
+    '&lt;span class="ch-tag t-effect"&gt;' + ico('sparkle', 16) + 'エフェクト＝消したときの&lt;b&gt;光り方&lt;/b&gt;&lt;/span&gt;' +
+    '&lt;span class="ch-tag t-bg"&gt;' + ico('image', 16) + '背景＝画面の&lt;b&gt;うしろ&lt;/b&gt;&lt;/span&gt;' +
+   '&lt;/div&gt;&lt;/div&gt;' +
+  '&lt;div class="ch-block"&gt;' +
+   '&lt;div class="ch-block-title"&gt;' + ico('font', 18) + '文字と音&lt;/div&gt;' +
+   '&lt;div class="ch-demo ch-font-demo"&gt;&lt;span&gt;あA ブロック 12345&lt;/span&gt;&lt;small&gt;フォント＝画面の文字ぜんぶ&lt;/small&gt;&lt;/div&gt;' +
+   '&lt;div class="ch-tags"&gt;' +
+    '&lt;span class="ch-tag t-bgm"&gt;' + ico('music', 16) + 'BGM＝&lt;b&gt;画面ごとの曲&lt;/b&gt;（装備するとプレイ中もその曲）&lt;/span&gt;' +
+    '&lt;span class="ch-tag t-sfx"&gt;' + ico('sound', 16) + '効果音＝置く・消すときの&lt;b&gt;音&lt;/b&gt;&lt;/span&gt;' +
+   '&lt;/div&gt;&lt;/div&gt;' +
+  '&lt;p class="ch-foot"&gt;「お買い物」タブでは今日のセットが買えるよ。ほしい物は「ガチャへ狙いに行く」から。&lt;/p&gt;' +
+  '&lt;div class="actions"&gt;&lt;button class="btn green" data-act="modal-close"&gt;わかった！&lt;/button&gt;&lt;/div&gt;';
+}
+function afterRenderShop() {
+ if (shopTab === 'font') catItems('font').forEach(loadGoogleFont);
+}
+function setDiscountPct(set) {
+ var price = priceOf(set);
+ if (!price) return 0;
+ var value = 0;
+ setContents(set).forEach(function (c) {
+  var info = contentInfo(c);
+  if (info.type === 'coin') value += info.amount;
+  else if (info.type === 'gem') value += info.amount * 150;
+  else if (info.type === 'item'&amp;&amp; info.item) {
+   var p = priceOf(info.item);
+   if (p) value += (p.coin + p.gem * 150) * info.amount;
+  } else if (info.type === 'equip'&amp;&amp; info.item) {
+   var p2 = priceOf(info.item);
+   value += p2 ? (p2.coin + p2.gem * 150) : RARITY_COIN[rarityOf(info.item)] * 3;
+  }
+ });
+ var cost = price.coin + price.gem * 150;
+ if (value &gt;cost &amp;&amp; cost &gt;0) return Math.round((1 - cost / value) * 100);
+ return 0;
+}
+function setDiscountText(set) {
+ var pct = setDiscountPct(set);
+ if (pct &gt;= 5) return '&lt;span class="discount-badge"&gt;'+ pct + '%お得！&lt;/span&gt;';
+ return '&lt;span class="discount-badge"&gt;お得なセット！&lt;/span&gt;';
+}
+function renderShopBuy() {
+ var set = ensureDailySet();
+ var tomorrow = setForDate(addDays(new Date(), 1));
+ var html = '';
+ if (set) {
+  var price = priceOf(set);
+  var now = new Date();
+  var dow = ['日', '月', '火', '水', '木', '金', '土'][now.getDay()];
+  var pct = setDiscountPct(set);
+  var grad = setGradient(set);
+  html += '&lt;div class="set-head"&gt;'+ ico('gift', 28) + '今日のセット &lt;span class="set-date"&gt;'+
+   (now.getMonth() + 1) + '/'+ now.getDate() + '（'+ dow + '）&lt;/span&gt;&lt;/div&gt;'+
+   '&lt;div class="set-note"&gt;1日1個だけ！購入は1日1回まで・ジェム5個で入れ替えOK&lt;/div&gt;';
+  html += '&lt;div class="set-card" style="background:'+ esc(grad) + '"&gt;'+
+   '&lt;div class="set-top"&gt;&lt;div class="set-ico"&gt;'+ ico('heart', 46) + '&lt;/div&gt;'+
+   '&lt;div style="flex:1;min-width:0"&gt;&lt;div class="set-name"&gt;'+ esc(set.name) + '&lt;/div&gt;'+
+   (set.desc ? '&lt;div class="set-desc"&gt;'+ esc(set.desc) + '&lt;/div&gt;' : '') +
+   '&lt;/div&gt;&lt;div class="set-price"&gt;'+ priceHTML(price) + '&lt;/div&gt;&lt;/div&gt;'+
+   '&lt;div class="set-contents"&gt;'+ setContents(set).map(function (c) {
+    var info = contentInfo(c);
+    return '&lt;span class="set-content-chip"&gt;'+ esc(info.label) +
+     (info.type === 'equip' &amp;&amp; info.owned ? '（所持済み→コイン'+ RARITY_COIN[rarityOf(info.item)] + 'に変換）' : '') + '&lt;/span&gt;';
+   }).join('') + '&lt;/div&gt;'+
+   (P.dailySet.bought
+    ? '&lt;button class="btn set-buy-btn" disabled&gt;今日は購入済み（明日また来てね）&lt;/button&gt;'
+    : '&lt;button class="btn set-buy-btn" data-act="set-buy"&gt;買う！&lt;/button&gt;') +
+   '&lt;/div&gt;';
+  if (!P.dailySet.bought) {
+   html += '&lt;button class="set-reroll-bar" data-act="set-reroll"&gt;'+ ico('shuffle', 21) +
+    '気に入らない？ジェム5個で別のセットに入れ替え！&lt;/button&gt;';
+  }
+ }
+ html += '&lt;h3 class="section-title"&gt;アイテム&lt;/h3&gt;&lt;div class="shop-grid item-shop-grid"&gt;'+
+  arr(D.ITEMS).slice().sort(function (a, b) {
+   var ia = ITEM_ORDER.indexOf(a.id), ib = ITEM_ORDER.indexOf(b.id);
+   return (ia &lt; 0 ? 99 : ia) - (ib &lt; 0 ? 99 : ib);
+  }).map(function (item) {
+   var price = priceOf(item);
+   var count = Number(P.items[item.id] || 0);
+   var priceLabel = price &amp;&amp; price.coin &amp;&amp; !price.gem ? 'コイン'+ fmt(price.coin) + 'で買う'
+    : price &amp;&amp; price.gem &amp;&amp; !price.coin ? 'ジェム'+ fmt(price.gem) + 'で買う' : null;
+   return '&lt;div class="shop-card item-shop-card"&gt;&lt;span class="rarity-pos"&gt;'+ rarityBadge(item) + '&lt;/span&gt;'+
+    '&lt;div class="preview" style="background:'+ RARITY_GRAD[rarityOf(item)] + '"&gt;'+ itemIcon(item, 46) + '&lt;/div&gt;'+
+    '&lt;div class="sc-name"&gt;'+ esc(itemDisplayName(item)) + '&lt;/div&gt;'+
+    '&lt;div class="owned-count"&gt;所持 ×'+ count + '&lt;/div&gt;'+
+    (item.desc ? '&lt;div class="sc-desc"&gt;'+ esc(item.desc) + '&lt;/div&gt;' : '') +
+    '&lt;div class="sc-actions item-actions"&gt;'+
+    (price
+     ? '&lt;button class="buy-btn" data-act="item-buy" data-arg="'+ esc(item.id) + ':1"&gt;'+
+       (priceLabel ? esc(priceLabel) : priceHTML(price) + 'で買う') + '&lt;/button&gt;'+
+       '&lt;button class="buy-btn bundle" data-act="item-buy" data-arg="'+ esc(item.id) + ':5"&gt;×5まとめ買い&lt;/button&gt;'
+     : '&lt;button class="gacha-only-btn two-line" data-act="gacha-hunt" data-arg="item:'+ esc(item.id) + '"&gt;'+
+       '&lt;span class="go-main"&gt;ガチャ限定&lt;/span&gt;&lt;span class="go-sub"&gt;入手先を見る&lt;/span&gt;&lt;/button&gt;') +
+    '&lt;/div&gt;&lt;/div&gt;';
+  }).join('') + '&lt;/div&gt;';
+ var exchanges = [
+  { from: { coin: 1500 }, to: { gem: 1 } },
+  { from: { coin: 14000 }, to: { gem: 10 }, note: 'お得' },
+  { from: { coin: 65000 }, to: { gem: 50 }, note: 'もっとお得' },
+  { from: { gem: 1 }, to: { coin: 120 } },
+  { from: { gem: 10 }, to: { coin: 1300 }, note: 'お得' },
+  { from: { gem: 50 }, to: { coin: 7000 }, note: 'もっとお得' }
+ ];
+ function exLabel(ex) {
+  function side(o) { return o.coin ? coinIco(19) + fmt(o.coin) : gemIco(19) + fmt(o.gem); }
+  return side(ex.from) + ' → '+ side(ex.to) + (ex.note ? '（'+ ex.note + '）' : '');
+ }
+ html += '&lt;h3 class="section-title"&gt;両替&lt;/h3&gt;&lt;div class="exchange-grid"&gt;'+
+  exchanges.map(function (ex, i) {
+   var afford = canAfford({ coin: ex.from.coin || 0, gem: ex.from.gem || 0 });
+   var cls = ex.to.gem ? 'to-gem' : 'to-coin';
+   return '&lt;button class="exchange-btn '+ cls + '" data-act="exchange" data-arg="'+ i + '"'+
+    (afford ? '' : ' disabled') + '&gt;'+ exLabel(ex) + '&lt;/button&gt;';
+  }).join('') + '&lt;/div&gt;'+
+  '&lt;p class="exchange-note"&gt;コインからジェムへの両替は割高だよ。ジェムはガチャや今日のセットの入れ替えにも使うから、使いすぎに注意してね。&lt;/p&gt;';
+ renderShopBuy._exchanges = exchanges;
+ return html;
+}
+
+function equipButtonLabel(catKey) {
+ return {
+  skin: '装備する', background: '使う', title: '付ける', font: '使う',
+  bgm: '使う', sfx: '使う', icon: '使う', frame: '使う',
+  nameplate: '使う', effect: '使う', boardframe: '使う'
+ }[catKey] || '使う';
+}
+function equippedButtonLabel(catKey) {
+ return catKey === 'title' ? '装備中' : '使用中';
+}
+
+var EFFECT_META = {
+ score_up:      { icon: 'crown',    label: 'スコア',        color: '#ffd83d' },
+ coin_up:       { icon: 'coin',     label: 'コイン',        color: '#ffb703' },
+ exp_up:        { icon: 'chart',    label: '経験値',        color: '#3ddc84' },
+ combo_grace:   { icon: 'flame',    label: 'コンボ猶予',    color: '#ff8a3d' },
+ hp_up:         { icon: 'heart',    label: 'HP',            color: '#ff5a7a' },
+ guard:         { icon: 'shield',   label: 'ガード',        color: '#7cc4ff' },
+ junk_cut:      { icon: 'bomb',     label: 'おじゃま減',    color: '#b388ff' },
+ damage_up:     { icon: 'swords',   label: '対戦ダメージ',  color: '#ff5252' },
+ item_discount: { icon: 'backpack', label: 'アイテム価格',  color: '#90a4ae' },
+ clear_bonus:   { icon: 'sparkle',  label: 'ライン消去',    color: '#ffd83d' },
+ revive:        { icon: 'feather',  label: '復活',          color: '#69f0ae' }
+};
+function effectValueText(ef) {
+ if (!ef) return '';
+ if (ef.key === 'item_discount') return '-' + Math.round(Number(ef.value || 0) * 100) + '%';
+ if (ef.unit === 'ratio') return '+' + Math.round(Number(ef.value || 0) * 100) + '%';
+ if (ef.key === 'junk_cut') return '-' + ef.value + '個';
+ if (ef.key === 'revive') return ef.value + '回';
+ return '+' + ef.value;
+}
+function effectBadgeHTML(item) {
+ var ef = item &amp;&amp; item.effect;
+ if (!ef || !ef.key) return '&lt;span class="fx-badge none"&gt;' + ico('lock', 13) + '特殊効果なし&lt;/span&gt;';
+ var meta = EFFECT_META[ef.key] || EFFECT_META.score_up;
+ return '&lt;span class="fx-badge key-' + esc(ef.key) + '" style="--fxc:' + meta.color + '"&gt;' +
+  ico(meta.icon, 15) + '&lt;b&gt;' + esc(meta.label) + ' ' + esc(effectValueText(ef)) + '&lt;/b&gt;&lt;/span&gt;';
+}
+
+var collSort = 'owned';
+var COLL_SORTS = [
+ ['owned', '所持優先'],
+ ['coin_desc', 'コイン高い順'], ['coin_asc', 'コイン安い順'],
+ ['gem_desc', 'ジェム高い順'], ['gem_asc', 'ジェム安い順'],
+ ['rank_desc', 'ランク高い順'], ['rank_asc', 'ランク低い順']
+];
+function itemPriceVal(item) {
+ var p = priceOf(item) || { coin: 0, gem: 0 };
+ return { coin: Number(p.coin || 0), gem: Number(p.gem || 0) };
+}
+function collectionSortList(list, catKey) {
+ var mode = collSort;
+ return list.slice().sort(function (a, b) {
+  var oa = isOwned(catKey, a.id) ? 0 : 1, ob = isOwned(catKey, b.id) ? 0 : 1;
+  if (oa !== ob) return oa - ob; 
+  var pa = itemPriceVal(a), pb = itemPriceVal(b);
+  var ra = ['N', 'R', 'SR', 'SSR', 'UR'].indexOf(rarityOf(a));
+  var rb = ['N', 'R', 'SR', 'SSR', 'UR'].indexOf(rarityOf(b));
+  if (mode === 'coin_desc') return (pb.coin - pa.coin) || (rb - ra);
+  if (mode === 'coin_asc') return (pa.coin - pb.coin) || (ra - rb);
+  if (mode === 'gem_desc') return (pb.gem - pa.gem) || (pb.coin - pa.coin) || (rb - ra);
+  if (mode === 'gem_asc') return (pa.gem - pb.gem) || (pa.coin - pb.coin) || (ra - rb);
+  if (mode === 'rank_desc') return (rb - ra) || (pb.coin - pa.coin);
+  if (mode === 'rank_asc') return (ra - rb) || (pa.coin - pb.coin);
+  return 0;
+ });
+}
+function renderCollection(catKey) {
+ var cat = CAT_BY_KEY[catKey];
+ var baseItems = catItems(catKey);
+ var items = collectionSortList(baseItems, catKey);
+ var ownedCount = baseItems.filter(function (it) { return isOwned(catKey, it.id); }).length;
+ var html = '&lt;div class="spread" style="margin-bottom:9px"&gt;&lt;b style="font-size:18px"&gt;'+ esc(cat.label) + '&lt;/b&gt;'+
+  '&lt;span class="muted" style="font-weight:900"&gt;所持 '+ ownedCount + '/ '+ baseItems.length + '&lt;/span&gt;&lt;/div&gt;';
+ if (!baseItems.length) return html + '&lt;div class="card"&gt;まだ何もないよ&lt;/div&gt;';
+ html += '&lt;div class="coll-sortbar" role="group" aria-label="並び替え"&gt;' + ico('shuffle', 16) +
+  COLL_SORTS.map(function (sp) {
+   return '&lt;button class="coll-sort' + (collSort === sp[0] ? ' active' : '') + '" data-act="coll-sort" data-arg="' + sp[0] + '"&gt;' + esc(sp[1]) + '&lt;/button&gt;';
+  }).join('') + '&lt;/div&gt;';
+ var listCats = ['title', 'font', 'bgm', 'sfx', 'icon', 'frame', 'nameplate', 'effect', 'boardframe'];
+ var gridClass = listCats.indexOf(catKey) &gt;= 0 ? 'collection-list' : 'shop-grid collection-grid';
+ html += '&lt;div class="'+ gridClass + '"&gt;'+ items.map(function (item) {
+  var owned = isOwned(catKey, item.id);
+  var equipped = String(P.equipped[catKey]) === String(item.id);
+  var price = priceOf(item);
+  var desc = item.desc || (catKey === 'skin' ? skinEffectText(item) : '');
+  var actions = '';
+  if (catKey === 'bgm' || catKey === 'sfx') {
+   actions += '&lt;button class="preview-btn" data-act="audio-preview" data-arg="'+ catKey + ':'+ esc(item.id) + '"&gt;'+ ico('play', 17) + '試聴&lt;/button&gt;';
+  } else if (catKey === 'skin') {
+   actions += '&lt;button class="preview-btn" data-act="skin-try" data-arg="'+ esc(item.id) + '"&gt;試着プレビュー&lt;/button&gt;';
+  } else if (['icon', 'frame', 'nameplate', 'effect', 'boardframe'].indexOf(catKey) &gt;= 0) {
+   actions += '&lt;button class="preview-btn" data-act="shop-preview" data-arg="'+ catKey + ':'+ esc(item.id) + '"&gt;プレビュー&lt;/button&gt;';
+  }
+  if (owned) {
+   actions += equipped
+    ? '&lt;button class="using-btn" disabled&gt;'+ equippedButtonLabel(catKey) + '&lt;/button&gt;'
+    : '&lt;button class="equip-btn" data-act="equip" data-arg="'+ catKey + ':'+ esc(item.id) + '"&gt;'+ equipButtonLabel(catKey) + '&lt;/button&gt;';
+  } else if (price) {
+   var buyLabel = price.coin &amp;&amp; !price.gem ? 'コイン'+ fmt(price.coin) + 'で買う'
+    : price.gem &amp;&amp; !price.coin ? 'ジェム'+ fmt(price.gem) + 'で買う' : null;
+   actions += '&lt;button class="buy-btn" data-act="shop-buy" data-arg="'+ catKey + ':'+ esc(item.id) + '"&gt;'+
+    (buyLabel ? esc(buyLabel) : priceHTML(price) + 'で買う') + '&lt;/button&gt;';
+  } else {
+   actions += '&lt;button class="gacha-only-btn" data-act="gacha-hunt" data-arg="'+ catKey + ':'+ esc(item.id) + '"&gt;'+ ico('dice', 15) + '入手先を見る&lt;/button&gt;';
+  }
+  return '&lt;div class="shop-card collection-card cat-'+ catKey + (equipped ? ' equipped' : '') + '" data-act="shop-card" data-arg="'+ catKey + ':'+ esc(item.id) + '"&gt;'+
+   '&lt;span class="rarity-pos"&gt;'+ rarityBadge(item) + '&lt;/span&gt;'+
+   (equipped ? '&lt;span class="using-badge"&gt;'+ equippedButtonLabel(catKey) + '&lt;/span&gt;'
+    : owned ? '' : '&lt;span class="unowned-badge"&gt;'+ ico('lock', 15) + '未所持&lt;/span&gt;') +
+   previewHTML(catKey, item, false) +
+   '&lt;div class="collection-main"&gt;&lt;div class="sc-name"&gt;'+ esc(item.name) + '&lt;/div&gt;'+
+   (desc ? '&lt;div class="sc-desc"&gt;'+ esc(desc) + '&lt;/div&gt;' : '') +
+   (catKey === 'skin' ? '&lt;div class="fx-badge-row"&gt;'+ effectBadgeHTML(item) + '&lt;/div&gt;' : '') +
+   (price ? '' : '&lt;div class="sc-desc gacha-src-line"&gt;'+ esc(gachaSourceLabel(item)) + '&lt;/div&gt;') +
+   '&lt;/div&gt;&lt;div class="sc-actions"&gt;'+ actions + '&lt;/div&gt;'+
+   (owned ? '' : '&lt;div class="veil"&gt;&lt;/div&gt;') +
+   '&lt;/div&gt;';
+ }).join('') + '&lt;/div&gt;';
+ return html;
+}
+
+function shopCardTap(catKey, id) {
+ var item = itemById(catKey, id);
+ if (!item || isOwned(catKey, id)) return;
+ if (isGachaOnly(item)) {
+  gachaHunt(catKey, id);
+  return;
+ }
+ var price = priceOf(item);
+ if (!canAfford(price)) {
+  toast(lackMessage(price));
+  audioCall('error');
+ } else {
+  toast('まだ持ってないよ。'+ costText(price) + 'で購入できます');
+ }
+}
+function skinTryOn(id) {
+ var item = itemById('skin', id);
+ if (!item) return;
+ var cols = skinPalette9(item);
+ var fxd = skinFxOfItem(item);
+ var owned = isOwned('skin', id);
+ var equipped = String(P.equipped.skin) === String(id);
+ openModal('&lt;h2&gt;試着プレビュー&lt;/h2&gt;'+
+  '&lt;p class="center" style="font-weight:900;font-size:19px;margin-bottom:10px"&gt;'+ esc(item.name) + '　'+ rarityBadge(item) + '&lt;/p&gt;'+
+  '&lt;div class="try-board skin-effect-anim'+ skinEffectClass(item) +'" data-fx="'+ fxd.fam +'" style="--skin-glow:'+ esc(fxd.glow) +'"&gt;'+
+   cols.map(function (c, i) {
+    var svg = (E &amp;&amp; typeof E.blockHTML === 'function') ? E.blockHTML(i, null, cols, item.id) : '';
+    return '&lt;i style="--c:'+ esc(c) + '"&gt;'+ svg + '&lt;/i&gt;';
+   }).join('') + '&lt;/div&gt;'+
+  '&lt;p class="try-fx-label"&gt;質感：'+ esc(skinFxLabel(item)) + '&lt;/p&gt;'+
+  '&lt;p class="try-effect"&gt;'+ esc(skinEffectText(item) || '') + '&lt;/p&gt;'+
+  '&lt;p class="center muted" style="font-weight:800;line-height:1.65"&gt;このスキンを装備すると、盤面とピースがこの9色＋'+ esc(skinFxLabel(item)) + 'の質感になります。ドラッグ中やトレイでも同じ見た目だよ。&lt;/p&gt;'+
+  '&lt;div class="actions"&gt;'+
+  (owned &amp;&amp; !equipped ? '&lt;button class="btn green" data-act="skin-try-equip" data-arg="'+ esc(id) + '"&gt;このスキンを装備する&lt;/button&gt;'
+   : (equipped ? '&lt;button class="btn" disabled&gt;装備中&lt;/button&gt;' : '&lt;button class="btn" data-act="shop-buy" data-arg="skin:'+ esc(id) + '"&gt;買って使う&lt;/button&gt;')) +
+  '&lt;button class="btn ghost" data-act="modal-close"&gt;閉じる&lt;/button&gt;&lt;/div&gt;');
+}
+function shopPreview(catKey, id) {
+ var item = itemById(catKey, id);
+ if (!item) return;
+ openModal('&lt;h2&gt;プレビュー&lt;/h2&gt;'+ previewHTML(catKey, item, true) +
+  '&lt;div class="center" style="font-weight:900;font-size:19px"&gt;'+ esc(item.name) + '　'+ rarityBadge(item) + '&lt;/div&gt;'+
+  (item.desc ? '&lt;p class="center muted" style="margin-top:7px;line-height:1.6"&gt;'+ esc(item.desc) + '&lt;/p&gt;' : '') +
+  '&lt;div class="actions"&gt;&lt;button class="btn" data-act="modal-close"&gt;閉じる&lt;/button&gt;&lt;/div&gt;');
+}
+
+function buyEquipable(catKey, id) {
+ var item = itemById(catKey, id);
+ if (!item || isOwned(catKey, id)) return;
+ var price = priceOf(item);
+ if (!price) { toast('ガチャでのみ入手可能です'); audioCall('error'); return; }
+ if (!canAfford(price)) { toast(lackMessage(price)); audioCall('error'); return; }
+ openModal('&lt;h2&gt;購入する？&lt;/h2&gt;'+ previewHTML(catKey, item, true) +
+  '&lt;div class="center" style="font-weight:900;font-size:19px"&gt;'+ esc(item.name) + '　'+ rarityBadge(item) + '&lt;/div&gt;'+
+  (item.desc ? '&lt;p class="center muted" style="margin-top:7px;line-height:1.6"&gt;'+ esc(item.desc) + '&lt;/p&gt;': '') +
+  '&lt;p class="center" style="margin-top:11px;font-size:18px"&gt;'+ priceHTML(price) + '&lt;/p&gt;'+
+  '&lt;div class="actions"&gt;&lt;button class="btn ghost" data-act="modal-close"&gt;やめる&lt;/button&gt;'+
+  '&lt;button class="btn" data-act="shop-buy-confirm" data-arg="'+ catKey + ':'+ esc(item.id) + '"&gt;買う&lt;/button&gt;&lt;/div&gt;');
+}
+function confirmBuyEquipable(catKey, id) {
+ var item = itemById(catKey, id);
+ var price = priceOf(item);
+ if (!item || !spend(price)) { toast(lackMessage(price)); return; }
+ P.owned[catKey].push(item.id);
+ track('purchases', 1);
+ audioCall('buy');
+ confetti(40);
+ save();
+ closeModal(true);
+ queueEquipAsk([{ cat: catKey, item: item }], function () { if (screen === 'shop') show('shop'); });
+ if (screen === 'shop') show('shop');
+}
+function buyItem(id, count) {
+ var item = null;
+ arr(D.ITEMS).forEach(function (x) { if (String(x.id) === String(id)) item = x; });
+ if (!item) return;
+ var base = priceOf(item);
+ if (!base) { toast('「'+ itemDisplayName(item) + '」はガチャでのみ入手できるよ'); audioCall('error'); return; }
+ var discount = skinMods(false).itemDiscount;
+ var price = {
+  coin: Math.floor(base.coin * count * (1 - discount)),
+  gem: Math.floor(base.gem * count * (1 - discount))
+ };
+ if (!canAfford(price)) { toast(lackMessage(price)); audioCall('error'); return; }
+ spend(price);
+ P.items[item.id] = Number(P.items[item.id] || 0) + count;
+ track('purchases', 1);
+ audioCall('buy');
+ toast(itemDisplayName(item) + '×'+ count + '買ったよ！');
+ save();
+ show('shop');
+}
+function buyDailySet() {
+ var set = ensureDailySet();
+ if (!set || P.dailySet.bought) return;
+ var price = priceOf(set);
+ if (!price) { toast('このセットは買えないよ'); return; }
+ if (!canAfford(price)) { toast(lackMessage(price)); audioCall('error'); return; }
+ confirmModal('セットを買う？',
+  '&lt;b&gt;'+ esc(set.name) + '&lt;/b&gt;&lt;br&gt;'+ priceHTML(price) + '&lt;br&gt;'+
+  setContents(set).map(function (c) { return esc(contentInfo(c).label); }).join('　'),
+  '買う', function () {
+   if (!spend(price)) { toast(lackMessage(price)); return; }
+   P.dailySet.bought = true;
+   track('purchases', 1);
+   var newEquips = grantContents(setContents(set));
+   audioCall('buy');
+   confetti(70);
+   toast('セットを買ったよ！');
+   save();
+   show('shop');
+   queueEquipAsk(newEquips, function () { if (screen === 'shop') show('shop'); });
+  });
+}
+function rerollDailySet() {
+ if (P.dailySet.bought) { toast('購入済みだから入れ替えられないよ'); return; }
+ if (P.gems &lt; 5) { toast('購入できません：ジェムが足りないよ'); audioCall('error'); return; }
+ var sets = arr(D.SETS);
+ if (sets.length &lt; 2) return;
+ P.gems -= 5;
+ var next = pick(sets);
+ var guard = 0;
+ while (String(next.id) === String(P.dailySet.setId) &amp;&amp; guard++ &lt; 20) next = pick(sets);
+ P.dailySet.setId = next.id;
+ P.dailySet.rerolls++;
+ audioCall('newTray');
+ toast('セットを入れ替えたよ！');
+ save();
+ show('shop');
+}
+
+
+var missionTab = 'daily';
+var achShown = 60;
+var achFilter = 'all';
+function missionItemHTML(m, kind) {
+ var target = missionTarget(m);
+ var prog = Math.min(missionProgress(m, kind), target);
+ var claimed = missionClaimed(m, kind);
+ var done = missionDone(m, kind);
+ var r = missionReward(m);
+ var reward = [r.coin ? 'コイン'+ fmt(r.coin) : '', r.gem ? 'ジェム'+ fmt(r.gem) : ''].filter(Boolean).join(' ');
+ return '&lt;div class="mission-item'+ (claimed ? ' claimed': '') + '"&gt;'+
+  '&lt;div class="mi-top"&gt;&lt;div class="mi-name"&gt;'+ esc(m.name) + '&lt;/div&gt;'+
+  '&lt;div class="mi-reward"&gt;'+ esc(reward) + '&lt;/div&gt;&lt;/div&gt;'+
+  (m.desc &amp;&amp; kind === 'ach' ? '&lt;div class="mi-desc"&gt;'+ esc(m.desc) + '&lt;/div&gt;': '') +
+  '&lt;div class="mi-bar-row"&gt;&lt;div class="progress '+ (kind === 'weekly' ? 'weekly-bar' : 'mission-bar') + '"&gt;&lt;i style="width:'+ clamp(prog / target * 100, 0, 100) + '%"&gt;&lt;/i&gt;&lt;/div&gt;'+
+  '&lt;span class="mi-count"&gt;'+ fmt(prog) + '/'+ fmt(target) + '&lt;/span&gt;'+
+  (claimed ? '&lt;button class="btn small claim-btn" disabled&gt;受取済&lt;/button&gt;'
+   : '&lt;button class="btn small claim-btn'+ (done ? ' ready' : '') + '" data-act="claim-mission" data-arg="'+ kind + ':'+ esc(m.id) + '" '+ (done ? '' : 'disabled') + '&gt;受け取る&lt;/button&gt;') +
+  '&lt;/div&gt;&lt;/div&gt;';
+}
+function renderMissions() {
+ ensureMissions();
+ var html = topbar(ico('flag', 26) + 'ミッション');
+ var claimable = claimableCount();
+ var achReady = claimableAchievementCount();
+ var claimAllN = claimable + achReady;
+ var dowNames = ['日曜', '月曜', '火曜', '水曜', '木曜', '金曜', '土曜'];
+ var daily = currentMissions('daily');
+ var dailyClaimed = daily.filter(function (m) { return missionClaimed(m, 'daily'); }).length;
+ html += '&lt;div class="mission-sec-head"&gt;&lt;span class="ms-ico daily"&gt;'+ ico('flag', 22) + '&lt;/span&gt;'+
+  '&lt;span class="ms-title"&gt;デイリーミッション&lt;/span&gt;'+
+  '&lt;span class="ms-chip orange"&gt;今日は'+ dowNames[new Date().getDay()] + '&lt;/span&gt;'+
+  '&lt;span class="ms-sub"&gt;受取済み'+ dailyClaimed + '/'+ daily.length + '・毎日0時に日替わり&lt;/span&gt;&lt;/div&gt;';
+ 
+ if (claimAllN) {
+  html += '&lt;div class="claim-all-band"&gt;' +
+   '&lt;button class="claim-all-btn" data-act="claim-all-missions"&gt;' +
+   ico('gift', 26) + '&lt;span&gt;受け取れる報酬をまとめて受け取る&lt;/span&gt;&lt;b&gt;' + claimAllN + '件&lt;/b&gt;&lt;/button&gt;' +
+   '&lt;div class="claim-all-note"&gt;デイリー・ウィークリー・実績で受け取れる分をまとめて受け取れるよ&lt;/div&gt;&lt;/div&gt;';
+ }
+ html += '&lt;div class="mission-list"&gt;'+ daily.map(function (m) { return missionItemHTML(m, 'daily'); }).join('') + '&lt;/div&gt;';
+ var weekly = currentMissions('weekly');
+ var weeklyClaimed = weekly.filter(function (m) { return missionClaimed(m, 'weekly'); }).length;
+ html += '&lt;div class="mission-sec-head"&gt;&lt;span class="ms-ico weekly"&gt;'+ ico('calendar', 22) + '&lt;/span&gt;'+
+  '&lt;span class="ms-title"&gt;ウィークリーミッション&lt;/span&gt;'+
+  '&lt;span class="ms-chip teal"&gt;全'+ weekly.length + '種&lt;/span&gt;'+
+  '&lt;span class="ms-sub"&gt;受取済み'+ weeklyClaimed + '/'+ weekly.length + '・毎週月曜リセット・報酬大きめ&lt;/span&gt;&lt;/div&gt;';
+ html += '&lt;div class="mission-list"&gt;'+ weekly.map(function (m) { return missionItemHTML(m, 'weekly'); }).join('') + '&lt;/div&gt;';
+ var all = currentMissions('ach');
+ var achClaimed = all.filter(function (m) { return missionClaimed(m, 'ach'); }).length;
+ var achClaimable = all.filter(function (m) { return !missionClaimed(m, 'ach') &amp;&amp; missionDone(m, 'ach'); }).length;
+ html += '&lt;div class="mission-sec-head"&gt;&lt;span class="ms-ico ach"&gt;'+ ico('trophy', 22) + '&lt;/span&gt;'+
+  '&lt;span class="ms-title"&gt;実績&lt;/span&gt;'+
+  '&lt;span class="ms-chip purple"&gt;全'+ all.length + '種&lt;/span&gt;'+
+  '&lt;span class="ms-sub"&gt;達成 '+ achClaimed + '/'+ all.length + (achClaimable ? '・受け取り可能 '+ achClaimable + '件' : '') + '&lt;/span&gt;&lt;/div&gt;';
+ html += '&lt;div class="row wrap" style="margin-bottom:10px"&gt;'+ [['all', 'すべて'], ['claimable', '受け取り可能'], ['todo', '未達成'], ['claimed', '受取済']].map(function (f) {
+  return '&lt;button class="tab-btn'+ (achFilter === f[0] ? ' active': '') + '" data-act="ach-filter" data-arg="'+ f[0] + '"&gt;'+ f[1] + '&lt;/button&gt;';
+ }).join(' ') + '&lt;/div&gt;';
+ var filtered = all.filter(function (m) {
+  if (achFilter === 'claimable') return !missionClaimed(m, 'ach') &amp;&amp; missionDone(m, 'ach');
+  if (achFilter === 'todo') return !missionClaimed(m, 'ach') &amp;&amp; !missionDone(m, 'ach');
+  if (achFilter === 'claimed') return missionClaimed(m, 'ach');
+  return true;
+ });
+ html += '&lt;div class="mission-list"&gt;'+ filtered.slice(0, achShown).map(function (m) {
+  return missionItemHTML(m, 'ach');
+ }).join('') + '&lt;/div&gt;';
+ if (filtered.length &gt; achShown) {
+  html += '&lt;div class="center" style="margin-top:14px"&gt;&lt;button class="btn blue" data-act="ach-more"&gt;もっと見る（残り'+ (filtered.length - achShown) + '件）&lt;/button&gt;&lt;/div&gt;';
+ }
+ if (!filtered.length) html += '&lt;div class="card center" style="font-weight:800"&gt;ここには何もないよ&lt;/div&gt;';
+ return html;
+}
+
+
+function collectionProgress() {
+ var owned = 0, total = 0, rows = [];
+ CATS.forEach(function (c) {
+  var items = catItems(c.key);
+  var count = items.filter(function (it) { return isOwned(c.key, it.id); }).length;
+  owned += count; total += items.length;
+  rows.push({ label: c.label, owned: count, total: items.length });
+ });
+ return { owned: owned, total: total, pct: total ? Math.round(owned / total * 100) : 0, rows: rows };
+}
+function cpuLeagueEntries() {
+ var league = cpuChars().map(function (c) {
+  return { cpu: c, name: c.name, icon: c.icon, rating: 965 + c.no * 4, me: false };
+ });
+ league.push({ cpu: null, name: P.name + '（あなた）', icon: (equippedItem('icon') || {}).icon || 'cube_classic', rating: P.rating, me: true });
+ league.sort(function (a, b) { return b.rating - a.rating || a.name.localeCompare(b.name); });
+ return league;
+}
+function winRing(label, wins, total, color) {
+ var rate = total ? Math.round(wins / total * 100) : 0;
+ var circumference = 2 * Math.PI * 42;
+ return '&lt;div class="win-ring"&gt;&lt;svg width="104" height="104" viewBox="0 0 104 104"&gt;'+
+  '&lt;circle cx="52" cy="52" r="42" fill="none" stroke="rgba(255,255,255,.20)" stroke-width="12"/&gt;'+
+  '&lt;circle cx="52" cy="52" r="42" fill="none" stroke="'+ color + '" stroke-width="12" stroke-linecap="round" '+
+  'stroke-dasharray="'+ (circumference * rate / 100) + ' '+ circumference + '" transform="rotate(-90 52 52)"/&gt;'+
+  '&lt;text x="52" y="58" text-anchor="middle" font-size="24" font-weight="900" fill="#fff"&gt;'+ rate + '%&lt;/text&gt;&lt;/svg&gt;'+
+  '&lt;div class="wr-label"&gt;'+ label + '&lt;/div&gt;&lt;div class="wr-sub"&gt;'+ wins + '勝/'+ total + '戦&lt;/div&gt;&lt;/div&gt;';
+}
+var _chartHist = [];
+var MODE_LABEL = { solo: 'ソロ', time: 'タイムアタック', stage: 'ステージ', cpu: 'CPU対戦', online: 'オンライン', local: 'ローカル', chaos: 'カオス', oneblock: 'ワンブロック' };
+function modeLabelOf(m) { return MODE_LABEL[m] || esc(String(m || 'プレイ')); }
+function chartDateStr(at) {
+ var d = new Date(Number(at) || Date.now());
+ return (d.getMonth() + 1) + '/' + d.getDate() + ' ' + pad2(d.getHours()) + ':' + pad2(d.getMinutes());
+}
+function scoreChartHTML() {
+ var hist = Array.isArray(P.stats.scoreHistory) ? P.stats.scoreHistory.slice(-20) : [];
+ if (!hist.length) {
+  return '&lt;div class="chart-empty"&gt;まだ記録がないよ。ソロや対戦を1回終わらせると、ここにスコアの推移グラフが出るよ。&lt;/div&gt;';
+ }
+ _chartHist = hist;
+ var W = 640, H = 220, padL = 14, padR = 14, padT = 30, padB = 26;
+ var max = Math.max.apply(null, hist.map(function (h) { return h.score; }).concat([100]));
+ var avg = Math.round(hist.reduce(function (a, h) { return a + h.score; }, 0) / hist.length);
+ function X(i) { return hist.length === 1 ? W / 2 : padL + (W - padL - padR) * i / (hist.length - 1); }
+ function Y(v) { return padT + (H - padT - padB) * (1 - v / max); }
+ var pts = hist.map(function (h, i) { return X(i).toFixed(1) + ',' + Y(h.score).toFixed(1); }).join(' ');
+ var area = 'M' + X(0).toFixed(1) + ',' + (H - padB) + ' L' + pts.split(' ').join(' L') +
+  ' L' + X(hist.length - 1).toFixed(1) + ',' + (H - padB) + ' Z';
+ var modeCols = { solo: '#3ddc84', time: '#ffb03a', stage: '#b388ff', cpu: '#ff5252', online: '#42a5f5', local: '#7cc4ff', chaos: '#ff5fc8', oneblock: '#2fd6c3' };
+ var dots = hist.map(function (h, i) {
+  return '&lt;circle class="ch-dot" data-i="' + i + '" cx="' + X(i).toFixed(1) + '" cy="' + Y(h.score).toFixed(1) + '" r="6" fill="' +
+   (modeCols[h.mode] || '#ffd83d') + '" stroke="#0a2653" stroke-width="2.5"&gt;&lt;title&gt;' + fmt(h.score) + '&lt;/title&gt;&lt;/circle&gt;';
+ }).join('');
+ var grid = [0.25, 0.5, 0.75, 1].map(function (f) {
+  var y = Y(max * f);
+  return '&lt;line x1="' + padL + '" y1="' + y.toFixed(1) + '" x2="' + (W - padR) + '" y2="' + y.toFixed(1) +
+   '" stroke="rgba(255,255,255,.16)" stroke-width="1.5" stroke-dasharray="5 6"/&gt;' +
+   '&lt;text x="' + (W - padR) + '" y="' + (y - 5).toFixed(1) + '" text-anchor="end" font-size="17" font-weight="800" fill="rgba(255,255,255,.65)"&gt;' +
+   fmt(Math.round(max * f)) + '&lt;/text&gt;';
+ }).join('');
+ var last = hist[hist.length - 1];
+ return '&lt;div class="chart-wrap" data-chart="score"&gt;' +
+  '&lt;div class="chart-info" id="chartInfo" aria-live="polite"&gt;' +
+   '&lt;span class="ci-idx"&gt;#' + hist.length + '&lt;/span&gt;' +
+   '&lt;span class="ci-mode" style="color:' + (modeCols[last.mode] || '#ffd83d') + '"&gt;' + modeLabelOf(last.mode) + '&lt;/span&gt;' +
+   '&lt;span class="ci-score"&gt;' + fmt(last.score) + '&lt;/span&gt;' +
+   '&lt;span class="ci-date"&gt;' + chartDateStr(last.at) + '&lt;/span&gt;' +
+  '&lt;/div&gt;' +
+  '&lt;svg class="score-chart" viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="スコア推移グラフ（タップやドラッグで数値を見られる）"&gt;' + grid +
+  '&lt;path d="' + area + '" fill="rgba(61,220,132,.22)"/&gt;' +
+  '&lt;polyline points="' + pts + '" fill="none" stroke="#3ddc84" stroke-width="4.5" stroke-linejoin="round" stroke-linecap="round"/&gt;' +
+  '&lt;line x1="' + padL + '" y1="' + Y(avg).toFixed(1) + '" x2="' + (W - padR) + '" y2="' + Y(avg).toFixed(1) +
+  '" stroke="#ffd83d" stroke-width="2.5" stroke-dasharray="8 6"/&gt;' +
+  '&lt;line class="ch-guide" x1="0" y1="' + padT + '" x2="0" y2="' + (H - padB) + '" stroke="rgba(255,255,255,.7)" stroke-width="2" stroke-dasharray="4 4" opacity="0"/&gt;' +
+  dots +
+  '&lt;rect class="ch-hit" x="' + padL + '" y="' + padT + '" width="' + (W - padL - padR) + '" height="' + (H - padT - padB) + '" fill="transparent" style="cursor:crosshair"/&gt;' +
+  '&lt;/svg&gt;' +
+  '&lt;div class="chart-legend"&gt;&lt;span&gt;直近' + hist.length + '回&lt;/span&gt;&lt;span class="lg-avg"&gt;平均 ' + fmt(avg) + '&lt;/span&gt;' +
+  '&lt;span&gt;最高 ' + fmt(max) + '&lt;/span&gt;&lt;span&gt;直近 ' + fmt(last.score) + '&lt;/span&gt;&lt;/div&gt;' +
+  '&lt;div class="chart-hint"&gt;' + ico('chart', 14) + 'グラフに触れると、その回のスコア・モード・日時が出るよ&lt;/div&gt;' +
+  '&lt;div class="chart-legend mode-legend"&gt;' +
+  [['solo', 'ソロ'], ['chaos', 'カオス'], ['oneblock', 'ワンブロック'], ['time', 'タイム'], ['stage', 'ステージ'], ['cpu', 'CPU'], ['online', 'オンライン'], ['local', 'ローカル']]
+   .map(function (m) { return '&lt;span&gt;&lt;i style="background:' + modeCols[m[0]] + '"&gt;&lt;/i&gt;' + m[1] + '&lt;/span&gt;'; }).join('') + '&lt;/div&gt;' +
+  '&lt;/div&gt;';
+}
+
+function bindScoreChart() {
+ var wrap = document.querySelector('[data-chart="score"]');
+ if (!wrap || wrap.dataset.bound === '1') return;
+ wrap.dataset.bound = '1';
+ var svg = wrap.querySelector('svg.score-chart');
+ var info = wrap.querySelector('#chartInfo');
+ var guide = wrap.querySelector('.ch-guide');
+ var dots = Array.prototype.slice.call(wrap.querySelectorAll('.ch-dot'));
+ var hist = _chartHist;
+ if (!svg || !dots.length) return;
+ var W = 640, padL = 14, padR = 14;
+ var modeCols = { solo: '#3ddc84', time: '#ffb03a', stage: '#b388ff', cpu: '#ff5252', online: '#42a5f5', local: '#7cc4ff', chaos: '#ff5fc8', oneblock: '#2fd6c3' };
+ var cur = hist.length - 1;
+ function showIndex(i) {
+  if (i &lt; 0 || i &gt;= hist.length) return;
+  i = Math.round(i);
+  if (i === cur &amp;&amp; info.dataset.on === '1') return;
+  cur = i;
+  info.dataset.on = '1';
+  var h = hist[i];
+  dots.forEach(function (d, j) {
+   d.classList.toggle('on', j === i);
+   d.setAttribute('r', j === i ? '9' : '6');
+  });
+  var cx = Number(dots[i].getAttribute('cx'));
+  if (guide) {
+   guide.setAttribute('x1', cx); guide.setAttribute('x2', cx);
+   guide.setAttribute('opacity', '0.8');
+  }
+  info.innerHTML = '&lt;span class="ci-idx"&gt;#' + (i + 1) + '&lt;/span&gt;' +
+   '&lt;span class="ci-mode" style="color:' + (modeCols[h.mode] || '#ffd83d') + '"&gt;' + modeLabelOf(h.mode) + '&lt;/span&gt;' +
+   '&lt;span class="ci-score"&gt;' + fmt(h.score) + '&lt;/span&gt;' +
+   '&lt;span class="ci-date"&gt;' + chartDateStr(h.at) + '&lt;/span&gt;';
+  info.classList.remove('pop');
+  void info.offsetWidth;
+  info.classList.add('pop');
+ }
+ function fromEvent(ev) {
+  var box = svg.getBoundingClientRect();
+  if (!box.width) return;
+  var x = (ev.clientX - box.left) / box.width * W;
+  var best = 0, bestD = Infinity;
+  for (var i = 0; i &lt; hist.length; i++) {
+   var d = Math.abs(Number(dots[i].getAttribute('cx')) - x);
+   if (d &lt; bestD) { bestD = d; best = i; }
+  }
+  showIndex(best);
+ }
+ svg.addEventListener('pointermove', function (ev) { fromEvent(ev); }, { passive: true });
+ svg.addEventListener('pointerdown', function (ev) { fromEvent(ev); }, { passive: true });
+ svg.addEventListener('touchmove', function (ev) {
+  if (ev.touches &amp;&amp; ev.touches[0]) fromEvent(ev.touches[0]);
+ }, { passive: true });
+ dots.forEach(function (d) {
+  d.addEventListener('pointerenter', function () { showIndex(Number(d.getAttribute('data-i'))); });
+  d.addEventListener('click', function () { showIndex(Number(d.getAttribute('data-i'))); });
+ });
+}
+function modeChartHTML(s) {
+ var rows = [
+  { label: 'ソロ', count: s.soloGames || 0, color: '#3ddc84' },
+  { label: 'タイムアタック', count: s.timeGames || 0, color: '#ffb03a' },
+  { label: 'ステージクリア', count: Object.keys(P.stageProgress.cleared || {}).length, color: '#b388ff' },
+  { label: 'CPU対戦', count: (s.cpuWins || 0) + (s.cpuLosses || 0), wins: s.cpuWins || 0, losses: s.cpuLosses || 0, color: '#ff5252' },
+  { label: 'オンライン', count: (s.onlineWins || 0) + (s.onlineLosses || 0), wins: s.onlineWins || 0, losses: s.onlineLosses || 0, color: '#42a5f5' },
+  { label: 'ローカル', count: s.localGames || 0, color: '#7cc4ff' }
+ ];
+ var max = Math.max(1, Math.max.apply(null, rows.map(function (r) { return r.count; })));
+ var total = rows.reduce(function (a, r) { return a + r.count; }, 0);
+ _modeRows = rows;
+ _modeTotal = total;
+ return '&lt;div class="chart-wrap" data-chart="mode"&gt;' +
+  '&lt;div class="chart-info" id="modeInfo"&gt;&lt;span class="ci-idx"&gt;' + rows.length + 'モード&lt;/span&gt;' +
+  '&lt;span class="ci-mode"&gt;合計&lt;/span&gt;&lt;span class="ci-score"&gt;' + fmt(total) + '回&lt;/span&gt;' +
+  '&lt;span class="ci-date"&gt;バーに触ると内訳が出るよ&lt;/span&gt;&lt;/div&gt;' +
+  rows.map(function (r, i) {
+  var pct = total ? Math.round(r.count / total * 100) : 0;
+  var bar;
+  if (r.wins != null &amp;&amp; r.count &gt; 0) {
+   bar = '&lt;div class="mode-bar stacked"&gt;&lt;i class="win" style="width:' + (r.wins / max * 100) + '%"&gt;&lt;/i&gt;' +
+    '&lt;i class="lose" style="width:' + (r.losses / max * 100) + '%"&gt;&lt;/i&gt;&lt;/div&gt;';
+  } else {
+   bar = '&lt;div class="mode-bar"&gt;&lt;i style="width:' + (r.count / max * 100) + '%;background:' + r.color + '"&gt;&lt;/i&gt;&lt;/div&gt;';
+  }
+  var sub = r.wins != null
+   ? r.wins + '勝' + r.losses + '敗・勝率' + (r.count ? Math.round(r.wins / r.count * 100) : 0) + '%'
+   : '全体の' + pct + '%';
+  return '&lt;div class="mode-row" data-row="' + i + '" tabindex="0"&gt;&lt;span class="mode-label"&gt;' + r.label + '&lt;/span&gt;' + bar +
+   '&lt;span class="mode-val"&gt;&lt;b&gt;' + fmt(r.count) + '回&lt;/b&gt;&lt;small&gt;' + sub + '&lt;/small&gt;&lt;/span&gt;&lt;/div&gt;';
+ }).join('') +
+  '&lt;div class="chart-legend"&gt;&lt;span&gt;&lt;i style="background:#3ddc84"&gt;&lt;/i&gt;勝ち&lt;/span&gt;&lt;span&gt;&lt;i style="background:#ff5252"&gt;&lt;/i&gt;負け&lt;/span&gt;' +
+  '&lt;span&gt;合計 ' + fmt(total) + '回&lt;/span&gt;&lt;/div&gt;&lt;/div&gt;';
+}
+var _modeRows = [], _modeTotal = 0;
+function bindModeChart() {
+ var wrap = document.querySelector('[data-chart="mode"]');
+ if (!wrap || wrap.dataset.bound === '1') return;
+ wrap.dataset.bound = '1';
+ var info = wrap.querySelector('#modeInfo');
+ var rows = Array.prototype.slice.call(wrap.querySelectorAll('.mode-row'));
+ if (!info || !rows.length) return;
+ function show(i) {
+  var r = _modeRows[i];
+  if (!r) return;
+  rows.forEach(function (el, j) { el.classList.toggle('on', j === i); });
+  var detail = r.wins != null
+   ? r.wins + '勝 ' + r.losses + '敗・勝率' + (r.count ? Math.round(r.wins / r.count * 100) : 0) + '%'
+   : (r.count ? '全体の' + Math.round(r.count / Math.max(1, _modeTotal) * 100) + '%' : 'まだプレイなし');
+  info.innerHTML = '&lt;span class="ci-idx" style="color:' + r.color + '"&gt;' + esc(r.label) + '&lt;/span&gt;' +
+   '&lt;span class="ci-score"&gt;' + fmt(r.count) + '回&lt;/span&gt;' +
+   '&lt;span class="ci-date"&gt;' + esc(detail) + '&lt;/span&gt;';
+  info.classList.remove('pop');
+  void info.offsetWidth;
+  info.classList.add('pop');
+ }
+ rows.forEach(function (el, i) {
+  el.addEventListener('pointerenter', function () { show(i); });
+  el.addEventListener('pointerdown', function () { show(i); });
+  el.addEventListener('click', function () { show(i); });
+  el.addEventListener('focus', function () { show(i); });
+ });
+}
+function renderStats() {
+ var s = P.stats;
+ var collection = collectionProgress();
+ var league = cpuLeagueEntries();
+ var myRank = 0;
+ league.forEach(function (e, i) { if (e.me) myRank = i; });
+ var html = topbar(ico('chart', 26) + '記録');
+ html += statusCardHTML({ big: true });
+ html += '&lt;div class="stats-extra"&gt;&lt;span&gt;CPUリーグ順位 &lt;b&gt;'+ (myRank + 1) + '位&lt;/b&gt;／全'+ league.length + '人中&lt;/span&gt;'+
+  '&lt;span&gt;コレクション &lt;b&gt;'+ collection.pct + '%&lt;/b&gt;（'+ collection.owned + '/'+ collection.total + '）&lt;/span&gt;&lt;/div&gt;';
+ var versusWins = s.wins || 0;
+ var versusTotal = (s.wins || 0) + (s.losses || 0);
+ var tiles = [
+  ['crown', fmt(P.bestScore), '最高スコア', 'ソロ・ステージのベスト'],
+  ['flame', fmt(Math.max(P.bestCombo || 0, s.bestCombo || 0)), '最高コンボ', '連続消去'],
+  ['trophy', fmt(versusWins), '対戦勝利', '勝率'+ (versusTotal ? Math.round(versusWins / versusTotal * 100) : 0) + '%'],
+  ['rainbow', fmt(s.allClears || 0), 'All Clear', '全消し回数']
+ ];
+ html += '&lt;div class="stat-tiles main-tiles"&gt;'+ tiles.map(function (t) {
+  return '&lt;div class="stat-tile"&gt;&lt;div class="st-ico"&gt;'+ ico(t[0], 32) + '&lt;/div&gt;&lt;div class="st-val"&gt;'+ t[1] +
+   '&lt;/div&gt;&lt;div class="st-lbl"&gt;'+ t[2] + '&lt;/div&gt;&lt;div class="st-sub"&gt;'+ t[3] + '&lt;/div&gt;&lt;/div&gt;';
+ }).join('') + '&lt;/div&gt;';
+ html += '&lt;h3 class="section-title"&gt;スコア推移&lt;/h3&gt;&lt;div class="card chart-card"&gt;' + scoreChartHTML() + '&lt;/div&gt;';
+ html += '&lt;h3 class="section-title"&gt;モード別プレイ&lt;/h3&gt;&lt;div class="card chart-card"&gt;' + modeChartHTML(s) + '&lt;/div&gt;';
+ html += '&lt;h3 class="section-title"&gt;対戦成績&lt;/h3&gt;&lt;div class="card win-rings"&gt;'+
+  winRing('対戦勝率', versusWins, versusTotal, '#3ddc84') +
+  winRing('CPU勝率', s.cpuWins || 0, (s.cpuWins || 0) + (s.cpuLosses || 0), '#ff8a3d') +
+  winRing('オンライン勝率', s.onlineWins || 0, (s.onlineWins || 0) + (s.onlineLosses || 0), '#42a5f5') +
+  '&lt;/div&gt;';
+ html += '&lt;div class="stats-chips"&gt;&lt;span&gt;連勝勝利 '+ fmt(s.bestWinStreak || 0) + '回&lt;/span&gt;'+
+  '&lt;span&gt;レート '+ fmt(P.rating) + '&lt;/span&gt;&lt;span&gt;ローカル '+ fmt(s.localGames || 0) + '回&lt;/span&gt;&lt;/div&gt;';
+ var balance = [
+  ['ソロ系', (s.soloGames || 0) + (s.timeGames || 0), '#3ddc84'],
+  ['CPU対戦', (s.cpuWins || 0) + (s.cpuLosses || 0), '#ff5252'],
+  ['オンライン', (s.onlineWins || 0) + (s.onlineLosses || 0), '#42a5f5'],
+  ['ローカル', s.localGames || 0, '#7cc4ff'],
+  ['ステージクリア', Object.keys(P.stageProgress.cleared || {}).length, '#b388ff']
+ ];
+ var balanceMax = Math.max(1, Math.max.apply(null, balance.map(function (b) { return b[1]; })));
+ var mainPlay = balance.slice().sort(function (a, b) { return b[1] - a[1]; })[0];
+ html += '&lt;h3 class="section-title"&gt;遊び方バランス&lt;/h3&gt;&lt;div class="card balance-card"&gt;'+
+  balance.map(function (b) {
+   return '&lt;div class="balance-row"&gt;&lt;span&gt;'+ b[0] + '&lt;/span&gt;&lt;div class="progress"&gt;&lt;i style="width:'+
+    clamp(b[1] / balanceMax * 100, 0, 100) + '%;background:'+ b[2] + '"&gt;&lt;/i&gt;&lt;/div&gt;&lt;b&gt;'+ fmt(b[1]) + '回&lt;/b&gt;&lt;/div&gt;';
+  }).join('') + '&lt;div class="balance-main"&gt;主なプレイ：'+ mainPlay[0] + '&lt;/div&gt;&lt;/div&gt;';
+ var stages = allStages();
+ var cleared = Object.keys(P.stageProgress.cleared || {}).length;
+ var stars = stages.reduce(function (sum, st) { return sum + stageStars(st); }, 0);
+ var nextStage = nextStageToPlay(stages);
+ html += '&lt;h3 class="section-title"&gt;ステージ＆コレクション&lt;/h3&gt;&lt;div class="card progress-card"&gt;'+
+  '&lt;div class="balance-row"&gt;&lt;span&gt;ステージ&lt;/span&gt;&lt;div class="progress"&gt;&lt;i style="width:'+ clamp(cleared / 300 * 100, 0, 100) + '%"&gt;&lt;/i&gt;&lt;/div&gt;&lt;b&gt;'+ cleared + '/300&lt;/b&gt;&lt;/div&gt;'+
+  '&lt;div class="progress-sub"&gt;次はステージ'+ (nextStage ? nextStage.id : 300) + '・星 '+ stars + '/900&lt;/div&gt;'+
+  '&lt;div class="balance-row collection-total"&gt;&lt;span&gt;コレクション全体&lt;/span&gt;&lt;div class="progress"&gt;&lt;i style="width:'+
+   collection.pct + '%;background:linear-gradient(90deg,#ffb703,#ff7ab8)"&gt;&lt;/i&gt;&lt;/div&gt;&lt;b&gt;'+ collection.pct + '%&lt;/b&gt;&lt;/div&gt;'+
+  collection.rows.map(function (r, i) {
+   var cols = ['#ff7ab8', '#42a5f5', '#ffd83d', '#b388ff', '#3ddc84', '#ff8a3d', '#57d7f2', '#ff5252', '#7cc4ff', '#a7f3c9', '#f0a13a'];
+   var pct = r.total ? Math.round(r.owned / r.total * 100) : 0;
+   return '&lt;div class="balance-row"&gt;&lt;span&gt;'+ esc(r.label) + '&lt;/span&gt;&lt;div class="progress"&gt;&lt;i style="width:'+
+    pct + '%;background:'+ cols[i % cols.length] + '"&gt;&lt;/i&gt;&lt;/div&gt;&lt;b&gt;'+ r.owned + '/'+ r.total + '（'+ pct + '%）&lt;/b&gt;&lt;/div&gt;';
+  }).join('') + '&lt;/div&gt;';
+ var goals = currentMissions('ach').filter(function (m) { return !missionClaimed(m, 'ach'); })
+  .map(function (m) { return { m: m, ratio: missionProgress(m, 'ach') / missionTarget(m) }; })
+  .sort(function (a, b) { return b.ratio - a.ratio; }).slice(0, 3);
+ if (goals.length) {
+  html += '&lt;h3 class="section-title"&gt;次の目標&lt;/h3&gt;&lt;div class="card progress-card"&gt;'+
+   goals.map(function (g) {
+    var cur = missionProgress(g.m, 'ach'), tgt = missionTarget(g.m);
+    return '&lt;div class="balance-row"&gt;&lt;span&gt;'+ esc(g.m.name || g.m.title || '目標') + '&lt;/span&gt;&lt;div class="progress"&gt;&lt;i style="width:'+
+     clamp(tgt ? cur / tgt * 100 : 0, 0, 100) + '%"&gt;&lt;/i&gt;&lt;/div&gt;&lt;b&gt;'+ fmt(cur) + '/'+ fmt(tgt) + '&lt;/b&gt;&lt;/div&gt;';
+   }).join('') + '&lt;/div&gt;';
+ }
+ var detailRows = [
+  ['総プレイ回数', fmt(s.games || 0) + '回'], ['置いたピース', fmt(s.placements || 0) + '個'],
+  ['消したライン', fmt(s.lines || 0) + '本'], ['タイムアタック最高', fmt(s.timeBest || 0)],
+  ['ガチャ回数', fmt(s.gachaPulls || 0) + '連'], ['集めたコイン', fmt(s.coinsEarned || 0)],
+  ['集めたジェム', fmt(s.gemsEarned || 0)], ['使ったアイテム', fmt(s.itemsUsed || 0) + '個'],
+  ['与えたダメージ', fmt(s.damage || 0)], ['送ったおじゃま', fmt(s.junk || 0) + '個'],
+  ['購入回数', fmt(s.purchases || 0) + '回'], ['ログイン日数', fmt(s.loginDays || 0) + '日']
+ ];
+ html += '&lt;h3 class="section-title"&gt;くわしい記録&lt;/h3&gt;&lt;div class="card detail-card"&gt;&lt;div class="detail-grid"&gt;'+
+  detailRows.map(function (r) {
+   return '&lt;div class="detail-cell"&gt;&lt;span&gt;'+ r[0] + '&lt;/span&gt;&lt;b&gt;'+ r[1] + '&lt;/b&gt;&lt;/div&gt;';
+  }).join('') + '&lt;/div&gt;&lt;/div&gt;';
+
+ html += '&lt;h3 class="section-title"&gt;CPUリーグ順位（あなたは '+ (myRank + 1) + '位 / '+ league.length + '人中）&lt;/h3&gt;'+
+  '&lt;div class="league-list"&gt;';
+ var leagueMax = Math.max.apply(null, league.map(function (e) { return e.rating; }).concat([1]));
+ league.forEach(function (e, i) {
+  html += '&lt;div class="league-row'+ (e.me ? ' me' : '') + '"&gt;&lt;span class="rank-num"&gt;'+ (i + 1) + '位&lt;/span&gt;'+
+   '&lt;span class="league-name"&gt;'+ ico(e.icon || 'robot', 24) + ' '+ esc(e.name) +
+   '&lt;span class="league-bar"&gt;&lt;i style="width:'+ clamp(e.rating / leagueMax * 100, 0, 100) + '%"&gt;&lt;/i&gt;&lt;/span&gt;&lt;/span&gt;'+
+   '&lt;span class="lg-rating"&gt;'+ fmt(e.rating) + '&lt;/span&gt;'+
+   (e.cpu ? '&lt;button class="league-challenge" data-act="cpu-play" data-arg="'+ esc(e.cpu.id) + '"&gt;挑戦&lt;/button&gt;' : '') +
+   '&lt;/div&gt;';
+ });
+ html += '&lt;/div&gt;';
+ return html;
+}
+
+
+function switchHTML(act, arg, on, label) {
+ return '&lt;button type="button" class="switch'+ (on ? ' on': '') + '" role="switch" aria-checked="'+ (on ? 'true': 'false') + '"'+
+  ' data-act="'+ act + '" data-arg="'+ esc(arg) + '"' + (label ? ' aria-label="'+ esc(label) + '"' : '') + '&gt;&lt;/button&gt;';
+}
+
+function updateSwitchDom(arg, on) {
+ var list = document.querySelectorAll('.switch[data-act="toggle-setting"][data-arg="'+ arg + '"], .switch[data-act="toggle-se"][data-arg="'+ arg + '"]');
+</pre></body></html>

@@ -1,0 +1,2597 @@
+<!DOCTYPE html><html lang="ja"><head><meta charset="utf-8"><title>idx 8/10</title><style>body{margin:0;background:#fff}pre{margin:0;padding:0;font:12px/1.4 monospace;white-space:pre-wrap;word-break:break-all}</style></head><body><pre> }
+ var mvEl = $('#movesLine');
+ if (mvEl) {
+  if (G.mode === 'stage' &amp;&amp; G.movesLeft != null) {
+   mvEl.innerHTML = ico('clock', 18) + 'のこり手数 &lt;b class="' + (G.movesLeft &lt;= 3 ? 'low' : '') + '"&gt;' + G.movesLeft + '&lt;/b&gt;' +
+    (G.timeLimit &gt; 0 &amp;&amp; G.stageLeft != null ? '&lt;span class="stage-time' + (G.stageLeft &lt;= 10 ? ' low' : '') + '"&gt;' + ico('hourglass', 17) + Math.max(0, Math.ceil(G.stageLeft)) + '秒&lt;/span&gt;' : '');
+  } else mvEl.innerHTML = '';
+ }
+ var cbEl = $('#comboBest');
+ if (cbEl) cbEl.innerHTML = ico('flame', 22) + fmt(Math.max(P.bestCombo || 0, G.bestComboRun || 0));
+ if (G.mode === 'oneblock') {
+  var obBar = $('#obBar');
+  if (obBar) obBar.style.width = clamp(side.score / ONE_BLOCK_GOAL * 100, 0, 100) + '%';
+  var obNum = $('#obNum');
+  if (obNum) obNum.textContent = fmt(side.score) + ' / ' + fmt(ONE_BLOCK_GOAL);
+ }
+ var wrap = $('#boardWrap');
+ if (wrap) {
+  wrap.classList.toggle('combo-aura', side.combo &gt;0);
+  wrap.classList.toggle('turn-p1', G.mode === 'local' &amp;&amp; G.turn === 0);
+  wrap.classList.toggle('turn-p2', G.mode === 'local' &amp;&amp; G.turn === 1);
+  wrap.classList.remove('aura-1', 'aura-2', 'aura-3');
+  if (side.combo &gt;= 15) wrap.classList.add('aura-3');
+  else if (side.combo &gt;= 10) wrap.classList.add('aura-2');
+  else if (side.combo &gt;= 5) wrap.classList.add('aura-1');
+ }
+ var status = $('#statusLine');
+ var graceMax = 3 + G.mods.graceBonus;
+ if (status) {
+  if (G.mode === 'stage'&amp;&amp; G.stage) status.textContent = '目標：'+ stageGoalText(G.stage) + '（現在 '+ stageProgressText() + '）';
+  else if (side.combo &lt;= 0) status.textContent = 'ラインを消してコンボを繋ごう';
+  else if (side.grace &gt;= graceMax) status.textContent = side.combo === 1 ? 'コンボ開始・次も消そう' : 'コンボ ' + side.combo;
+  else status.textContent = 'コンボ ' + side.combo + '・あと'+ (side.grace + 1) + '回セーフ';
+ }
+ var fill = $('#comboBarFill');
+ if (fill) {
+  var w = side.combo &gt;0 ? Math.min(100, side.combo * 12) * ((side.grace + 1) / (graceMax + 1)) : 0;
+  fill.style.width = clamp(w, 0, 100) + '%';
+ }
+ var banner = $('#turnBanner');
+ if (banner &amp;&amp; G.mode === 'local') {
+  banner.innerHTML = '&lt;span class="turn-chip p'+ (G.turn + 1) + '"&gt;'+ esc(activeSide().name) + 'のターン&lt;/span&gt;'+
+   '&lt;span class="turn-sub"&gt;あと'+ (3 - G.placedThisTurn) + '個置ける&lt;/span&gt;';
+ }
+ var hudMode = $('#hudMode');
+ if (hudMode) hudMode.textContent = modeTitle();
+ var boardTag = $('#boardTag');
+ if (boardTag &amp;&amp; G.mode === 'local') boardTag.textContent = activeSide().name + 'の盤面';
+ if (status &amp;&amp; isVersus() &amp;&amp; side.combo &lt;= 0) {
+  status.textContent = G.mode === 'cpu' ? '同時進行！CPUも置いてくる'
+   : G.mode === 'online' ? '同時進行！相手も置いてくる'
+   : 'ラインを消してコンボを繋ごう';
+ }
+ if (status &amp;&amp; G.scoreBoostUntil &amp;&amp; Date.now() &lt; G.scoreBoostUntil) {
+  var boostSec = Math.max(0, Math.ceil((G.scoreBoostUntil - Date.now()) / 1000));
+  status.textContent = 'スコア2倍！あと'+ boostSec + '秒／'+ status.textContent;
+ }
+ updateGadgetUI();
+}
+function updateSideUI() {
+ if (!G) return;
+ var rows = $('#hpRows');
+ var meta = $('#panelMeta');
+ var oppBox = $('#oppCardBox');
+ if (oppBox &amp;&amp; isVersus()) {
+  if (G.mode === 'local') {
+   var ai = G.turn === 0 ? G.local.players[1] : G.local.players[0];
+   oppBox.innerHTML = '&lt;div class="opp-card-mini local-card-mini"&gt;&lt;div class="ocm-ava"&gt;' + ico('people', 22) + '&lt;/div&gt;' +
+    '&lt;div class="ocm-main"&gt;&lt;span class="ocm-name"&gt;' + esc(ai.name) + '&lt;/span&gt;&lt;span class="ocm-sub"&gt;ローカル対戦&lt;/span&gt;&lt;/div&gt;&lt;/div&gt;';
+  } else {
+   oppBox.innerHTML = battleCardHTML(opponentCardInfo(), 'opp-card-mini');
+  }
+ }
+ if (rows &amp;&amp; isVersus()) {
+  if (G.mode === 'local') {
+   rows.innerHTML = hpRowHTML(otherSide(), otherSide().name, 'red', 'turn-wait') +
+    hpRowHTML(activeSide(), activeSide().name, 'green', 'turn-active');
+  } else {
+   rows.innerHTML = hpRowHTML(G.opp, G.opp.name, 'red') +
+    hpRowHTML(G.me, 'プレイヤー', 'green');
+  }
+ }
+ if (meta &amp;&amp; isVersus()) {
+  var side = activeSide();
+  var skin = equippedItem('skin');
+  var chip = '';
+  if (G.fair) chip = '&lt;span class="panel-chip fair"&gt;公平ルール：アイテム・スキン効果・イベントなし&lt;/span&gt;';
+  else if (skin &amp;&amp; skinEffectText(skin)) chip = '&lt;span class="panel-chip skin"&gt;'+ esc(skin.name + '：'+ skinEffectText(skin)) + '&lt;/span&gt;';
+  if (side.combo &gt; 0) chip += '&lt;span class="panel-chip combo"&gt;'+ side.combo + 'コンボ&lt;/span&gt;';
+  if (side.pendingJunk &gt; 0) chip += '&lt;span class="panel-chip junkwarn"&gt;' + ico('bomb', 13) + 'おじゃま+' + side.pendingJunk + '&lt;/span&gt;';
+  meta.innerHTML = '&lt;span class="panel-score"&gt;スコア '+ fmt(side.score) + '&lt;/span&gt;'+ chip +
+   (G.mode === 'online' ? '&lt;span class="panel-online" id="onlineStatus"&gt;接続中&lt;/span&gt;' : '');
+ }
+ var mini = $('#oppMini');
+ if (mini &amp;&amp; G.opp) renderBoardInto(mini, otherSide().board, true);
+ var log = $('#battleLog');
+ if (log) log.innerHTML = arr(G.battleLog).slice(-2).map(function (line) {
+  return '&lt;div&gt;'+ esc(line) + '&lt;/div&gt;';
+ }).join('');
+}
+
+function rewardText(r) {
+ if (!r) return '';
+ var parts = [];
+ if (r.coin || r.coins) parts.push('コイン'+ fmt(r.coin || r.coins));
+ if (r.gem || r.gems) parts.push('ジェム'+ fmt(r.gem || r.gems));
+ return parts.join('') || 'なし';
+}
+function updateTimerUI() {
+ var el = $('#timerBig');
+ if (!el || !G) return;
+ var t = Math.max(0, Math.ceil(G.timeLeft));
+ el.textContent = Math.floor(t / 60) + ':'+ pad2(t % 60);
+ el.classList.toggle('warn', t &lt;= 30);
+}
+function itemsAllowed() {
+ return G &amp;&amp; !G.fair &amp;&amp; G.mode !== 'local';
+}
+var itemBarExpanded = false;
+var ITEM_ORDER = ['item_hammer', 'item_bomb', 'item_laser', 'item_laser_v', 'item_shuffle', 'item_rotate', 'item_score_drink', 'item_golden_shield', 'item_clear_all', 'item_revive_feather', 'item_time_bonus', 'item_junk_cleaner', 'item_combo_potion', 'item_mega_bomb'];
+function updateItemBarUI() {
+ var bar = $('#itemBar');
+ if (!bar || !G) return;
+ if (!itemsAllowed()) {
+  bar.className = 'fair-note-bar';
+  bar.innerHTML = '公平ルール：アイテム・スキン効果・イベントは使えないよ（スキンは見た目だけ）';
+  bar.style.display = isVersus() ? '' : 'none';
+  return;
+ }
+ bar.style.display = '';
+ var items = arr(D.ITEMS).slice().sort(function (a, b) {
+  var ia = ITEM_ORDER.indexOf(a.id), ib = ITEM_ORDER.indexOf(b.id);
+  return (ia &lt; 0 ? 99 : ia) - (ib &lt; 0 ? 99 : ib);
+ });
+ bar.className = isVersus() ? 'item-bar versus-items' : 'item-bar';
+ bar.innerHTML = items.map(function (item) {
+  var count = Number(P.items[item.id] || 0);
+  var targeting = G.targeting &amp;&amp; String(G.targeting.id) === String(item.id);
+  return '&lt;button class="item-btn'+ (targeting ? ' targeting' : '') + '" data-act="use-item" data-arg="'+ esc(item.id) + '"'+
+   (count &lt;= 0 ? 'disabled' : '') + 'title="'+ esc(item.name + (item.desc ? '：'+ item.desc : '')) + '"&gt;'+
+   '&lt;span class="ico"&gt;'+ itemIcon(item, 29) + '&lt;/span&gt;&lt;span class="item-label"&gt;'+ esc(itemDisplayName(item)) + '&lt;/span&gt;'+
+   '&lt;span class="cnt"&gt;'+ count + '&lt;/span&gt;&lt;/button&gt;';
+ }).join('');
+ var tb = $('#targetBanner');
+ if (tb) {
+  tb.innerHTML = G.targeting
+   ? '&lt;div class="target-banner"&gt;'+ esc(itemDisplayName(G.targeting)) + '：'+
+    (G.targetingMode === 'piece' ? '回したいピースをタップしてね' : '盤面のマスをタップしてね') +
+    '　&lt;button class="btn small ghost" data-act="cancel-target"&gt;やめる&lt;/button&gt;&lt;/div&gt;'
+   : '';
+ }
+}
+
+var drag = null;
+function bindTrayDrag() {
+ $$('.tray-slot').forEach(function (el) {
+  el.addEventListener('pointerdown', function (ev) { onPieceDown(ev, el); });
+ });
+}
+
+
+function setDragLock(on) {
+ try {
+  document.body.classList.toggle('dragging-piece', !!on);
+  var app = $('#app');
+  if (app) app.classList.toggle('dragging-piece', !!on);
+ } catch (e) {  }
+}
+
+
+function recoverStuckPause() {
+ if (!G || !G.paused) return false;
+ if (G._intro) return false;
+ var mr = $('#modalRoot');
+ if (mr &amp;&amp; mr.innerHTML) return false;
+ try { if (document.hidden) return false; } catch (e) {  }
+ G.paused = false;
+ return true;
+}
+
+
+
+
+function dragIsStale(ev) {
+ if (!drag) return false;
+ if (!ev) return true;
+ if (ev.pointerId === drag.pointerId) return true;
+ 
+ if (ev.isPrimary === false) return false;
+ 
+ if (!drag.moved) return true;
+ return true;
+}
+function addDragListeners() {
+ 
+ try {
+  window.addEventListener('pointermove', onDragMove, { passive: false, capture: true });
+  window.addEventListener('pointerup', onDragUp, true);
+  window.addEventListener('pointercancel', onDragUp, true);
+ } catch (e) { 
+  document.addEventListener('pointermove', onDragMove, { passive: false });
+  document.addEventListener('pointerup', onDragUp);
+  document.addEventListener('pointercancel', onDragUp);
+ }
+}
+function removeDragListeners() {
+ try {
+  window.removeEventListener('pointermove', onDragMove, true);
+  window.removeEventListener('pointerup', onDragUp, true);
+  window.removeEventListener('pointercancel', onDragUp, true);
+ } catch (e) {  }
+ document.removeEventListener('pointermove', onDragMove);
+ document.removeEventListener('pointerup', onDragUp);
+ document.removeEventListener('pointercancel', onDragUp);
+}
+function applyChaosGravity(board, up) {
+ for (var x = 0; x &lt; 8; x++) {
+  var col = [];
+  for (var y = 0; y &lt; 8; y++) {
+   var v = board[y * 8 + x];
+   if (v) col.push(v);
+  }
+  for (var yy2 = 0; yy2 &lt; 8; yy2++) {
+   var val = 0;
+   if (up) val = (yy2 &gt;= 8 - col.length) ? col[yy2 - (8 - col.length)] : 0;
+   else val = (yy2 &lt; col.length) ? col[yy2] : 0;
+   board[yy2 * 8 + x] = val;
+  }
+ }
+}
+function onPieceDown(ev, el) {
+ if (!G || G.over) return;
+ if (ev &amp;&amp; ev.button != null &amp;&amp; ev.button &gt; 0) return; 
+ recoverStuckPause();
+ if (drag) {
+  if (!dragIsStale(ev)) return; 
+  stopDrag(true);                
+ }
+ if (G.paused) return;
+ var idx = Number(el &amp;&amp; el.dataset ? el.dataset.idx : NaN);
+ var side = activeSide();
+ var piece = side &amp;&amp; side.tray ? side.tray[idx] : null;
+ if (!piece) return;
+ if (ev.cancelable !== false &amp;&amp; ev.preventDefault) ev.preventDefault();
+ initAudio();
+ if (G.targeting &amp;&amp; G.targetingMode === 'piece') { applyRotateItem(idx); return; }
+ if (!piecePlaceable(side.board, piece)) {
+  audioCall('dryFire');
+  vibrate([30, 40, 30]);
+  el.classList.remove('shake'); void el.offsetWidth; el.classList.add('shake');
+  toast('置ける場所がないよ…');
+  return;
+ }
+ try {
+  var boardEl = $('#board');
+  if (!boardEl) return;
+  var rect = boardEl.getBoundingClientRect();
+  var cell = rect.width / 8;
+  var clone = pieceEl(piece, cell);
+  clone.classList.add('drag-piece');
+  
+
+  clone.style.position = 'fixed';
+  clone.style.left = '0';
+  clone.style.top = '0';
+  clone.style.margin = '0';
+  clone.style.zIndex = '90';
+  clone.style.pointerEvents = 'none';
+  clone.style.transformOrigin = '0 0';
+  document.body.appendChild(clone);
+  el.classList.add('dragging-src');
+  
+  var captured = false;
+  try {
+   if (el &amp;&amp; el.setPointerCapture &amp;&amp; ev.pointerId != null) { el.setPointerCapture(ev.pointerId); captured = true; }
+  } catch (e) { captured = false; }
+  drag = {
+   pointerId: ev.pointerId, idx: idx, piece: piece, clone: clone, srcEl: el,
+   cell: cell, baseCell: cell, gx: null, gy: null, valid: false, hoverValid: false, moved: false,
+   trayRef: side.tray,
+   captureEl: captured ? el : null
+  };
+  setDragLock(true);
+  moveDrag(ev);
+ } catch (e) {
+  
+  stopDrag(true);
+  return;
+ }
+ audioCall('grab');
+ vibrate(12);
+ addDragListeners();
+}
+function dragCellFromEvent(ev) {
+ var boardEl = $('#board');
+ var rect = boardEl.getBoundingClientRect(); 
+ var cell = rect.width / 8;
+ drag.cell = cell;
+ var lift = P.settings.dragLift;
+ if (G &amp;&amp; G.mode === 'chaos') {
+  var cOps = chaosOps();
+  if (cOps.lift != null) lift = Number(cOps.lift);
+  if (cOps.invertDrag) {  }
+ }
+ var anchorX = ev.clientX;
+ var anchorY = ev.clientY - lift;
+ var left = anchorX - (drag.piece.w * cell) / 2;
+ var top = anchorY - (drag.piece.h * cell) / 2;
+ var gx = Math.round((left - rect.left) / cell);
+ var gy = Math.round((top - rect.top) / cell);
+ if (G &amp;&amp; G.mode === 'chaos' &amp;&amp; chaosOps().invertDrag) {
+  gy = 7 - gy;
+  top = rect.top + (gy) * cell - (drag.piece.h * cell) / 2 + cell / 2;
+ }
+ return { gx: gx, gy: gy, left: left, top: top, rect: rect, cell: cell };
+}
+function onDragMove(ev) {
+ if (!drag) return;
+ if (ev.pointerId !== drag.pointerId) return; 
+ if (drag.srcEl &amp;&amp; drag.srcEl.isConnected === false) { hardCancelDrag(); return; } 
+ if (ev.preventDefault) ev.preventDefault();
+ drag.moved = true;
+ try { moveDrag(ev); } catch (e) { stopDrag(true); }
+}
+function moveDrag(ev) {
+ var pos = dragCellFromEvent(ev);
+ 
+ var scale = drag.baseCell ? pos.cell / drag.baseCell : 1;
+ drag.clone.style.transform = 'translate('+ pos.left + 'px,'+ pos.top + 'px) scale('+ scale + ')';
+ drag.clone.style.left = '0'; drag.clone.style.top = '0';
+ var side = activeSide();
+ var snap = snapPlacement(side.board, drag.piece, pos.gx, pos.gy, ev, pos.rect, pos.cell);
+ drag.gx = snap.gx; drag.gy = snap.gy; drag.valid = snap.valid;
+ if (snap.valid &amp;&amp; !drag.hoverValid) vibrate(6);
+ drag.hoverValid = snap.valid;
+ renderGhost(snap.gx, snap.gy, snap.valid);
+}
+function renderGhost(gx, gy, valid) {
+ var layer = $('#ghostLayer');
+ if (!layer || !drag) return;
+ var side = activeSide();
+ var palette = skinPalette();
+ var html = '';
+ if (valid) {
+  var sim = simulatePlace(side.board, drag.piece, gx, gy);
+  sim.fullRows.forEach(function (ry) {
+   html += '&lt;div class="line-hl" style="left:0;top:'+ (ry * 12.5) + '%;width:100%;height:12.5%"&gt;&lt;/div&gt;';
+  });
+  sim.fullCols.forEach(function (cx) {
+   html += '&lt;div class="line-hl" style="left:'+ (cx * 12.5) + '%;top:0;width:12.5%;height:100%"&gt;&lt;/div&gt;';
+  });
+ }
+ drag.piece.cells.forEach(function (c) {
+  var x = gx + c[0], y = gy + c[1];
+  if (x &lt; 0 || x &gt;7 || y &lt; 0 || y &gt;7) return;
+  html += '&lt;div class="ghost-cell'+ (valid ? '': ' invalid') + '" style="left:calc('+ (x * 12.5) + '% + '+ (x * 0.25) + 'px);top:calc('+ (y * 12.5) +
+   '% + '+ (y * 0.25) + 'px);width:calc(12.5% - 1.75px);height:calc(12.5% - 1.75px);background:'+ esc(palette[(drag.piece.color - 1) % 9]) + '"&gt;&lt;/div&gt;';
+ });
+ layer.innerHTML = html;
+}
+var selectedPieceIdx = null;
+function onDragUp(ev) {
+ if (!drag) return;
+ if (ev &amp;&amp; ev.pointerId !== drag.pointerId) {
+  
+  if (ev.isPrimary === false) return;
+  stopDrag(true);
+  return;
+ }
+ var d = drag;
+ var finalPos = { gx: d.gx, gy: d.gy, valid: d.valid };
+ 
+ if (d.moved &amp;&amp; ev &amp;&amp; typeof ev.clientX === 'number' &amp;&amp; isFinite(ev.clientX) &amp;&amp; isFinite(ev.clientY) &amp;&amp; ev.type !== 'pointercancel') {
+  try {
+   var p2 = dragCellFromEvent(ev);
+   var sideF = activeSide();
+   if (sideF) {
+    var snapF = snapPlacement(sideF.board, d.piece, p2.gx, p2.gy, ev, p2.rect, p2.cell);
+    if (snapF.valid) { finalPos.gx = snapF.gx; finalPos.gy = snapF.gy; finalPos.valid = true; }
+   }
+  } catch (eF) {  }
+ }
+ stopDrag(false);
+ if (!G || G.over) return;
+ 
+ if (d.srcEl &amp;&amp; d.srcEl.isConnected === false) return;
+ if (finalPos.valid &amp;&amp; finalPos.gx != null &amp;&amp; d.moved) {
+  selectedPieceIdx = null;
+  doPlace(d.idx, finalPos.gx, finalPos.gy);
+ } else if (!d.moved) {
+  
+  selectedPieceIdx = (selectedPieceIdx === d.idx) ? null : d.idx;
+  updateTrayUI();
+  if (selectedPieceIdx != null) toast('置きたい場所をタップしてね');
+  var ghost = $('#ghostLayer');
+  if (ghost) ghost.innerHTML = '';
+ } else {
+  var wrap = $('#boardWrap');
+  if (wrap) {
+   var rect = wrap.getBoundingClientRect();
+   if (ev &amp;&amp; ev.clientX &gt;= rect.left &amp;&amp; ev.clientX &lt;= rect.right &amp;&amp; ev.clientY &gt;= rect.top &amp;&amp; ev.clientY &lt;= rect.bottom) {
+    audioCall('dryFire');
+    vibrate([25, 35, 25]);
+   }
+  }
+  updateTrayUI();
+  var ghost2 = $('#ghostLayer');
+  if (ghost2) ghost2.innerHTML = '';
+ }
+}
+
+function stopDrag(canceled) {
+ removeDragListeners();
+ var d = drag;
+ drag = null;
+ if (d &amp;&amp; G) G._trayDirty = false; 
+ if (!d) return;
+ try { if (d.clone &amp;&amp; d.clone.remove) d.clone.remove(); } catch (e) {  }
+ try { if (d.srcEl &amp;&amp; d.srcEl.classList) d.srcEl.classList.remove('dragging-src'); } catch (e) {  }
+ try {
+  if (d.captureEl &amp;&amp; d.captureEl.releasePointerCapture &amp;&amp; d.pointerId != null) {
+   if (!d.captureEl.hasPointerCapture || d.captureEl.hasPointerCapture(d.pointerId)) d.captureEl.releasePointerCapture(d.pointerId);
+  }
+ } catch (e) {  }
+ setDragLock(false);
+ if (!canceled) return;
+ try {
+  var ghost = $('#ghostLayer');
+  if (ghost) ghost.innerHTML = '';
+ } catch (e) {  }
+ try {
+  if (screen === 'play' &amp;&amp; G &amp;&amp; !G.over &amp;&amp; $('#tray')) updateTrayUI();
+ } catch (e2) {  }
+}
+function hardCancelDrag() {
+ if (!drag) return;
+ stopDrag(true);
+}
+
+
+window.addEventListener('blur', function () { hardCancelDrag(); });
+document.addEventListener('visibilitychange', function () { if (document.hidden) hardCancelDrag(); });
+document.addEventListener('touchcancel', function () { hardCancelDrag(); }, true);
+document.addEventListener('lostpointercapture', function (ev) {
+ if (!drag || !ev) return;
+ 
+ if (drag.srcEl &amp;&amp; drag.srcEl.isConnected === false) { hardCancelDrag(); return; }
+ if (drag.captureEl) return; 
+ if (ev.target === drag.srcEl) hardCancelDrag();
+}, true);
+document.addEventListener('pointermove', function (ev) {
+ 
+ if (drag &amp;&amp; ev.pointerType === 'mouse' &amp;&amp; ev.buttons === 0) hardCancelDrag();
+}, true);
+
+function bindBoardTap() {
+ var wrap = $('#boardWrap');
+ if (!wrap) return;
+ wrap.addEventListener('pointerdown', function (ev) {
+  if (!G || G.over) return;
+  if (ev &amp;&amp; ev.button != null &amp;&amp; ev.button &gt; 0) return;
+  recoverStuckPause();
+  if (G.paused) return;
+  var rect = $('#board').getBoundingClientRect();
+  var cell = rect.width / 8;
+  var x = Math.floor((ev.clientX - rect.left) / cell);
+  var y = Math.floor((ev.clientY - rect.top) / cell);
+  if (G.targeting &amp;&amp; G.targetingMode === 'cell') {
+   if (x &gt;= 0 &amp;&amp; x &lt; 8 &amp;&amp; y &gt;= 0 &amp;&amp; y &lt; 8) applyCellItem(x, y);
+   return;
+  }
+  if (selectedPieceIdx != null) {
+   var side = activeSide();
+   var piece = side.tray[selectedPieceIdx];
+   if (!piece) { selectedPieceIdx = null; return; }
+   var gx = x - Math.floor(piece.w / 2), gy = y - Math.floor(piece.h / 2);
+   
+   var snapTap = snapPlacement(side.board, piece, gx, gy, null, rect, cell);
+   if (snapTap.valid) { gx = snapTap.gx; gy = snapTap.gy; }
+   if (P.settings &amp;&amp; P.settings.tapConfirm) {
+    
+    if (G._tapConfirm &amp;&amp; G._tapConfirm.idx === selectedPieceIdx &amp;&amp; G._tapConfirm.x === gx &amp;&amp; G._tapConfirm.y === gy) {
+     G._tapConfirm = null;
+    } else {
+     G._tapConfirm = { idx: selectedPieceIdx, x: gx, y: gy, at: Date.now() };
+     audioCall('uiToggle', false);
+     toast('もう一度同じ場所をタップで置くよ');
+     renderGhost(gx, gy, canPlaceAt(side.board, piece, gx, gy));
+     return;
+    }
+   }
+   if (canPlaceAt(side.board, piece, gx, gy)) {
+    var idx = selectedPieceIdx;
+    selectedPieceIdx = null;
+    doPlace(idx, gx, gy);
+   } else {
+    audioCall('dryFire');
+    vibrate([25, 35, 25]);
+    toast('そこには置けないよ');
+   }
+  }
+ });
+}
+
+
+
+function boardPoint(px, py) {
+ 
+ var wrap = $('#boardWrap');
+ var board = $('#board');
+ if (!wrap || !board) return null;
+ var wr = wrap.getBoundingClientRect(), br = board.getBoundingClientRect();
+ return {
+  wrap: wrap,
+  x: (br.left - wr.left) + (px + 0.5) * br.width / 8,
+  y: (br.top - wr.top) + (py + 0.5) * br.height / 8
+ };
+}
+function clearBurstParticles(sim) {
+ if (!sim || !sim.clearedCells || !sim.clearedCells.length) return;
+ if (effectScale() === 0 || typeof E.burst !== 'function') return;
+ var colors = (sim._clearedColors &amp;&amp; sim._clearedColors.length) ? sim._clearedColors : skinPalette();
+ var step = Math.max(1, Math.ceil(sim.clearedCells.length / 10));
+ sim.clearedCells.forEach(function (c, i) {
+  if (i % step) return;
+  var p = boardPoint(c[0], c[1]);
+  if (!p) return;
+  try {
+   E.burst(p.wrap, p.x, p.y, {
+    count: Math.max(5, Math.round((10 + sim.lines * 3) * effectScale())),
+    colors: colors, power: 240 + sim.lines * 45, size: 8, gravity: 900
+   });
+  } catch (e) {  }
+ });
+}
+function allClearFx() {
+ if (effectScale() === 0) { bigPop('ALL CLEAR', true); return; }
+ var hold = document.createElement('div');
+ hold.className = 'allclear-hold';
+ document.body.appendChild(hold);
+ 
+ setTimeout(function () {
+  hold.remove();
+  flashScreen();
+  var wrap = $('#boardWrap');
+  if (wrap) {
+   var ring = document.createElement('div');
+   ring.className = 'rainbow-ring';
+   wrap.appendChild(ring);
+   setTimeout(function () { ring.remove(); }, 1200);
+  }
+  bigPop('ALL CLEAR', true);
+  confetti(120);
+ }, 120);
+}
+function damageFx(damage, taken) {
+ if (!(damage &gt; 0) || effectScale() === 0) return;
+ var wrap = $('#boardWrap');
+ if (wrap) {
+  var pop = document.createElement('div');
+  pop.className = 'dmg-pop';
+  pop.textContent = '-'+ Math.round(damage);
+  wrap.appendChild(pop);
+  setTimeout(function () { pop.remove(); }, 900);
+  var vig = document.createElement('div');
+  vig.className = 'red-vignette';
+  wrap.appendChild(vig);
+  setTimeout(function () { vig.remove(); }, 620);
+  if (taken) { wrap.classList.remove('jam-hit'); void wrap.offsetWidth; wrap.classList.add('jam-hit'); }
+ }
+ var bar = $('#hpRows .hp-bar.'+ (taken ? 'green': 'red'));
+ if (bar) {
+  bar.classList.remove('hit-flash'); void bar.offsetWidth; bar.classList.add('hit-flash');
+  setTimeout(function () { bar.classList.remove('hit-flash'); }, 500);
+ }
+}
+function jamFx() {
+ if (effectScale() === 0) return;
+ var wrap = $('#boardWrap');
+ if (wrap) {
+  var crack = document.createElement('div');
+  crack.className = 'jam-crack';
+  wrap.appendChild(crack);
+  setTimeout(function () { crack.remove(); }, 950);
+  wrap.classList.remove('jam-hit'); void wrap.offsetWidth; wrap.classList.add('jam-hit');
+ }
+ bigPop('JAM!');
+}
+function levelUpBand() {
+ if (effectScale() === 0) return;
+ var el = document.createElement('div');
+ el.className = 'level-band';
+ el.innerHTML = '&lt;span&gt;LEVEL UP&lt;/span&gt;';
+ document.body.appendChild(el);
+ setTimeout(function () { el.remove(); }, 1320);
+}
+
+function fxAtCell(x, y, html) {
+ var layer = $('#fxLayer');
+ if (!layer) return;
+ var wrap = document.createElement('div');
+ wrap.innerHTML = html;
+ var el = wrap.firstChild;
+ el.style.left = ((x + 0.5) * 12.5) + '%';
+ el.style.top = ((y + 0.5) * 12.5) + '%';
+ layer.appendChild(el);
+ setTimeout(function () { el.remove(); }, 1100);
+}
+function placementEffects(piece, gx, gy, sim, points) {
+ var scale = effectScale();
+ var layer = $('#fxLayer');
+ if (!layer) return;
+ 
+ piece.cells.forEach(function (c) {
+  var ring = document.createElement('div');
+  ring.className = 'pop-ring';
+  ring.style.left = ((gx + c[0]) * 12.5) + '%';
+  ring.style.top = ((gy + c[1]) * 12.5) + '%';
+  ring.style.width = '12.5%'; ring.style.height = '12.5%';
+  layer.appendChild(ring);
+  setTimeout(function () { ring.remove(); }, 420);
+ });
+ if (sim.lines &gt;0 &amp;&amp; scale &gt;0) {
+  flashScreen();
+  
+  sim.fullRows.forEach(function (ry) {
+   var p = document.createElement('div');
+   p.className = 'pillar h';
+   p.style.left = '0'; p.style.width = '100%';
+   p.style.top = (ry * 12.5) + '%'; p.style.height = '12.5%';
+   layer.appendChild(p); setTimeout(function () { p.remove(); }, 540);
+  });
+  sim.fullCols.forEach(function (cx) {
+   var p = document.createElement('div');
+   p.className = 'pillar';
+   p.style.top = '0'; p.style.height = '100%';
+   p.style.left = (cx * 12.5) + '%'; p.style.width = '12.5%';
+   layer.appendChild(p); setTimeout(function () { p.remove(); }, 540);
+  });
+  
+  var palette = skinPalette();
+  clearBurstParticles(sim);
+  var center = sim.clearedCells[Math.floor(sim.clearedCells.length / 2)] || [gx, gy];
+  fxAtCell(center[0], center[1], '&lt;div class="muzzle"&gt;&lt;/div&gt;');
+  var particleCount = Math.round((14 + sim.lines * 10) * scale);
+  for (var i = 0; i &lt; particleCount; i++) {
+   var c = pick(sim.clearedCells);
+   var star = Math.random() &lt; 0.35;
+   var size = star ? 13 : 6 + Math.random() * 6;
+   var ang = Math.random() * Math.PI * 2, dist = 34 + Math.random() * 86;
+   var el = document.createElement('div');
+   el.className = 'particle';
+   if (star) { el.innerHTML = ico('star', size); el.style.color = '#ffd83d'; }
+   el.style.fontSize = size + 'px';
+   el.style.width = size + 'px'; el.style.height = size + 'px';
+   el.style.background = star ? 'transparent': palette[Math.floor(Math.random() * 9)];
+   el.style.left = ((c[0] + 0.5) * 12.5) + '%';
+   el.style.top = ((c[1] + 0.5) * 12.5) + '%';
+   el.style.setProperty('--dx', (Math.cos(ang) * dist) + 'px');
+   el.style.setProperty('--dy', (Math.sin(ang) * dist - 26) + 'px');
+   layer.appendChild(el);
+   (function (node) { setTimeout(function () { node.remove(); }, 700); })(el);
+  }
+  for (var s = 0; s &lt; Math.min(3 + sim.lines, 7); s++) {
+   var shell = document.createElement('div');
+   shell.className = 'shell';
+   shell.style.left = ((center[0] + 0.5) * 12.5) + '%';
+   shell.style.top = ((center[1] + 0.5) * 12.5) + '%';
+   shell.style.setProperty('--dx', (40 + Math.random() * 90) + 'px');
+   shell.style.setProperty('--dy', (60 + Math.random() * 90) + 'px');
+   layer.appendChild(shell);
+   (function (node) { setTimeout(function () { node.remove(); }, 760); })(shell);
+  }
+  var tracer = document.createElement('div');
+  tracer.className = 'tracer';
+  tracer.style.left = '4%';
+  tracer.style.top = ((center[1] + 0.5) * 12.5) + '%';
+  tracer.style.width = '92%';
+  tracer.style.setProperty('--ang', (Math.random() * 14 - 7) + 'deg');
+  layer.appendChild(tracer);
+  setTimeout(function () { tracer.remove(); }, 340);
+  var wrap = $('#boardWrap');
+  if (wrap) { wrap.classList.remove('recoil'); void wrap.offsetWidth; wrap.classList.add('recoil'); }
+  confetti(sim.allClear ? 90 : 55);
+ }
+ if (sim.lines &gt;0 &amp;&amp; sim.clearedCells) {
+  sim.clearedCells.forEach(function (c, i) {
+   var g = document.createElement('div');
+   g.className = 'clear-ghost blk';
+   g.style.left = (c[0] * 12.5) + '%';
+   g.style.top = (c[1] * 12.5) + '%';
+   g.style.width = '12.5%'; g.style.height = '12.5%';
+   g.style.setProperty('--c', (sim._clearedColors &amp;&amp; sim._clearedColors[i]) || '#ffffff');
+   g.style.animationDelay = (Math.abs(c[0] - gx) + Math.abs(c[1] - gy)) * 22 + 'ms';
+   layer.appendChild(g);
+   setTimeout(function () { g.remove(); }, 520);
+  });
+ }
+ if (points &gt;0 &amp;&amp; !G._scoreAnim) {
+  var fs = document.createElement('div');
+  fs.className = 'float-score';
+  fs.textContent = '+'+ fmt(points);
+  fs.style.left = ((gx + piece.w / 2) * 12.5) + '%';
+  fs.style.top = ((gy + piece.h / 2) * 12.5) + '%';
+  layer.appendChild(fs);
+  setTimeout(function () { fs.remove(); }, 1050);
+ }
+ if (sim.allClear) {
+  allClearFx();
+  setTimeout(function () { confetti(70); }, 300);
+ } else if (sim.lines &gt;0 &amp;&amp; sim.comboAfter &gt;= 2) {
+  
+  audioCall('comboUp', sim.comboAfter);
+ } else if (sim.lines &gt;= 3) bigPop('Amazing!');
+ else if (sim.lines === 2) bigPop('Great!');
+}
+function doPlace(idx, gx, gy) {
+ if (!G || G.over || G.paused) return;
+ var side = activeSide();
+ var piece = side.tray[idx];
+ if (!piece || !canPlaceAt(side.board, piece, gx, gy)) return;
+ G.lastInputAt = Date.now();
+ var sim = simulatePlace(side.board, piece, gx, gy);
+ var paletteBefore = skinPalette();
+ sim._clearedColors = (sim.clearedCells || []).map(function (c) {
+  var v = side.board[c[1] * 8 + c[0]];
+  return v ? paletteBefore[(v - 1) % 9] : paletteBefore[(piece.color - 1) % 9];
+ });
+ var scoreBefore = side.score;
+ side.board = enginePlace(side.board, piece, gx, gy, sim);
+ side.tray[idx] = null;
+ G.placements++;
+ track('placements', 1);
+ 
+ var graceMax = 3 + G.mods.graceBonus;
+ if (sim.lines &gt;0) {
+  side.combo += sim.lines;
+  side.grace = graceMax;
+  G.clearedThisTurn = true;
+  G.clearsTotal++;
+  G.linesTotal += sim.lines;
+  track('clears', 1);
+  track('lines', sim.lines);
+  track('bestCombo', side.combo, true);
+  if (sim.allClear) track('allClears', 1);
+  if (sim.allClear) side.randomTurnsLeft = RANDOM_TURNS_AFTER_CLEAR;
+  
+  if (G.stage &amp;&amp; G.stage.goal &amp;&amp; G.stage.goal.type === 'color') {
+   G.colorCleared = (G.colorCleared || 0) + (sim.colorHits[G.stage.goal.color] || 0);
+  }
+  
+  if (side.combo &gt;= 5 &amp;&amp; (!P.settings || P.settings.comboCutin !== false) &amp;&amp; effectScale() &gt; 0) {
+   var lastCut = G._lastCutCombo || 0;
+   if (side.combo - lastCut &gt;= 3) {
+    G._lastCutCombo = side.combo;
+    audioCall('comboCut', side.combo);
+   }
+  }
+  if (sim.iceHits &amp;&amp; sim.iceHits.length) audioCall('gimmickBreak', 'ice');
+  if (sim.bombs &amp;&amp; sim.bombs.length) { audioCall('gimmickBreak', 'bomb'); flashScreen(); vibrate([50, 40, 100]); }
+  if (G.iceBroken != null) G.iceBroken += (sim.iceBroken || []).length;
+  if (G.bombsCleared != null &amp;&amp; sim.bombs) G.bombsCleared += sim.bombs.length;
+  if (sim.coinHits) {
+   var coinGainG = sim.coinHits * 12;
+   P.coins += coinGainG;
+   track('coinsEarned', coinGainG);
+   toast('コインマス ボーナス +' + coinGainG + 'コイン');
+  }
+  if (sim.x2Hits) toast('2倍マス！スコア2倍');
+ } else if (side.combo &gt;0) {
+  if (G.comboProtect) { G.comboProtect = false; toast('コンボ守った！'); }
+  else {
+   if (!(G.mode === 'chaos' &amp;&amp; chaosOps().graceInf)) {
+    side.grace--;
+    if (side.grace &lt; 0) { side.combo = 0; side.grace = graceMax; }
+   }
+  }
+ }
+ G.bestComboRun = Math.max(G.bestComboRun, side.combo);
+ sim.comboAfter = side.combo;
+ 
+ if (side.combo &gt;= 8 &amp;&amp; (G._feverCombo || 0) &lt; 8) {
+  bigPop('FEVER!!', true);
+  flashScreen();
+  try { document.body.classList.add('fever-on'); setTimeout(function () { document.body.classList.remove('fever-on'); }, 1900); } catch (eF) {  }
+ }
+ G._feverCombo = side.combo;
+ if (G.mode !== 'local'&amp;&amp; side.combo &gt;(P.bestCombo || 0)) P.bestCombo = side.combo;
+ if (G.mode === 'time'&amp;&amp; sim.lines &gt;0) {
+  G.timeLeft += sim.lines * 3;
+  toast('+'+ (sim.lines * 3) + '秒！');
+  updateTimerUI();
+ }
+ 
+ var chaosOpsNow = (G.mode === 'chaos') ? chaosOps() : {};
+ var comboMul = sim.lines &gt;0 ? (1 + side.combo * 0.2) * (Number(chaosOpsNow.comboMul) || 1) : 1;
+ var eventMul = G.fair ? 1 : eventScoreMulFor(piece);
+ var boost = (G.scoreBoostUntil &amp;&amp; Date.now() &lt; G.scoreBoostUntil) ? 2 : 1;
+ 
+ var allClearBonus = 800 * (Number(chaosOpsNow.allClearMul) || 1);
+ var placeBase = (piece.cells.length * 10 + 15) * (Number(chaosOpsNow.placeMul) || 1);
+ var lineBase = sim.lines * 45 + sim.lines * sim.lines * 20;
+ var basePoints = placeBase + lineBase + (sim.allClear ? allClearBonus : 0);
+ var chaosScoreMul = (G.mode === 'chaos' &amp;&amp; chaosOpsNow.scoreMul != null) ? Number(chaosOpsNow.scoreMul) : 1;
+ var points = Math.round(basePoints * comboMul * G.mods.scoreMul * eventMul * boost * chaosScoreMul);
+ if (sim.x2Hits) points *= 2;
+ if (!isFinite(points)) points = 0;
+ G.scoreBoost = 1;
+ side.score += points;
+ G._scoreAnim = { from: scoreBefore, to: side.score, points: points };
+ track('totalScore', points);
+ track('maxScore', side.score, true);
+ 
+ if (sim.allClear) { audioCall('allClear'); vibrate([60, 50, 90, 50, 140]); }
+ else if (sim.lines &gt;0) { audioCall('clear', sim.lines, side.combo); vibrate(sim.lines &gt;= 2 ? [45, 40, 80] : [35, 30, 55]); }
+ else { audioCall('place', piece.cells.length); vibrate(18); }
+ if (sim.allClear) toast('全消しボーナス +300！', 2200);
+ updateBoardUI(piece.cells.map(function (c) { return [gx + c[0], gy + c[1]]; }));
+ placementEffects(piece, gx, gy, sim, points);
+ 
+ if (G.mode === 'stage' &amp;&amp; !G.finished) {
+  var boomNow = false;
+  if (G.bombTurns) {
+   Object.keys(G.bombTurns).forEach(function (k) {
+    var bi2 = Number(k);
+    if (side.board[bi2] !== CELL_BOMB) { delete G.bombTurns[k]; return; }
+    G.bombTurns[k] = Number(G.bombTurns[k]) - 1;
+    if (G.bombTurns[k] &lt;= 0) boomNow = true;
+   });
+  }
+  if (boomNow) { updateBoardUI(); stageFail('爆弾が爆発した！'); return; }
+  var gidsNow = G.stage.gimmicks || stageGimmickIds(G.stage);
+  if (gidsNow.indexOf('junkRain') &gt;= 0) {
+   G.rainCount = (G.rainCount || 0) + 1;
+   if (G.rainCount % 3 === 0) {
+    var empties = [];
+    side.board.forEach(function (v, i2) { if (!v) empties.push(i2); });
+    if (empties.length) {
+     shuffle(empties);
+     side.board[empties[0]] = JUNK;
+     toast('おじゃまが降ってきた！');
+     audioCall('gimmickBreak', 'junk');
+     updateBoardUI();
+    }
+   }
+  }
+  if (G.bombTurns &amp;&amp; Object.keys(G.bombTurns).length) {
+   var minB = 99;
+   Object.keys(G.bombTurns).forEach(function (k) { minB = Math.min(minB, Number(G.bombTurns[k])); });
+   audioCall('bombTick', minB &lt;= 2);
+  }
+ }
+ 
+ if (isVersus() &amp;&amp; sim.lines &gt;0) {
+  var atk = attackFor(sim.lines, side.combo, sim.allClear, G.mode === 'local'? null : G.mods);
+  track('damage', atk.damage);
+  track('junk', atk.junk);
+  G.sentJunk = (G.sentJunk || 0) + (atk.junk || 0);
+  addBattleLog(attackLogText(G.mode === 'local' ? side.name : 'プレイヤー', sim.lines, side.combo, atk));
+  if (G.mode === 'cpu') {
+   if (atk.junk) materializeJunk(G.opp, atk.junk);
+  } else if (G.mode === 'local') {
+   if (atk.junk) materializeJunk(otherSide(), atk.junk);
+  } else if (G.mode === 'online') {
+   onlineAttack(atk.junk);
+  }
+  if (atk.junk) {
+   damageFx(atk.junk, false);
+   toast('おじゃまブロック×' + atk.junk + 'を送った！', 1500);
+  }
+ }
+ 
+ if (G.mode === 'chaos') {
+  var cOps = chaosOps();
+  if (cOps.bombPlace) {
+   piece.cells.forEach(function (c) {
+    var bx = gx + c[0], by = gy + c[1];
+    for (var dy = -1; dy &lt;= 1; dy++) for (var dx = -1; dx &lt;= 1; dx++) {
+     var nx = bx + dx, ny = by + dy;
+     if (nx &gt;= 0 &amp;&amp; nx &lt; 8 &amp;&amp; ny &gt;= 0 &amp;&amp; ny &lt; 8) side.board[ny * 8 + nx] = 0;
+    }
+   });
+  }
+  if (cOps.randomLine) {
+   if (Math.random() &lt; 0.5) {
+    var rr2 = Math.floor(Math.random() * 8);
+    for (var rx = 0; rx &lt; 8; rx++) side.board[rr2 * 8 + rx] = 0;
+   } else {
+    var cc2 = Math.floor(Math.random() * 8);
+    for (var ry2 = 0; ry2 &lt; 8; ry2++) side.board[ry2 * 8 + cc2] = 0;
+   }
+  }
+  if (cOps.junkOnPlace) {
+   var emptyIdx = [];
+   side.board.forEach(function (v, i) { if (!v) emptyIdx.push(i); });
+   shuffle(emptyIdx);
+   emptyIdx.slice(0, Number(cOps.junkOnPlace)).forEach(function (i) { side.board[i] = JUNK; });
+  }
+  if (cOps.gravity) applyChaosGravity(side.board, cOps.gravity === 'up');
+  updateBoardUI();
+ }
+ 
+ var trayEmpty = side.tray.every(function (p) { return !p; });
+ if (trayEmpty) {
+  side.tray = dealTray(side.board, side);
+  G._trayPop = true;
+  audioCall('newTray');
+ }
+ updateTrayUI();
+ updateHudUI();
+ updateSideUI();
+ updateVersusBgm();
+ 
+ if (G.mode === 'solo') saveSolo();
+ if (G.mode === 'stage') saveStage();
+ if (G.mode === 'online') onlineSendUpdate();
+ if (G.mode === 'stage'&amp;&amp; G.movesLeft != null) G.movesLeft = Math.max(0, G.movesLeft - 1);
+ if (G.mode === 'stage'&amp;&amp; checkStageGoal()) return;
+ if (G.mode === 'stage'&amp;&amp; G.movesLeft === 0) { stageFail('手数がなくなった'); return; }
+ 
+ if (isVersus() &amp;&amp; G.mode !== 'local' &amp;&amp; G.mode !== 'online' &amp;&amp; vsRiseTick(side)) {
+  updateBoardUI(); updateTrayUI();
+ }
+ if (isVersus() &amp;&amp; G.mode !== 'local' &amp;&amp; G.mode !== 'online' &amp;&amp; !anyPlaceable(side.board, side.tray)) {
+  stuckLose(side);
+  return;
+ }
+ if (isVersus() &amp;&amp; G.mode !== 'local' &amp;&amp; G.mode !== 'online' &amp;&amp; !anyPlaceable(G.opp.board, G.opp.tray)) {
+  stuckLose(G.opp);
+  return;
+ }
+ if (isVersus() &amp;&amp; checkVersusEnd()) return;
+ if (G.mode === 'local') { advanceLocalTurn(); return; }
+ if (G.mode === 'online' &amp;&amp; !anyPlaceable(G.me.board, G.me.tray)) { onlineSendKo(); return; }
+ 
+ if (G.mode === 'oneblock' &amp;&amp; side.score &gt;= ONE_BLOCK_GOAL &amp;&amp; !G.finished) {
+  P.stats.oneBlockBest = Math.max(Number(P.stats.oneBlockBest || 0), side.score);
+  oneBlockGameOver(true);
+  return;
+ }
+ 
+ if (!anyPlaceable(side.board, side.tray)) handleJam();
+ save();
+}
+function updateVersusBgm() {
+ if (!G || G.over) return;
+ if (G.mode === 'cpu') {
+  var dg = sideDangerPct(G.me);
+  if (dg &gt;= 72) setBgmScene('pinch');
+  else if (G.cpu &amp;&amp; (G.cpu.tier === '鬼'|| G.cpu.tier === '不可能')) setBgmScene('boss');
+  else if (G.cpu &amp;&amp; G.cpu.tier === 'つよい') setBgmScene('strongCpu');
+  else setBgmScene('versus');
+ } else if (G.mode === 'online'|| G.mode === 'local') {
+  var low = sideDangerPct(G.mode === 'local' ? activeSide() : G.me) &gt;= 72;
+  setBgmScene(low ? 'pinch': 'versus');
+ } else if (G.mode === 'chaos') {
+  setBgmScene('chaos');
+ } else if (G.mode === 'oneblock') {
+  setBgmScene('oneblock');
+ } else if (G.mode === 'time') {
+  setBgmScene('time');
+ } else if (G.mode === 'stage' &amp;&amp; G.daily) {
+  setBgmScene('daily');
+ } else {
+  setBgmScene('game');
+ }
+}
+function saveSolo() {
+ if (!G || G.mode !== 'solo'|| G.over) return;
+ P.soloSave = {
+  board: G.me.board.slice(),
+  tray: G.me.tray.map(function (p) { return p ? { shapeId: p.shapeId, cells: p.cells, color: p.color } : null; }),
+  score: G.me.score, combo: G.me.combo, grace: G.me.grace,
+  randomTurnsLeft: G.me.randomTurnsLeft || 0,
+  linesTotal: G.linesTotal, placements: G.placements, bestComboRun: G.bestComboRun
+ };
+ save();
+}
+
+function saveStage() {
+ if (!G || G.mode !== 'stage' || !G.stage || G.over || G.daily) return;
+ P.stageResume = {
+  stageId: G.stage.id,
+  board: G.me.board.slice(),
+  tray: G.me.tray.map(function (p) { return p ? { shapeId: p.shapeId, cells: p.cells, color: p.color } : null; }),
+  score: G.me.score, combo: G.me.combo, grace: G.me.grace,
+  randomTurnsLeft: G.me.randomTurnsLeft || 0,
+  linesTotal: G.linesTotal, placements: G.placements, bestComboRun: G.bestComboRun,
+  movesLeft: G.movesLeft, savedAt: Date.now()
+ };
+ save();
+}
+
+
+
+
+
+var PANIC_RESUME_KEY = 'bb_panic_resume';
+var PANIC_RESUME_MAX_AGE = 12 * 60 * 60 * 1000; 
+function panicResumableMode() {
+ if (!G || G.over || G.finished) return false;
+ return ['solo', 'stage', 'chaos', 'oneblock', 'time'].indexOf(G.mode) &gt;= 0;
+}
+function pieceSnap(p) { return p ? { shapeId: p.shapeId, cells: p.cells, color: p.color } : null; }
+function panicSnapshot() {
+ if (!panicResumableMode()) return null;
+ var snap = {
+  v: 1, mode: G.mode, savedAt: Date.now(),
+  me: {
+   board: G.me.board.slice(),
+   tray: G.me.tray.map(pieceSnap),
+   score: G.me.score, combo: G.me.combo, grace: G.me.grace,
+   randomTurnsLeft: G.me.randomTurnsLeft || 0
+  },
+  linesTotal: G.linesTotal || 0, placements: G.placements || 0,
+  bestComboRun: G.bestComboRun || 0, clearsTotal: G.clearsTotal || 0,
+  usedRevive: !!G.usedRevive, scoreBoost: G.scoreBoost || 1,
+  movesLeft: G.movesLeft != null ? G.movesLeft : null,
+  timeLeft: G.timeLeft != null ? G.timeLeft : null,
+  stageLeft: G.stageLeft != null ? G.stageLeft : null,
+  stageId: G.stage ? G.stage.id : null,
+  gDaily: G.daily ? G.daily : null,
+  oneShape: G.oneShape ? { id: G.oneShape.id, cells: G.oneShape.cells } : null,
+  chaos: (G.mode === 'chaos' &amp;&amp; G.chaos) ? {
+   next: G.chaos.next, count: G.chaos.count || 0, history: arr(G.chaos.history).slice(-6)
+  } : null
+ };
+ return snap;
+}
+
+function savePanicResume() {
+ var snap = panicSnapshot();
+ if (!snap) return false;
+ try {
+  localStorage.setItem(PANIC_RESUME_KEY, JSON.stringify(snap));
+ } catch (e) { return false; }
+ 
+ try {
+  if (snap.mode === 'solo') saveSolo();
+  else if (snap.mode === 'stage' &amp;&amp; !G.daily) saveStage();
+ } catch (e2) {  }
+ return true;
+}
+function readPanicResume() {
+ try {
+  var raw = localStorage.getItem(PANIC_RESUME_KEY);
+  if (!raw) return null;
+  var snap = JSON.parse(raw);
+  if (!snap || snap.v !== 1 || !snap.mode) return null;
+  if (snap.savedAt &amp;&amp; (Date.now() - Number(snap.savedAt)) &gt; PANIC_RESUME_MAX_AGE) {
+   clearPanicResume();
+   return null;
+  }
+  return snap;
+ } catch (e) { return null; }
+}
+function clearPanicResume() {
+ try { localStorage.removeItem(PANIC_RESUME_KEY); } catch (e) {  }
+}
+function applyPanicSnapshot(snap) {
+ if (!G || !snap) return;
+ var m = snap.me || {};
+ G.me.board = flatBoard(arr(m.board));
+ G.me.tray = arr(m.tray).map(function (p) { return p ? normalizePiece(p) : null; });
+ while (G.me.tray.length &lt; 3) G.me.tray.push(null);
+ if (G.me.tray.every(function (p) { return !p; })) G.me.tray = dealTray(G.me.board, G.me);
+ G.me.score = Number(m.score) || 0;
+ G.me.combo = Number(m.combo) || 0;
+ G.me.grace = m.grace != null ? Number(m.grace) : 3;
+ G.me.randomTurnsLeft = Number(m.randomTurnsLeft) || 0;
+ G.linesTotal = Number(snap.linesTotal) || 0;
+ G.placements = Number(snap.placements) || 0;
+ G.bestComboRun = Number(snap.bestComboRun) || 0;
+ G.clearsTotal = Number(snap.clearsTotal) || 0;
+ if (snap.usedRevive) G.usedRevive = true;
+ if (snap.movesLeft != null) G.movesLeft = Number(snap.movesLeft);
+ if (snap.timeLeft != null) G.timeLeft = Number(snap.timeLeft);
+ if (snap.stageLeft != null) G.stageLeft = Number(snap.stageLeft);
+ if (G.mode === 'chaos' &amp;&amp; G.chaos &amp;&amp; snap.chaos) {
+  G.chaos.next = Math.max(4, Number(snap.chaos.next) || 30);
+  G.chaos.count = Number(snap.chaos.count) || 0;
+  G.chaos.history = arr(snap.chaos.history);
+ }
+ G._trayPop = true;
+ updateBoardUI(); updateTrayUI(); updateHudUI(); updateSideUI(); updateItemBarUI();
+ if (G.mode === 'time') updateTimerUI();
+ if (G.mode === 'stage' &amp;&amp; G.timeLimit &gt; 0) updateHudUI();
+ if (G.mode === 'chaos') updateChaosHud();
+}
+
+function resumePanic() {
+ var snap = readPanicResume();
+ if (!snap) return false;
+ clearPanicResume(); 
+ try {
+  if (snap.mode === 'stage') {
+   if (snap.gDaily) {
+    startDaily();
+   } else {
+    var stage = null;
+    allStages().forEach(function (st) { if (Number(st.id) === Number(snap.stageId)) stage = st; });
+    if (!stage) { toast('つづきのステージが見つからなかったよ'); return false; }
+    startGame('stage', { stage: stage });
+   }
+  } else if (snap.mode === 'chaos') startGame('chaos');
+  else if (snap.mode === 'time') startGame('time');
+  else if (snap.mode === 'oneblock') {
+   var shape = null;
+   if (snap.oneShape &amp;&amp; snap.oneShape.id != null) shape = shapeById(snap.oneShape.id);
+   if (!shape &amp;&amp; snap.oneShape &amp;&amp; snap.oneShape.cells) {
+    shape = { id: 'resume', cells: normalizeCells(snap.oneShape.cells) };
+   }
+   startGame('oneblock', { oneShape: shape });
+  } else {
+   startGame('solo');
+  }
+  applyPanicSnapshot(snap);
+  audioCall('panicResume');
+  toast('パニックボタンで抜けたところから再開したよ', 3200);
+  return true;
+ } catch (e) {
+  try { console.error('[Goblockogle] panic resume failed', e); } catch (e2) {  }
+  return false;
+ }
+}
+function clearStageResume(id) {
+ if (!P.stageResume) return;
+ if (id == null || Number(P.stageResume.stageId) === Number(id)) {
+  P.stageResume = null;
+  save();
+ }
+}
+function stageResumeSummary(s) {
+ if (!s) return '';
+ var parts = [];
+ if (s.score) parts.push('スコア '+ fmt(s.score));
+ if (s.linesTotal) parts.push('ライン '+ s.linesTotal);
+ if (s.bestComboRun) parts.push('最大コンボ '+ s.bestComboRun);
+ return parts.join('・');
+}
+function resumeStage() {
+ var s = P.stageResume;
+ if (!s) { show('stages'); return; }
+ var stages = allStages(), stage = null;
+ stages.forEach(function (st) { if (Number(st.id) === Number(s.stageId)) stage = st; });
+ if (!stage) { clearStageResume(); show('stages'); return; }
+ startGame('stage', { stage: stage });
+ G.me.board = flatBoard(s.board);
+ G.me.tray = arr(s.tray).map(function (p) { return p ? normalizePiece(p) : null; });
+ while (G.me.tray.length &lt; 3) G.me.tray.push(null);
+ if (G.me.tray.every(function (p) { return !p; })) G.me.tray = dealTray(G.me.board, G.me);
+ G.me.score = s.score || 0;
+ G.me.combo = s.combo || 0;
+ G.me.grace = s.grace != null ? s.grace : 3;
+ G.me.randomTurnsLeft = s.randomTurnsLeft != null ? s.randomTurnsLeft : 0;
+ G.linesTotal = s.linesTotal || 0;
+ G.placements = s.placements || 0;
+ G.bestComboRun = s.bestComboRun || 0;
+ if (s.movesLeft != null) G.movesLeft = s.movesLeft;
+ updateBoardUI(); updateTrayUI(); updateHudUI(); updateSideUI();
+ toast('ステージ'+ s.stageId + 'のつづきから再開！');
+}
+function resumeSolo() {
+ var s = P.soloSave;
+ if (!s) { startGame('solo'); return; }
+ startGame('solo');
+ G.me.board = flatBoard(s.board);
+ G.me.tray = arr(s.tray).map(function (p) { return p ? normalizePiece(p) : null; });
+ while (G.me.tray.length &lt; 3) G.me.tray.push(null);
+ if (G.me.tray.every(function (p) { return !p; })) G.me.tray = dealTray(G.me.board, G.me);
+ G.me.score = s.score || 0;
+ G.me.combo = s.combo || 0;
+ G.me.grace = s.grace != null ? s.grace : 3;
+ G.me.randomTurnsLeft = s.randomTurnsLeft != null ? s.randomTurnsLeft : 0;
+ G.linesTotal = s.linesTotal || 0;
+ G.placements = s.placements || 0;
+ G.bestComboRun = s.bestComboRun || 0;
+ updateBoardUI(); updateTrayUI(); updateHudUI(); updateSideUI();
+ toast('つづきから再開したよ');
+}
+
+function stuckLose(side) {
+ if (!G || G.over || G.finished) return true;
+ if (G.mode === 'local') {
+  var idx = (side === G.local.players[0]) ? 1 : 0;
+  finishLocal(idx, side.name + 'は置ける場所がなくなった！');
+  return true;
+ }
+ if (G.mode === 'online') {
+  if (side === G.me) onlineSendKo();
+  return true;
+ }
+ if (G.mode === 'cpu') {
+  if (side === G.me) finishVersus(false, '置ける場所がなくなって負けた…');
+  else finishVersus(true, G.cpu.name + 'は置ける場所がなくなった！');
+  return true;
+ }
+ handleJam();
+ return true;
+}
+
+function versusJam(side, label) {
+ if (!G || G.over || G.finished) return true;
+ if (G.mode === 'online' &amp;&amp; side === G.me) { onlineSendKo(); return true; }
+ return stuckLose(side);
+}
+
+var VS_RISE_EVERY = 6;
+function vsRiseTick(side) {
+ if (!G || !isVersus() || G.mode === 'local' || G.mode === 'online') return false;
+ if (!side) return false;
+ side.riseCount = (side.riseCount || 0) + 1;
+ if (side.riseCount % VS_RISE_EVERY !== 0) return false;
+ pushJunkRow(side.board);
+ if (side === G.me) {
+  toast('盤面がせり上がった！おじゃまブロックに注意', 1900);
+  audioCall('gimmickBreak', 'junk');
+  vibrate([50, 40, 70]);
+ } else {
+  addBattleLog(G.cpu.name + 'の盤面がせり上がった');
+ }
+ return true;
+}
+function handleJam() {
+ if (!G || G.over) return;
+ if (isVersus()) {
+  stuckLose(activeSide());
+  return;
+ }
+ 
+ if (G.mods.revive &gt;0 &amp;&amp; !G.usedRevive &amp;&amp; !G.fair) {
+  G.usedRevive = true;
+  var filledCells = [];
+  G.me.board.forEach(function (v, i) { if (v) filledCells.push(i); });
+  shuffle(filledCells);
+  filledCells.slice(0, Math.ceil(filledCells.length * 0.55)).forEach(function (i) { G.me.board[i] = 0; });
+  G.me.tray = dealTray(G.me.board, G.me);
+  confetti(60);
+  audioCall('allClear');
+  toast('スキン効果で復活したよ！');
+  updateBoardUI(); updateTrayUI(); updateHudUI(); updateSideUI();
+  if (G.mode === 'solo') saveSolo();
+  save();
+  return;
+ }
+ var feather = findItemByKeyword(/feather|revive|羽|復活/);
+ if (feather &amp;&amp; Number(P.items[feather.id] || 0) &gt;0 &amp;&amp; !G.usedRevive &amp;&amp; itemsAllowed()) {
+  G.paused = true;
+  reviveCountdown(feather);
+  return;
+ }
+ gameOverJam();
+}
+
+var reviveTimer = null;
+
+
+
+function reviveCountdown(feather) {
+ if (reviveTimer) { clearInterval(reviveTimer); reviveTimer = null; }
+ if (!G || G.over || screen !== 'play') return;
+ G._feather = feather;
+ G.paused = true;
+ var total = 3000;
+ audioCall('reviveAsk');
+ openModal(
+  '&lt;h2 class="rv-continue-h"&gt;' + ico('feather', 26) + '復活の羽を使う？&lt;/h2&gt;' +
+  '&lt;div class="rv-continue"&gt;' +
+   '&lt;div class="rv-ring"&gt;&lt;svg viewBox="0 0 120 120" aria-hidden="true"&gt;' +
+    '&lt;circle class="rr-bg" cx="60" cy="60" r="52"/&gt;' +
+    '&lt;circle class="rr-fg" id="rvRing" cx="60" cy="60" r="52"/&gt;' +
+   '&lt;/svg&gt;&lt;b id="rvSec"&gt;3&lt;/b&gt;&lt;/div&gt;' +
+   '&lt;div class="rv-continue-txt"&gt;置ける場所がなくなっちゃった…&lt;br&gt;' +
+    '&lt;b&gt;' + esc(feather.name) + '&lt;/b&gt;を使うと盤面がすっきりして続けられるよ（残り' + Number(P.items[feather.id] || 0) + '個）&lt;/div&gt;' +
+  '&lt;/div&gt;' +
+  '&lt;div class="rv-bar"&gt;&lt;i id="rvBar" style="width:100%"&gt;&lt;/i&gt;&lt;/div&gt;' +
+  '&lt;div class="actions"&gt;&lt;button class="btn green rv-yes" data-act="revive-yes"&gt;' + ico('feather', 20) + '復活の羽を使う！&lt;/button&gt;' +
+  '&lt;button class="btn ghost" data-act="revive-no"&gt;あきらめる&lt;/button&gt;&lt;/div&gt;', { sticky: true });
+ var C = 2 * Math.PI * 52;
+ var ring = document.getElementById('rvRing');
+ if (ring) {
+  ring.style.strokeDasharray = C.toFixed(1);
+  ring.style.strokeDashoffset = '0';
+ }
+ var t0 = Date.now();
+ reviveTimer = setInterval(function () {
+  var secEl = document.getElementById('rvSec');
+  if (!secEl || !G || G.over) { clearInterval(reviveTimer); reviveTimer = null; return; }
+  var remain = Math.max(0, total - (Date.now() - t0));
+  var sec = Math.ceil(remain / 1000);
+  if (secEl.textContent !== String(sec)) {
+   secEl.textContent = String(sec);
+   secEl.classList.remove('pop');
+   void secEl.offsetWidth;
+   secEl.classList.add('pop');
+   audioCall('countTick', sec);
+   vibrate(18);
+  }
+  if (ring) ring.style.strokeDashoffset = (C * (1 - remain / total)).toFixed(1);
+  var bar = document.getElementById('rvBar');
+  if (bar) bar.style.width = (remain / total * 100).toFixed(1) + '%';
+  if (remain &lt;= 0) {
+   clearInterval(reviveTimer); reviveTimer = null;
+   closeModal(true);
+   if (G) G.paused = false;
+   audioCall('dryFire');
+   toast('時間切れ！', 1500);
+   gameOverJam();
+   return;
+  }
+ }, 90);
+}
+function askRevive(feather) {
+ if (!G || G.over || screen !== 'play') return;
+ audioCall('reviveAsk');
+ openModal('&lt;h2&gt;復活の羽を使う？&lt;/h2&gt;'+
+   '&lt;p class="center" style="font-weight:800;line-height:1.8"&gt;置ける場所がなくなっちゃった…&lt;br&gt;「'+ esc(feather.name) + '」を使うと盤面がすっきりして続けられるよ！（残り'+ P.items[feather.id] + '個）&lt;/p&gt;'+
+   '&lt;div class="actions"&gt;&lt;button class="btn green" data-act="revive-yes"&gt;使う&lt;/button&gt;'+
+   '&lt;button class="btn ghost" data-act="revive-no"&gt;使わない&lt;/button&gt;&lt;/div&gt;', { sticky: true });
+ G._feather = feather;
+}
+
+function gameOverJam() {
+ jamFx();
+ if (G.mode === 'time') {
+  
+  G.me.board = emptyBoard();
+  G.me.tray = dealTray(G.me.board, G.me);
+  G.me.combo = 0; G.me.grace = 3;
+  G.timeLeft = Math.max(0, G.timeLeft - 10);
+  toast('詰んだ！盤面リセット＆−10秒', 2400);
+  audioCall('dryFire');
+  vibrate([80, 50, 80]);
+  updateBoardUI(); updateTrayUI(); updateHudUI(); updateTimerUI();
+  if (G.timeLeft &lt;= 0) finishTimeAttack();
+  return;
+ }
+ if (G.mode === 'solo') { soloGameOver(); return; }
+ if (G.mode === 'chaos') { chaosGameOver(); return; }
+ if (G.mode === 'oneblock') { oneBlockGameOver(); return; }
+ if (G.mode === 'stage') { stageFail(); return; }
+ if (isVersus()) {
+  stuckLose(activeSide());
+ }
+}
+function findItemByKeyword(re) {
+ var items = arr(D.ITEMS);
+ for (var i = 0; i &lt; items.length; i++) {
+  if (re.test(String(items[i].id) + ' '+ String(items[i].name))) return items[i];
+ }
+ return null;
+}
+function useRevive() {
+ var feather = G._feather;
+ if (!feather) return;
+ P.items[feather.id] = Math.max(0, Number(P.items[feather.id] || 0) - 1);
+ G.usedRevive = true;
+ G.paused = false;
+ track('itemsUsed', 1); track('revives', 1);
+ var filled = [];
+ G.me.board.forEach(function (v, i) { if (v) filled.push(i); });
+ shuffle(filled);
+ filled.slice(0, Math.ceil(filled.length * 0.55)).forEach(function (i) { G.me.board[i] = 0; });
+ G.me.tray = dealTray(G.me.board, G.me);
+ closeModal(true);
+ confetti(60);
+ audioCall('allClear');
+ toast('復活したよ！');
+ updateBoardUI(); updateTrayUI(); updateHudUI(); updateSideUI(); updateItemBarUI();
+ if (G.mode === 'solo') saveSolo();
+ save();
+}
+
+
+function itemKind(item) {
+ var s = (String(item.id) + ' '+ String(item.name)).toLowerCase();
+ if (/hammer|ハンマー/.test(s)) return 'hammer';
+ if (/bomb|ボム|爆弾/.test(s)) return 'bomb';
+ if (/shuffle|シャッフル/.test(s)) return 'shuffle';
+ if (/rotate|回転/.test(s)) return 'rotate';
+ if (/feather|revive|羽|復活/.test(s)) return 'feather';
+ if (/time|時間|時計|延長/.test(s)) return 'time';
+ if (/combo|コンボ/.test(s)) return 'combo';
+ if (/heal|回復|ハート/.test(s)) return 'heal';
+ if (/guard|shield|ガード|盾/.test(s)) return 'guard';
+ if (/junk|おじゃま|掃除|クリーナー/.test(s)) return 'junkclear';
+ if (/clear_all|オール|全消し|全部消/.test(s)) return 'clearall';
+ if (/mega|メガボム/.test(s)) return 'megabomb';
+ if (/laser_v|たてレーザー|縦レーザー|タテ/.test(s)) return 'laser_v';
+ if (/laser|レーザー/.test(s)) return 'laser';
+ if (/score|スコア|星|スター/.test(s)) return 'score';
+ return 'score';
+}
+function consumeItem(item) {
+ P.items[item.id] = Math.max(0, Number(P.items[item.id] || 0) - 1);
+ track('itemsUsed', 1);
+ audioCall('buy');
+ vibrate(20);
+ updateItemBarUI();
+ save();
+}
+function useItem(id) {
+ if (!G || G.over || G.paused) return;
+ var item = null;
+ arr(D.ITEMS).forEach(function (x) { if (String(x.id) === String(id)) item = x; });
+ if (!item || Number(P.items[item.id] || 0) &lt;= 0) { audioCall('error'); return; }
+ var kind = itemKind(item);
+ var side = activeSide();
+ G.lastInputAt = Date.now();
+ if (G.targeting &amp;&amp; String(G.targeting.id) === String(item.id)) {
+  G.targeting = null; updateItemBarUI(); return;
+ }
+ switch (kind) {
+  case 'hammer': case 'bomb': case 'laser': case 'laser_v':
+   G.targeting = item; G.targetingMode = 'cell'; updateItemBarUI();
+   toast(itemDisplayName(item) + '：盤面のマスをタップしてね');
+   break;
+  case 'rotate':
+   G.targeting = item; G.targetingMode = 'piece'; updateItemBarUI();
+   toast(itemDisplayName(item) + '：ピースをタップしてね');
+   break;
+  case 'shuffle':
+   consumeItem(item);
+   side.tray = dealTray(side.board, side);
+   toast('ピースを引き直したよ！');
+   updateTrayUI();
+   if (!anyPlaceable(side.board, side.tray)) handleJam();
+   break;
+  case 'feather':
+   toast('復活の羽は、詰んだときに自動で聞くよ');
+   break;
+  case 'time':
+   if (G.mode === 'time') { consumeItem(item); G.timeLeft += 30; updateTimerUI(); toast('+30秒！'); }
+   else { consumeItem(item); G.scoreBoost = 2; G.scoreBoostUntil = Date.now() + 30000; toast('30秒間スコア2倍！'); updateHudUI(); }
+   break;
+  case 'combo':
+   consumeItem(item);
+   G.comboProtect = true;
+   side.grace = 3 + G.mods.graceBonus;
+   toast('コンボの猶予が回復したよ！');
+   updateHudUI();
+   break;
+  case 'megabomb': {
+   consumeItem(item);
+   var filledM = [];
+   side.board.forEach(function (v, i) { if (v) filledM.push(i); });
+   shuffle(filledM);
+   var halfN = Math.ceil(filledM.length * 0.5);
+   filledM.slice(0, halfN).forEach(function (i) { side.board[i] = 0; });
+   flashScreen(); confetti(80); audioCall('allClear'); vibrate([60, 40, 90, 40, 140]);
+   toast('メガボム！ブロックを' + halfN + '個ドカンと消した！', 2200);
+   updateBoardUI(); updateTrayUI(); updateHudUI(); updateItemBarUI();
+   if (G.mode === 'solo') saveSolo();
+   if (G.mode === 'online') onlineSendUpdate();
+   break;
+  }
+  case 'heal':
+   consumeItem(item);
+   side.score += 300;
+   toast('スコア+300！');
+   updateHudUI(); updateSideUI(); updateVersusBgm();
+   break;
+  case 'guard':
+   consumeItem(item);
+   if (/golden|黄金/.test(String(item.id) + item.name)) { G.junkShield = true; toast('黄金のシールド！次のおじゃまを完全に防ぐよ'); }
+   else if (isVersus()) { G.junkShield = true; toast('バリア！次のおじゃまを防ぐよ'); }
+   else { G.scoreBoost = 2; toast('次の配置スコア2倍！'); }
+   updateSideUI();
+   break;
+  case 'clearall': {
+   consumeItem(item);
+   var removed = 0;
+   side.board = side.board.map(function (v) { if (v) { removed++; return 0; } return v; });
+   G.me.tray = dealTray(side.board, side);
+   G._trayPop = true;
+   flashScreen();
+   confetti(90);
+   audioCall('allClear');
+   vibrate([60, 40, 90, 40, 140]);
+   toast('盤面のブロックを'+ removed + '個ぜんぶ消した！', 2200);
+   updateBoardUI(); updateTrayUI(); updateHudUI(); updateItemBarUI();
+   if (G.mode === 'solo') saveSolo();
+   if (G.mode === 'online') onlineSendUpdate();
+   break;
+  }
+  case 'junkclear': {
+   consumeItem(item);
+   var n = 0;
+   side.board = side.board.map(function (v) { if (v === JUNK) { n++; return 0; } return v; });
+   if (!n) { 
+    var filled = [];
+    side.board.forEach(function (v, i) { if (v) filled.push(i); });
+    shuffle(filled);
+    filled.slice(0, 10).forEach(function (i) { side.board[i] = 0; });
+    toast('盤面をすっきりさせたよ！');
+   } else toast('おじゃまを'+ n + '個消したよ！');
+   updateBoardUI(); updateTrayUI();
+   break;
+  }
+  default:
+   consumeItem(item);
+   G.scoreBoost = 2;
+   G.scoreBoostUntil = Date.now() + 30000;
+   toast('30秒間スコア2倍！');
+   updateHudUI();
+ }
+}
+function applyCellItem(x, y) {
+ var item = G.targeting;
+ if (!item) return;
+ var kind = itemKind(item);
+ var side = activeSide();
+ if (kind === 'hammer') {
+  if (!side.board[y * 8 + x]) { toast('そこは空っぽだよ'); audioCall('error'); return; }
+  side.board[y * 8 + x] = 0;
+  fxAtCell(x, y, '&lt;div class="muzzle"&gt;&lt;/div&gt;');
+ } else if (kind === 'bomb') {
+  for (var dy = -1; dy &lt;= 1; dy++) for (var dx = -1; dx &lt;= 1; dx++) {
+   var nx = x + dx, ny = y + dy;
+   if (nx &gt;= 0 &amp;&amp; nx &lt; 8 &amp;&amp; ny &gt;= 0 &amp;&amp; ny &lt; 8) side.board[ny * 8 + nx] = 0;
+  }
+  fxAtCell(x, y, '&lt;div class="muzzle"&gt;&lt;/div&gt;');
+  flashScreen();
+  vibrate([50, 40, 80]);
+ } else if (kind === 'laser') {
+  for (var lx = 0; lx &lt; 8; lx++) side.board[y * 8 + lx] = 0;
+  fxAtCell(x, y, '&lt;div class="muzzle"&gt;&lt;/div&gt;');
+  flashScreen();
+  vibrate([50, 40, 80]);
+  toast('ヨコ1ライン消したよ！');
+ } else if (kind === 'laser_v') {
+  for (var ly = 0; ly &lt; 8; ly++) side.board[ly * 8 + x] = 0;
+  fxAtCell(x, y, '&lt;div class="muzzle v"&gt;&lt;/div&gt;');
+  flashScreen();
+  vibrate([50, 40, 80]);
+  toast('タテ1ライン消したよ！');
+ }
+ G.targeting = null;
+ consumeItem(item);
+ updateBoardUI(); updateTrayUI(); updateItemBarUI();
+ if (G.mode === 'solo') saveSolo();
+ if (G.mode === 'online') onlineSendUpdate();
+}
+function applyRotateItem(idx) {
+ var item = G.targeting;
+ var side = activeSide();
+ var piece = side.tray[idx];
+ if (!piece || !item) return;
+ var rotated = piece.cells.map(function (c) { return [piece.h - 1 - c[1], c[0]]; });
+ piece.cells = normalizeCells(rotated);
+ piece.w = Math.max.apply(null, piece.cells.map(function (c) { return c[0]; })) + 1;
+ piece.h = Math.max.apply(null, piece.cells.map(function (c) { return c[1]; })) + 1;
+ G.targeting = null;
+ consumeItem(item);
+ toast('回転したよ！');
+ updateTrayUI(); updateItemBarUI();
+}
+
+
+function finishRewards(baseCoin, baseGem, exp, fair) {
+ grant({ coin: baseCoin, gem: baseGem, exp: exp }, { silent: true, fair: fair });
+ return { coin: Math.floor(baseCoin * skinMods(fair).coinMul * (fair ? 1 : todaysEvent().coinMul)), gem: baseGem, exp: exp };
+}
+function recordScoreHistory(mode, score) {
+ if (!Array.isArray(P.stats.scoreHistory)) P.stats.scoreHistory = [];
+ P.stats.scoreHistory.push({ mode: mode, score: Math.max(0, Math.floor(score || 0)), at: Date.now() });
+ if (P.stats.scoreHistory.length &gt; 30) P.stats.scoreHistory = P.stats.scoreHistory.slice(-30);
+}
+function updateBest() {
+ var hadBest = Number(P.bestScore || 0);
+ if (!G) return;
+ if (G.mode === 'solo'|| G.mode === 'stage'|| G.mode === 'chaos'|| G.mode === 'oneblock') {
+  if (G.me.score &gt;P.bestScore) P.bestScore = G.me.score;
+ }
+ if (G.bestComboRun &gt;P.bestCombo) P.bestCombo = G.bestComboRun;
+ if (G.me &amp;&amp; G.mode !== 'cpu' &amp;&amp; G.mode !== 'online' &amp;&amp; G.mode !== 'local' &amp;&amp; G.me.score &gt; hadBest &amp;&amp; hadBest &gt; 0) {
+  audioCall('recordNew');
+  bigPop('NEW RECORD!');
+ }
+}
+function resultButtons(extra) {
+ return '&lt;div class="actions"&gt;'+ (extra || '') +
+  '&lt;button class="btn blue" data-act="nav" data-arg="home"&gt;ホーム&lt;/button&gt;&lt;/div&gt;';
+}
+
+
+function soloGameOver() {
+ if (G.finished) return;
+ G.over = true; G.finished = true;
+ updateBest();
+ recordScoreHistory('solo', G.me.score);
+ P.soloSave = null;
+ var isBest = G.me.score &gt;= P.bestScore &amp;&amp; G.me.score &gt;0;
+ var reward = finishRewards(Math.floor(G.me.score / 25) + 30, G.me.score &gt;= 3000 ? 3 : G.me.score &gt;= 1500 ? 1 : 0,
+  20 + Math.floor(G.me.score / 100));
+ track('losses', 0);
+ save();
+ audioCall('dryFire');
+ vibrate([100, 60, 100, 60, 160]);
+ setBgmScene('home');
+ var soloBody = '&lt;h2 class="rv-h"&gt;ゲームオーバー&lt;/h2&gt;'+
+  (isBest ? '&lt;div class="rv-stamp"&gt;NEW RECORD!!&lt;/div&gt;': '') +
+  '&lt;div class="result-score"&gt;'+ fmt(G.me.score) + '&lt;/div&gt;'+
+  '&lt;div class="rv-row"&gt;最大コンボ '+ G.bestComboRun + '　ライン '+ G.linesTotal + '&lt;/div&gt;'+
+  rewardAnimHTML(reward) +
+  '&lt;div class="actions"&gt;&lt;button class="btn big" data-act="solo-restart"&gt;同じ条件でもう一回&lt;/button&gt;'+
+  '&lt;button class="btn blue" data-act="nav" data-arg="home"&gt;ホームへ戻る&lt;/button&gt;&lt;/div&gt;';
+ showVerdict('finish', { label: 'GAME OVER', sub: 'おつかれさま！', detail: 'スコア ' + fmt(G.me.score), onDone: function () {
+  openModal(soloBody, { sticky: true });
+  startResultAnims();
+ } });
+}
+
+
+function startTimeLoop() {
+ var last = Date.now();
+ var timer = setInterval(function () {
+  if (!G || G.mode !== 'time'|| G.over) { clearInterval(timer); return; }
+  var now = Date.now();
+  if (!G.paused &amp;&amp; !$('#modalRoot').innerHTML) {
+   G.timeLeft -= (now - last) / 1000;
+   updateTimerUI();
+   if (G.timeLeft &lt;= 10.2 &amp;&amp; G.timeLeft &gt;0 &amp;&amp; Math.ceil(G.timeLeft) !== Math.ceil(G.timeLeft + (now - last) / 1000)) vibrate(15);
+   if (G.timeLeft &lt;= 0) { G.timeLeft = 0; clearInterval(timer); finishTimeAttack(); }
+  }
+  last = now;
+ }, 200);
+ onCleanup(function () { clearInterval(timer); });
+}
+
+function startStageTimer() {
+ var last = Date.now();
+ var timer = setInterval(function () {
+  if (!G || G.mode !== 'stage' || G.over) { clearInterval(timer); return; }
+  var now = Date.now();
+  if (!G.paused &amp;&amp; !$('#modalRoot').innerHTML) {
+   G.stageLeft = Math.max(0, G.stageLeft - (now - last) / 1000);
+   updateHudUI();
+   if (G.stageLeft &lt;= 0) { clearInterval(timer); stageFail('時間切れ'); }
+  }
+  last = now;
+ }, 250);
+ onCleanup(function () { clearInterval(timer); });
+}
+function finishTimeAttack() {
+ if (G.finished) return;
+ G.over = true; G.finished = true;
+ stopDrag();
+ var isBest = G.me.score &gt;(P.stats.timeBest || 0);
+ recordScoreHistory('time', G.me.score);
+ track('timeBest', G.me.score, true);
+ updateBest();
+ var reward = finishRewards(Math.floor(G.me.score / 20) + 50, G.me.score &gt;= 4000 ? 5 : G.me.score &gt;= 2000 ? 2 : 0,
+  30 + Math.floor(G.me.score / 80));
+ save();
+ audioCall('allClear');
+ confetti(70);
+ setBgmScene('home');
+ var timeBody = '&lt;h2 class="rv-h"&gt;タイムアップ！&lt;/h2&gt;'+
+  (isBest ? '&lt;div class="rv-stamp"&gt;NEW RECORD!!&lt;/div&gt;': '') +
+  '&lt;div class="result-score"&gt;'+ fmt(G.me.score) + '&lt;/div&gt;'+
+  '&lt;div class="rv-row"&gt;最大コンボ '+ G.bestComboRun + '　ライン '+ G.linesTotal + '&lt;/div&gt;'+
+  rewardAnimHTML(reward) +
+  resultButtons('&lt;button class="btn" data-act="play-time"&gt;同じ条件でもう一回&lt;/button&gt;');
+ showVerdict('finish', { label: 'TIME UP', sub: 'タイムアタック終了', detail: 'スコア ' + fmt(G.me.score), onDone: function () {
+  openModal(timeBody, { sticky: true });
+  startResultAnims();
+ } });
+}
+
+
+
+var CELL_ICE = 11, CELL_ICE2 = 16, CELL_BOMB = 13, CELL_COIN = 14, CELL_X2 = 15;
+var COLOR_NAMES = ['赤', 'オレンジ', '黄', '緑', '水色', '青', '紫', 'ピンク', '茶'];
+var GIMMICKS = {
+ ice: { label: '氷ブロック', short: '氷', icon: 'ice', desc: '2回消すと割れる' },
+ bomb: { label: '爆弾', short: '爆弾', icon: 'bomb', desc: '手数以内に消す。消すと周囲3x3も消える' },
+ coin: { label: 'コインマス', short: 'コイン', icon: 'coin', desc: '消すとコインがもらえる' },
+ x2: { label: '2倍マス', short: '2倍', icon: 'sparkle', desc: '消すとその消去のスコアが2倍' },
+ junkRain: { label: 'おじゃま発生', short: 'おじゃま', icon: 'skull', desc: '3手ごとにおじゃまが降る' },
+ targetColor: { label: '指定色消し', short: '指定色', icon: 'target', desc: '決められた色のブロックを消す' },
+ timeLimit: { label: '制限時間', short: '時間', icon: 'clock', desc: '手数に加えて時間制限あり' }
+};
+
+
+var WORLD_GIMMICK_SETS = [
+ ['ice'],
+ ['coin', 'ice'],
+ ['x2', 'ice'],
+ ['bomb', 'coin'],
+ ['ice', 'junkRain'],
+ ['targetColor', 'coin', 'ice'],
+ ['timeLimit', 'bomb', 'x2'],
+ ['x2', 'junkRain', 'coin'],
+ ['ice', 'bomb', 'timeLimit'],
+ ['targetColor', 'junkRain', 'bomb', 'x2']
+];
+function stageGimmickIds(stage) {
+ var id = Number(stage &amp;&amp; stage.id) || 0;
+ if (!id) return [];
+ var world = Number(stage.world || Math.ceil(id / 30)) || 1;
+ var inW = ((id - 1) % 30) + 1;
+ if (inW &lt;= 2) return []; 
+ var set = WORLD_GIMMICK_SETS[(world - 1) % WORLD_GIMMICK_SETS.length];
+ var ids = [set[inW % set.length]];
+ function add(k) { if (k &amp;&amp; ids.indexOf(k) &lt; 0 &amp;&amp; ids.length &lt; 4) ids.push(k); }
+ if (inW &gt;= 12) add(set[(inW + 2) % set.length]);
+ if (inW &gt;= 22 &amp;&amp; world &gt;= 6) add(set[(inW + 4) % set.length]);
+ if (stage &amp;&amp; stage.isBoss) { add('bomb'); add('junkRain'); }
+ 
+ ids = ids.filter(function (k) { return k !== 'targetColor' || (world &gt;= 6 &amp;&amp; inW &gt;= 16); });
+ return ids;
+}
+function stageGimmicks(stage) {
+ return (stage &amp;&amp; stage.gimmicks ? stage.gimmicks : stageGimmickIds(stage)).map(function (k) {
+  var g = GIMMICKS[k] || { label: k, short: k, icon: 'gear', desc: '' };
+  return { id: k, label: g.label, short: g.short, icon: g.icon, desc: g.desc };
+ });
+}
+function gimmickChipsHTML(stage, cls) {
+ var list = stageGimmicks(stage);
+ if (!list.length) return '';
+ return '&lt;div class="gim-row' + (cls ? ' ' + cls : '') + '"&gt;' + list.map(function (g) {
+  return '&lt;span class="gim-chip gim-' + g.id + '" title="' + esc(g.label + '：' + g.desc) + '"&gt;' +
+   ico(g.icon, 14) + esc(g.short) + '&lt;/span&gt;';
+ }).join('') + '&lt;/div&gt;';
+}
+
+function applyStageGimmickRules(st) {
+ var ids = stageGimmickIds(st);
+ st.gimmicks = ids;
+ st.bombMoves = ids.indexOf('bomb') &gt;= 0 ? clamp(5 + Math.floor(st.world / 3), 5, 9) : 0;
+ st.timeLimit = ids.indexOf('timeLimit') &gt;= 0 ? clamp(70 + st.world * 4, 70, 160) : 0;
+ if (ids.indexOf('targetColor') &gt;= 0) {
+  var col = 1 + ((Number(st.id) * 5 + 3) % 9);
+  st.goal = { type: 'color', value: clamp(5 + Math.floor(st.world * 0.9), 5, 20), color: col };
+ }
+ 
+ if (ids.indexOf('ice') &gt;= 0 &amp;&amp; Number(st.id) &gt;= 31 &amp;&amp; Number(st.id) % 4 === 0) {
+  st.goal = { type: 'ice', value: 0 };
+ } else if (ids.indexOf('bomb') &gt;= 0 &amp;&amp; Number(st.id) % 8 === 0 &amp;&amp; ids.indexOf('ice') &lt; 0) {
+  st.goal = { type: 'bombs', value: 0 };
+ }
+ return st;
+}
+
+function allStages() {
+ var s = D.STAGES;
+ var list = null;
+ if (Array.isArray(s)) list = s;
+ else if (typeof s === 'function') { try { list = s(); } catch (e) { list = null; } }
+ if (!Array.isArray(list) || !list.length) {
+  list = [];
+  for (var i = 1; i &lt;= 300; i++) {
+   var world = Math.ceil(i / 30);
+   var kind = i % 3;
+   list.push({
+    id: i, world: world,
+    goal: kind === 0 ? { type: 'lines', value: 8 + world * 3 }
+     : kind === 1 ? { type: 'score', value: 600 + i * 45 }
+     : { type: 'combo', value: 3 + Math.floor(world / 2) },
+    reward: { coin: 100 + i * 4, gem: i % 10 === 0 ? 5 : 0 }
+   });
+  }
+ }
+ var out = list.map(function (st, idx) {
+  var num = Number(st.number);
+  if (!num) {
+   var m = String(st.id == null ? '': st.id).match(/(\d+)/);
+   num = m ? Number(m[1]) : idx + 1;
+  }
+  return {
+   id: num,
+   world: Number(st.world != null ? st.world : Math.ceil((idx + 1) / 30)),
+   goal: st.goal || { type: 'score', value: 1000 },
+   reward: st.reward || { coin: 100 },
+   name: st.name || null,
+   worldName: st.worldName || (arr(D.WORLDS)[Number(st.world != null ? st.world : Math.ceil((idx + 1) / 30)) - 1] || {}).name || null,
+   worldEmoji: st.worldEmoji || null,
+   isBoss: !!st.isBoss
+  };
+ }).sort(function (a, b) { return a.id - b.id; });
+ out.forEach(applyStageGimmickRules);
+ return out;
+}
+function stageGoalText(stage) {
+ var g = stage.goal || {};
+ var v = Number(g.value != null ? g.value : g.target) || 0;
+ var txt;
+ if (g.type === 'lines') txt = 'ライン '+ v + '本';
+ else if (g.type === 'combo') txt = 'コンボ '+ v;
+ else if (g.type === 'color') txt = (COLOR_NAMES[(Number(g.color) || 1) - 1] || '指定色') + 'ブロック '+ v + '個';
+ else if (g.type === 'ice') txt = '氷ブロックをぜんぶ破壊';
+ else if (g.type === 'bombs') txt = '爆弾をぜんぶ処理';
+ else txt = 'スコア '+ fmt(v);
+ if (stage.moves) txt += '・手数'+ stage.moves;
+ if (stage.timeLimit &gt; 0) txt += '・'+ stage.timeLimit + '秒';
+ return txt;
+}
+function stageProgressText() {
+ if (!G || !G.stage) return '';
+ var g = G.stage.goal;
+ var moves = (G.movesLeft != null) ? '・のこり手数'+ G.movesLeft : '';
+ var timeTxt = (G.stageLeft != null &amp;&amp; G.timeLimit &gt; 0) ? '・のこり'+ Math.max(0, Math.ceil(G.stageLeft)) + '秒' : '';
+ if (g.type === 'lines') return 'ライン '+ G.linesTotal + '/ '+ g.value + moves + timeTxt;
+ if (g.type === 'combo') return '最大コンボ '+ G.bestComboRun + '/ '+ g.value + moves + timeTxt;
+ if (g.type === 'color') return (COLOR_NAMES[(Number(g.color) || 1) - 1] || '指定色') + ' '+ (G.colorCleared || 0) + '/ '+ g.value + moves + timeTxt;
+ if (g.type === 'ice') return '氷 のこり'+ Math.max(0, (G.iceTotal || 0) - (G.iceBroken || 0)) + '個'+ moves + timeTxt;
+ if (g.type === 'bombs') return '爆弾 のこり'+ Math.max(0, (G.bombsTotal || 0) - (G.bombsCleared || 0)) + '個'+ moves + timeTxt;
+ return fmt(G.me.score) + '/ '+ fmt(g.value) + '点'+ moves + timeTxt;
+}
+function checkStageGoal() {
+ if (!G.stage || G.finished) return false;
+ var g = G.stage.goal;
+ var done = g.type === 'lines'? G.linesTotal &gt;= g.value
+  : g.type === 'combo'? G.bestComboRun &gt;= g.value
+  : g.type === 'color'? (G.colorCleared || 0) &gt;= g.value
+  : g.type === 'ice'? ((G.iceBroken || 0) &gt;= (G.iceTotal || 0))
+  : g.type === 'bombs'? ((G.bombsCleared || 0) &gt;= (G.bombsTotal || 0))
+  : G.me.score &gt;= g.value;
+ if (done) { stageClear(); return true; }
+ updateSideUI();
+ return false;
+}
+function stageUnlocked(stage) {
+ if (stage.id &lt;= 1) return true;
+ return !!P.stageProgress.cleared[stage.id - 1] || !!P.stageProgress.cleared[stage.id];
+}
+function stageClear() {
+ if (G.finished) return;
+ if (G.daily) { dailyClear(); return; }
+ G.over = true; G.finished = true;
+ stopDrag();
+ var stage = G.stage;
+ var first = !P.stageProgress.cleared[stage.id];
+ clearStageResume(stage.id);
+ P.stageProgress.cleared[stage.id] = true;
+ P.stageProgress.best[stage.id] = Math.max(P.stageProgress.best[stage.id] || 0, G.me.score);
+ track('stageClears', 1);
+ recordScoreHistory('stage', G.me.score);
+ updateBest();
+ var r = stage.reward || {};
+ var reward = finishRewards(first ? (r.coin || r.coins || 100) : Math.floor((r.coin || 100) * 0.3),
+  first ? (r.gem || r.gems || 0) : 0, 25 + stage.world * 5);
+ save();
+ audioCall('allClear');
+ confetti(90);
+ vibrate([50, 40, 90]);
+ setBgmScene('home');
+ var stages = allStages();
+ var next = null;
+ stages.forEach(function (s) { if (s.id === stage.id + 1) next = s; });
+ var clearBody = '&lt;h2 class="rv-h"&gt;ステージ '+ stage.id + 'クリア！&lt;/h2&gt;'+
+  '&lt;div class="rv-stamp"&gt;STAGE CLEAR!&lt;/div&gt;'+
+  '&lt;div class="result-score"&gt;'+ fmt(G.me.score) + '&lt;/div&gt;'+
+  '&lt;div class="rv-row"&gt;'+ esc(stageGoalText(stage)) + '達成！' + (first ? '': '（再クリア報酬）') + '&lt;/div&gt;'+
+  rewardAnimHTML(reward) +
+  '&lt;div class="actions"&gt;'+
+  (next ? '&lt;button class="btn big" data-act="stage-next" data-arg="'+ next.id + '"&gt;つぎのステージへ&lt;/button&gt;': '&lt;span style="font-weight:900"&gt;全ステージ制覇！&lt;/span&gt;') +
+  '&lt;button class="btn blue" data-act="nav" data-arg="stages"&gt;ステージ選択&lt;/button&gt;'+
+  '&lt;button class="btn ghost" data-act="nav" data-arg="home"&gt;ホーム&lt;/button&gt;&lt;/div&gt;';
+ showVerdict('clear', { sub: 'ステージ' + stage.id + 'クリア！', detail: stageGoalText(stage) + '達成', onDone: function () {
+  openModal(clearBody, { sticky: true });
+  startResultAnims();
+ } });
+}
+function stageFail(failReason) {
+ if (G.finished) return;
+ if (G.daily) { dailyFail(); return; }
+ G.over = true; G.finished = true;
+ clearStageResume(G.stage ? G.stage.id : null);
+ recordScoreHistory('stage', G.me.score);
+ updateBest();
+ var reward = finishRewards(30, 0, 10);
+ save();
+ audioCall('dryFire');
+ vibrate([100, 60, 140]);
+ setBgmScene('home');
+ var failBody = '&lt;h2 class="rv-h"&gt;ステージ失敗…&lt;/h2&gt;'+
+  '&lt;div class="rv-row"&gt;' + (failReason ? esc(failReason) + '&lt;br&gt;' : '') +
+  '目標：'+ esc(stageGoalText(G.stage)) + '&lt;br&gt;結果：'+ esc(stageProgressText()) + '&lt;/div&gt;'+
+  rewardAnimHTML(reward) +
+  '&lt;div class="actions"&gt;&lt;button class="btn big" data-act="stage-retry"&gt;同じ条件でもう一回&lt;/button&gt;'+
+  '&lt;button class="btn blue" data-act="nav" data-arg="stages"&gt;ステージ選択&lt;/button&gt;'+
+  '&lt;button class="btn ghost" data-act="nav" data-arg="home"&gt;ホーム&lt;/button&gt;&lt;/div&gt;';
+ showVerdict('fail', { sub: 'ステージ' + (G.stage ? G.stage.id : '') + '失敗…', detail: failReason || '', onDone: function () {
+  openModal(failBody, { sticky: true });
+  startResultAnims();
+ } });
+}
+var stageWorldTab = 1;
+function stageStars(stage) {
+ if (!P.stageProgress.cleared[stage.id]) return 0;
+ var best = Number(P.stageProgress.best[stage.id] || 0);
+ var goal = stage.goal || {};
+ var target = Number(goal.value != null ? goal.value : goal.target) || 1;
+ if (goal.type === 'ice' || goal.type === 'bombs') return 3;
+ if (goal.type === 'score') return best &gt;= target * 1.8 ? 3 : best &gt;= target * 1.35 ? 2 : 1;
+ return best &gt;= target * 160 ? 3 : best &gt;= target * 110 ? 2 : 1;
+}
+function nextStageToPlay(stages) {
+ var next = null;
+ stages.forEach(function (s) {
+  if (!next &amp;&amp; stageUnlocked(s) &amp;&amp; !P.stageProgress.cleared[s.id]) next = s;
+ });
+ return next || stages[stages.length - 1];
+}
+function renderStages() {
+ var stages = allStages();
+ var worlds = [];
+ stages.forEach(function (s) { if (worlds.indexOf(s.world) &lt; 0) worlds.push(s.world); });
+ worlds.sort(function (a, b) { return a - b; });
+ if (worlds.indexOf(stageWorldTab) &lt; 0) stageWorldTab = worlds[0] || 1;
+ var clearedCount = Object.keys(P.stageProgress.cleared).length;
+ var starCount = stages.reduce(function (sum, s) { return sum + stageStars(s); }, 0);
+ var next = nextStageToPlay(stages);
+ var worldStages = stages.filter(function (s) { return s.world === stageWorldTab; });
+ var worldName = worldStages.length &amp;&amp; worldStages[0].worldName ? worldStages[0].worldName : '';
+ var html = topbar(ico('map', 26) + 'ステージ');
+ var dch = dailyChallengeFor();
+ html += '&lt;button class="daily-link" data-act="nav" data-arg="daily"&gt;' + ico('calendar', 24) +
+  '&lt;span&gt;&lt;b&gt;デイリーチャレンジ&lt;/b&gt;&lt;small&gt;' + dch.date + '・' + esc(dch.condition) + (dailyClearedToday() ? '（クリア済み）' : '') + '&lt;/small&gt;&lt;/span&gt;' +
+  '&lt;span class="dl-go"&gt;' + (dailyClearedToday() ? 'もう一回' : '挑戦') + '&lt;/span&gt;&lt;/button&gt;';
+ html += '&lt;p class="stage-explain"&gt;全300ステージ・10ワールド！目標を達成するとクリアだよ。クリア済み '+ clearedCount + '/'+ stages.length +
+  '・星 '+ starCount + '/'+ (stages.length * 3) + '&lt;/p&gt;';
+ html += '&lt;div class="gim-legend"&gt;' + Object.keys(GIMMICKS).map(function (k) {
+  var g = GIMMICKS[k];
+  return '&lt;span class="gim-chip gim-' + k + '" title="' + esc(g.label + '：' + g.desc) + '"&gt;' + ico(g.icon, 14) + esc(g.short) + '&lt;/span&gt;';
+ }).join('') + '&lt;/div&gt;';
+ var sr = P.stageResume;
+ if (sr) {
+  var srStage = null;
+  stages.forEach(function (s) { if (Number(s.id) === Number(sr.stageId)) srStage = s; });
+  if (srStage) {
+   html += '&lt;div class="stage-resume-card"&gt;&lt;div class="src-main"&gt;&lt;div class="src-title"&gt;ステージ'+ sr.stageId + 'のつづきがあるよ！&lt;/div&gt;'+
+    '&lt;div class="src-sub"&gt;目標：'+ esc(stageGoalText(srStage)) + (stageResumeSummary(sr) ? '&lt;br&gt;'+ esc(stageResumeSummary(sr)) : '') + '&lt;/div&gt;&lt;/div&gt;'+
+    '&lt;div class="src-actions"&gt;&lt;button class="btn big" data-act="stage-resume"&gt;つづきから&lt;/button&gt;'+
+    '&lt;button class="btn ghost" data-act="stage-fresh" data-arg="'+ sr.stageId + '"&gt;最初から&lt;/button&gt;&lt;/div&gt;&lt;/div&gt;';
+  }
+ }
+ if (next) html += '&lt;button class="stage-continue-btn" data-act="stage-play" data-arg="'+ next.id + '"&gt;続きから：ステージ'+ next.id + '&lt;/button&gt;';
+ html += '&lt;div class="world-tabs"&gt;'+ worlds.map(function (w) {
+  var total = stages.filter(function (s) { return s.world === w; }).length;
+  var cleared = stages.filter(function (s) { return s.world === w &amp;&amp; P.stageProgress.cleared[s.id]; }).length;
+  return '&lt;button class="world-tab'+ (w === stageWorldTab ? ' active' : '') + '" data-act="stage-world" data-arg="'+ w + '"&gt;W'+ w +
+   '&lt;span&gt;'+ cleared + '/'+ total + '&lt;/span&gt;&lt;/button&gt;';
+ }).join('') + '&lt;/div&gt;';
+ html += '&lt;h3 class="world-heading"&gt;ワールド'+ stageWorldTab + (worldName ? '「'+ esc(worldName) + '」' : '') +
+  '　ステージ'+ worldStages[0].id + '〜'+ worldStages[worldStages.length - 1].id + '&lt;/h3&gt;';
+ html += '&lt;div class="stage-grid"&gt;'+ worldStages.map(function (s) {
+  var cleared = !!P.stageProgress.cleared[s.id];
+  var unlocked = stageUnlocked(s);
+  var stars = stageStars(s);
+  var starHTML = '';
+  for (var i = 0; i &lt; 3; i++) starHTML += '&lt;span class="stage-star'+ (i &lt; stars ? ' on' : '') + '"&gt;'+ ico('star', 15) + '&lt;/span&gt;';
+  return '&lt;button class="stage-cell'+ (cleared ? ' cleared' : '') + (unlocked ? '' : ' locked') +
+   (next &amp;&amp; s.id === next.id ? ' next' : '') + (s.id % 30 === 0 ? ' boss' : '') + '" data-act="stage-play" data-arg="'+ s.id + '"&gt;'+
+   '&lt;div class="st-num"&gt;'+ s.id + (unlocked ? '' : '&lt;span class="st-lock"&gt;'+ ico('lock', 20) + '&lt;/span&gt;') + '&lt;/div&gt;'+
+   '&lt;div class="st-stars"&gt;'+ starHTML + '&lt;/div&gt;'+
+   (stageGimmicks(s).length ? '&lt;div class="st-gims"&gt;' + stageGimmicks(s).map(function (g) {
+    return '&lt;span class="st-gim gim-' + g.id + '" title="' + esc(g.label) + '"&gt;' + ico(g.icon, 13) + '&lt;/span&gt;';
+   }).join('') + '&lt;/div&gt;' : '') +
+   '&lt;div class="st-goal"&gt;目標：'+ esc(stageGoalText(s)) + '&lt;br&gt;'+ rewardText(s.reward) + '&lt;/div&gt;&lt;/button&gt;';
+ }).join('') + '&lt;/div&gt;';
+ return html;
+}
+
+function playStage(id) {
+ var stages = allStages();
+ var stage = null;
+ stages.forEach(function (s) { if (s.id === Number(id)) stage = s; });
+ if (!stage) return;
+ if (!stageUnlocked(stage)) { toast('前のステージをクリアしてね'); audioCall('error'); return; }
+ if (P.stageResume &amp;&amp; Number(P.stageResume.stageId) === Number(stage.id)) {
+  var srSave = P.stageResume;
+  openModal('&lt;h2&gt;ステージ'+ stage.id + 'のつづきがあるよ！&lt;/h2&gt;'+
+   '&lt;p class="center" style="line-height:1.7;font-weight:800"&gt;目標：'+ esc(stageGoalText(stage)) +
+   (stageResumeSummary(srSave) ? '&lt;br&gt;'+ esc(stageResumeSummary(srSave)) : '') + '&lt;/p&gt;'+
+   '&lt;div class="actions" style="flex-direction:column;align-items:stretch"&gt;'+
+   '&lt;button class="btn big" data-act="stage-resume"&gt;つづきから再開&lt;/button&gt;'+
+   '&lt;button class="btn ghost" data-act="stage-fresh" data-arg="'+ stage.id + '"&gt;最初から（つづきは消える）&lt;/button&gt;'+
+   '&lt;button class="btn ghost" data-act="modal-close"&gt;やめる&lt;/button&gt;&lt;/div&gt;', { sticky: true });
+  return;
+ }
+ startGame('stage', { stage: stage });
+}
+
+
+function openPause() {
+ if (!G || G.over) return;
+ G.paused = true;
+ stopDrag();
+ var versus = isVersus();
+ var html = '&lt;h2&gt;ポーズ&lt;/h2&gt;'+
+  '&lt;div class="setting-row"&gt;&lt;div&gt;&lt;div class="lbl"&gt;音量&lt;/div&gt;&lt;/div&gt;&lt;input type="range" min="0" max="100" value="'+ Math.round(P.settings.volume * 100) + '" data-setting="volume"&gt;&lt;/div&gt;'+
+  '&lt;div class="setting-row"&gt;&lt;div&gt;&lt;div class="lbl"&gt;BGM&lt;/div&gt;&lt;/div&gt;'+ switchHTML('toggle-setting', 'bgm', P.settings.bgm, 'BGM') +'&lt;/div&gt;'+
+  '&lt;div class="setting-row"&gt;&lt;div&gt;&lt;div class="lbl"&gt;振動&lt;/div&gt;&lt;/div&gt;'+ switchHTML('toggle-setting', 'vibration', P.settings.vibration, '振動') +'&lt;/div&gt;'+
+  '&lt;div class="actions" style="flex-direction:column;align-items:stretch"&gt;'+
+  '&lt;button class="btn big" data-act="pause-resume"&gt;'+ ico('play', 22) + 'つづける&lt;/button&gt;';
+ 
+ var quitHome = '&lt;button class="btn red quit-home-btn" data-act="quit-mode"&gt;' + ico('home', 20) + 'ホームに戻る（今回のプレイを終了）&lt;/button&gt;';
+ if (G.mode === 'solo') {
+  html += '&lt;button class="btn green" data-act="solo-save-home"&gt;' + ico('pause', 20) + '中断して保存（あとで続きから）&lt;/button&gt;' +
+   '&lt;button class="btn blue" data-act="solo-restart"&gt;最初からやりなおす&lt;/button&gt;' +
+   quitHome;
+ } else if (G.mode === 'time') {
+  html += '&lt;button class="btn blue" data-act="play-time"&gt;最初からやりなおす&lt;/button&gt;' + quitHome;
+ } else if (G.mode === 'stage') {
+  html += '&lt;button class="btn green" data-act="stage-save-home"&gt;' + ico('pause', 20) + '中断して保存（あとで続きから）&lt;/button&gt;' +
+   '&lt;button class="btn ghost" data-act="stage-save-list"&gt;中断して保存（ステージ一覧へ）&lt;/button&gt;' +
+   '&lt;button class="btn blue" data-act="stage-retry"&gt;最初からやりなおす&lt;/button&gt;' +
+   quitHome;
+ } else if (G.mode === 'chaos' || G.mode === 'oneblock') {
+  html += '&lt;button class="btn blue" data-act="' + (G.mode === 'chaos' ? 'play-chaos' : 'play-oneblock') + '"&gt;最初からやりなおす&lt;/button&gt;' + quitHome;
+ } else if (versus) {
+  html += '&lt;button class="btn red" data-act="surrender"&gt;降参する&lt;/button&gt;';
+ }
+ html += '&lt;/div&gt;';
+ openModal(html, { sticky: true, onClose: function () { if (G) G.paused = false; } });
+}
+function closePause() {
+ closeModal(true);
+ if (G) G.paused = false;
+}
+
+
+function cpuChars() {
+ var personas = D.CPU_PERSONAS || {};
+ return arr(D.CPU_CHARS).map(function (c, i) {
+  var no = Number(c.no != null ? c.no : i + 1);
+  var level = Number(c.level != null ? c.level : (c.strength != null ? c.strength : no));
+  var pkey = c.persona || 'standard';
+  var pinfo = personas[pkey] || { name: 'バランス型', short: 'バランス', icon: 'sword', desc: '' };
+  return {
+   id: c.id != null ? c.id : i, no: no, name: c.name || ('CPU '+ no),
+   icon: c.icon || 'robot', level: level,
+   tier: c.tier || c.difficulty || tierForLevel(no),
+   quote: c.quote || '', reward: c.reward || { coin: 0, gem: 0 },
+   speed: c.speed, speedSec: c.speedSec, skill: c.skill,
+   levelNorm: no, persona: pkey, personaInfo: pinfo,
+   raw: c
+  };
+ }).sort(function (a, b) { return a.no - b.no; });
+}
+
+function tierForLevel(level) {
+ var list = arr(D.CPU_CHARS);
+ var n = Number(level) || 1;
+ var found = null;
+ list.forEach(function (c) { if (Number(c.no) === n) found = c.tier; });
+ if (found) return found;
+ 
+ if (n &lt;= 25) return 'かんたん';
+ if (n &lt;= 45) return 'ふつう';
+ if (n &lt;= 57) return 'つよい';
+ if (n &lt;= 70) return '鬼';
+ return '不可能';
+}
+var TIER_COLOR = {
+ 'かんたん': '#7ac74f', 'ふつう': '#2f9be8', 'つよい': '#8b3fe8',
+ '鬼': '#e83a2a', '不可能': '#24152e'
+};
+var cpuTierFilter = '全部';
+
+function renderCpuSelect() { return renderVersusMenu(); }
+
+function cpuInterval(cpu) {
+ var s = Number(cpu.speed);
+ var ms;
+ if (!s || isNaN(s)) ms = 2600 - cpu.levelNorm * 19;
+ else if (s &gt;= 100) ms = s;
+ else if (s &gt;= 5) ms = s * 220;
+ else ms = s * 1000;
+ return clamp(ms, 300, 4500);
+}
+function cpuSkill(cpu) {
+ var s = Number(cpu.skill);
+ if (!isNaN(s) &amp;&amp; s &gt;0) return clamp(s &gt;1 ? s / 100 : s, 0.05, 1);
+ return clamp(0.25 + cpu.levelNorm / 130, 0.25, 0.98);
+}
+function startCpuLoop() {
+ var timer = setInterval(function () {
+  if (!G || G.mode !== 'cpu'|| G.over) { clearInterval(timer); return; }
+  if (G.paused || $('#modalRoot').innerHTML) return;
+  cpuMove();
+ }, cpuInterval(G.cpu));
+ onCleanup(function () { clearInterval(timer); });
+}
+function cpuMove() {
+ var cpu = G.opp;
+ if (!cpu.tray || cpu.tray.every(function (p) { return !p; })) cpu.tray = dealTray(cpu.board, cpu);
+ var skill = cpuSkill(G.cpu);
+ var ps = cpuPersonaOf(G.cpu);
+ var pkey = ps.key;
+ var candidates = [];
+ cpu.tray.forEach(function (piece, idx) {
+  if (!piece) return;
+  for (var y = 0; y &lt;= 8 - piece.h; y++) {
+   for (var x = 0; x &lt;= 8 - piece.w; x++) {
+    if (!canPlaceAt(cpu.board, piece, x, y)) continue;
+    var sim = simulatePlace(cpu.board, piece, x, y);
+    var filled = sim.board.filter(function (v) { return v; }).length;
+    var value = sim.lines * 120 + (sim.allClear ? 400 : 0) - filled * 1.6 + piece.cells.length * 2;
+    
+    if (pkey === 'combo') value += sim.lines * 120 + (sim.lines &gt; 0 ? 40 : 0);
+    else if (pkey === 'junk') value += sim.lines * 70;
+    else if (pkey === 'heavy') value += (piece.cells.length &gt;= 4 ? 46 : 0) + (piece.cells.length &gt;= 5 ? 20 : 0);
+    else if (pkey === 'sniper') value += (sim.lines &gt;= 2 ? 260 : 0) + sim.lines * 60;
+    else if (pkey === 'rise') value += sim.lines * 90 - filled * 0.6;
+    else if (pkey === 'guard') value += (filled &lt; 40 ? 24 : 0);
+    candidates.push({ idx: idx, x: x, y: y, piece: piece, sim: sim, value: value });
+   }
+  }
+ });
+ if (!candidates.length) {
+  stuckLose(cpu);
+  return;
+ }
+ candidates.sort(function (a, b) { return b.value - a.value; });
+ var choice;
+ if (Math.random() &lt; skill) {
+  var topN = Math.max(1, Math.round(candidates.length * (1 - skill) * 0.5));
+  choice = candidates[Math.floor(Math.random() * Math.min(topN, candidates.length))];
+ } else {
+  choice = pick(candidates);
+ }
+ cpu.board = choice.sim.board;
+ cpu.tray[choice.idx] = null;
+ cpu.cpuMoves = (cpu.cpuMoves || 0) + 1;
+ var sim = choice.sim;
+ if (sim.lines &gt;0) {
+  cpu.combo += sim.lines;
+  cpu.grace = 3;
+  cpu.score += Math.round((choice.piece.cells.length + sim.lines * sim.lines * 10) * (1 + cpu.combo * 0.2));
+  var atk = attackFor(sim.lines, cpu.combo, sim.allClear, null);
+  var junk = atk.junk;
+  
+  if (pkey === 'junk' &amp;&amp; junk &gt; 0) junk += 1;
+  if (pkey === 'combo' &amp;&amp; cpu.combo &gt;= 4 &amp;&amp; junk &gt; 0) junk += 1;
+  if (pkey === 'heavy' &amp;&amp; choice.piece.cells.length &gt;= 4 &amp;&amp; junk &gt; 0) junk += 1;
+  if (pkey === 'sniper' &amp;&amp; sim.lines &gt;= 2) junk += 2;
+  junk = Math.max(0, junk - (G.mods.junkCut || 0));
+  if (junk &gt;0 &amp;&amp; G.junkShield) {
+   G.junkShield = false;
+   junk = 0;
+   toast('黄金のシールドでおじゃまを防いだ！', 1800);
+  }
+  if (junk &gt;0) {
+   var placedJ = materializeJunk(G.me, junk);
+   if (placedJ &gt; 0) toast(G.cpu.name + 'からおじゃまブロック×' + placedJ + '！', 1700);
+  }
+  addBattleLog(attackLogText(G.cpu.name, sim.lines, cpu.combo, { damage: 0, junk: junk }));
+  audioCall('clear', sim.lines, cpu.combo);
+  vibrate([40, 40, 70]);
+  updateBoardUI(); updateTrayUI();
+ } else {
+  cpu.score += choice.piece.cells.length;
+  if (cpu.combo &gt;0) {
+   cpu.grace--;
+   if (cpu.grace &lt; 0) { cpu.combo = 0; cpu.grace = 3; }
+  }
+ }
+ 
+ if (pkey === 'rise' &amp;&amp; cpu.cpuMoves % 3 === 0) {
+  pushJunkRow(G.me.board);
+  toast(G.cpu.name + 'のせり上がり！盤面が1段上がった', 1900);
+  audioCall('gimmickBreak', 'junk');
+  vibrate([50, 40, 70]);
+  updateBoardUI(); updateTrayUI();
+ }
+ if (cpu.tray.every(function (p) { return !p; })) cpu.tray = dealTray(cpu.board, cpu);
+ updateSideUI();
+ updateVersusBgm();
+ if (!checkVersusEnd()) {
+  if (!anyPlaceable(G.me.board, G.me.tray)) { stuckLose(G.me); return; }
+  if (!anyPlaceable(G.opp.board, G.opp.tray)) { stuckLose(G.opp); return; }
+ }
+}
+function checkVersusEnd() {
+ if (!G || G.finished) return true;
+ if (G.mode === 'local') return false;
+ if (G.opp &amp;&amp; G.opp.board &amp;&amp; G.opp.tray &amp;&amp; !anyPlaceable(G.opp.board, G.opp.tray)) {
+  finishVersus(true, G.opp.name + 'は置ける場所がなくなった！'); return true;
+ }
+ if (G.me &amp;&amp; G.me.board &amp;&amp; G.me.tray &amp;&amp; G.mode !== 'online' &amp;&amp; !anyPlaceable(G.me.board, G.me.tray)) {
+  finishVersus(false, '置ける場所がなくなって負けた…'); return true;
+ }
+ return false;
+}
+
+function cpuRatingOf(cpu) { return 965 + (Number(cpu &amp;&amp; cpu.no) || 0) * 4; }
+
+function cpuRatingDelta(cpu, won) {
+ var my = Number(P.rating || 1000);
+ var opp = cpuRatingOf(cpu);
+ var exp = 1 / (1 + Math.pow(10, (opp - my) / 400));
+ var d = Math.round(24 * ((won ? 1 : 0) - exp));
+ if (won &amp;&amp; d &lt; 3) d = 3;
+ if (!won &amp;&amp; d &gt; -3) d = -3;
+ return clamp(d, -40, 40);
+}
+function finishVersus(won, reason, opts) {
+ if (!G || G.finished) return;
+ opts = opts || {};
+ var noReward = !!opts.noReward;
+ G.over = true; G.finished = true;
+ stopDrag();
+ recordScoreHistory(G.mode, G.me.score);
+ updateBest();
+ var coinBase, gemBase, expBase;
+ if (noReward) {
+  
+  coinBase = 0; gemBase = 0; expBase = 0;
+ } else if (G.mode === 'cpu') {
+  var rewardCpu = G.cpu.reward || { coin: 100, gem: 0 };
+  coinBase = won ? rewardCpu.coin : Math.floor(rewardCpu.coin * 0.08);
+  gemBase = won ? rewardCpu.gem : 0;
+  expBase = won ? Math.floor(30 + G.cpu.no) : 12;
+  track(won ? 'cpuWins' : 'cpuLosses', 1);
+  
+
+  if (!G.tourney) {
+   var cpuDelta = cpuRatingDelta(G.cpu, won);
+   P.rating = Math.max(0, Number(P.rating || 0) + cpuDelta);
+   G._ratingDelta = cpuDelta;
+  }
+ } else {
+  coinBase = won ? 150 : 40;
+  gemBase = won ? 2 : 0;
+  expBase = won ? 50 : 15;
+ }
+ track(won ? 'wins' : 'losses', 1);
+ if (won &amp;&amp; !noReward) {
+  P.stats.winStreak = (P.stats.winStreak || 0) + 1;
+  P.stats.bestWinStreak = Math.max(P.stats.bestWinStreak || 0, P.stats.winStreak);
+  if (G.mode === 'online') {
+   
+   P.stats.onlineWinStreak = (P.stats.onlineWinStreak || 0) + 1;
+   P.stats.bestOnlineWinStreak = Math.max(P.stats.bestOnlineWinStreak || 0, P.stats.onlineWinStreak);
+  }
+ } else if (!won) {
+  P.stats.winStreak = 0;
+  if (G.mode === 'online') P.stats.onlineWinStreak = 0;
+ }
+ var reward = noReward ? { coin: 0, gem: 0, exp: 0 } : finishRewards(coinBase, gemBase, expBase, G.fair);
+ 
+ if (won &amp;&amp; !noReward &amp;&amp; (P.stats.winStreak || 0) &gt;= 3) {
+  var streakN = P.stats.winStreak;
+  var sbCoin = 100 * Math.min(10, streakN);
+  var sbGem = streakN % 5 === 0 ? 1 : 0;
+  P.coins += sbCoin;
+  if (sbGem) P.gems += sbGem;
+  reward.coin = (reward.coin || 0) + sbCoin;
+  reward.gem = (reward.gem || 0) + sbGem;
+  setTimeout(function () { toast(ico('flame', 16) + streakN + '連勝ボーナス！コイン+' + fmt(sbCoin) + (sbGem ? '・ジェム+' + sbGem : ''), 2600); confetti(40); }, 700);
+ }
+ save();
+ setBgmScene('home');
+ if (won) { audioCall('allClear'); confetti(90); vibrate([50, 40, 90, 40, 140]); }
+ else { audioCall('dryFire'); vibrate([100, 60, 140]); }
+ var rematchBtn = G.mode === 'cpu'
+  ? '&lt;button class="btn green" data-act="cpu-rematch"&gt;再戦する&lt;/button&gt;'
+  : G.mode === 'online'
+   ? '&lt;button class="btn green" data-act="online-rematch" id="rematchBtn"&gt;再戦する&lt;/button&gt;'
+   : '';
+ var defaultReason = won ? (G.opp.name + 'は置ける場所がなくなった！') : '置ける場所がなくなって負けた…';
+ var myRateRow = noReward
+   ? '&lt;div class="rv-row rv-extra no-reward-note"&gt;報酬なし・レート変動なし&lt;/div&gt;'
+   : (G._ratingDelta != null ? '&lt;div class="rv-row rv-extra"&gt;レート &lt;b&gt;'+ (G._ratingDelta &gt;= 0 ? '+' : '') + G._ratingDelta + '&lt;/b&gt; → '+ fmt(P.rating) + '（'+ rankOf(P.rating) + '）&lt;/div&gt;' : '');
+ var body = '&lt;h2 class="rv-h"&gt;'+ (won ? '勝利！' : '敗北…') + '&lt;/h2&gt;'+
+  '&lt;div class="rv-row"&gt;'+ esc(reason || defaultReason) + '&lt;/div&gt;'+
+  '&lt;div class="rv-row"&gt;自分の盤面 キケン'+ sideDangerPct(G.me) + '%　おじゃま 自分'+ fmt(G.sentJunk || 0) + '個送った&lt;/div&gt;'+
+  '&lt;div class="result-score"&gt;'+ fmt(G.me.score) + '&lt;/div&gt;'+
+  '&lt;div class="rv-row"&gt;相手 '+ fmt(G.opp.score) + '&lt;/div&gt;'+
+  rewardAnimHTML(reward) + myRateRow +
+  '&lt;div id="rematchStatus" class="center muted" style="font-weight:800"&gt;&lt;/div&gt;'+
+  '&lt;div class="actions"&gt;'+ rematchBtn +
+  '&lt;button class="btn ghost" data-act="nav" data-arg="home"&gt;ホームへ戻る&lt;/button&gt;&lt;/div&gt;';
+ var kind = won ? 'win' : 'lose';
+ if (G.tourney) {
+  showVerdict(kind, { detail: reason || defaultReason, onDone: function () { tourneyAfterMatch(!!won); } });
+  return;
+ }
+ showVerdict(kind, {
+  detail: reason || defaultReason,
+  onDone: function () {
+   openModal(body, { sticky: true });
+   startResultAnims();
+  }
+ });
+}
+
+function renderLocalSetup() { return renderVersusMenu(); }
+
+function advanceLocalTurn() {
+ G.placedThisTurn++;
+ var side = activeSide();
+ var remaining = side.tray.filter(Boolean);
+ var canContinue = remaining.length &gt;0 &amp;&amp; remaining.some(function (p) { return piecePlaceable(side.board, p); });
+ if (G.placedThisTurn &lt; 3 &amp;&amp; canContinue) {
+  updateBoardUI(); updateTrayUI(); updateHudUI(); updateSideUI();
+  return;
+ }
+ side.tray = dealTray(side.board, side);
+ var extra = G.clearedThisTurn;
+ 
+ if (G.mode === 'local') extra = false;
+ G.placedThisTurn = 0;
+ G.clearedThisTurn = false;
+ if (extra) {
+  addBattleLog(side.name + ' コンボ！1ターン追加！');
+  toast(side.name + ' コンボ！1ターン追加（あと3個置ける）', 2000);
+  bigPop('追加ターン！');
+  turnCutin(activeSide().name + 'の追加ターン！', G.turn === 0 ? 'p1' : 'p2');
+ } else {
+  G.turn = 1 - G.turn;
+  toast(activeSide().name + 'の番！', 1600);
+  turnCutin(activeSide().name + 'のターン！', G.turn === 0 ? 'p1' : 'p2');
+ }
+ audioCall('newTray');
+ vibrate(30);
+ updateBoardUI(); updateTrayUI(); updateHudUI(); updateSideUI();
+ if (!anyPlaceable(activeSide().board, activeSide().tray)) {
+  stuckLose(activeSide());
+ }
+}
+
+function finishLocal(winnerIdx, reason) {
+ if (!G || G.finished) return;
+ G.over = true; G.finished = true;
+ stopDrag();
+ var winner = G.local.players[winnerIdx];
+ var loser = G.local.players[1 - winnerIdx];
+ 
+ save();
+ setBgmScene('home');
+ audioCall('allClear');
+ confetti(90);
+ var localBody = '&lt;h2 class="rv-h"&gt;'+ esc(winner.name) + 'の勝ち！&lt;/h2&gt;'+
+  '&lt;div class="rv-row"&gt;'+ esc(reason || (loser.name + 'は置ける場所がなくなった！')) + '&lt;/div&gt;'+
+  G.local.players.map(function (p) {
+   return '&lt;div class="rv-row"&gt;' + esc(p.name) + '　スコア '+ fmt(p.score) + '　最大コンボ '+ (p.combo || 0) + '&lt;/div&gt;';
+  }).join('') +
+  '&lt;div class="rv-row no-reward-note"&gt;ローカル対戦（報酬なし）&lt;/div&gt;'+
+  '&lt;div class="actions"&gt;&lt;button class="btn green" data-act="local-rematch"&gt;同じ条件でもう一回&lt;/button&gt;'+
+  '&lt;button class="btn ghost" data-act="nav" data-arg="home"&gt;ホームへ戻る&lt;/button&gt;&lt;/div&gt;';
+ showVerdict('win', { sub: winner.name + 'の勝ち！', detail: reason || '', onDone: function () {
+  openModal(localBody, { sticky: true });
+  startResultAnims();
+ } });
+}
+
+
+var ON = null; 
+
+function renderOnlineMenu() { return renderVersusMenu(); }
+
+function onlineBaseBody(mode) {
+ var mods = skinMods(mode === 'gachi');
+ return {
+  playerId: playerId, name: P.name, mode: mode,
+  junkCut: mods.junkCut,
+  card: myCardData()
+ };
+}
+function onlineStart(kind) {
+ initAudio();
+ var mode = (kind === 'gachi' || kind === 'create-gachi') ? 'gachi' : 'normal';
+ var body = onlineBaseBody(mode);
+ var path;
+ if (kind === 'create' || kind === 'create-gachi') path = '/api/room/create';
+ else if (kind === 'join') {
+  var code = ($('#joinCode') ? $('#joinCode').value : '').trim().toUpperCase();
+  if (code.length !== 6) { toast('6文字のコードを入力してね'); audioCall('error'); return; }
+  body.code = code;
+  path = '/api/room/join';
+ } else path = '/api/room/random';
+ toast('接続中…');
+ api(path, body).then(function (res) {
+  ON = {
+   roomId: res.roomId, role: res.role, seq: 0, mode: (res.state &amp;&amp; res.state.mode) || mode,
+   code: (kind === 'create' || kind === 'create-gachi') ? res.code : null, 
+   showCode: kind === 'create' || kind === 'create-gachi',
+   state: res.state, junkBaseline: 0, finishedRound: 0, rematchSent: false
+  };
+  if (res.state &amp;&amp; res.state.status === 'playing') {
+   beginOnlineMatch(res.state);
+  } else {
+   show('onlineWait');
+   startWaitPoll();
+  }
+ }).catch(function (err) {
+  audioCall('error');
+  toast('接続できなかったよ（'+ esc(err.message || 'エラー') + '）');
+ });
+}
+function renderOnlineWait() {
+ if (!ON) return renderVersusMenu();
+ var html = topbar(ico('globe', 26) + 'オンライン対戦');
+ html += '&lt;div class="card center"&gt;&lt;h2 style="font-size:22px;font-weight:900"&gt;対戦相手を待ってるよ…&lt;/h2&gt;&lt;div class="spinner"&gt;&lt;/div&gt;';
+ if (ON.showCode &amp;&amp; ON.code) {
+  html += '&lt;p style="font-weight:800"&gt;このコードを友達に教えてね&lt;/p&gt;&lt;div class="room-code"&gt;'+ esc(ON.code) + '&lt;/div&gt;'+
+   '&lt;div class="row wrap" style="justify-content:center;gap:8px"&gt;'+
+   '&lt;button class="btn small blue" data-act="copy-code"&gt;コードをコピー&lt;/button&gt;'+
+   '&lt;button class="btn small teal" data-act="copy-invite"&gt;招待リンクをコピー&lt;/button&gt;'+
+   '&lt;button class="btn small purple" data-act="share-invite"&gt;招待リンクを送る&lt;/button&gt;&lt;/div&gt;';
+ } else {
+  html += '&lt;p style="font-weight:800;line-height:1.7"&gt;マッチング中…そのまま待ってね&lt;/p&gt;';
+ }
+ html += '&lt;div class="actions" style="display:flex;justify-content:center;margin-top:20px"&gt;'+
+  '&lt;button class="btn ghost" data-act="online-cancel"&gt;キャンセル&lt;/button&gt;&lt;/div&gt;&lt;/div&gt;';
+ return html;
+}
+function startWaitPoll() {
+ var timer = setInterval(function () {
+  if (!ON || screen !== 'onlineWait') { clearInterval(timer); return; }
+  api('/api/room/poll', { playerId: playerId, roomId: ON.roomId }).then(function (res) {
+   ON.state = res.state;
+   if (res.state.status === 'playing') {
+    clearInterval(timer);
+    beginOnlineMatch(res.state);
+   }
+  }).catch(function (err) {
+   
+   if (err &amp;&amp; (err.status === 404 || err.status === 410)) {
+    clearInterval(timer);
+    ON = null;
+    audioCall('error');
+    toast('部屋が見つからなかったよ。相手が退出したかもしれない…');
+    show('versus', { anchor: 'versus-online' });
+   }
+  });
+ }, 1000);
+ onCleanup(function () { clearInterval(timer); });
+}
+function myServerPlayer(state) { return state.players[ON.role]; }
+function oppServerPlayer(state) { return state.players[ON.role === 'host'? 'guest': 'host']; }
+function beginOnlineMatch(state) {
+ if (state &amp;&amp; state.mode) ON.mode = state.mode;
+ var me = myServerPlayer(state);
+ var opp = oppServerPlayer(state);
+ ON.junkBaseline = me ? (me.pendingJunk || 0) : 0;
+ ON.finishedRound = 0;
+ ON.rematchSent = false;
+ ON.koSent = false;
+ startGame('online', {
+  onlineMode: ON.mode,
+  oppName: opp ? opp.name : '対戦相手',
+  oppCard: opp &amp;&amp; opp.card ? opp.card : null
+ });
+ updateSideUI(); updateHudUI();
+ toast('対戦スタート！相手は '+ esc(G.opp.name) + 'さん');
+ bigPop('FIGHT!');
+ onlineSendUpdate();
+}
+function onlineAction(type, payload, attempt) {
+ if (!ON) return Promise.resolve(null);
+ attempt = attempt || 0;
+ var seq = ++ON.seq;
+ var body = { playerId: playerId, roomId: ON.roomId, seq: seq, type: type, payload: payload || {} };
+ function send() {
+  return api('/api/room/action', body).then(function (res) {
+   if (res.state) applyOnlineState(res.state);
+   return res;
+  }).catch(function (err) {
+   if (attempt &lt; 2) {
+    attempt++;
+    return new Promise(function (resolve) { setTimeout(resolve, 600); }).then(send);
+   }
+   var st = $('#onlineStatus');
+   if (st) st.textContent = '通信が不安定だよ…';
+   return null;
+  });
+ }
+ return send();
+}
+function onlineSendUpdate() {
+ if (!ON || !G || G.mode !== 'online'|| G.over) return;
+ onlineAction('update', { board: G.me.board.slice(), score: G.me.score, combo: G.me.combo });
+}
+function onlineAttack(junk) {
+ if (!ON) return;
+ onlineAction('attack', { junk: Math.max(0, Number(junk) || 0) });
+}
+function onlineSendKo() {
+ if (!ON || !G || G.mode !== 'online' || G.finished || ON.koSent) return;
+ ON.koSent = true;
+ G.sentKo = true;
+ addBattleLog('置ける場所がなくなった…');
+ audioCall('dryFire');
+ onlineAction('ko', {}).then(function () {  }).catch(function () {  });
+}
+function startOnlineIdleWatch() {
+ 
+ var timer = setInterval(function () {
+  if (!ON || !G || G.mode !== 'online') { clearInterval(timer); return; }
+  if (G.finished || G.over) {
+   var hide = $('#idleWarn');
+   if (hide) hide.classList.add('hidden');
+   return;
+  }
+  var left = Math.max(0, Math.ceil((30000 - (Date.now() - (G.lastInputAt || Date.now()))) / 1000));
+  var warn = $('#idleWarn');
+  if (warn) {
+   if (left &lt;= 10) {
+    warn.classList.remove('hidden');
+    warn.textContent = 'あと'+ left + '秒操作がないと降参になります';
+   } else warn.classList.add('hidden');
+  }
+  if (left &lt;= 0) {
+   clearInterval(timer);
+   if (warn) warn.classList.add('hidden');
+   toast('30秒間操作がなかったため降参になったよ', 2600);
+   onlineSurrender(true, '30秒間操作がなかったため降参したよ');
+  }
+ }, 500);
+ onCleanup(function () { clearInterval(timer); });
+}
+function notifyOnlinePageHide() {
+ 
+ if (!ON || !G || G.mode !== 'online' || G.finished || G.over) return;
+ if (typeof google !== 'undefined' &amp;&amp; google.script &amp;&amp; google.script.run) return;
+ var body = JSON.stringify({
+  playerId: playerId, roomId: ON.roomId, seq: ON.seq + 1, type: 'surrender', payload: {}
+ });
+ try {
+  if (navigator.sendBeacon) {
+   var blob = new Blob([body], { type: 'application/json' });
+   if (navigator.sendBeacon('/api/room/action', blob)) { ON.seq++; return; }
+  }
+ } catch (e) {  }
+ try {
+  fetch('/api/room/action', {
+   method: 'POST', headers: { 'Content-Type': 'application/json' },
+   body: body, keepalive: true
+  });
+  ON.seq++;
+ } catch (e2) {  }
+}
+function startOnlinePoll() {
+ startOnlineIdleWatch();
+ var timer = setInterval(function () {
+  if (!ON || !G || G.mode !== 'online') { clearInterval(timer); return; }
+  api('/api/room/poll', { playerId: playerId, roomId: ON.roomId }).then(function (res) {
+   var st = $('#onlineStatus');
+   if (st) st.textContent = '接続中';
+   applyOnlineState(res.state);
+  }).catch(function (err) {
+   var st = $('#onlineStatus');
+   if (st) st.textContent = '再接続中…';
+   
+   if (err &amp;&amp; (err.status === 404 || err.status === 410)) {
+    clearInterval(timer);
+    if (ON &amp;&amp; ON.state &amp;&amp; ON.state.closedBy) {
+     onlineOpponentLeft('相手が退出したため、対戦を終了しました');
+    } else if (G &amp;&amp; G.finished) {
+     onlineOpponentLeft('相手が退出したため、対戦を終了しました');
+    } else if (G &amp;&amp; G.mode === 'online' &amp;&amp; !G.over) {
+     onlineOpponentLeft('相手との通信が切れたため、対戦を終了しました');
+    } else if (ON) {
+     ON = null;
+     show('versus', { anchor: 'versus-online' });
+     toast('相手が退出したため、対戦を終了しました', 4000);
+    }
+   }
+  });
+ }, 1000);
+ onCleanup(function () { clearInterval(timer); });
+}
+
+
+
+function onlineResultInfo(state, role, mode) {
+ var me = state &amp;&amp; state.players ? state.players[role] : null;
+ var opp = state &amp;&amp; state.players ? state.players[role === 'host' ? 'guest' : 'host'] : null;
+ var won = !!state &amp;&amp; state.winner === role;
+ var oppForfeit = !!(opp &amp;&amp; state.surrenderedBy &amp;&amp; state.surrenderedBy === opp.id);
+ var myForfeit = !!(me &amp;&amp; state.surrenderedBy &amp;&amp; state.surrenderedBy === me.id);
+ var noReward = won &amp;&amp; oppForfeit;
+ var gachi = mode === 'gachi';
+ var delta = noReward ? 0 : (won ? (gachi ? 32 : 24) : (gachi ? -26 : -18));
+ var endReason = (state &amp;&amp; state.endReason) || (oppForfeit || myForfeit ? 'surrender' : (won ? 'stuck' : 'stuck'));
+ var text;
+ if (myForfeit) {
+  text = endReason === 'disconnect' ? '通信が切れて降参になったよ'
+   : endReason === 'idle' ? '30秒間操作がなかったため降参したよ'
+   : '降参したよ';
+ } else if (oppForfeit) {
+  text = endReason === 'disconnect' ? '相手が切断したため終了（報酬・レート変動なし）'
+   : endReason === 'idle' ? '相手が30秒操作しなかったため終了（報酬・レート変動なし）'
+   : '相手の降参により終了（報酬・レート変動なし）';
+ } else {
+  text = won ? (opp ? opp.name : '相手') + 'が置ける場所を失った！' : '置ける場所がなくなって負けた…';
+ }
+ return { won: won, oppForfeit: oppForfeit, myForfeit: myForfeit,
+  noReward: noReward, delta: delta, endReason: endReason, text: text };
+</pre></body></html>
