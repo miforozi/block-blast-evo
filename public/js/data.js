@@ -68,7 +68,9 @@
     sh('zig_h_a', [[1, 0], [2, 0], [0, 1], [1, 1]]),                               // 34: S横
     sh('zig_h_b', [[0, 0], [1, 0], [1, 1], [2, 1]]),                               // 35: Z横
     sh('zig_v_a', [[0, 0], [0, 1], [1, 1], [1, 2]]),                               // 36: S縦
-    sh('zig_v_b', [[1, 0], [0, 1], [1, 1], [0, 2]])                                // 37: Z縦
+    sh('zig_v_b', [[1, 0], [0, 1], [1, 1], [0, 2]]),                               // 37: Z縦
+    sh('diag_a', [[0, 1], [1, 0]]),                                                // 38: 斜め2マス（右上と左下）
+    sh('diag_b', [[0, 0], [1, 1]])                                                 // 39: 斜め2マス・反転（左上と右下）
   ];
   SHAPES.forEach(function (s) {
     var mx = 0, my = 0;
@@ -120,7 +122,15 @@
     skin('skin_cosmos', 'うちゅうの王', 'UR', G(320), '宇宙を統べる王のブロック。', 'planet', 'damage_up', 0.30, 'ratio', '対戦ダメージ+30%', ['#1a237e', '#ffd54f']),
     skin('skin_gacha_star', 'ほしくず', 'UR', null, 'ガチャ限定。流れ星のかけら。', 'star', 'exp_up', 0.30, 'ratio', '装備中経験値+30%', ['#fff59d', '#42a5f5'], { gachaSources: ['gacha_standard', 'gacha_high_rarity'] }),
     skin('skin_gacha_aurora', 'オーロラ', 'UR', null, 'ガチャ限定。極地の光のカーテン。', 'comet', 'exp_up', 0.25, 'ratio', '装備中経験値+25%', ['#69f0ae', '#7e57c2'], { gachaSources: ['gacha_seasonal'] }),
-    skin('skin_gacha_god', 'かみのブロック', 'UR', null, 'ガチャ限定。神々しく輝く伝説のブロック。', 'sparkle', 'score_up', 0.30, 'ratio', '装備中スコア+30%', ['#ffffff', '#ffd54f'], { gachaSources: ['gacha_high_rarity'] })
+    skin('skin_gacha_god', 'かみのブロック', 'UR', null, 'ガチャ限定。神々しく輝く伝説のブロック。', 'sparkle', 'score_up', 0.30, 'ratio', '装備中スコア+30%', ['#ffffff', '#ffd54f'], { gachaSources: ['gacha_high_rarity'] }),
+    skin('skin_mint', 'ミント', 'N', C(400), 'すーっと爽やかなミントブロック。', 'leaf', null, 0, '', '', ['#69f0ae', '#e0f2f1']),
+    skin('skin_flower_garden', 'はなばたけ', 'R', C(1600), '花が咲きみだれる庭のブロック。', 'flower', null, 0, '', '', ['#ff8fb3', '#8ce99a']),
+    skin('skin_candy_pop', 'キャンディポップ', 'R', C(1700), 'ぷちぷち弾けるキャンディ色。', 'candy', 'coin_up', 0.08, 'ratio', '装備中コイン獲得+8%', ['#ff80ab', '#80deea']),
+    skin('skin_neon_city', 'ネオンシティ', 'SR', G(52), '夜の街を照らすネオンブロック。', 'city', 'exp_up', 0.15, 'ratio', '装備中経験値+15%', ['#00e5ff', '#ff2bd6']),
+    skin('skin_thunder', 'かみなり', 'SR', G(48), '電気が走る雷ブロック。', 'bolt', 'damage_up', 0.15, 'ratio', '対戦ダメージ+15%', ['#ffe066', '#5c6bc0']),
+    skin('skin_starlight', 'スターライト', 'SSR', G(110), '星の光をまとった輝くブロック。', 'star', 'combo_grace', 1, 'count', 'コンボ猶予+1', ['#1a237e', '#ffe066']),
+    skin('skin_sun_god', 'たいよう神', 'UR', G(260), '太陽の力を宿した神々しいブロック。', 'sun', 'score_up', 0.25, 'ratio', '装備中スコア+25%', ['#ffb300', '#ff6d00']),
+    skin('skin_void', 'ヴォイド', 'UR', G(300), '光さえも飲み込む深淵のブロック。', 'moon', 'damage_up', 0.35, 'ratio', '対戦ダメージ+35%', ['#0d0d1a', '#b388ff'])
   ];
 
   // ---------- スキン質感エフェクト定義（25スキン） ----------
@@ -153,7 +163,15 @@
     skin_cosmos:       { fam: 'cosmic',   a: '#ffd54f', b: '#7a5cff', glow: 'rgba(120,90,255,.62)' },
     skin_gacha_star:   { fam: 'cosmic',   a: '#fff59d', b: '#6fa8ff', glow: 'rgba(255,240,150,.58)' },
     skin_gacha_aurora: { fam: 'aurora',   a: '#69f0ae', b: '#b388ff', glow: 'rgba(110,240,190,.55)' },
-    skin_gacha_god:    { fam: 'crystal',  a: '#fff8c8', b: '#ffd54f', glow: 'rgba(255,235,140,.70)' }
+    skin_gacha_god:    { fam: 'crystal',  a: '#fff8c8', b: '#ffd54f', glow: 'rgba(255,235,140,.70)' },
+    skin_mint:         { fam: 'jelly',    a: '#c8ffe0', b: '#4dd0a0', glow: 'rgba(105,240,174,.45)' },
+    skin_flower_garden: { fam: 'washi',   a: '#ffd0e0', b: '#a8e89a', glow: 'rgba(255,160,190,.42)' },
+    skin_candy_pop:    { fam: 'jelly',    a: '#ffc2e2', b: '#b3ecff', glow: 'rgba(255,130,190,.48)' },
+    skin_neon_city:    { fam: 'neon',     a: '#7ff4ff', b: '#ff6ae6', glow: 'rgba(255,80,230,.55)' },
+    skin_thunder:      { fam: 'neon',     a: '#fff59d', b: '#7c8cff', glow: 'rgba(255,230,90,.58)' },
+    skin_starlight:    { fam: 'cosmic',   a: '#ffe98a', b: '#8fa8ff', glow: 'rgba(255,230,120,.62)' },
+    skin_sun_god:      { fam: 'radiant',  a: '#fff3c4', b: '#ff8a00', glow: 'rgba(255,190,60,.68)' },
+    skin_void:         { fam: 'obsidian', a: '#b388ff', b: '#3b1e6e', glow: 'rgba(150,90,255,.62)' }
   };
   SKINS.forEach(function (s) { s.fx = SKIN_FX[s.id] || SKIN_FX.skin_classic; });
   function skinFxOf(id) { return SKIN_FX[id] || SKIN_FX.skin_classic; }
@@ -212,7 +230,15 @@
     title('title_gacha_god_hand', '神の手UR', 'UR', null, 'ガチャ限定。神の手を授かりし者。', '#ef5350', { gachaSources: ['gacha_high_rarity', 'gacha_standard'] }),
     title('title_gacha_block_god', 'ブロック神', 'UR', null, 'ガチャ限定。ブロックの神そのもの。', '#ffffff', { gachaSources: ['gacha_high_rarity', 'gacha_seasonal'] }),
     title('title_gacha_allclear_champ', '全消しの覇者', 'UR', null, 'ガチャ限定。全消しを極めし覇者。', '#26c6da', { gachaSources: ['gacha_weekly', 'gacha_high_rarity'] }),
-    title('title_gacha_fate_king', '運命のガチャ王', 'UR', null, 'ガチャ限定。運命すら味方につける王。', '#ab47bc', { gachaSources: ['gacha_high_rarity'] })
+    title('title_gacha_fate_king', '運命のガチャ王', 'UR', null, 'ガチャ限定。運命すら味方につける王。', '#ab47bc', { gachaSources: ['gacha_high_rarity'] }),
+    title('title_first_star', 'はじまりの星', 'N', C(200), 'ここから始まる物語の星。', '#ffd54f'),
+    title('title_redeem_emperor', '引換コード皇帝', 'N', C(500), 'コードを制する者はゲームを制す。', '#ff9800'),
+    title('title_oneblock_master', 'ワンブロック職人', 'R', C(1500), 'ひとつの形を極めし職人。', '#2fd6c3'),
+    title('title_gadget_hero', 'ガジェットヒーロー', 'SR', G(45), '必殺ガジェットを使いこなす英雄。', '#42a5f5'),
+    title('title_solo_king', 'ソロ王', 'SR', G(50), 'ひとりの時間を愛する王者。', '#66bb6a'),
+    title('title_chaos_master', 'カオスマスター', 'SR', G(55), '混沌を楽しむ者。', '#ff5fc8'),
+    title('title_time_attack_king', 'タイムアタック王', 'SSR', G(80), '時を駆け抜けるスピードの王。', '#ffb03a'),
+    title('title_clear_artist', '全消しアーティスト', 'SSR', G(85), '盤面を美しく彩る全消しの芸術家。', '#26c6da')
   ];
 
   // ---------- フォント 15種（Google Fonts） ----------
@@ -338,7 +364,19 @@
     it('icon_cyber_shield', 'サイバーシールド', 'SSR', G(88), '回路が光る未来的な盾。', { icon: 'shield_cyber' }),
     it('icon_nova_star', 'ノヴァスター', 'SSR', G(95), 'はじけた星の光。', { icon: 'star_nova' }),
     it('icon_cyber_chip', 'サイバーチップ', 'SR', G(50), 'データを司るCPUチップ。', { icon: 'chip_cyber' }),
-    it('icon_planet_ring', 'リングプラネット', 'SSR', G(92), '輪を持つ星のアイコン。', { icon: 'planet_ring' })
+    it('icon_planet_ring', 'リングプラネット', 'SSR', G(92), '輪を持つ星のアイコン。', { icon: 'planet_ring' }),
+    it('icon_bell', 'ベルブロック', 'N', C(500), 'ちりんと鳴りそうなベル型アイコン。', { icon: 'bell' }),
+    it('icon_ribbon', 'リボンブロック', 'N', C(600), 'かわいいリボン付きブロック。', { icon: 'ribbon' }),
+    it('icon_balloon', 'バルーンブロック', 'N', C(700), 'ふわふわ浮かぶ風船アイコン。', { icon: 'balloon' }),
+    it('icon_clover', 'クローバーブロック', 'R', C(1100), '幸運を呼ぶ四つ葉のクローバー。', { icon: 'clover' }),
+    it('icon_anchor', 'アンカーブロック', 'R', C(1200), 'どっしり構える錨のアイコン。', { icon: 'anchor' }),
+    it('icon_skull_block', 'スカルブロック', 'R', C(1300), 'クールなドクロのブロック。', { icon: 'skull' }),
+    it('icon_rocket', 'ロケットブロック', 'SR', G(40), '宇宙へ飛び出すロケット。', { icon: 'rocket' }),
+    it('icon_magnet', 'マグネットブロック', 'SR', G(45), 'ギュッと引きつける磁石。', { icon: 'magnet' }),
+    it('icon_ghost_block', 'ゴーストブロック', 'SR', G(46), 'いたずら好きのおばけブロック。', { icon: 'ghost' }),
+    it('icon_tornado', 'トルネード', 'SR', G(48), '渦を巻いて巻き起こす竜巻。', { icon: 'tornado' }),
+    it('icon_volcano', 'ボルケーノ', 'SSR', G(85), '燃え上がる火山のアイコン。', { icon: 'volcano' }),
+    it('icon_sun_block', 'サンブロック', 'SSR', G(88), 'まぶしく輝く太陽ブロック。', { icon: 'sun' })
   ];
 
   // ---------- アイコンフレーム 7種 ----------
@@ -369,7 +407,13 @@
     frameLike('frame_blaze', '業火', 'SSR', G(95), '燃え上がる炎のフレーム。', 'flame', '#ff5a1f', '4px solid #ff5a1f', { gradient: 'linear-gradient(160deg,#4a0c00,#ff5a1f)', glow: '#ff5a1f', fxClass: 'fx-flame' }),
     frameLike('frame_frost', '氷晶', 'SSR', G(92), '氷の結晶がはりついたフレーム。', 'ice', '#a5f3ff', '4px solid #a5f3ff', { gradient: 'linear-gradient(160deg,#0a2740,#a5f3ff)', glow: '#a5f3ff', fxClass: 'fx-ice' }),
     frameLike('frame_hologram', 'ホログラム', 'SSR', G(100), '七色に揺れる、はかないフレーム。', 'prism', '#b388ff', '4px solid #b388ff', { gradient: 'linear-gradient(140deg,#b388ff,#4dd0e1,#ff80ab)', glow: '#b388ff', fxClass: 'fx-holo' }),
-    frameLike('frame_gacha_eclipse', 'エクリプス', 'UR', null, 'ガチャ限定。日食の輪が輝く最高級フレーム。', 'sun', '#ffb300', '5px solid #ffb300', { gachaSources: ['gacha_high_rarity'], gradient: 'radial-gradient(circle at 50% 50%,#000 30%,#ffb300 33%,#ff5722 46%,#1a0b00 82%)', glow: '#ffb300', fxClass: 'fx-gold' })
+    frameLike('frame_gacha_eclipse', 'エクリプス', 'UR', null, 'ガチャ限定。日食の輪が輝く最高級フレーム。', 'sun', '#ffb300', '5px solid #ffb300', { gachaSources: ['gacha_high_rarity'], gradient: 'radial-gradient(circle at 50% 50%,#000 30%,#ffb300 33%,#ff5722 46%,#1a0b00 82%)', glow: '#ffb300', fxClass: 'fx-gold' }),
+    frameLike('frame_clover', 'クローバー', 'R', C(1200), '緑の四つ葉がゆれるフレーム。', 'clover', '#43a047', '4px solid #43a047', { gradient: 'linear-gradient(160deg,#0d3b1e,#43a047)', glow: '#8ce99a', fxClass: 'fx-soft' }),
+    frameLike('frame_ocean', 'うみのなみ', 'R', C(1300), '青い波がきらめくフレーム。', 'wave', '#0288d1', '4px solid #0288d1', { gradient: 'linear-gradient(160deg,#04294a,#29b6f6)', glow: '#4dd0e1', fxClass: 'fx-shimmer' }),
+    frameLike('frame_sun', 'たいよう', 'SR', G(42), '太陽の光があふれるフレーム。', 'sun', '#ffb300', '4px solid #ffb300', { gradient: 'linear-gradient(160deg,#5a2b00,#ffb300)', glow: '#ffd54f', fxClass: 'fx-gold' }),
+    frameLike('frame_thunder', 'かみなり', 'SR', G(50), '雷が走るスリリングなフレーム。', 'bolt', '#ffd600', '4px solid #ffd600', { gradient: 'linear-gradient(160deg,#1a1f4a,#ffd600)', glow: '#fff59d', fxClass: 'fx-neon' }),
+    frameLike('frame_starlight', 'スターライト', 'SSR', G(90), '星の光が舞う華やかなフレーム。', 'star', '#f06292', '4px solid #f06292', { gradient: 'radial-gradient(circle at 30% 25%,#3b1e6e,#f06292)', glow: '#ffd1dc', fxClass: 'fx-stars' }),
+    frameLike('frame_grandmaster', 'グランドマスター', 'UR', G(260), '王者だけがまとえる最高級フレーム。', 'trophy', '#ffd54f', '5px solid #ffd54f', { gradient: 'linear-gradient(140deg,#4a2b00,#ffd54f,#fff3c4)', glow: '#ffe082', fxClass: 'fx-gold' })
   ];
 
   // ---------- ネームプレート 7種 ----------
@@ -400,7 +444,13 @@
     plate('plate_nebula', '星雲', 'SSR', G(90), '紫とピンクが混ざる星雲。', 'planet_ring', 'linear-gradient(90deg,#311b92,#7c4dff,#ec407a)'),
     plate('plate_gold_black', '黒金', 'SSR', G(95), '黒と金の高級コンビ。', 'crown_royal', 'linear-gradient(90deg,#0d0d0d,#ffd54f)'),
     plate('plate_pastel_rainbow', 'パステルレインボー', 'SSR', G(95), 'やさしい色の虹グラデ。', 'rainbow', 'linear-gradient(90deg,#ffd1dc,#fff3b0,#c8f7c5,#bde0fe)'),
-    plate('plate_gacha_prism', 'プリズム', 'UR', null, 'ガチャ限定。光を分ける虹色のプレート。', 'prism', 'linear-gradient(90deg,#7df0ff,#b388ff,#ff80ab,#ffe066)', { gachaSources: ['gacha_standard', 'gacha_high_rarity'] })
+    plate('plate_gacha_prism', 'プリズム', 'UR', null, 'ガチャ限定。光を分ける虹色のプレート。', 'prism', 'linear-gradient(90deg,#7df0ff,#b388ff,#ff80ab,#ffe066)', { gachaSources: ['gacha_standard', 'gacha_high_rarity'] }),
+    plate('plate_clover', 'クローバー', 'N', C(450), '幸せを運ぶ緑のプレート。', 'clover', 'linear-gradient(90deg,#66bb6a,#c8e6c9)'),
+    plate('plate_fire', 'ファイア', 'R', C(1150), '炎がめらめら燃えるプレート。', 'flame', 'linear-gradient(90deg,#b71c1c,#ff7043,#ffca28)'),
+    plate('plate_frost', 'こおり', 'R', C(1150), '氷の結晶がきらめくプレート。', 'ice', 'linear-gradient(90deg,#0277bd,#b3e5fc)'),
+    plate('plate_thunder', 'かみなり', 'SR', G(52), 'いなずまが走るプレート。', 'bolt', 'linear-gradient(90deg,#1a1f4a,#ffd600)'),
+    plate('plate_gem', 'ジェム', 'SSR', G(92), '宝石がちりばめられたプレート。', 'gem', 'linear-gradient(90deg,#00695c,#4dd0e1,#ab47bc)'),
+    plate('plate_royal', 'ロイヤル', 'UR', G(250), '王族の紋章が輝く最高級プレート。', 'crown_royal', 'linear-gradient(90deg,#3e2723,#ffd54f,#fff8e1,#ffd54f)')
   ];
 
   // ---------- エフェクト 7種 ----------
@@ -476,7 +526,11 @@
     item('item_laser_v', 'たてラインレーザー', 'SR', G(40), 'タップしたマスのタテ1ラインをまるごと消す。', 'bolt', ['solo', 'stage', 'cpu', 'online', 'timeattack']),
     item('item_score_drink', 'スコア2倍ドリンク', 'SSR', G(75), '30秒間スコアが2倍になる。', 'drink', ['solo', 'stage', 'timeattack']),
     item('item_golden_shield', '黄金のシールド', 'UR', null, 'ガチャ限定。おじゃまを完全に防ぐ黄金の盾。', 'shield', ['cpu', 'online'], { gachaSources: ['gacha_standard', 'gacha_high_rarity'] }),
-    item('item_clear_all', 'オールブレイカー', 'UR', null, 'ガチャ限定。盤面のブロックを全部消し去る究極の一撃。', 'bomb', ['solo', 'stage', 'cpu', 'online', 'timeattack'], { gachaSources: ['gacha_high_rarity', 'gacha_seasonal'] })
+    item('item_clear_all', 'オールブレイカー', 'UR', null, 'ガチャ限定。盤面のブロックを全部消し去る究極の一撃。', 'bomb', ['solo', 'stage', 'cpu', 'online', 'timeattack'], { gachaSources: ['gacha_high_rarity', 'gacha_seasonal'] }),
+    item('item_time_bonus', 'タイムブースター', 'R', C(700), 'タイムアタックは制限時間+15秒。ほかのモードは15秒間スコア2倍になる。', 'hourglass', ['solo', 'stage', 'cpu', 'online', 'timeattack']),
+    item('item_junk_cleaner', 'おじゃまクリーナー', 'SR', G(40), '盤面のおじゃまブロックを全部消す。', 'broom', ['solo', 'stage', 'cpu', 'online', 'timeattack']),
+    item('item_combo_potion', 'コンボポーション', 'SR', G(42), 'コンボの猶予を回復して、コンボが切れにくくなる。', 'flame', ['solo', 'stage', 'cpu', 'online', 'timeattack']),
+    item('item_mega_bomb', 'メガボム', 'SSR', G(80), '盤面のブロックを半分まとめて消し去る。', 'bomb', ['solo', 'stage', 'cpu', 'online', 'timeattack'])
   ];
 
   // ---------- カタログ一覧メタデータ（ショップタブ用） ----------
@@ -662,6 +716,17 @@
     { tier: '不可能',   count: 7,  speed: [0.50, 0.32], skill: [0.93, 1.00] }
   ];
   var CPU_TIERS = CPU_BANDS.map(function (b) { return b.tier; });
+  /* CPUごとの「個性」（速さ以外の特徴）。対戦相手ごとに戦い方がはっきり変わる。 */
+  var CPU_PERSONAS = {
+    standard: { name: 'バランス型', short: 'バランス', icon: 'sword', desc: 'オールラウンダー。すきを突いてラインを消してくる。' },
+    combo:    { name: 'コンボ特化', short: 'コンボ', icon: 'flame', desc: 'コンボをつなぐのが得意。コンボが続くと攻めがどんどん強くなる。' },
+    junk:     { name: 'おじゃま猛攻', short: 'おじゃま', icon: 'bomb', desc: 'ラインを消すたびに送るおじゃまが+1個多い。盤面をふさいでくる。' },
+    heavy:    { name: '大物ブロック使い', short: '大物', icon: 'brick', desc: '4マス以上の大きなブロックを好んで置き、消すとおじゃまを+1個多く送る。' },
+    rise:     { name: 'せり上がり使い', short: 'せり上がり', icon: 'swap', desc: '3手ごとに相手の盤面を1段せり上げる。じわじわ追い詰めてくる。' },
+    sniper:   { name: '一発逆転型', short: '逆転', icon: 'target', desc: '2ライン以上まとめて消すと、おじゃまを+2個ドカンと送る。' },
+    guard:    { name: '鉄壁型', short: '鉄壁', icon: 'shield', desc: '受けるおじゃまを1個へらす。粘り強く長く生き残る。' }
+  };
+  var CPU_PERSONA_KEYS = ['standard', 'combo', 'junk', 'heavy', 'rise', 'sniper', 'guard'];
   function cpuLerp(a, b, t) { return a + (b - a) * t; }
   var CPU_CHARS = (function () {
     var out = [];
@@ -688,6 +753,7 @@
           skill: Math.round(skill * 1000) / 1000,
           quote: quotes[k % quotes.length],
           reward: { coin: coin, gem: gem },
+          persona: CPU_PERSONA_KEYS[idx % CPU_PERSONA_KEYS.length],
           desc: band.tier + 'レベルのCPU（強さ' + (idx + 1) + '）'
         });
         idx++;
@@ -946,6 +1012,13 @@
       rates: gachaRatesForLevel(1),
       ratesForLevel: gachaRatesForLevel,
       pickup: pickup([['skin', 'skin_phoenix'], ['skin', 'skin_galaxy'], ['skin', 'skin_gacha_god']])
+    }),
+    banner({
+      id: 'gacha_ur_kakutei', name: 'UR確定ガチャ', icon: 'crown_royal',
+      desc: '超・高額！コインとジェムの両方を使う特別ガチャ。10連でURが1枚以上確定するよ！',
+      availability: { type: 'always' }, costType: 'single', cost: { coin: 1500, gem: 15 }, guaranteedUR: 1,
+      rates: { N: 30, R: 40, SR: 20, SSR: 8, UR: 2 },
+      pickup: pickup([['skin', 'skin_gacha_god'], ['skin', 'skin_cosmos'], ['skin', 'skin_crystal']])
     })
   ];
 
@@ -1292,7 +1365,7 @@
     CATALOGS: CATALOGS, CATALOG_BY_KIND: CATALOG_BY_KIND,
     itemById: itemById, getItem: itemById, findItem: itemById, findItemAnywhere: findItemAnywhere,
     SETS: SETS,
-    CPU_CHARS: CPU_CHARS, CPU_TIERS: CPU_TIERS, CHAOS_EFFECTS: CHAOS_EFFECTS,
+    CPU_CHARS: CPU_CHARS, CPU_TIERS: CPU_TIERS, CPU_PERSONAS: CPU_PERSONAS, CHAOS_EFFECTS: CHAOS_EFFECTS,
     STAGES: STAGES, WORLDS: WORLDS, WORLD_NAMES: WORLD_NAMES,
     MISSIONS: MISSIONS, DAILY_MISSIONS: DAILY_MISSIONS, WEEKLY_MISSIONS: WEEKLY_MISSIONS,
     ACHIEVEMENTS: ACHIEVEMENTS, METRICS: METRICS, METRIC_KEYS: METRIC_KEYS,

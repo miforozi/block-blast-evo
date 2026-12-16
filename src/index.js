@@ -23,6 +23,7 @@ const ACTION_TYPES = new Set([
   "attack",
   "consumeJunk",
   "jam",
+  "ko",
   "surrender",
   "rematch",
   "leave",
@@ -125,14 +126,23 @@ function validMode(v) {
   return v;
 }
 
-// ガチマッチはサーバー側で強制、normal はクランプする
+// ガチマッチはサーバー側で強制、normal はクランプする（HP制は廃止・junkCutのみ）
 function playerStats(mode, body) {
-  if (mode === "gachi") return { maxHp: 100, guard: 0, junkCut: 0 };
-  return {
-    maxHp: clampInt(body.maxHp, 100, 160, 100),
-    guard: clampInt(body.guard, 0, 50, 0),
-    junkCut: clampInt(body.junkCut, 0, 5, 0),
-  };
+  if (mode === "gachi") return { junkCut: 0 };
+  return { junkCut: clampInt(body.junkCut, 0, 5, 0) };
+}
+
+// 対戦相手カード（アイコン・フレーム・ネームプレート・称号・エフェクト等）を安全に切り出す
+function sanitizeCard(card) {
+  if (!isPlainObject(card)) return null;
+  const out = {};
+  const keys = ["icon", "iconId", "frame", "frameId", "nameplate", "nameplateId", "title", "titleId", "effect", "effectId", "skinId"];
+  for (const k of keys) {
+    if (typeof card[k] === "string" && card[k].length > 0 && card[k].length <= 80) out[k] = card[k];
+  }
+  if (card.level !== undefined) out.level = clampInt(card.level, 1, 9999, 1);
+  if (card.rating !== undefined) out.rating = clampInt(card.rating, 0, 99999, 1000);
+  return Object.keys(out).length ? out : null;
 }
 
 async function readJsonBody(request, maxBytes = SMALL_BODY_MAX_BYTES) {
@@ -204,6 +214,7 @@ async function handleSaveProfile(env, request) {
         )
           .bind(serialized, code, now, playerId)
           .run();
+        await updateRankingRow(env, playerId, serialized, now);
         return jsonResponse({ ok: true, transferCode: code });
       } catch (e) {
         // 引き継ぎコード衝突なら別コードで再試行
@@ -218,6 +229,7 @@ async function handleSaveProfile(env, request) {
       )
         .bind(playerId, code, serialized, now)
         .run();
+      await updateRankingRow(env, playerId, serialized, now);
       return jsonResponse({ ok: true, transferCode: code });
     } catch (e) {
       // player_id か transfer_code の衝突 → 読み直して再試行
@@ -388,20 +400,253 @@ async function handleTransferStatus(env, url) {
   return jsonResponse({ ok: true, state: "active", expiresAt: row.expires_at });
 }
 
+// ------------------------------------------------- rankings / redeem / reviews
+// GAS版のスプレッドシート（Players / Rankings / RedeemCodes / RedeemLogs / Reviews）と同等のD1テーブル。
+
+const SHEET_TABLES = [
+  "CREATE TABLE IF NOT EXISTS rankings (player_id TEXT PRIMARY KEY, name TEXT NOT NULL, best_score INTEGER NOT NULL DEFAULT 0, " +
+    "rating INTEGER NOT NULL DEFAULT 1000, level INTEGER NOT NULL DEFAULT 1, daily_date TEXT NOT NULL DEFAULT '', " +
+    "daily_best INTEGER NOT NULL DEFAULT 0, updated_at INTEGER NOT NULL DEFAULT 0)",
+  "CREATE TABLE IF NOT EXISTS redeem_codes (code TEXT PRIMARY KEY, enabled INTEGER NOT NULL DEFAULT 1, rewards TEXT NOT NULL DEFAULT '', " +
+    "start_at INTEGER NOT NULL DEFAULT 0, end_at INTEGER NOT NULL DEFAULT 0, max_uses INTEGER NOT NULL DEFAULT 0, " +
+    "per_player_limit INTEGER NOT NULL DEFAULT 1, allowed_ids TEXT NOT NULL DEFAULT '', note TEXT NOT NULL DEFAULT '')",
+  "CREATE TABLE IF NOT EXISTS redeem_logs (id INTEGER PRIMARY KEY AUTOINCREMENT, code TEXT NOT NULL, player_id TEXT NOT NULL, used_at INTEGER NOT NULL)",
+  "CREATE TABLE IF NOT EXISTS reviews (player_id TEXT PRIMARY KEY, name TEXT NOT NULL DEFAULT '', stars INTEGER NOT NULL DEFAULT 0, " +
+    "reason TEXT NOT NULL DEFAULT '', coin_awarded INTEGER NOT NULL DEFAULT 0, gem_awarded INTEGER NOT NULL DEFAULT 0, updated_at INTEGER NOT NULL DEFAULT 0)",
+];
+let sheetTablesReady = false;
+async function ensureSheetTables(env) {
+  if (sheetTablesReady) return;
+  for (const sql of SHEET_TABLES) await env.DB.prepare(sql).run();
+  await env.DB.prepare("CREATE INDEX IF NOT EXISTS idx_rankings_best ON rankings(best_score DESC)").run();
+  await env.DB.prepare("CREATE INDEX IF NOT EXISTS idx_rankings_daily ON rankings(daily_date, daily_best DESC)").run();
+  await env.DB.prepare("CREATE INDEX IF NOT EXISTS idx_redeem_logs_code ON redeem_logs(code, player_id)").run();
+  // 最初の1件だけサンプルの引換コードを入れておく（GAS版のシートと同じ中身）
+  const any = await env.DB.prepare("SELECT code FROM redeem_codes LIMIT 1").first();
+  if (!any) {
+    await env.DB.prepare(
+      "INSERT OR IGNORE INTO redeem_codes (code, enabled, rewards, start_at, end_at, max_uses, per_player_limit, allowed_ids, note) " +
+        "VALUES (?, 1, ?, 0, 0, 0, 1, '', ?)"
+    )
+      .bind("GOBLOCK", "coin:2000;gem:20;item:item_revive_feather:1", "はじめての引換コード（サンプル）")
+      .run();
+  }
+  sheetTablesReady = true;
+}
+
+function jstDateStr(ms) {
+  return new Date((ms == null ? Date.now() : ms) + 9 * 3600 * 1000).toISOString().slice(0, 10);
+}
+function rankingFieldsFrom(dataText) {
+  let d = {};
+  try {
+    d = JSON.parse(dataText) || {};
+  } catch {
+    d = {};
+  }
+  const stats = isPlainObject(d.stats) ? d.stats : {};
+  const best = Math.max(Number(d.bestScore) || 0, Number(stats.maxScore) || 0, 0);
+  const daily = jstDateStr();
+  let dailyBest = 0;
+  if (Array.isArray(stats.scoreHistory)) {
+    for (const h of stats.scoreHistory) {
+      if (!h) continue;
+      const at = Number(h.at) || 0;
+      if (at && jstDateStr(at) === daily) dailyBest = Math.max(dailyBest, Number(h.score) || 0);
+    }
+  }
+  return {
+    name: String(d.name || "プレイヤー").slice(0, 24),
+    bestScore: Math.floor(best),
+    rating: clampInt(d.rating, 0, 99999, 1000),
+    level: clampInt(d.level, 1, 9999, 1),
+    dailyDate: daily,
+    dailyBest: Math.floor(dailyBest),
+  };
+}
+async function updateRankingRow(env, playerId, dataText, now) {
+  try {
+    await ensureSheetTables(env);
+    const f = rankingFieldsFrom(dataText);
+    await env.DB.prepare(
+      "INSERT INTO rankings (player_id, name, best_score, rating, level, daily_date, daily_best, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?) " +
+        "ON CONFLICT(player_id) DO UPDATE SET name = excluded.name, best_score = excluded.best_score, rating = excluded.rating, " +
+        "level = excluded.level, daily_date = excluded.daily_date, daily_best = excluded.daily_best, updated_at = excluded.updated_at"
+    )
+      .bind(playerId, f.name, f.bestScore, f.rating, f.level, f.dailyDate, f.dailyBest, now)
+      .run();
+  } catch {
+    /* ランキング更新の失敗で本体の保存を止めない */
+  }
+}
+
+async function handleRankings(env, url) {
+  await ensureSheetTables(env);
+  const limit = clampInt(url.searchParams.get("limit"), 1, 50, 10);
+  const today = jstDateStr();
+  const totalRes = await env.DB.prepare(
+    "SELECT player_id, name, best_score, rating, level FROM rankings WHERE best_score > 0 ORDER BY best_score DESC, updated_at ASC LIMIT ?"
+  )
+    .bind(limit)
+    .all();
+  const dailyRes = await env.DB.prepare(
+    "SELECT player_id, name, best_score, rating, level, daily_best FROM rankings WHERE daily_date = ? AND daily_best > 0 ORDER BY daily_best DESC, updated_at ASC LIMIT ?"
+  )
+    .bind(today, limit)
+    .all();
+  const toRow = (r, scoreKey) => ({
+    playerId: r.player_id,
+    name: r.name || "プレイヤー",
+    score: Number(scoreKey === "daily" ? r.daily_best : r.best_score) || 0,
+    bestScore: Number(r.best_score) || 0,
+    rating: Number(r.rating) || 1000,
+    level: Number(r.level) || 1,
+  });
+  return jsonResponse({
+    ok: true,
+    date: today,
+    total: (totalRes.results || []).map((r) => toRow(r, "total")),
+    daily: (dailyRes.results || []).map((r) => toRow(r, "daily")),
+  });
+}
+
+// 引換コードの報酬文字列を配列へ（JSON配列 / {"coin":100} / "coin:100;gem:5;skin:skin_gold;item:item_revive_feather:2"）
+function parseRewards(raw) {
+  const out = [];
+  const pushObj = (o) => {
+    if (!isPlainObject(o)) return;
+    const kind = String(o.kind || o.type || "").toLowerCase();
+    if (kind) {
+      const r = { kind };
+      if (o.id != null) r.id = String(o.id);
+      if (o.amount != null) r.amount = clampInt(o.amount, 0, 1000000, 0);
+      out.push(r);
+      return;
+    }
+    if (o.coin != null) out.push({ kind: "coin", amount: clampInt(o.coin, 0, 100000000, 0) });
+    if (o.gem != null) out.push({ kind: "gem", amount: clampInt(o.gem, 0, 1000000, 0) });
+  };
+  const text = String(raw == null ? "" : raw).trim();
+  if (!text) return out;
+  if (text[0] === "[" || text[0] === "{") {
+    try {
+      const parsed = JSON.parse(text);
+      if (Array.isArray(parsed)) parsed.forEach(pushObj);
+      else pushObj(parsed);
+      return out;
+    } catch {
+      /* 文字列形式へフォールバック */
+    }
+  }
+  for (const part of text.split(/[;,\n]+/)) {
+    const t = part.trim();
+    if (!t) continue;
+    const seg = t.split(":").map((x) => x.trim());
+    const kind = (seg[0] || "").toLowerCase();
+    if (!kind) continue;
+    if (kind === "coin" || kind === "gem") out.push({ kind, amount: clampInt(seg[1], 0, 100000000, 0) });
+    else {
+      const r = { kind, id: seg[1] || "" };
+      if (seg[2] != null && seg[2] !== "") r.amount = clampInt(seg[2], 0, 1000, 1);
+      out.push(r);
+    }
+  }
+  return out;
+}
+
+async function handleRedeem(env, request) {
+  await ensureSheetTables(env);
+  const body = await readJsonBody(request);
+  const playerId = requirePlayerId(body);
+  const code = String(body.code == null ? "" : body.code).trim().toUpperCase();
+  if (!code || code.length > 64) return errorResponse(400, "コードを入力してね");
+  const row = await env.DB.prepare(
+    "SELECT code, enabled, rewards, start_at, end_at, max_uses, per_player_limit, allowed_ids, note FROM redeem_codes WHERE UPPER(code) = ?"
+  )
+    .bind(code)
+    .first();
+  if (!row) return errorResponse(404, "そのコードは見つかりません");
+  if (!Number(row.enabled)) return errorResponse(403, "このコードは今は使えないよ");
+  const now = Date.now();
+  if (Number(row.start_at) > 0 && now < Number(row.start_at)) return errorResponse(400, "このコードはまだ使えないよ");
+  if (Number(row.end_at) > 0 && now > Number(row.end_at)) return errorResponse(400, "このコードは期限切れだよ");
+  const allowed = String(row.allowed_ids || "")
+    .split(/[\s,]+/)
+    .map((x) => x.trim())
+    .filter(Boolean);
+  if (allowed.length && allowed.indexOf(playerId) < 0) return errorResponse(403, "このコードは対象のプレイヤーだけが使えるよ");
+  const maxUses = Number(row.max_uses) || 0;
+  if (maxUses > 0) {
+    const used = await env.DB.prepare("SELECT COUNT(*) AS n FROM redeem_logs WHERE UPPER(code) = ?").bind(code).first();
+    if (Number(used && used.n) >= maxUses) return errorResponse(409, "先着人数に達したよ");
+  }
+  const perLimit = Number(row.per_player_limit);
+  const limitN = Number.isFinite(perLimit) && perLimit >= 0 ? perLimit : 1;
+  if (limitN > 0) {
+    const mine = await env.DB.prepare("SELECT COUNT(*) AS n FROM redeem_logs WHERE UPPER(code) = ? AND player_id = ?").bind(code, playerId).first();
+    if (Number(mine && mine.n) >= limitN) return errorResponse(409, "このコードはもう使ったよ");
+  }
+  await env.DB.prepare("INSERT INTO redeem_logs (code, player_id, used_at) VALUES (?, ?, ?)").bind(code, playerId, now).run();
+  return jsonResponse({ ok: true, code, rewards: parseRewards(row.rewards), note: row.note || "" });
+}
+
+async function handleReview(env, request) {
+  await ensureSheetTables(env);
+  const body = await readJsonBody(request);
+  const playerId = requirePlayerId(body);
+  const name = typeof body.name === "string" ? body.name.trim().slice(0, 24) : "";
+  const hasStars = body.stars !== undefined && body.stars !== null && body.stars !== "";
+  const hasReason = typeof body.reason === "string";
+  let stars = 0;
+  if (hasStars) {
+    const starN = Number(body.stars);
+    if (!Number.isFinite(starN) || Math.floor(starN) !== starN || starN < 1 || starN > 5) return errorResponse(400, "星を1〜5から選んでね");
+    stars = starN;
+  }
+  const reason = hasReason ? String(body.reason).trim().slice(0, 400) : "";
+  const row = await env.DB.prepare("SELECT player_id, stars, reason, coin_awarded, gem_awarded FROM reviews WHERE player_id = ?").bind(playerId).first();
+  const prevStars = row ? Number(row.stars) || 0 : 0;
+  const prevReason = row ? row.reason || "" : "";
+  const prevCoin = row ? Number(row.coin_awarded) || 0 : 0;
+  const prevGem = row ? Number(row.gem_awarded) || 0 : 0;
+  const nextStars = hasStars ? stars : prevStars;
+  const nextReason = hasReason ? reason : prevReason;
+  let coinAwarded = 0;
+  let gemAwarded = 0;
+  let nextCoin = prevCoin;
+  let nextGem = prevGem;
+  if (hasStars && nextStars >= 1 && !prevCoin) {
+    coinAwarded = 1000;
+    nextCoin = 1;
+  }
+  if (hasReason && reason.length >= 10 && !prevGem) {
+    gemAwarded = 50;
+    nextGem = 1;
+  }
+  const now = Date.now();
+  if (row) {
+    await env.DB.prepare("UPDATE reviews SET name = ?, stars = ?, reason = ?, coin_awarded = ?, gem_awarded = ?, updated_at = ? WHERE player_id = ?")
+      .bind(name || "", nextStars, nextReason, nextCoin, nextGem, now, playerId)
+      .run();
+  } else {
+    await env.DB.prepare("INSERT INTO reviews (player_id, name, stars, reason, coin_awarded, gem_awarded, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)")
+      .bind(playerId, name, nextStars, nextReason, nextCoin, nextGem, now)
+      .run();
+  }
+  return jsonResponse({ ok: true, stars: nextStars, coinAwarded, gemAwarded });
+}
+
 // ------------------------------------------------------------------ rooms
 
-function makePlayer(playerId, name, stats, now) {
+function makePlayer(playerId, name, stats, now, card) {
   return {
     id: playerId,
     name,
-    hp: stats.maxHp,
-    maxHp: stats.maxHp,
+    card: card || null,
     board: new Array(64).fill(0),
     score: 0,
     combo: 0,
     pendingJunk: 0,
-    guard: stats.guard,
-    initialGuard: stats.guard,
     junkCut: stats.junkCut,
     ready: false,
     lastSeq: 0,
@@ -607,7 +852,7 @@ async function handleRoomCreate(env, request) {
       roomId,
       code,
       mode,
-      makePlayer(playerId, name, stats, now),
+      makePlayer(playerId, name, stats, now, sanitizeCard(body.card)),
       now
     );
     try {
@@ -640,7 +885,7 @@ async function joinRoomAsGuest(env, roomId, playerId, name, body) {
       return { kind: "error", status: 409, error: "このルームは満員か終了しています" };
     }
     const stats = playerStats(state.mode, body);
-    state.players.guest = makePlayer(playerId, name, stats, now);
+    state.players.guest = makePlayer(playerId, name, stats, now, sanitizeCard(body.card));
     state.status = "playing";
     // 試合開始時点を活動・操作の起点にする（開始直後に放置判定されないように）
     if (state.players.host) {
@@ -745,7 +990,7 @@ async function handleRoomRandom(env, request) {
     roomId,
     null,
     mode,
-    makePlayer(playerId, name, stats, now),
+    makePlayer(playerId, name, stats, now, sanitizeCard(body.card)),
     now
   );
   await insertRoom(env, state, "random", now);
@@ -820,12 +1065,10 @@ function validateActionPayload(type, payload) {
 }
 
 function resetPlayerForRound(player) {
-  player.hp = player.maxHp;
   player.board = new Array(64).fill(0);
   player.score = 0;
   player.combo = 0;
   player.pendingJunk = 0;
-  player.guard = player.initialGuard || 0;
   player.ready = false;
   // lastSeq はラウンドをまたいでも保持（seq単調増加のため）
 }
@@ -885,23 +1128,10 @@ async function handleRoomAction(env, request) {
         if (state.status !== "playing" || !opponent) {
           return { kind: "noop", value: { applied: false } };
         }
-        const damage = clampInt(payload.damage, 0, 10000, 0);
+        // HP制は廃止。送るのはおじゃまブロックだけ（相手の盤面をふさぐ）。
         const junk = clampInt(payload.junk, 0, 64, 0);
-        const heal = clampInt(payload.heal, 0, 10000, 0);
-        // guard が先にダメージを受ける
-        const absorbed = Math.min(opponent.guard || 0, damage);
-        opponent.guard = (opponent.guard || 0) - absorbed;
-        opponent.hp = Math.max(0, opponent.hp - (damage - absorbed));
         const effectiveJunk = Math.max(0, junk - (opponent.junkCut || 0));
         opponent.pendingJunk = (opponent.pendingJunk || 0) + effectiveJunk;
-        me.hp = Math.min(me.maxHp, me.hp + heal);
-        if (opponent.hp <= 0) {
-          state.status = "finished";
-          state.finishedAt = now;
-          state.winner = role;
-          state.endReason = "ko";
-          state.surrenderedBy = null;
-        }
         consumeSeq();
         countMove();
         return { kind: "apply", value: { applied: true } };
@@ -910,19 +1140,21 @@ async function handleRoomAction(env, request) {
         if (state.status !== "playing") {
           return { kind: "noop", value: { applied: false } };
         }
-        const damage = 18;
-        const absorbed = Math.min(me.guard || 0, damage);
-        me.guard = (me.guard || 0) - absorbed;
-        me.hp = Math.max(0, me.hp - (damage - absorbed));
-        if (me.hp <= 0 && opponent) {
-          state.status = "finished";
-          state.finishedAt = now;
-          state.winner = opponentRole;
-          state.endReason = "ko";
-          state.surrenderedBy = null;
-        }
         consumeSeq();
         countMove();
+        return { kind: "apply", value: { applied: true } };
+      }
+      case "ko": {
+        // 盤面にブロックを置けなくなった側の負け（サバイバルルール）
+        if (state.status !== "playing" || !opponent) {
+          return { kind: "noop", value: { applied: false } };
+        }
+        state.status = "finished";
+        state.finishedAt = now;
+        state.winner = opponentRole;
+        state.endReason = "stuck";
+        state.surrenderedBy = null;
+        consumeSeq();
         return { kind: "apply", value: { applied: true } };
       }
       case "consumeJunk": {
@@ -1015,7 +1247,13 @@ async function handleApi(request, env, url) {
     if (method === "GET") return handleTransferStatus(env, url);
     return errorResponse(405, "メソッドが許可されていません");
   }
+  if (path === "/api/rankings") {
+    if (method === "GET") return handleRankings(env, url);
+    return errorResponse(405, "メソッドが許可されていません");
+  }
   const postRoutes = {
+    "/api/redeem": handleRedeem,
+    "/api/review": handleReview,
     "/api/transfer": handleTransfer,
     "/api/transfer/issue": handleTransferIssue,
     "/api/transfer/cancel": handleTransferCancel,
