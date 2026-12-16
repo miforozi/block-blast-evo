@@ -328,6 +328,7 @@ function loadProfile() {
 /* ================= 音 ================= */
 var audioReady = false;
 var currentBgmScene = null;
+var bgmPauseHold = false; /* ポーズ画面を開いている間はBGMを止めておく */
 var SFX_CATEGORY = {
  grab: 'game', place: 'game', clear: 'game', allClear: 'game', newTray: 'game', dryFire: 'game',
  gachaStar: 'gacha', gachaBuild: 'gacha', gachaBurst: 'gacha', gachaCardFlip: 'gacha',
@@ -360,6 +361,7 @@ function initAudio() {
  /* ブラウザの自動再生ポリシーで AudioContext が suspended のまま始まることがある。
     ユーザー操作のたびに resume し、BGMがONなのに鳴っていなければ鳴らし直す。 */
  audioCall('resume');
+ if (bgmPauseHold) return;
  if (!currentBgmScene) return;
  var playing = false;
  try { playing = (typeof A.isBgmPlaying === 'function') && A.isBgmPlaying(); } catch (e) { playing = false; }
@@ -402,8 +404,19 @@ function setBgmScene(scene) {
  var actual = resolveBgmScene(scene);
  if (currentBgmScene === actual) return;
  currentBgmScene = actual;
- if (!audioReady) return;
+ if (!audioReady || bgmPauseHold) return;
  audioCall('playBgm', actual);
+}
+/* ポーズ画面を開いている間はBGMを止める（「つづける」や画面移動で再開） */
+function holdBgmForPause() {
+ if (bgmPauseHold) return;
+ bgmPauseHold = true;
+ try { audioCall('stopBgm'); } catch (e) { /* noop */ }
+}
+function releaseBgmHold() {
+ if (!bgmPauseHold) return;
+ bgmPauseHold = false;
+ if (audioReady && currentBgmScene) audioCall('playBgm', currentBgmScene);
 }
 /* 最初の操作（クリック・タップ・キー入力）で音を解錠してBGMを開始する */
 ['pointerdown', 'touchstart', 'keydown', 'click'].forEach(function (evt) {
@@ -1056,6 +1069,7 @@ function missionClaimed(m, kind) {
 }
 function missionDone(m, kind) { return missionProgress(m, kind) >= missionTarget(m); }
 function claimMission(m, kind, silent) {
+ if (!featureUnlocked('missions')) return false;
  if (missionClaimed(m, kind) || !missionDone(m, kind)) return false;
  var list = kind === 'daily'? P.missions.dailyClaimed
   : kind === 'weekly'? P.missions.weeklyClaimed : P.missions.achClaimed;
@@ -1081,7 +1095,7 @@ function claimableAchievementCount() {
  });
  return n;
 }
-function missionBadgeCount() { return claimableCount() + claimableAchievementCount(); }
+function missionBadgeCount() { return featureUnlocked('missions') ? (claimableCount() + claimableAchievementCount()) : 0; }
 function totalBadgeCount() {
  var n = missionBadgeCount();
  try { if (gachaFreeAvailable()) n += 1; } catch (e) { /* ガチャ定義前は数えない */ }
@@ -1089,6 +1103,7 @@ function totalBadgeCount() {
 }
 function claimAllMissions(kinds) {
  var total = { coin: 0, gem: 0, exp: 0 }, count = 0;
+ if (!featureUnlocked('missions')) return 0;
  (kinds || ['daily', 'weekly', 'ach']).forEach(function (kind) {
   currentMissions(kind).forEach(function (m) {
    if (!missionClaimed(m, kind) && missionDone(m, kind)) {
@@ -1445,6 +1460,11 @@ function show(next, params) {
  if (versusAnchors[next]) { params.anchor = versusAnchors[next]; next = 'versus'; }
  screen = next;
  screenParams = params;
+ if (bgmPauseHold) {
+  /* ポーズ画面から別画面・別ゲームへ移るときは、その画面のBGMを必ず鳴らし直す */
+  bgmPauseHold = false;
+  currentBgmScene = null;
+ }
  if (BGM_BY_SCREEN[next]) setBgmScene(BGM_BY_SCREEN[next]);
  var lockKey0 = screenFeatureKey(next, params);
  if (lockKey0 && !featureUnlocked(lockKey0)) {
@@ -2178,36 +2198,51 @@ function renderHome() {
   '</div>'; /* play-buttons */
  html += homeStatsCardHTML();
  html += '</div>'; /* home-mid */
- /* デイリーミッション（今日の7件／全部受け取り済みならもうすぐ達成の7件） */
+ /* デイリーミッション（今日の7件／全部受け取り済みならもうすぐ達成の7件）
+    Lv.3未満はカード自体をロック表示にし、受取や詳細遷移はできない */
+ var missionsLocked = !featureUnlocked('missions');
  var hm = homeMissionEntries();
  html += '<div class="home-col home-right">';
- html += '<div class="missions-card" data-tour="missions" data-mode="'+ hm.mode +'"><div class="missions-head">'+
-  '<span class="m-flag">'+ ico('flag', 30) + '</span><div class="m-head-txt">'+
-  '<div class="m-title">'+ hm.title + '</div>'+
-  '<div class="m-sub">'+ hm.sub + '</div></div>'+
-  '<button class="all-btn" data-act="nav" data-arg="missions">全部見る</button></div>'+
-  '<div class="mission-mini">';
- if (!hm.list.length) html += '<div class="muted" style="font-weight:800">いまは出せるミッションがないよ。たくさん遊ぼう！</div>';
- hm.list.forEach(function (entry) {
-  var m = entry.m, target = entry.target, prog = entry.prog;
-  var r = missionReward(m);
-  html += '<div class="mission-mini-item"><div class="m-row"><span class="m-name">'+ esc(m.name) + '</span>'+
-   '<span class="m-reward">'+
-   (r.coin ? '<span class="rc">コイン'+ fmt(r.coin) + '</span>': '') +
-   (r.coin && r.gem ? ' ': '') +
-   (r.gem ? '<span class="rg">ジェム'+ fmt(r.gem) + '</span>': '') +
-   '</span></div>'+
-   '<div class="m-bar-row"><div class="progress"><i style="width:'+ clamp(entry.ratio * 100, 0, 100) + '%"></i></div>'+
-   (entry.claimed
-    ? '<button class="btn small claim-btn" disabled>受取済</button>'
-    : entry.done
-    ? '<button class="btn small green" data-act="claim-mission" data-arg="'+ entry.kind + ':'+ esc(m.id) + '">受け取る</button>'
-    : '<span class="m-count">'+ fmt(prog) + '/'+ fmt(target) + '</span>') +
-   '</div></div>';
- });
- html += '</div>';
- if (claimable) html += '<button class="btn green" style="width:100%;margin-top:12px" data-act="claim-all-home">一括受け取り！（'+ claimable + '件）</button>';
- html += '</div>';
+ if (missionsLocked) {
+  html += '<div class="missions-card locked" data-tour="missions" data-locked="missions">'+
+   '<div class="missions-head">'+
+   '<span class="m-flag">'+ ico('lock', 30) + '</span><div class="m-head-txt">'+
+   '<div class="m-title">今日のデイリーミッション</div>'+
+   '<div class="m-sub">Lv.'+ featureLevel('missions') +'で解放</div></div>'+
+   '<span class="lock-badge missions-lock-badge">'+ ico('lock', 13) +'Lv.'+ featureLevel('missions') +'</span></div>'+
+   '<div class="missions-lock-overlay"><div class="ml-ico">'+ ico('lock', 46) + '</div>'+
+   '<div class="ml-lv">Lv.'+ featureLevel('missions') +'で解放</div>'+
+   '<div class="ml-sub">ソロで遊んでレベルを上げると、デイリーミッションが使えるようになるよ</div></div>'+
+   '</div>';
+ } else {
+  html += '<div class="missions-card" data-tour="missions" data-mode="'+ hm.mode +'"><div class="missions-head">'+
+   '<span class="m-flag">'+ ico('flag', 30) + '</span><div class="m-head-txt">'+
+   '<div class="m-title">'+ hm.title + '</div>'+
+   '<div class="m-sub">'+ hm.sub + '</div></div>'+
+   '<button class="all-btn" data-act="nav" data-arg="missions">全部見る</button></div>'+
+   '<div class="mission-mini">';
+  if (!hm.list.length) html += '<div class="muted" style="font-weight:800">いまは出せるミッションがないよ。たくさん遊ぼう！</div>';
+  hm.list.forEach(function (entry) {
+   var m = entry.m, target = entry.target, prog = entry.prog;
+   var r = missionReward(m);
+   html += '<div class="mission-mini-item"><div class="m-row"><span class="m-name">'+ esc(m.name) + '</span>'+
+    '<span class="m-reward">'+
+    (r.coin ? '<span class="rc">コイン'+ fmt(r.coin) + '</span>': '') +
+    (r.coin && r.gem ? ' ': '') +
+    (r.gem ? '<span class="rg">ジェム'+ fmt(r.gem) + '</span>': '') +
+    '</span></div>'+
+    '<div class="m-bar-row"><div class="progress"><i style="width:'+ clamp(entry.ratio * 100, 0, 100) + '%"></i></div>'+
+    (entry.claimed
+     ? '<button class="btn small claim-btn" disabled>受取済</button>'
+     : entry.done
+     ? '<button class="btn small green" data-act="claim-mission" data-arg="'+ entry.kind + ':'+ esc(m.id) + '">受け取る</button>'
+     : '<span class="m-count">'+ fmt(prog) + '/'+ fmt(target) + '</span>') +
+    '</div></div>';
+  });
+  html += '</div>';
+  if (claimable) html += '<button class="btn green" style="width:100%;margin-top:12px" data-act="claim-all-home">一括受け取り！（'+ claimable + '件）</button>';
+  html += '</div>';
+ }
  html += '</div></div>'; /* home-right / home-grid */
  return html;
 }
@@ -3971,6 +4006,10 @@ function updateTimerUI() {
 function itemsAllowed() {
  return G && !G.fair && G.mode !== 'local';
 }
+/* アイテム（ハンマー〜復活の羽など）はLv.3で解放。レベルが足りない間は一切使えない */
+function itemsUnlocked() {
+ return !P || Number(P.level || 1) >= featureLevel('items');
+}
 var itemBarExpanded = false;
 var ITEM_ORDER = ['item_hammer', 'item_bomb', 'item_laser', 'item_laser_v', 'item_shuffle', 'item_rotate', 'item_score_drink', 'item_golden_shield', 'item_clear_all', 'item_revive_feather', 'item_time_bonus', 'item_junk_cleaner', 'item_combo_potion', 'item_mega_bomb'];
 function updateItemBarUI() {
@@ -3983,6 +4022,14 @@ function updateItemBarUI() {
   return;
  }
  bar.style.display = '';
+ if (!itemsUnlocked()) {
+  bar.className = (isVersus() ? 'item-bar versus-items ' : 'item-bar ') + 'items-locked';
+  bar.innerHTML = '<div class="item-lock-note">' + ico('lock', 20) +
+   '<span>アイテムは <b>Lv.' + featureLevel('items') + '</b> で解放（ソロで遊んでレベルを上げよう）</span></div>';
+  var tbLock = $('#targetBanner');
+  if (tbLock) tbLock.innerHTML = '';
+  return;
+ }
  var items = arr(D.ITEMS).slice().sort(function (a, b) {
   var ia = ITEM_ORDER.indexOf(a.id), ib = ITEM_ORDER.indexOf(b.id);
   return (ia < 0 ? 99 : ia) - (ib < 0 ? 99 : ib);
@@ -4030,6 +4077,7 @@ function recoverStuckPause() {
  if (mr && mr.innerHTML) return false;
  try { if (document.hidden) return false; } catch (e) { /* noop */ }
  G.paused = false;
+ if (bgmPauseHold) releaseBgmHold();
  return true;
 }
 /* 前のジェスチャーの取りこぼし（pointerup/pointercancelが届かなかった等）かどうか。
@@ -5099,7 +5147,7 @@ function handleJam() {
   return;
  }
  var feather = findItemByKeyword(/feather|revive|羽|復活/);
- if (feather && Number(P.items[feather.id] || 0) >0 && !G.usedRevive && itemsAllowed()) {
+ if (feather && Number(P.items[feather.id] || 0) >0 && !G.usedRevive && itemsAllowed() && itemsUnlocked()) {
   G.paused = true;
   reviveCountdown(feather);
   return;
@@ -5114,6 +5162,7 @@ var reviveTimer = null;
 function reviveCountdown(feather) {
  if (reviveTimer) { clearInterval(reviveTimer); reviveTimer = null; }
  if (!G || G.over || screen !== 'play') return;
+ if (!itemsUnlocked()) { G.paused = false; return; }
  G._feather = feather;
  G.paused = true;
  var total = 3000;
@@ -5208,6 +5257,7 @@ function findItemByKeyword(re) {
 function useRevive() {
  var feather = G._feather;
  if (!feather) return;
+ if (!itemsUnlocked()) { G.paused = false; return; }
  P.items[feather.id] = Math.max(0, Number(P.items[feather.id] || 0) - 1);
  G.usedRevive = true;
  G.paused = false;
@@ -5256,6 +5306,7 @@ function consumeItem(item) {
 }
 function useItem(id) {
  if (!G || G.over || G.paused) return;
+ if (!itemsUnlocked()) { audioCall('error'); toast('アイテムはLv.' + featureLevel('items') + 'で解放されるよ'); return; }
  var item = null;
  arr(D.ITEMS).forEach(function (x) { if (String(x.id) === String(id)) item = x; });
  if (!item || Number(P.items[item.id] || 0) <= 0) { audioCall('error'); return; }
@@ -5363,6 +5414,7 @@ function useItem(id) {
 function applyCellItem(x, y) {
  var item = G.targeting;
  if (!item) return;
+ if (!itemsUnlocked() || !itemsAllowed()) { G.targeting = null; updateItemBarUI(); return; }
  var kind = itemKind(item);
  var side = activeSide();
  if (kind === 'hammer') {
@@ -5401,6 +5453,7 @@ function applyRotateItem(idx) {
  var side = activeSide();
  var piece = side.tray[idx];
  if (!piece || !item) return;
+ if (!itemsUnlocked() || !itemsAllowed()) { G.targeting = null; updateItemBarUI(); return; }
  var rotated = piece.cells.map(function (c) { return [piece.h - 1 - c[1], c[0]]; });
  piece.cells = normalizeCells(rotated);
  piece.w = Math.max.apply(null, piece.cells.map(function (c) { return c[0]; })) + 1;
@@ -5841,41 +5894,76 @@ function playStage(id) {
 }
 
 /* ================= ポーズ ================= */
+/* ポーズ画面からの確認ダイアログ（「はい」を押したときだけ実行） */
+function pauseConfirmModal(title, bodyHTML, okLabel, okClass, onOk) {
+ pauseConfirmModal._cb = onOk || null;
+ openModal('<h2>'+ esc(title) +'</h2>'+
+  '<div class="center pause-confirm-body" style="line-height:1.75;font-weight:800">'+ bodyHTML +'</div>'+
+  '<div class="actions"><button class="btn ghost" data-act="pause-confirm-cancel">やめる</button>'+
+  '<button class="btn '+ (okClass || '') +'" data-act="pause-confirm-ok">'+ esc(okLabel || 'はい') +'</button></div>',
+  { sticky: true });
+}
+function doPauseRestart() {
+ var mode = G ? G.mode : '';
+ var stageId = (G && G.stage) ? G.stage.id : null;
+ var wasDaily = !!(G && G.daily);
+ closeModal(true);
+ if (G) G.paused = false;
+ if (mode === 'solo') { P.soloSave = null; save(); startGame('solo'); }
+ else if (mode === 'time') startGame('time');
+ else if (mode === 'chaos') startGame('chaos');
+ else if (mode === 'oneblock') oneBlockRoulette(function (shape) { startGame('oneblock', { oneShape: shape }); });
+ else if (mode === 'stage') {
+  if (wasDaily) startDaily();
+  else if (stageId != null) { clearStageResume(stageId); playStage(stageId); }
+ }
+}
+function doPauseQuitHome() {
+ var quitMode = G ? G.mode : '';
+ var quitStageId = (G && G.stage) ? G.stage.id : null;
+ closeModal(true);
+ if (G && !G.over) { G.over = true; G.finished = true; stopDrag(); recordScoreHistory(G.mode, G.me.score || 0); clearChaosCss(); }
+ if (quitMode === 'solo' && P.soloSave) { P.soloSave = null; save(); }
+ if (quitMode === 'stage' && quitStageId != null) clearStageResume(quitStageId);
+ if (G) G.paused = false;
+ show('home');
+ toast('今回のプレイを終了してホームに戻ったよ');
+}
 function openPause() {
  if (!G || G.over) return;
  G.paused = true;
  stopDrag();
+ holdBgmForPause();
  var versus = isVersus();
  var html = '<h2>ポーズ</h2>'+
-  '<div class="setting-row"><div><div class="lbl">音量</div></div><input type="range" min="0" max="100" value="'+ Math.round(P.settings.volume * 100) + '" data-setting="volume"></div>'+
+  '<div class="setting-row"><div><div class="lbl">音量</div></div><input type="range" min="0" max="100" value="'+ Math.round(P.settings.volume * 100) +'" data-setting="volume"></div>'+
   '<div class="setting-row"><div><div class="lbl">BGM</div></div>'+ switchHTML('toggle-setting', 'bgm', P.settings.bgm, 'BGM') +'</div>'+
   '<div class="setting-row"><div><div class="lbl">振動</div></div>'+ switchHTML('toggle-setting', 'vibration', P.settings.vibration, '振動') +'</div>'+
-  '<div class="actions" style="flex-direction:column;align-items:stretch">'+
-  '<button class="btn big" data-act="pause-resume">'+ ico('play', 22) + 'つづける</button>';
- /* 「中断して保存」と「今回は終わりにしてホームへ」は別のボタンにする */
- var quitHome = '<button class="btn red quit-home-btn" data-act="quit-mode">' + ico('home', 20) + 'ホームに戻る（今回のプレイを終了）</button>';
+  '<div class="pause-actions">'+
+  '<button class="btn big pause-main" data-act="pause-resume">'+ ico('play', 22) + 'つづける</button>';
+ /* 大きなボタン: 「つづける」と「中断して保存」（保存できるモードのみ） */
  if (G.mode === 'solo') {
-  html += '<button class="btn green" data-act="solo-save-home">' + ico('pause', 20) + '中断して保存（あとで続きから）</button>' +
-   '<button class="btn blue" data-act="solo-restart">最初からやりなおす</button>' +
-   quitHome;
- } else if (G.mode === 'time') {
-  html += '<button class="btn blue" data-act="play-time">最初からやりなおす</button>' + quitHome;
+  html += '<button class="btn big green pause-main pause-save" data-act="solo-save-home">' + ico('pause', 20) + '中断して保存（あとで続きから）</button>';
  } else if (G.mode === 'stage') {
-  html += '<button class="btn green" data-act="stage-save-home">' + ico('pause', 20) + '中断して保存（あとで続きから）</button>' +
-   '<button class="btn ghost" data-act="stage-save-list">中断して保存（ステージ一覧へ）</button>' +
-   '<button class="btn blue" data-act="stage-retry">最初からやりなおす</button>' +
-   quitHome;
- } else if (G.mode === 'chaos' || G.mode === 'oneblock') {
-  html += '<button class="btn blue" data-act="' + (G.mode === 'chaos' ? 'play-chaos' : 'play-oneblock') + '">最初からやりなおす</button>' + quitHome;
+  html += '<button class="btn big green pause-main pause-save" data-act="stage-save-home">' + ico('pause', 20) + '中断して保存（あとで続きから）</button>' +
+   '<button class="btn pause-save-alt" data-act="stage-save-list">中断して保存（ステージ一覧へ）</button>';
+ }
+ /* 小さめのボタン: 「最初からやりなおす」と「ホームに戻る」を1行に2つ横並び */
+ if (G.mode === 'solo' || G.mode === 'time' || G.mode === 'stage' || G.mode === 'chaos' || G.mode === 'oneblock') {
+  html += '<div class="pause-sub-actions">' +
+   '<button class="btn small blue pause-sub" data-act="pause-restart-ask">最初からやりなおす</button>' +
+   '<button class="btn small red pause-sub" data-act="pause-quit-ask">' + ico('home', 16) + 'ホームに戻る</button>' +
+   '</div>';
  } else if (versus) {
-  html += '<button class="btn red" data-act="surrender">降参する</button>';
+  html += '<button class="btn red pause-surrender" data-act="surrender">降参する</button>';
  }
  html += '</div>';
- openModal(html, { sticky: true, onClose: function () { if (G) G.paused = false; } });
+ openModal(html, { sticky: true, onClose: function () { if (G) G.paused = false; releaseBgmHold(); } });
 }
 function closePause() {
  closeModal(true);
  if (G) G.paused = false;
+ releaseBgmHold();
 }
 
 /* ================= CPU対戦 ================= */
@@ -8962,7 +9050,7 @@ function renderHelp() {
  }).map(function (it) {
   return itemIcon(it) + '<b>'+ esc(itemDisplayName(it)) + '</b>'+ (it.desc ? '：'+ esc(it.desc) : '');
  }).join('<br>') + '</p>');
- html += helpSection('レベル解放', '<p>Lv.1はソロ・記録・設定。Lv.2でCPU対戦、Lv.3でガチャ・コレクション・ミッション、Lv.4でステージ・カオス・ワンブロック・タイムアタック・デイリー・トーナメント・遊び方が解放、Lv.5でオンライン対戦・ローカル対戦も解放されるよ。ソロで遊ぶと経験値がたまるよ。</p>');
+ html += helpSection('レベル解放', '<p>Lv.1はソロ・記録・設定。Lv.2でCPU対戦、Lv.3でガチャ・コレクション・ミッション・アイテム、Lv.4でステージ・カオス・ワンブロック・タイムアタック・デイリー・トーナメント・遊び方が解放、Lv.5でオンライン対戦・ローカル対戦も解放されるよ。ソロで遊ぶと経験値がたまるよ。</p>');
  html += helpSection('メニュー', '<p>画面いちばん上の横並びメニューから、ホーム・対戦・ステージ・ガチャ・ミッション・コレクション・記録・設定へ1クリックで行けるよ。ロック中の項目はLv.が表示されるよ。遊び方は設定画面から見られるよ。赤いバッジは受け取れる報酬や無料ガチャの合図だよ。</p>');
  return html;
 }
@@ -8975,7 +9063,7 @@ function openCurrencyGuide() {
 var TOUR_STEPS = [
  { sel: '[data-tour="nav"]', title: '上のメニューはここ！', text: '画面いちばん上の横並びメニューから、ホーム・対戦・ガチャ・コレクション・ミッションなど全部の画面に1クリックで行けるよ。赤いバッジは受け取れるものがある合図！ロック中の項目はLv.が表示されるよ。', color: 'blue' },
  { sel: '[data-tour="player"]', requireName: true, title: 'プレイヤー名を決めよう', text: 'あなたの名前だよ。対戦やランキングにもこの名前で出るから、好きな名前を入力して「この名前で決定」を押してね。名前を決めるまで先には進めないよ。', color: 'green' },
- { sel: '[data-tour="player"]', title: 'プレイヤーカード', text: 'あなたの名前・称号・レベルがここ。遊ぶと経験値がたまってレベルアップするよ。レベルが上がると新しいモードが解放されるよ（Lv.2でCPU対戦、Lv.3でガチャ・コレクション・ミッション、Lv.4でステージなど、Lv.5でオンライン・ローカル対戦）。', color: 'purple' },
+ { sel: '[data-tour="player"]', title: 'プレイヤーカード', text: 'あなたの名前・称号・レベルがここ。遊ぶと経験値がたまってレベルアップするよ。レベルが上がると新しいモードが解放されるよ（Lv.2でCPU対戦、Lv.3でガチャ・コレクション・ミッション・アイテム、Lv.4でステージなど、Lv.5でオンライン・ローカル対戦）。', color: 'purple' },
  { sel: '[data-tour="currency"]', title: 'コインとジェム', text: 'ここをタップすると集め方ガイドが見られるよ。ガチャやコレクションで使う大事な通貨！', color: 'orange' },
  { sel: '[data-tour="missions"]', title: 'ミッション', text: '今日のデイリーミッションが7つ出るよ。クリアしたら報酬を受け取ってね。', color: 'pink' },
  { sel: '[data-tour="play"]', title: '遊ぶのはここ！', text: 'ソロ、タイムアタック、ステージ、CPU対戦、オンライン対戦。好きなのを押すだけ！はじめはソロだけだけど、遊ぶほど解放されていくよ。', color: 'green' },
@@ -9217,9 +9305,26 @@ document.addEventListener('click', function (ev) {
   case 'daily-retry': closeModal(true); startDaily(); break;
   case 'pause': openPause(); break;
   case 'pause-resume': closePause(); break;
+  case 'pause-restart-ask':
+   pauseConfirmModal('最初からやり直しますか？', 'いまのプレイは消えて、最初からやり直しになるよ。', 'はい', 'blue', function () { doPauseRestart(); });
+   break;
+  case 'pause-quit-ask':
+   pauseConfirmModal('ホームに戻りますか？', '保存せずにホームに戻るよ。今回のプレイの記録は残らないよ。', 'はい', 'red', function () { doPauseQuitHome(); });
+   break;
+  case 'pause-confirm-cancel':
+   closeModal(true);
+   if (G && !G.over) openPause();
+   break;
+  case 'pause-confirm-ok': {
+   var pauseCb = pauseConfirmModal._cb; pauseConfirmModal._cb = null;
+   closeModal(true);
+   if (pauseCb) pauseCb();
+   break;
+  }
   case 'surrender': {
    closeModal(true);
    if (G) G.paused = false;
+   releaseBgmHold();
    confirmModal('降参する？', '降参すると負けになるよ。本当にいい？', '降参する', function () {
     if (!G) return;
     if (G.mode === 'online') onlineSurrender(false);
@@ -9462,7 +9567,7 @@ document.addEventListener('click', function (ev) {
    P.settings[arg] = !P.settings[arg];
    if (arg === 'bgm') {
     audioCall('setBgmEnabled', !!P.settings.bgm);
-    if (P.settings.bgm && currentBgmScene) audioCall('playBgm', currentBgmScene);
+    if (P.settings.bgm && currentBgmScene && !bgmPauseHold) audioCall('playBgm', currentBgmScene);
    }
    if (arg === 'panicShow') setPanicButton();
    if (arg === 'screenShake' || arg === 'comboCutin' || arg === 'ghostOpacity' || arg === 'flashLevel') applyVisualSettings();
@@ -9663,19 +9768,19 @@ try {
 
 /* ---------------- レベルによる段階的機能解放 ---------------- */
 var FEATURE_LEVELS = {
- solo: 1, stats: 1, settings: 1, cpu: 2, gacha: 3, shop: 3, missions: 3,
+ solo: 1, stats: 1, settings: 1, cpu: 2, gacha: 3, shop: 3, missions: 3, items: 3,
  stages: 4, stage: 4, chaos: 4, time: 4, oneblock: 4, daily: 4, tournament: 4, help: 4,
  local: 5, online: 5
 };
 var FEATURE_NAMES = {
- solo: 'ソロ', cpu: 'CPU対戦', gacha: 'ガチャ', shop: 'コレクション', missions: 'ミッション',
+ solo: 'ソロ', cpu: 'CPU対戦', gacha: 'ガチャ', shop: 'コレクション', missions: 'ミッション', items: 'アイテム',
  stages: 'ステージ', stage: 'ステージ', chaos: 'カオス', time: 'タイムアタック', oneblock: 'ワンブロック',
  daily: 'デイリー', tournament: 'トーナメント', stats: '記録', settings: '設定', help: '遊び方',
  local: 'ローカル対戦', online: 'オンライン対戦'
 };
 var FEATURE_UNLOCKS_AT = {
  2: ['cpu'],
- 3: ['gacha', 'shop', 'missions'],
+ 3: ['gacha', 'shop', 'missions', 'items'],
  4: ['stages', 'chaos', 'time', 'oneblock', 'daily', 'tournament', 'help'],
  5: ['local', 'online']
 };
