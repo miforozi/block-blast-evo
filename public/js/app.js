@@ -1013,6 +1013,35 @@ function pickSeeded(pool, count, seedStr) {
  var rng = mulberry(hashStr(seedStr));
  return shuffle(pool.slice(), rng).slice(0, count);
 }
+/* セーブ済みのミッションIDのうち、プールに存在しないもの（目標値の変更など）を
+   今日・今週の抽選で補充する。既存の進捗カウンタ・受取済みはそのまま残す。 */
+function reconcileMissionIds(ids, pool, count, seedStr) {
+ var byId = {};
+ pool.forEach(function (m) { byId[String(m.id)] = m; });
+ var out = [];
+ (Array.isArray(ids) ? ids : []).forEach(function (id) {
+  var s = String(id);
+  if (out.length < count && byId[s] && out.indexOf(s) < 0) out.push(s);
+ });
+ if (out.length < count) {
+  pickSeeded(pool, count, seedStr).forEach(function (m) {
+   var s = String(m.id);
+   if (out.length < count && out.indexOf(s) < 0) out.push(s);
+  });
+  pool.forEach(function (m) {
+   var s = String(m.id);
+   if (out.length < count && out.indexOf(s) < 0) out.push(s);
+  });
+ }
+ return out;
+}
+function sameMissionIds(a, b) {
+ a = Array.isArray(a) ? a.map(String) : [];
+ b = Array.isArray(b) ? b.map(String) : [];
+ if (a.length !== b.length) return false;
+ for (var i = 0; i < a.length; i++) { if (a[i] !== b[i]) return false; }
+ return true;
+}
 function ensureMissions() {
  var pools = missionPools();
  var today = todayStr(), wk = weekKey();
@@ -1023,17 +1052,11 @@ function ensureMissions() {
   P.missions.dailyCounters = {};
   P.missions.dailyClaimed = [];
   changed = true;
- } else if (Array.isArray(P.missions.dailyIds) && P.missions.dailyIds.length > 0 && P.missions.dailyIds.length < 7) {
-  /* デイリーが5件→7件になったので、今日の保存済みリストが短いときは不足分だけ足す（既存の進捗・受取済みはそのまま） */
-  var haveIds = P.missions.dailyIds.map(String);
-  pickSeeded(pools.daily, 7, 'daily-'+ today).forEach(function (m) {
-   if (haveIds.length < 7 && haveIds.indexOf(String(m.id)) < 0) haveIds.push(String(m.id));
-  });
-  pools.daily.forEach(function (m) {
-   if (haveIds.length < 7 && haveIds.indexOf(String(m.id)) < 0) haveIds.push(String(m.id));
-  });
-  P.missions.dailyIds = haveIds.slice(0, 7);
-  changed = true;
+ } else {
+  /* 今日の保存済みリストを検証し、不足・廃止されたIDだけ補充する
+     （既存の進捗・受取済みはそのまま。目標値変更でIDが変わった分もここで差し替わる） */
+  var dIds = reconcileMissionIds(P.missions.dailyIds, pools.daily, 7, 'daily-'+ today);
+  if (!sameMissionIds(dIds, P.missions.dailyIds)) { P.missions.dailyIds = dIds; changed = true; }
  }
  if (P.missions.week !== wk) {
   P.missions.week = wk;
@@ -1041,6 +1064,9 @@ function ensureMissions() {
   P.missions.weeklyCounters = {};
   P.missions.weeklyClaimed = [];
   changed = true;
+ } else {
+  var wIds = reconcileMissionIds(P.missions.weeklyIds, pools.weekly, 15, 'weekly-'+ wk);
+  if (!sameMissionIds(wIds, P.missions.weeklyIds)) { P.missions.weeklyIds = wIds; changed = true; }
  }
  if (changed) save();
  return pools;
@@ -2187,7 +2213,7 @@ function renderHome() {
  html += '<div class="play-buttons mode-grid" data-tour="play">'+
   modeButton('solo', 'play-solo', 'play', 'ソロ', 'いつもの') +
   modeButton('chaos', 'play-chaos', 'sparkle', 'カオス', '30秒ごとに異変') +
-  modeButton('oneblock', 'play-oneblock', 'brick', 'ワンブロック', '目標 5,000') +
+  modeButton('oneblock', 'play-oneblock', 'brick', 'ワンブロック', '目標 ' + fmt(ONE_BLOCK_GOAL)) +
   modeButton('time', 'play-time', 'clock', 'タイムアタック', '120秒・消すと延長') +
   modeButton('stage', 'nav', 'map', 'ステージ', 'クリア' + Object.keys(P.stageProgress.cleared || {}).length, 'stages') +
   modeButton('cpu', 'nav', 'robot', 'CPU対戦', cpuChars().length + '人とバトル', 'cpuSelect') +
@@ -2551,7 +2577,14 @@ function pieceEl(piece, cell) {
 /* ================= ゲーム状態 ================= */
 var G = null; /* 現在の対局 */
 var RANDOM_TURNS_AFTER_CLEAR = 2; /* 全消し（と開始の空盤面）から完全ランダムにするトレイ数 */
-var ONE_BLOCK_GOAL = 5000; /* ワンブロックモードの目標スコア（到達したらその場でクリア） */
+/* スコアは気持ちよく大きく伸びるように（旧版の約4倍）。目標値・ミッション・報酬はこの倍率に合わせて調整済み */
+var SCORE_PLACE_CELL = 30;   /* 配置1マスあたり（旧10） */
+var SCORE_PLACE_BONUS = 40;  /* 配置ボーナス（旧15） */
+var SCORE_LINE_BASE = 150;   /* ライン1本あたり（旧45） */
+var SCORE_LINE_SQ = 70;      /* ライン数の2乗ボーナス（旧20） */
+var SCORE_COMBO_STEP = 0.4;  /* コンボ1あたりの倍率アップ（旧0.2） */
+var SCORE_ALL_CLEAR = 2500;  /* 全消しボーナス（旧800） */
+var ONE_BLOCK_GOAL = 20000; /* ワンブロックモードの目標スコア（旧5,000。スコア4倍に合わせて4倍） */
 function newSide(name, icon, mods) {
  return {
   name: name, icon: icon || 'cube_classic',
@@ -3274,7 +3307,7 @@ function chaosGameOver() {
  recordScoreHistory('chaos', G.me.score);
  track('chaosGames', 1);
  P.stats.chaosBest = Math.max(Number(P.stats.chaosBest || 0), G.me.score);
- var reward = finishRewards(Math.floor(G.me.score / 30) + 20, G.me.score >= 4000 ? 2 : 0, 20 + Math.floor(G.me.score / 120));
+ var reward = finishRewards(Math.floor(G.me.score / 120) + 20, G.me.score >= 16000 ? 2 : 0, 20 + Math.floor(G.me.score / 480));
  save();
  audioCall('dryFire');
  vibrate([100, 60, 140]);
@@ -3376,13 +3409,13 @@ function oneBlockGameOver(cleared) {
  var shapeName = G.oneShape ? shapeLabel(G.oneShape) : '';
  P.stats.oneBlockBest = Math.max(Number(P.stats.oneBlockBest || 0), G.me.score);
  var best = Number(P.stats.oneBlockBest || 0);
- var reward = finishRewards(Math.floor(G.me.score / 28) + 20, G.me.score >= 3500 ? 2 : 0, 18 + Math.floor(G.me.score / 130));
+ var reward = finishRewards(Math.floor(G.me.score / 112) + 20, G.me.score >= 14000 ? 2 : 0, 18 + Math.floor(G.me.score / 520));
  save();
  if (cleared) { audioCall('allClear'); confetti(100); vibrate([40, 50, 120]); }
  else { audioCall('dryFire'); vibrate([100, 60, 140]); }
  setBgmScene('home');
  var body = '<h2 class="rv-h">' + (cleared ? '目標達成！' : 'ワンブロック終了') + '</h2>' +
-  (cleared ? '<div class="rv-stamp">GOAL 5,000 CLEAR!</div>' : '') +
+  (cleared ? '<div class="rv-stamp">GOAL ' + fmt(ONE_BLOCK_GOAL) + ' CLEAR!</div>' : '') +
   '<div class="rv-row">今回のブロック：<b>' + esc(shapeName) + '</b></div>' +
   '<div class="result-score">' + fmt(G.me.score) + '</div>' +
   '<div class="rv-row">最大コンボ ' + G.bestComboRun + '・ライン ' + G.linesTotal + '</div>' +
@@ -3392,7 +3425,7 @@ function oneBlockGameOver(cleared) {
   '<button class="btn blue" data-act="nav" data-arg="home">ホーム</button></div>';
  showVerdict(cleared ? 'clear' : 'finish', {
   label: cleared ? 'GOAL!!' : 'GAME OVER',
-  sub: cleared ? '5,000スコア達成！' : 'ワンブロック終了',
+  sub: cleared ? fmt(ONE_BLOCK_GOAL) + 'スコア達成！' : 'ワンブロック終了',
   detail: 'スコア ' + fmt(G.me.score),
   onDone: function () { openModal(body, { sticky: true }); startResultAnims(); }
  });
@@ -3458,7 +3491,7 @@ function dailyChallengeFor(dateStrArg) {
   cond = 'ラインを' + goal.value + '本そろえよう';
  } else if (type === 'score') {
   moves = Math.round(24 + difficulty * 10);
-  goal = { type: 'score', value: Math.round((moves * (65 + difficulty * 20)) / 50) * 50 };
+  goal = { type: 'score', value: Math.round((moves * (65 + difficulty * 20)) * 4 / 50) * 50 };
   cond = goal.value.toLocaleString('ja-JP') + '点をとろう';
  } else {
   moves = Math.round(20 + difficulty * 8);
@@ -4696,13 +4729,13 @@ function doPlace(idx, gx, gy) {
  }
  /* スコア */
  var chaosOpsNow = (G.mode === 'chaos') ? chaosOps() : {};
- var comboMul = sim.lines >0 ? (1 + side.combo * 0.2) * (Number(chaosOpsNow.comboMul) || 1) : 1;
+ var comboMul = sim.lines >0 ? (1 + side.combo * SCORE_COMBO_STEP) * (Number(chaosOpsNow.comboMul) || 1) : 1;
  var eventMul = G.fair ? 1 : eventScoreMulFor(piece);
  var boost = (G.scoreBoostUntil && Date.now() < G.scoreBoostUntil) ? 2 : 1;
- /* スコア: 置くだけで貯まる（1マス10点＋配置ボーナス15点）。消去はライン数に応じて大きく加点 */
- var allClearBonus = 800 * (Number(chaosOpsNow.allClearMul) || 1);
- var placeBase = (piece.cells.length * 10 + 15) * (Number(chaosOpsNow.placeMul) || 1);
- var lineBase = sim.lines * 45 + sim.lines * sim.lines * 20;
+ /* スコア: 置くだけでガッと貯まる（1マス30点＋配置ボーナス40点）。消去はライン数に応じてさらに大きく加点 */
+ var allClearBonus = SCORE_ALL_CLEAR * (Number(chaosOpsNow.allClearMul) || 1);
+ var placeBase = (piece.cells.length * SCORE_PLACE_CELL + SCORE_PLACE_BONUS) * (Number(chaosOpsNow.placeMul) || 1);
+ var lineBase = sim.lines * SCORE_LINE_BASE + sim.lines * sim.lines * SCORE_LINE_SQ;
  var basePoints = placeBase + lineBase + (sim.allClear ? allClearBonus : 0);
  var chaosScoreMul = (G.mode === 'chaos' && chaosOpsNow.scoreMul != null) ? Number(chaosOpsNow.scoreMul) : 1;
  var points = Math.round(basePoints * comboMul * G.mods.scoreMul * eventMul * boost * chaosScoreMul);
@@ -4717,7 +4750,7 @@ function doPlace(idx, gx, gy) {
  if (sim.allClear) { audioCall('allClear'); vibrate([60, 50, 90, 50, 140]); }
  else if (sim.lines >0) { audioCall('clear', sim.lines, side.combo); vibrate(sim.lines >= 2 ? [45, 40, 80] : [35, 30, 55]); }
  else { audioCall('place', piece.cells.length); vibrate(18); }
- if (sim.allClear) toast('全消しボーナス +300！', 2200);
+ if (sim.allClear) toast('全消しボーナス +' + fmt(Math.round(allClearBonus * comboMul * G.mods.scoreMul * eventMul * boost * chaosScoreMul)) + '！', 2200);
  updateBoardUI(piece.cells.map(function (c) { return [gx + c[0], gy + c[1]]; }));
  placementEffects(piece, gx, gy, sim, points);
  /* ステージギミック：爆弾のカウントダウンとおじゃま降り */
@@ -4835,7 +4868,7 @@ function doPlace(idx, gx, gy) {
  if (isVersus() && checkVersusEnd()) return;
  if (G.mode === 'local') { advanceLocalTurn(); return; }
  if (G.mode === 'online' && !anyPlaceable(G.me.board, G.me.tray)) { onlineSendKo(); return; }
- /* ワンブロック: 5000点に届いたらその場で強制終了（目標達成クリア） */
+ /* ワンブロック: 目標スコア（ONE_BLOCK_GOAL）に届いたらその場で強制終了（目標達成クリア） */
  if (G.mode === 'oneblock' && side.score >= ONE_BLOCK_GOAL && !G.finished) {
   P.stats.oneBlockBest = Math.max(Number(P.stats.oneBlockBest || 0), side.score);
   oneBlockGameOver(true);
@@ -5362,8 +5395,8 @@ function useItem(id) {
   }
   case 'heal':
    consumeItem(item);
-   side.score += 300;
-   toast('スコア+300！');
+   side.score += 1200;
+   toast('スコア+1200！');
    updateHudUI(); updateSideUI(); updateVersusBgm();
    break;
   case 'guard':
@@ -5499,8 +5532,8 @@ function soloGameOver() {
  recordScoreHistory('solo', G.me.score);
  P.soloSave = null;
  var isBest = G.me.score >= P.bestScore && G.me.score >0;
- var reward = finishRewards(Math.floor(G.me.score / 25) + 30, G.me.score >= 3000 ? 3 : G.me.score >= 1500 ? 1 : 0,
-  20 + Math.floor(G.me.score / 100));
+ var reward = finishRewards(Math.floor(G.me.score / 100) + 30, G.me.score >= 12000 ? 3 : G.me.score >= 6000 ? 1 : 0,
+  20 + Math.floor(G.me.score / 400));
  track('losses', 0);
  save();
  audioCall('dryFire');
@@ -5558,8 +5591,8 @@ function finishTimeAttack() {
  recordScoreHistory('time', G.me.score);
  track('timeBest', G.me.score, true);
  updateBest();
- var reward = finishRewards(Math.floor(G.me.score / 20) + 50, G.me.score >= 4000 ? 5 : G.me.score >= 2000 ? 2 : 0,
-  30 + Math.floor(G.me.score / 80));
+ var reward = finishRewards(Math.floor(G.me.score / 80) + 50, G.me.score >= 16000 ? 5 : G.me.score >= 8000 ? 2 : 0,
+  30 + Math.floor(G.me.score / 320));
  save();
  audioCall('allClear');
  confetti(70);
@@ -5665,7 +5698,7 @@ function allStages() {
    list.push({
     id: i, world: world,
     goal: kind === 0 ? { type: 'lines', value: 8 + world * 3 }
-     : kind === 1 ? { type: 'score', value: 600 + i * 45 }
+     : kind === 1 ? { type: 'score', value: (600 + i * 45) * 4 }
      : { type: 'combo', value: 3 + Math.floor(world / 2) },
     reward: { coin: 100 + i * 4, gem: i % 10 === 0 ? 5 : 0 }
    });
@@ -6074,7 +6107,9 @@ function cpuMove() {
  if (sim.lines >0) {
   cpu.combo += sim.lines;
   cpu.grace = 3;
-  cpu.score += Math.round((choice.piece.cells.length + sim.lines * sim.lines * 10) * (1 + cpu.combo * 0.2));
+  var cpuBase = choice.piece.cells.length * SCORE_PLACE_CELL + SCORE_PLACE_BONUS +
+   sim.lines * SCORE_LINE_BASE + sim.lines * sim.lines * SCORE_LINE_SQ + (sim.allClear ? SCORE_ALL_CLEAR : 0);
+  cpu.score += Math.round(cpuBase * (1 + cpu.combo * SCORE_COMBO_STEP));
   var atk = attackFor(sim.lines, cpu.combo, sim.allClear, null);
   var junk = atk.junk;
   /* 個性ごとのおじゃまボーナス */
@@ -6097,7 +6132,7 @@ function cpuMove() {
   vibrate([40, 40, 70]);
   updateBoardUI(); updateTrayUI();
  } else {
-  cpu.score += choice.piece.cells.length;
+  cpu.score += choice.piece.cells.length * SCORE_PLACE_CELL + SCORE_PLACE_BONUS;
   if (cpu.combo >0) {
    cpu.grace--;
    if (cpu.grace < 0) { cpu.combo = 0; cpu.grace = 3; }
@@ -10341,7 +10376,7 @@ function useGadget() {
  }
  G.gadget.left--;
  G.lastInputAt = Date.now();
- if (cleared > 0) side.score += cleared * 60;
+ if (cleared > 0) side.score += cleared * 240;
  audioCall('allClear');
  vibrate([40, 30, 80]);
  confetti(50);

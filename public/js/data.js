@@ -777,7 +777,8 @@
     var moves, goalValue;
     if (goalType === 'score') {
       moves = Math.round(Math.min(64, 16 + sn * 0.16));
-      var perMove = 62 + sn * 0.28;
+      /* スコア4倍ブーストに合わせてステージの目標スコアも4倍にする（難易度は同じ） */
+      var perMove = (62 + sn * 0.28) * 4;
       goalValue = Math.round(moves * perMove * (isBoss ? 1.5 : 1) / 10) * 10;
     } else if (goalType === 'lines') {
       moves = Math.round(Math.min(56, 14 + sn * 0.14));
@@ -817,7 +818,7 @@
     lines:           { label: 'ライン消去', unit: 'ライン', daily: [5, 12], weekly: [50, 120], ach: [5, 20, 50, 100, 200, 400, 700, 1000, 1500, 2500, 4000, 7000, 10000] },
     combo_max:       { label: '最大コンボ', unit: 'コンボ', daily: [3, 5], weekly: [6, 8], ach: [2, 3, 4, 5, 6, 7, 8, 10, 12, 15, 18, 22, 30] },
     allclear:        { label: '全消し', unit: '回', daily: [1, 2], weekly: [5, 10], ach: [1, 3, 5, 10, 20, 35, 50, 80, 120, 200, 300, 500, 800] },
-    score_total:     { label: '累計スコア', unit: '点', daily: [3000, 8000], weekly: [30000, 80000], ach: [1000, 5000, 10000, 30000, 60000, 100000, 200000, 400000, 700000, 1000000, 2000000, 5000000, 10000000] },
+    score_total:     { label: '累計スコア', unit: '点', daily: [12000, 32000], weekly: [120000, 320000], ach: [4000, 20000, 40000, 120000, 240000, 400000, 800000, 1600000, 2800000, 4000000, 8000000, 20000000, 40000000] },
     solo_games:      { label: 'ソロプレイ', unit: '回', daily: [1, 3], weekly: [10, 20], ach: [1, 5, 10, 25, 50, 100, 150, 250, 400, 600, 900, 1400, 2000] },
     cpu_wins:        { label: 'CPU対戦勝利', unit: '勝', daily: [1, 3], weekly: [8, 15], ach: [1, 5, 10, 25, 50, 80, 120, 180, 260, 380, 550, 800, 1200] },
     online_wins:     { label: 'オンライン勝利', unit: '勝', daily: [1, 2], weekly: [5, 10], ach: [1, 3, 5, 10, 25, 50, 80, 120, 180, 260, 380, 550, 800] },
@@ -828,7 +829,7 @@
     items_used:      { label: 'アイテム使用', unit: '個', daily: [1, 3], weekly: [8, 15], ach: [1, 5, 10, 25, 50, 80, 120, 180, 260, 380, 550, 800, 1200] },
     login_days:      { label: 'ログイン', unit: '日', daily: [1, 1], weekly: [3, 5], ach: [1, 3, 7, 14, 30, 50, 80, 120, 180, 250, 365, 500, 730] },
     level:           { label: 'プレイヤーレベル', unit: 'レベル', daily: [5, 10], weekly: [10, 20], ach: [2, 5, 10, 15, 20, 30, 40, 50, 65, 80, 100, 130, 200] },
-    best_score:      { label: 'ベストスコア', unit: '点', daily: [2000, 5000], weekly: [8000, 15000], ach: [1000, 3000, 5000, 8000, 12000, 18000, 25000, 35000, 50000, 75000, 100000, 150000, 250000] },
+    best_score:      { label: 'ベストスコア', unit: '点', daily: [8000, 20000], weekly: [32000, 60000], ach: [4000, 12000, 20000, 32000, 48000, 72000, 100000, 140000, 200000, 300000, 400000, 600000, 1000000] },
     timeattack_games:{ label: 'タイムアタック', unit: '回', daily: [1, 3], weekly: [8, 15], ach: [1, 5, 10, 25, 50, 80, 120, 180, 260, 380, 550, 800, 1200] },
     junk_sent:       { label: 'おじゃま送信', unit: '個', daily: [5, 15], weekly: [50, 120], ach: [10, 50, 100, 250, 500, 900, 1500, 2400, 3600, 5500, 8000, 12000, 20000] },
     damage_dealt:    { label: '対戦ダメージ', unit: 'ダメージ', daily: [50, 150], weekly: [500, 1200], ach: [100, 500, 1000, 2500, 5000, 9000, 15000, 24000, 36000, 55000, 80000, 120000, 200000] }
@@ -859,10 +860,10 @@
     });
     // 追加の特別ミッションで候補を増やす
     var extra = kind === 'daily' ? [
-      ['placements', 120], ['lines', 20], ['allclear', 3], ['score_total', 15000],
+      ['placements', 120], ['lines', 20], ['allclear', 3], ['score_total', 60000],
       ['cpu_wins', 5], ['stage_clears', 8], ['coins_earned', 3000], ['damage_dealt', 300]
     ] : [
-      ['placements', 1500], ['lines', 200], ['allclear', 20], ['score_total', 150000],
+      ['placements', 1500], ['lines', 200], ['allclear', 20], ['score_total', 600000],
       ['cpu_wins', 30], ['online_wins', 20], ['stage_clears', 60], ['gacha_pulls', 50]
     ];
     extra.forEach(function (e) {
