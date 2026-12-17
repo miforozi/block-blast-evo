@@ -2291,7 +2291,7 @@ function checkDailyBonus(onDone) {
  P.bonusStreak = (P.dailyBonusDate === yesterday) ? (P.bonusStreak || 0) + 1 : 1;
  P.dailyBonusDate = today;
  var coin = 150 + Math.min(P.bonusStreak - 1, 6) * 25;
- var gem = 2 + (P.bonusStreak % 7 === 0 ? 5 : 0);
+ var gem = 3 + (P.bonusStreak % 3 === 0 ? 2 : 0) + (P.bonusStreak % 7 === 0 ? 5 : 0); /* v21: ジェムを貯まりやすく */
  P.coins += coin; P.gems += gem;
  track('coinsEarned', coin); track('gemsEarned', gem); track('dailyBonus', 1); track('loginDays', 1);
  save();
@@ -3732,7 +3732,7 @@ function dungeonEnterFloor(floor, silent) {
  if (d.phase === 'choice') d.choices = dungeonRollChoices(floor);
  updateDungeonHud();
  if (!silent) toast('地下' + floor + '階：' + DUNGEON_LABELS[d.type], 1800);
- audioCall('levelUpBand');
+ audioCall('uiConfirm');
  if (d.phase === 'treasure') setTimeout(openDungeonTreasure, 260);
  if (d.phase === 'choice') setTimeout(openDungeonChoice, 260);
 }
@@ -4081,7 +4081,9 @@ function layoutPlay() {
  if (!pw || !ph) return;
  var hudH = hud.offsetHeight || 0;
  var gap = 9;
- var availH = ph - hudH - gap;
+ /* v21: 盤面を少し上に寄せ、下端にも操作余白を残す（タブレット全画面対策） */
+ var bottomReserve = Math.round(clamp(ph * 0.05, 12, 34));
+ var availH = ph - hudH - gap - bottomReserve;
  if (availH <= 0) availH = ph * 0.72;
  /* 盤面は高さで決まる（正方形）。右レールは「余った幅」をできるだけ使って
     トレイとアイテムを大きく見せる。盤面の1.35倍を上限にして、
@@ -6868,7 +6870,8 @@ function resumeOnlineFromStorage() {
  var info = null;
  try { info = JSON.parse(raw); } catch (e2) { info = null; }
  if (!info || !info.roomId || String(info.playerId) !== String(playerId)) { clearOnlineSession(); return; }
- if (Date.now() - (Number(info.at) || 0) > 25 * 60 * 1000) { clearOnlineSession(); return; }
+ /* 相手が残っている限り復帰できる（サーバー側が部屋の有無を判定する） */
+ if (Date.now() - (Number(info.at) || 0) > 12 * 3600 * 1000) { clearOnlineSession(); return; }
  toast('対戦中だった部屋に戻っているよ…');
  api('/api/room/poll', { playerId: playerId, roomId: info.roomId }).then(function (res) {
   var st = res && res.state;
