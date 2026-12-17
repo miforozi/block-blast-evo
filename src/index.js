@@ -510,7 +510,7 @@ async function handleRankings(env, url) {
     .bind(limit)
     .all();
   const dailyRes = await env.DB.prepare(
-    "SELECT player_id, name, best_score, rating, level, daily_best FROM rankings WHERE daily_date = ? AND daily_best > 0 ORDER BY daily_best DESC, updated_at ASC, player_id ASC LIMIT ?"
+    "SELECT player_id, name, best_score, weekly_best, rating, level, daily_best FROM rankings WHERE daily_date = ? AND daily_best > 0 ORDER BY daily_best DESC, updated_at ASC, player_id ASC LIMIT ?"
   )
     .bind(today, limit)
     .all();
