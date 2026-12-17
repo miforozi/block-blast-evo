@@ -3817,9 +3817,10 @@ function dungeonFoeDefFor(floor, type) {
 }
 function dungeonBossGimmick(floor) {
  var tier = Math.floor(floor / 5) % 3;
- if (tier === 1) return { key: 'junkWave', label: 'おじゃま2倍波', every: 4 };
- if (tier === 2) return { key: 'rise2', label: '2列せり上がり', every: 5 };
- return { key: 'rise1', label: 'せり上がり', every: 4 };
+ /* v26: ボスギミックも1段階強化（発動間隔を短縮） */
+ if (tier === 1) return { key: 'junkWave', label: 'おじゃま2倍波', every: 3 };
+ if (tier === 2) return { key: 'rise2', label: '2列せり上がり', every: 4 };
+ return { key: 'rise1', label: 'せり上がり', every: 3 };
 }
 function dungeonPersonaOf(key) { return DUNGEON_PERSONAS[key] || DUNGEON_PERSONAS.junk; }
 function dungeonTypeLabel(d) {
@@ -3827,35 +3828,77 @@ function dungeonTypeLabel(d) {
  if (d.type === 'gimmick') return 'ギミック・' + dungeonGimmickDef(d.gimmickKey).label;
  return DUNGEON_LABELS[d.type] || 'バトル';
 }
-/* 敵の強さ（CPU対戦の「ふつう〜つよい〜鬼〜不可能」相当以上）
-   1階: ふつう上位（間隔 約1.5秒 / 最善手率 0.62）→ 20階: 鬼上位 → 30階: 不可能 */
+/* v26: 敵のトレイが「全部置ける並び」かどうかの判定（自滅防止） */
+function dungeonTraySolvable(board, pieces) {
+ var list = (pieces || []).filter(Boolean);
+ if (!list.length) return true;
+ if (list.length === 1) return piecePlaceable(board, list[0]);
+ for (var i = 0; i < list.length; i++) {
+  var piece = list[i];
+  var rest = list.slice(0, i).concat(list.slice(i + 1));
+  for (var y = 0; y <= 8 - piece.h; y++) {
+   for (var x = 0; x <= 8 - piece.w; x++) {
+    if (!canPlaceAt(board, piece, x, y)) continue;
+    var sim = simulatePlace(board, piece, x, y);
+    if (dungeonTraySolvable(sim.board, rest)) return true;
+   }
+  }
+ }
+ return false;
+}
+/* v26: 敵専用の配牌。計画外のランダム大ブロック（オフプラン）を混ぜず、
+   必ず3個とも置ける並びのトレイを配る（敵が理不尽に自滅しないように） */
+function dungeonFoeDealTray(foe) {
+ for (var attempt = 0; attempt < 8; attempt++) {
+  var out = null;
+  try {
+   if (typeof E.dealTray === 'function') {
+    out = arr(E.dealTray(foe.board.slice(), Math.random, { randomRate: 0, offPlanRate: 0 }))
+     .map(normalizePiece).filter(Boolean);
+   }
+  } catch (e) { out = null; }
+  if (out && out.length === 3 && dungeonTraySolvable(foe.board, out)) return out.slice(0, 3);
+ }
+ /* 最終手段: 1マスブロック3個（空きがある限り必ず置ける） */
+ var single = null;
+ arr(D.SHAPES).forEach(function (s) { if (!single && s.cells && s.cells.length === 1) single = s; });
+ var fallback = [];
+ for (var k = 0; k < 3; k++) fallback.push(normalizePiece({ shape: single || { id: 'single', cells: [[0, 0]] }, color: 1 + Math.floor(Math.random() * 9) }));
+ return fallback;
+}
+/* 敵の強さ（v26: 地下1階からガチ強。階が深いほどエグくなる）
+   1階: 間隔 約0.80秒 / 最善手率 0.88 / おじゃま倍率 約1.6〜
+   5階: 約0.64秒 / 0.93 / 約1.9   10階: 約0.46秒 / 0.95〜0.97 / 約2.2
+   15階: 約0.30秒 / 0.99前後    20階以降: 約0.24〜0.25秒 / 1.00 */
 function dungeonMakeFoe(floor, type) {
  var f = Math.max(1, Math.floor(Number(floor) || 1));
  var boss = type === 'boss';
  var base = dungeonFoeDefFor(f, type);
  var pi = dungeonPersonaOf(base.persona);
- var junkCut = base.persona === 'guard' ? (1 + (f >= 12 ? 1 : 0)) : 0;
+ var junkCut = base.persona === 'guard' ? (1 + (f >= 8 ? 1 : 0)) : 0;
  var side = newSide((boss ? 'ボス・' : '') + base.name, base.icon, { junkCut: junkCut });
- side.tray = dealTray(side.board, side);
  side.score = 0; side.combo = 0; side.grace = 3; side.cpuMoves = 0;
  side.persona = base.persona;
  side.personaName = pi.name;
  side.personaLabel = pi.name;
  side.quirk = base.quirk || pi.quirk;
- side.skill = clamp(0.62 + f * 0.0125 + (boss ? 0.05 : 0) + (base.persona === 'guard' ? 0.02 : 0), 0.62, 0.99);
- var iv = clamp(1500 - f * 42, 280, 1550);
- if (boss) iv *= 0.88;
- if (base.persona === 'speed') iv *= 0.8;
- if (base.persona === 'heavy') iv *= 1.08;
- side.interval = Math.round(clamp(iv, 280, 1700));
- side.junkMul = (1 + f * 0.03)
-  * (base.persona === 'junk' ? 1.45 : base.persona === 'combo' ? 1.12 : base.persona === 'guard' ? 0.95 : 1)
-  * (boss ? 1.25 : 1);
+ side.skill = clamp(0.88 + (f - 1) * 0.008 + (boss ? 0.02 : 0) + (base.persona === 'guard' ? 0.01 : 0), 0.88, 1.0);
+ var iv = clamp(800 - (f - 1) * 34, 240, 820);
+ if (boss) iv *= 0.94;
+ if (base.persona === 'speed') iv *= 0.85;
+ if (base.persona === 'heavy') iv *= 1.06;
+ if (base.persona === 'guard') iv *= 1.02;
+ side.interval = Math.round(clamp(iv, 230, 850));
+ side.junkMul = Math.round((1.6 + (f - 1) * 0.07)
+  * (base.persona === 'junk' ? 1.35 : base.persona === 'combo' ? 1.12 : base.persona === 'heavy' ? 1.06 : base.persona === 'guard' ? 0.95 : base.persona === 'rise' ? 1.04 : 1)
+  * (boss ? 1.38 : 1) * 100) / 100;
  side.boss = boss;
  side.floor = f;
  side.gimmick = boss ? dungeonBossGimmick(f)
-  : (base.persona === 'rise' ? { key: 'rise1', label: 'せり上がり', every: Math.max(3, 6 - Math.floor(f / 12)) } : null);
+  : (base.persona === 'rise' ? { key: 'rise1', label: 'せり上がり', every: Math.max(2, 4 - Math.floor(f / 15)) } : null);
+ /* 敵は最初から計画配牌（賢い配り）を使い、1手目から手加減しない */
  side.randomTurnsLeft = 0;
+ side.tray = dungeonFoeDealTray(side);
  return side;
 }
 function dungeonInitItems(d) {
@@ -4021,8 +4064,8 @@ function startDungeonLoop() {
   var now = Date.now();
   acc += now - last;
   last = now;
-  var iv = Number(d.foe.interval || 1400);
-  if (d.rushUntil && now < d.rushUntil) iv = Math.round(iv * 0.6);
+  var iv = Number(d.foe.interval || 800);
+  if (d.rushUntil && now < d.rushUntil) iv = Math.round(iv * 0.55);
   if (acc >= iv) { acc = 0; dungeonFoeStep(); }
  }, 100);
  onCleanup(stopDungeonLoop);
@@ -4325,13 +4368,18 @@ function dungeonAfterPlace(piece, sim) {
   var junk = dungeonPlayerJunk(lines, G.me.combo, sim && sim.allClear);
   if (junk > 0) {
    dungeonSendToFoe(junk, lines + 'ライン');
+   /* v26: 敵のトレイが空のまま判定しない（必ず配り直してから詰み判定） */
+   if (d.foe.tray.every(function (p) { return !p; })) d.foe.tray = dungeonFoeDealTray(d.foe);
    if (!anyPlaceable(d.foe.board, d.foe.tray)) { dungeonFoeDown(); return; }
   } else {
    d.lastEvent = lines + 'ライン消去（おじゃまはガードで軽減）';
   }
  } else if (Number(d.sendOnPlace || 0) > 0) {
   var s2 = dungeonSendToFoe(Math.round(Number(d.sendOnPlace) * Number(d.junkMul || 1)), '毎手送信');
-  if (s2 && !anyPlaceable(d.foe.board, d.foe.tray)) { dungeonFoeDown(); return; }
+  if (s2) {
+   if (d.foe.tray.every(function (p) { return !p; })) d.foe.tray = dungeonFoeDealTray(d.foe);
+   if (!anyPlaceable(d.foe.board, d.foe.tray)) { dungeonFoeDown(); return; }
+  }
  }
  if (G.finished || d.phase !== 'battle') return;
  dungeonCheckGimmick();
@@ -4453,24 +4501,34 @@ function dungeonFoeCandidateValue(foe, piece, sim) {
  var filled = 0;
  for (var i = 0; i < 64; i++) if (sim.board[i]) filled++;
  var per = foe.persona;
- var value = sim.lines * 130 + (sim.allClear ? 420 : 0) - filled * 1.7 + piece.cells.length * 2;
- if (per === 'junk') value += sim.lines * 150;
- else if (per === 'combo') value += sim.lines * 140 + (sim.lines > 0 ? 55 : 0) + (Number(foe.combo) > 0 && sim.lines > 0 ? 95 : 0);
- else if (per === 'heavy') value += (piece.cells.length >= 4 ? 75 : 0) + (sim.lines >= 2 ? 110 : 0);
- else if (per === 'speed') value += piece.cells.length <= 3 ? 28 : 0;
- else if (per === 'rise') value += sim.lines * 105 - filled * 0.6;
- else if (per === 'guard') value += (filled < 40 ? 50 : 0) - (filled > 54 ? 130 : 0) + sim.lines * 45;
+ var value = sim.lines * 150 + (sim.allClear ? 480 : 0) - filled * 2.2 + piece.cells.length * 2;
+ if (per === 'junk') value += sim.lines * 160;
+ else if (per === 'combo') value += sim.lines * 150 + (sim.lines > 0 ? 60 : 0) + (Number(foe.combo) > 0 && sim.lines > 0 ? 100 : 0);
+ else if (per === 'heavy') value += (piece.cells.length >= 4 ? 80 : 0) + (sim.lines >= 2 ? 120 : 0);
+ else if (per === 'speed') value += piece.cells.length <= 3 ? 30 : 0;
+ else if (per === 'rise') value += sim.lines * 110 - filled * 0.6;
+ else if (per === 'guard') value += (filled < 40 ? 55 : 0) - (filled > 54 ? 150 : 0) + sim.lines * 50;
  return value;
 }
 function dungeonFoeCandidates(foe) {
  var cands = [];
- (foe.tray || []).forEach(function (piece, idx) {
+ var tray = foe.tray || [];
+ tray.forEach(function (piece, idx) {
   if (!piece) return;
+  /* この手を打ったあとに残るトレイ（自滅しないよう先読みする） */
+  var rest = tray.filter(function (q, qi) { return q && qi !== idx; });
   for (var y = 0; y <= 8 - piece.h; y++) {
    for (var x = 0; x <= 8 - piece.w; x++) {
     if (!canPlaceAt(foe.board, piece, x, y)) continue;
     var sim = simulatePlace(foe.board, piece, x, y);
-    cands.push({ idx: idx, x: x, y: y, piece: piece, sim: sim, value: dungeonFoeCandidateValue(foe, piece, sim) });
+    var value = dungeonFoeCandidateValue(foe, piece, sim);
+    /* 残りのトレイが置けなくなる手は強く避ける */
+    if (rest.length && !anyPlaceable(sim.board, rest)) value -= 5000;
+    /* 盤面をほぼ埋めてしまう手も避ける（次のトレイで詰まないように） */
+    var filledAfter = 0;
+    for (var q = 0; q < 64; q++) if (sim.board[q]) filledAfter++;
+    if (filledAfter >= 50) value -= (filledAfter - 49) * 60;
+    cands.push({ idx: idx, x: x, y: y, piece: piece, sim: sim, value: value });
    }
   }
  });
@@ -4481,13 +4539,15 @@ function dungeonFoeJunk(foe, lines, allClear, piece, filled) {
  var junk = Number(atk.junk) || 0;
  if (!junk) junk = 1;
  if (lines > junk) junk = lines;
- if (foe.persona === 'junk') junk += 1 + Math.floor(Number(foe.floor || 1) / 20);
+ /* v26: クセの発動頻度・威力も1段階強化 */
+ if (foe.persona === 'junk') junk += 2 + Math.floor(Number(foe.floor || 1) / 20);
  else if (foe.persona === 'combo') {
-  if (Number(foe.combo) >= 3) junk += 1 + Math.floor(Number(foe.combo) / 4);
+  if (Number(foe.combo) >= 2) junk += 1 + Math.floor(Number(foe.combo) / 3);
  } else if (foe.persona === 'heavy') {
-  if (piece && piece.cells.length >= 4) junk += 1;
+  if (piece && piece.cells.length >= 4) junk += 1 + (piece.cells.length >= 5 ? 1 : 0);
  } else if (foe.persona === 'guard') {
-  if (filled >= 44) junk += 1; /* ピンチほど反撃が強くなる */
+  if (filled >= 40) junk += 1; /* ピンチほど反撃が強くなる */
+  if (filled >= 50) junk += 1;
  }
  return Math.round(junk * Number(foe.junkMul || 1));
 }
@@ -4495,7 +4555,7 @@ function dungeonFoeStep() {
  var d = G && G.dungeon;
  if (!d || !d.foe || G.over || G.finished || G.paused || d.phase !== 'battle') return;
  var foe = d.foe;
- if (!Array.isArray(foe.tray) || !foe.tray.length || foe.tray.every(function (p) { return !p; })) foe.tray = dealTray(foe.board, foe);
+ if (!Array.isArray(foe.tray) || !foe.tray.length || foe.tray.every(function (p) { return !p; })) foe.tray = dungeonFoeDealTray(foe);
  var filledBefore = 0;
  for (var fi = 0; fi < 64; fi++) if (foe.board[fi]) filledBefore++;
  var cands = dungeonFoeCandidates(foe);
@@ -4503,7 +4563,16 @@ function dungeonFoeStep() {
  cands.sort(function (a, b) { return b.value - a.value; });
  /* 最善手率(skill)が高いほど上位の手だけから選ぶ（CPU対戦と同じ式） */
  var topN = Math.max(1, Math.round(cands.length * (1 - Number(foe.skill || 0.6)) * 0.5));
- var choice = cands[Math.floor(Math.random() * Math.min(topN, cands.length))];
+ /* v26: 残りのトレイが全部置ける手（自滅しない手）を優先する */
+ var safeCands = [];
+ for (var ci = 0; ci < cands.length && safeCands.length < topN; ci++) {
+  var cd = cands[ci];
+  var restPieces = (foe.tray || []).filter(function (p2, i2) { return p2 && i2 !== cd.idx; });
+  if (!restPieces.length || dungeonTraySolvable(cd.sim.board, restPieces)) safeCands.push(cd);
+ }
+ var choice = safeCands.length
+  ? safeCands[Math.floor(Math.random() * safeCands.length)]
+  : cands[Math.floor(Math.random() * Math.min(topN, cands.length))];
  foe.board = choice.sim.board;
  foe.tray[choice.idx] = null;
  foe.cpuMoves = (foe.cpuMoves || 0) + 1;
@@ -4512,7 +4581,7 @@ function dungeonFoeStep() {
   foe.combo += lines;
   foe.grace = 3;
   var junk = dungeonFoeJunk(foe, lines, choice.sim.allClear, choice.piece, filledBefore);
-  if (foe.persona === 'speed') d.rushUntil = Date.now() + 1600;
+  if (foe.persona === 'speed') d.rushUntil = Date.now() + 2000;
   junk = Math.max(0, junk - Number(d.guard || 0) - Number(G.mods.junkCut || 0));
   if (junk > 0 && d.reflect > 0) {
    var back = Math.min(junk, Math.max(1, Math.round(junk * d.reflect)));
@@ -4550,6 +4619,9 @@ function dungeonFoeStep() {
  }
  if (foe.gimmick && foe.cpuMoves % foe.gimmick.every === 0) dungeonBossGimmickFire(foe);
  if (G.finished || d.phase !== 'battle') return;
+ /* v26: トレイを3個とも置き切ったら、勝敗判定の前に必ず次のトレイを配る。
+    ここを忘れると「トレイが空 → anyPlaceable が false → 敵が勝手に自滅」になる */
+ if (foe.tray.every(function (p) { return !p; })) foe.tray = dungeonFoeDealTray(foe);
  updateDungeonHud();
  updateHudUI();
  if (!anyPlaceable(foe.board, foe.tray)) { dungeonFoeDown(); return; }
@@ -4568,7 +4640,7 @@ function dungeonBossGimmickFire(foe) {
   toast(foe.name + 'の' + g.label + '！盤面が2段上がった', 2100);
   d.lastEvent = foe.name + 'の' + g.label + '！';
  } else if (g.key === 'junkWave') {
-  var n = materializeJunk(G.me, 4 + Math.floor(d.floor / 10));
+  var n = materializeJunk(G.me, 5 + Math.floor(d.floor / 8));
   d.junkTaken += n;
   toast(foe.name + 'の' + g.label + '！おじゃま×' + n, 2100);
   d.lastEvent = foe.name + 'の' + g.label + '！';
@@ -4746,7 +4818,7 @@ function dungeonRestore(s) {
   var foe = newSide(m.name || 'てき', m.icon || 'ghost', { junkCut: Number(m.junkCut || 0) });
   foe.board = s.foe.side.board.slice(0, 64);
   foe.tray = dungeonRestoreTray(s.foe.side.tray);
-  if (!anyPlaceable(foe.board, foe.tray)) foe.tray = dealTray(foe.board, foe);
+  if (!anyPlaceable(foe.board, foe.tray)) foe.tray = dungeonFoeDealTray(foe);
   foe.score = Number(s.foe.side.score || 0);
   foe.combo = Number(s.foe.side.combo || 0);
   foe.grace = Number(s.foe.side.grace || 3);
