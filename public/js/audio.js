@@ -248,7 +248,13 @@
     'sfx_glass_break':  { pitch: 1.45, wave: 'square',   decay: 0.90, durMul: 0.92, bright: 1.55, gain: 1.10, noise: 'highpass', nFreq: 4.00, q: 2.8, chord: [11],          arp: [0, 11, 17] },
     'sfx_thunder':      { pitch: 0.50, wave: 'sawtooth', decay: 1.80, durMul: 1.90, bright: 0.65, gain: 1.35, noise: 'lowpass',  nFreq: 0.55, q: 0.4, chord: [-12, 7],      arp: [0, -12, 7] },
     'sfx_coin_rain':    { pitch: 1.38, wave: 'square',   decay: 0.70, durMul: 0.75, bright: 1.45, gain: 1.00, noise: 'bandpass', nFreq: 3.60, q: 5.0, chord: [12, 16],       arp: [0, 12, 16, 19, 24] },
-    'sfx_orchestra_hit':{ pitch: 0.88, wave: 'triangle', decay: 2.30, durMul: 2.45, bright: 0.90, gain: 1.25, noise: 'bandpass', nFreq: 0.80, q: 0.9, chord: [0, 4, 7],      arp: [0, 4, 7, 12] }
+    'sfx_orchestra_hit':{ pitch: 0.88, wave: 'triangle', decay: 2.30, durMul: 2.45, bright: 0.90, gain: 1.25, noise: 'bandpass', nFreq: 0.80, q: 0.9, chord: [0, 4, 7],      arp: [0, 4, 7, 12] },
+    /* スキン連動の効果音（v21）: ぷに・和紙・ホロ・ネオン・闇 */
+    'sfx_soft':         { pitch: 1.30, wave: 'sine',     decay: 0.75, durMul: 0.85, bright: 0.55, gain: 0.95, noise: 'lowpass',  nFreq: 1.30, q: 1.5, chord: [5],           arp: [0, 5] },
+    'sfx_washi':        { pitch: 0.92, wave: 'triangle', decay: 1.10, durMul: 1.15, bright: 0.60, gain: 1.05, noise: 'bandpass', nFreq: 0.95, q: 1.1, chord: [2],           arp: [0, 2, 7] },
+    'sfx_holo':         { pitch: 1.48, wave: 'triangle', decay: 1.40, durMul: 1.35, bright: 1.38, gain: 0.90, noise: 'highpass', nFreq: 2.10, q: 3.2, chord: [7, 14],       arp: [0, 7, 14, 21] },
+    'sfx_neon':         { pitch: 1.22, wave: 'square',   decay: 0.66, durMul: 0.68, bright: 1.42, gain: 1.02, noise: 'highpass', nFreq: 2.30, q: 7.5, chord: [0, 7],        arp: [0, 7, 12] },
+    'sfx_dark':         { pitch: 0.46, wave: 'sine',     decay: 2.05, durMul: 2.15, bright: 0.32, gain: 1.10, noise: 'lowpass',  nFreq: 0.30, q: 1.8, chord: [-12, 0, 6],  arp: [0, -12] }
   };
   var _sfxChCache = {};
   function sfxCharacter(id) {

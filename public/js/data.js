@@ -110,16 +110,16 @@
     skin('skin_robot', 'ロボット', 'SR', G(35), 'メカメカしい金属ブロック。', 'robot', 'item_discount', 0.10, 'ratio', 'アイテム価格-10%', ['#90a4ae', '#42a5f5']),
     skin('skin_ninja', 'にんじゃ', 'SR', G(40), '忍び寄る影のブロック。', 'ninja', 'junk_cut', 1, 'count', 'おじゃまブロック-1個', ['#37474f', '#ef5350']),
     skin('skin_wizard', 'まほうつかい', 'SR', G(45), '魔法の星がきらめくブロック。', 'wizard', 'clear_bonus', 0.10, 'ratio', 'ライン消去ボーナス+10%', ['#7e57c2', '#ffeb3b']),
-    skin('skin_dragon', 'ドラゴン', 'SR', G(55), '炎をまとう竜のうろこブロック。', 'dragon', 'damage_up', 0.12, 'ratio', '対戦ダメージ+12%', ['#ef5350', '#ff9800']),
+    skin('skin_dragon', 'ドラゴン', 'SR', G(55), '炎をまとう竜のうろこブロック。', 'dragon', 'damage_up', 0.07, 'ratio', '対戦ダメージ+7%', ['#ef5350', '#ff9800']),
     skin('skin_pirate', 'かいぞく', 'SR', G(50), '宝箱と金貨の海賊ブロック。', 'flag', 'coin_up', 0.10, 'ratio', '装備中コイン獲得+10%', ['#8d6e63', '#ffeb3b']),
     skin('skin_galaxy', 'ぎんが', 'SSR', G(85), '星雲が渦巻く銀河ブロック。', 'aurora', 'score_up', 0.12, 'ratio', '装備中スコア+12%', ['#311b92', '#ec407a']),
     skin('skin_angel', 'てんし', 'SSR', G(95), '羽と光の輪の天使ブロック。', 'angel', 'revive', 1, 'count', 'ゲームオーバー時に1回復活', ['#ffffff', '#ffeb3b']),
-    skin('skin_demon', 'あくま', 'SSR', G(105), '闇と炎の悪魔ブロック。', 'devil', 'damage_up', 0.18, 'ratio', '対戦ダメージ+18%', ['#4a148c', '#ef5350']),
+    skin('skin_demon', 'あくま', 'SSR', G(105), '闇と炎の悪魔ブロック。', 'devil', 'damage_up', 0.10, 'ratio', '対戦ダメージ+10%', ['#4a148c', '#ef5350']),
     skin('skin_rainbow', 'にじいろ', 'SSR', G(115), '7色に輝くレインボーブロック。', 'rainbow', 'clear_bonus', 0.20, 'ratio', 'ライン消去ボーナス+20%', ['#ef5350', '#42a5f5']),
     skin('skin_gold', 'きんぴか', 'SSR', G(135), 'まぶしい純金ブロック。', 'crown', 'coin_up', 0.20, 'ratio', '装備中コイン獲得+20%', ['#ffd54f', '#ff9800']),
     skin('skin_crystal', 'クリスタル', 'UR', G(230), '透き通る水晶ブロック。', 'gem', 'score_up', 0.20, 'ratio', '装備中スコア+20%', ['#80deea', '#e1f5fe']),
     skin('skin_phoenix', 'ふしちょう', 'UR', G(270), '炎からよみがえる不死鳥ブロック。', 'flame', 'revive', 1, 'count', 'ゲームオーバー時に1回復活（HPも回復）', ['#ff5722', '#ffeb3b']),
-    skin('skin_cosmos', 'うちゅうの王', 'UR', G(320), '宇宙を統べる王のブロック。', 'planet', 'damage_up', 0.30, 'ratio', '対戦ダメージ+30%', ['#1a237e', '#ffd54f']),
+    skin('skin_cosmos', 'うちゅうの王', 'UR', G(320), '宇宙を統べる王のブロック。', 'planet', 'damage_up', 0.16, 'ratio', '対戦ダメージ+16%', ['#1a237e', '#ffd54f']),
     skin('skin_gacha_star', 'ほしくず', 'UR', null, 'ガチャ限定。流れ星のかけら。', 'star', 'exp_up', 0.30, 'ratio', '装備中経験値+30%', ['#fff59d', '#42a5f5'], { gachaSources: ['gacha_standard', 'gacha_high_rarity'] }),
     skin('skin_gacha_aurora', 'オーロラ', 'UR', null, 'ガチャ限定。極地の光のカーテン。', 'comet', 'exp_up', 0.25, 'ratio', '装備中経験値+25%', ['#69f0ae', '#7e57c2'], { gachaSources: ['gacha_seasonal'] }),
     skin('skin_gacha_god', 'かみのブロック', 'UR', null, 'ガチャ限定。神々しく輝く伝説のブロック。', 'sparkle', 'score_up', 0.30, 'ratio', '装備中スコア+30%', ['#ffffff', '#ffd54f'], { gachaSources: ['gacha_high_rarity'] }),
@@ -127,10 +127,10 @@
     skin('skin_flower_garden', 'はなばたけ', 'R', C(1600), '花が咲きみだれる庭のブロック。', 'flower', null, 0, '', '', ['#ff8fb3', '#8ce99a']),
     skin('skin_candy_pop', 'キャンディポップ', 'R', C(1700), 'ぷちぷち弾けるキャンディ色。', 'candy', 'coin_up', 0.08, 'ratio', '装備中コイン獲得+8%', ['#ff80ab', '#80deea']),
     skin('skin_neon_city', 'ネオンシティ', 'SR', G(52), '夜の街を照らすネオンブロック。', 'city', 'exp_up', 0.15, 'ratio', '装備中経験値+15%', ['#00e5ff', '#ff2bd6']),
-    skin('skin_thunder', 'かみなり', 'SR', G(48), '電気が走る雷ブロック。', 'bolt', 'damage_up', 0.15, 'ratio', '対戦ダメージ+15%', ['#ffe066', '#5c6bc0']),
+    skin('skin_thunder', 'かみなり', 'SR', G(48), '電気が走る雷ブロック。', 'bolt', 'damage_up', 0.09, 'ratio', '対戦ダメージ+9%', ['#ffe066', '#5c6bc0']),
     skin('skin_starlight', 'スターライト', 'SSR', G(110), '星の光をまとった輝くブロック。', 'star', 'combo_grace', 1, 'count', 'コンボ猶予+1', ['#1a237e', '#ffe066']),
     skin('skin_sun_god', 'たいよう神', 'UR', G(260), '太陽の力を宿した神々しいブロック。', 'sun', 'score_up', 0.25, 'ratio', '装備中スコア+25%', ['#ffb300', '#ff6d00']),
-    skin('skin_void', 'ヴォイド', 'UR', G(300), '光さえも飲み込む深淵のブロック。', 'moon', 'damage_up', 0.35, 'ratio', '対戦ダメージ+35%', ['#0d0d1a', '#b388ff'])
+    skin('skin_void', 'ヴォイド', 'UR', G(300), '光さえも飲み込む深淵のブロック。', 'moon', 'damage_up', 0.19, 'ratio', '対戦ダメージ+19%', ['#0d0d1a', '#b388ff'])
   ];
 
   // ---------- スキン質感エフェクト定義（25スキン） ----------
@@ -174,6 +174,21 @@
     skin_void:         { fam: 'obsidian', a: '#b388ff', b: '#3b1e6e', glow: 'rgba(150,90,255,.62)' }
   };
   SKINS.forEach(function (s) { s.fx = SKIN_FX[s.id] || SKIN_FX.skin_classic; });
+  /* ---------- スキンと効果音のセット（装備すると SE も一緒に変わる） ----------
+     質感ファミリーごとに合う SE パックを決めておく。コレクションの効果音は
+     個別装備ではなくスキンに連動する（2026-12-17 v21）。 */
+  var SKIN_SE = {
+    classic: 'default', jelly: 'sfx_poyon', soft: 'sfx_soft', crystal: 'sfx_crystal',
+    aqua: 'sfx_awa', washi: 'sfx_washi', holo: 'sfx_holo', neon: 'sfx_neon',
+    obsidian: 'sfx_dark', cosmic: 'sfx_space', gold: 'sfx_gold_bell', radiant: 'sfx_bell',
+    arcane: 'sfx_magic', scale: 'sfx_wadaiko', ember: 'sfx_explosion', aurora: 'sfx_gacha_god'
+  };
+  function skinSeOf(id) {
+    var fx = SKIN_FX[id] || SKIN_FX.skin_classic;
+    return SKIN_SE[fx.fam] || 'default';
+  }
+  SKINS.forEach(function (s) { s.seId = skinSeOf(s.id); });
+
   function skinFxOf(id) { return SKIN_FX[id] || SKIN_FX.skin_classic; }
 
   // ---------- 背景 19種 ----------
@@ -778,7 +793,7 @@
     if (goalType === 'score') {
       moves = Math.round(Math.min(64, 16 + sn * 0.16));
       /* スコア4倍ブーストに合わせてステージの目標スコアも4倍にする（難易度は同じ） */
-      var perMove = (62 + sn * 0.28) * 4;
+      var perMove = (62 + sn * 0.28) * 2.4; /* v21のスコア調整に合わせて4倍→2.4倍 */
       goalValue = Math.round(moves * perMove * (isBoss ? 1.5 : 1) / 10) * 10;
     } else if (goalType === 'lines') {
       moves = Math.round(Math.min(56, 14 + sn * 0.14));
@@ -803,7 +818,7 @@
       junk: sn >= 24 ? Math.min(8, 1 + Math.floor((sn - 24) / 30)) : 0,
       reward: {
         coin: 90 + sn * 7 + (isBoss ? 1200 : 0),
-        gem: isBoss ? 8 + world : (sn % 10 === 0 ? 1 : 0)
+        gem: isBoss ? 10 + world : (sn % 5 === 0 ? 3 : 1)
       }
     });
   }
@@ -818,7 +833,7 @@
     lines:           { label: 'ライン消去', unit: 'ライン', daily: [5, 12], weekly: [50, 120], ach: [5, 20, 50, 100, 200, 400, 700, 1000, 1500, 2500, 4000, 7000, 10000] },
     combo_max:       { label: '最大コンボ', unit: 'コンボ', daily: [3, 5], weekly: [6, 8], ach: [2, 3, 4, 5, 6, 7, 8, 10, 12, 15, 18, 22, 30] },
     allclear:        { label: '全消し', unit: '回', daily: [1, 2], weekly: [5, 10], ach: [1, 3, 5, 10, 20, 35, 50, 80, 120, 200, 300, 500, 800] },
-    score_total:     { label: '累計スコア', unit: '点', daily: [12000, 32000], weekly: [120000, 320000], ach: [4000, 20000, 40000, 120000, 240000, 400000, 800000, 1600000, 2800000, 4000000, 8000000, 20000000, 40000000] },
+    score_total:     { label: '累計スコア', unit: '点', daily: [9000, 24000], weekly: [90000, 240000], ach: [3000, 15000, 30000, 90000, 180000, 300000, 600000, 1200000, 2100000, 3000000, 6000000, 15000000, 30000000] },
     solo_games:      { label: 'ソロプレイ', unit: '回', daily: [1, 3], weekly: [10, 20], ach: [1, 5, 10, 25, 50, 100, 150, 250, 400, 600, 900, 1400, 2000] },
     cpu_wins:        { label: 'CPU対戦勝利', unit: '勝', daily: [1, 3], weekly: [8, 15], ach: [1, 5, 10, 25, 50, 80, 120, 180, 260, 380, 550, 800, 1200] },
     online_wins:     { label: 'オンライン勝利', unit: '勝', daily: [1, 2], weekly: [5, 10], ach: [1, 3, 5, 10, 25, 50, 80, 120, 180, 260, 380, 550, 800] },
@@ -829,7 +844,7 @@
     items_used:      { label: 'アイテム使用', unit: '個', daily: [1, 3], weekly: [8, 15], ach: [1, 5, 10, 25, 50, 80, 120, 180, 260, 380, 550, 800, 1200] },
     login_days:      { label: 'ログイン', unit: '日', daily: [1, 1], weekly: [3, 5], ach: [1, 3, 7, 14, 30, 50, 80, 120, 180, 250, 365, 500, 730] },
     level:           { label: 'プレイヤーレベル', unit: 'レベル', daily: [5, 10], weekly: [10, 20], ach: [2, 5, 10, 15, 20, 30, 40, 50, 65, 80, 100, 130, 200] },
-    best_score:      { label: 'ベストスコア', unit: '点', daily: [8000, 20000], weekly: [32000, 60000], ach: [4000, 12000, 20000, 32000, 48000, 72000, 100000, 140000, 200000, 300000, 400000, 600000, 1000000] },
+    best_score:      { label: 'ベストスコア', unit: '点', daily: [6000, 15000], weekly: [24000, 45000], ach: [3000, 9000, 15000, 24000, 36000, 54000, 75000, 105000, 150000, 225000, 300000, 450000, 750000] },
     timeattack_games:{ label: 'タイムアタック', unit: '回', daily: [1, 3], weekly: [8, 15], ach: [1, 5, 10, 25, 50, 80, 120, 180, 260, 380, 550, 800, 1200] },
     junk_sent:       { label: 'おじゃま送信', unit: '個', daily: [5, 15], weekly: [50, 120], ach: [10, 50, 100, 250, 500, 900, 1500, 2400, 3600, 5500, 8000, 12000, 20000] },
     damage_dealt:    { label: '対戦ダメージ', unit: 'ダメージ', daily: [50, 150], weekly: [500, 1200], ach: [100, 500, 1000, 2500, 5000, 9000, 15000, 24000, 36000, 55000, 80000, 120000, 200000] }
@@ -853,17 +868,17 @@
           target: target,
           metric: metric,
           reward: kind === 'daily'
-            ? { coin: big ? 260 : 120, gem: big ? 1 : 0 }
-            : { coin: big ? 1100 : 550, gem: big ? 5 : 2 }
+            ? { coin: big ? 260 : 120, gem: big ? 3 : 1 }
+            : { coin: big ? 1100 : 550, gem: big ? 8 : 4 }
         });
       });
     });
     // 追加の特別ミッションで候補を増やす
     var extra = kind === 'daily' ? [
-      ['placements', 120], ['lines', 20], ['allclear', 3], ['score_total', 60000],
+      ['placements', 120], ['lines', 20], ['allclear', 3], ['score_total', 45000],
       ['cpu_wins', 5], ['stage_clears', 8], ['coins_earned', 3000], ['damage_dealt', 300]
     ] : [
-      ['placements', 1500], ['lines', 200], ['allclear', 20], ['score_total', 600000],
+      ['placements', 1500], ['lines', 200], ['allclear', 20], ['score_total', 450000],
       ['cpu_wins', 30], ['online_wins', 20], ['stage_clears', 60], ['gacha_pulls', 50]
     ];
     extra.forEach(function (e) {
@@ -874,7 +889,7 @@
         desc: missionDesc(metric, target),
         target: target,
         metric: metric,
-        reward: kind === 'daily' ? { coin: 420, gem: 1 } : { coin: 2200, gem: 8 }
+        reward: kind === 'daily' ? { coin: 420, gem: 2 } : { coin: 2200, gem: 10 }
       });
     });
     return pool;
@@ -903,7 +918,7 @@
         tier: ti + 1,
         reward: {
           coin: 60 * (ti + 1) * (ti + 1),
-          gem: ti < 4 ? 0 : (ti - 3) * 2
+          gem: ti < 2 ? 0 : 1 + (ti - 2) * 2
         }
       });
     });
@@ -1360,7 +1375,7 @@
     RARITIES: RARITIES, RARITY_ORDER: RARITY_ORDER, RARITY_LABELS: RARITY_LABELS,
     RARITY_COLORS: RARITY_COLORS, RARITY_WEIGHTS: RARITY_WEIGHTS, rarityWeights: RARITY_WEIGHTS,
     SKINS: SKINS, BACKGROUNDS: BACKGROUNDS, TITLES: TITLES, FONTS: FONTS,
-    SKIN_FX: SKIN_FX, skinFxOf: skinFxOf,
+    SKIN_FX: SKIN_FX, skinFxOf: skinFxOf, SKIN_SE: SKIN_SE, skinSeOf: skinSeOf,
     BGMS: BGMS, SFXS: SFXS, ICONS: ICONS, FRAMES: FRAMES, NAMEPLATES: NAMEPLATES,
     EFFECTS: EFFECTS, BOARDFRAMES: BOARDFRAMES, ITEMS: ITEMS,
     CATALOGS: CATALOGS, CATALOG_BY_KIND: CATALOG_BY_KIND,

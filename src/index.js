@@ -13,8 +13,10 @@ const SMALL_BODY_MAX_BYTES = 64 * 1024;
 const MAX_MUTATION_ATTEMPTS = 8;
 // オンライン対戦: 相手のポーリングが途切れたら切断降参
 const DISCONNECT_MS = 9000; // 8〜10秒の途絶で切断扱い
-// オンライン対戦: 30秒無操作で強制降参（サーバー側の補助チェック）
-const IDLE_MS = 30000;
+// オンライン対戦: 無操作・切断では降参にしない（v21）。
+// 相手が残っている限り待ち続け、両者が10分以上いなくなったときだけ部屋を畳む。
+const IDLE_MS = 30 * 60 * 1000;
+const BOTH_GONE_MS = 10 * 60 * 1000;
 
 // 紛らわしい文字（0/O/1/I/L）を除いた英数字
 const CODE_CHARS = "ABCDEFGHJKMNPQRSTUVWXYZ23456789";
@@ -416,13 +418,19 @@ const SHEET_TABLES = [
   "CREATE TABLE IF NOT EXISTS rank_rewards (player_id TEXT NOT NULL, date TEXT NOT NULL, category TEXT NOT NULL, " +
     "rank INTEGER NOT NULL DEFAULT 0, reward TEXT NOT NULL DEFAULT '', claimed_at INTEGER NOT NULL DEFAULT 0, " +
     "PRIMARY KEY (player_id, date, category))",
+  // v21: レビューは1日3回まで。日付ごとの送信回数を持つ
+  "CREATE TABLE IF NOT EXISTS review_logs (player_id TEXT NOT NULL, date TEXT NOT NULL, count INTEGER NOT NULL DEFAULT 0, " +
+    "PRIMARY KEY (player_id, date))",
 ];
 let sheetTablesReady = false;
 async function ensureSheetTables(env) {
   if (sheetTablesReady) return;
   for (const sql of SHEET_TABLES) await env.DB.prepare(sql).run();
+  // v21: 7日間ランキング用の列（既存DBには後から足す）
+  try { await env.DB.prepare("ALTER TABLE rankings ADD COLUMN weekly_best INTEGER NOT NULL DEFAULT 0").run(); } catch { /* 既にある */ }
   await env.DB.prepare("CREATE INDEX IF NOT EXISTS idx_rankings_best ON rankings(best_score DESC)").run();
   await env.DB.prepare("CREATE INDEX IF NOT EXISTS idx_rankings_daily ON rankings(daily_date, daily_best DESC)").run();
+  try { await env.DB.prepare("CREATE INDEX IF NOT EXISTS idx_rankings_weekly ON rankings(weekly_best DESC)").run(); } catch { /* noop */ }
   await env.DB.prepare("CREATE INDEX IF NOT EXISTS idx_redeem_logs_code ON redeem_logs(code, player_id)").run();
   // 最初の1件だけサンプルの引換コードを入れておく（GAS版のシートと同じ中身）
   const any = await env.DB.prepare("SELECT code FROM redeem_codes LIMIT 1").first();
@@ -450,14 +458,21 @@ function rankingFieldsFrom(dataText) {
   const stats = isPlainObject(d.stats) ? d.stats : {};
   const best = Math.max(Number(d.bestScore) || 0, Number(stats.maxScore) || 0, 0);
   const daily = jstDateStr();
+  const nowMs = Date.now();
   let dailyBest = 0;
+  let weeklyBest = 0;
   if (Array.isArray(stats.scoreHistory)) {
     for (const h of stats.scoreHistory) {
       if (!h) continue;
       const at = Number(h.at) || 0;
-      if (at && jstDateStr(at) === daily) dailyBest = Math.max(dailyBest, Number(h.score) || 0);
+      if (!at) continue;
+      const sc = Number(h.score) || 0;
+      if (jstDateStr(at) === daily) dailyBest = Math.max(dailyBest, sc);
+      /* 直近7日（168時間）のベスト */
+      if (nowMs - at <= 7 * 24 * 3600 * 1000) weeklyBest = Math.max(weeklyBest, sc);
     }
   }
+  if (!weeklyBest) weeklyBest = Math.max(dailyBest, 0);
   return {
     name: String(d.name || "プレイヤー").slice(0, 24),
     bestScore: Math.floor(best),
@@ -465,6 +480,7 @@ function rankingFieldsFrom(dataText) {
     level: clampInt(d.level, 1, 9999, 1),
     dailyDate: daily,
     dailyBest: Math.floor(dailyBest),
+    weeklyBest: Math.floor(weeklyBest),
   };
 }
 async function updateRankingRow(env, playerId, dataText, now) {
@@ -472,11 +488,12 @@ async function updateRankingRow(env, playerId, dataText, now) {
     await ensureSheetTables(env);
     const f = rankingFieldsFrom(dataText);
     await env.DB.prepare(
-      "INSERT INTO rankings (player_id, name, best_score, rating, level, daily_date, daily_best, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?) " +
+      "INSERT INTO rankings (player_id, name, best_score, rating, level, daily_date, daily_best, weekly_best, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) " +
         "ON CONFLICT(player_id) DO UPDATE SET name = excluded.name, best_score = excluded.best_score, rating = excluded.rating, " +
-        "level = excluded.level, daily_date = excluded.daily_date, daily_best = excluded.daily_best, updated_at = excluded.updated_at"
+        "level = excluded.level, daily_date = excluded.daily_date, daily_best = excluded.daily_best, " +
+        "weekly_best = CASE WHEN excluded.weekly_best > 0 THEN excluded.weekly_best ELSE COALESCE(rankings.weekly_best,0) END, updated_at = excluded.updated_at"
     )
-      .bind(playerId, f.name, f.bestScore, f.rating, f.level, f.dailyDate, f.dailyBest, now)
+      .bind(playerId, f.name, f.bestScore, f.rating, f.level, f.dailyDate, f.dailyBest, f.weeklyBest, now)
       .run();
   } catch {
     /* ランキング更新の失敗で本体の保存を止めない */
@@ -487,8 +504,8 @@ async function handleRankings(env, url) {
   await ensureSheetTables(env);
   const limit = clampInt(url.searchParams.get("limit"), 1, 50, 10);
   const today = jstDateStr();
-  const totalRes = await env.DB.prepare(
-    "SELECT player_id, name, best_score, rating, level FROM rankings WHERE best_score > 0 ORDER BY best_score DESC, updated_at ASC, player_id ASC LIMIT ?"
+  const weekRes = await env.DB.prepare(
+    "SELECT player_id, name, best_score, weekly_best, rating, level FROM rankings WHERE COALESCE(weekly_best,0) > 0 ORDER BY weekly_best DESC, updated_at ASC, player_id ASC LIMIT ?"
   )
     .bind(limit)
     .all();
@@ -500,15 +517,16 @@ async function handleRankings(env, url) {
   const toRow = (r, scoreKey) => ({
     playerId: r.player_id,
     name: r.name || "プレイヤー",
-    score: Number(scoreKey === "daily" ? r.daily_best : r.best_score) || 0,
+    score: Number(scoreKey === "daily" ? r.daily_best : (scoreKey === "weekly" ? r.weekly_best : r.best_score)) || 0,
     bestScore: Number(r.best_score) || 0,
+    weeklyBest: Number(r.weekly_best) || 0,
     rating: Number(r.rating) || 1000,
     level: Number(r.level) || 1,
   });
   return jsonResponse({
     ok: true,
     date: today,
-    total: (totalRes.results || []).map((r) => toRow(r, "total")),
+    weekly: (weekRes.results || []).map((r) => toRow(r, "weekly")),
     daily: (dailyRes.results || []).map((r) => toRow(r, "daily")),
   });
 }
@@ -529,7 +547,7 @@ async function computeRankRewardInfo(env, playerId) {
   await ensureSheetTables(env);
   const today = jstDateStr();
   const res = await env.DB.prepare(
-    "SELECT player_id, best_score, daily_date, daily_best, updated_at FROM rankings"
+    "SELECT player_id, best_score, weekly_best, daily_date, daily_best, updated_at FROM rankings"
   ).all();
   const rows = res.results || [];
   const cmp = (scoreKey) => (a, b) => {
@@ -540,11 +558,11 @@ async function computeRankRewardInfo(env, playerId) {
     const ap = String(a.player_id), bp = String(b.player_id);
     return ap < bp ? -1 : ap > bp ? 1 : 0;
   };
-  const totalList = rows.filter((r) => (Number(r.best_score) || 0) > 0).sort(cmp("best_score"));
+  const weekList = rows.filter((r) => (Number(r.weekly_best) || 0) > 0).sort(cmp("weekly_best"));
   const dailyList = rows
     .filter((r) => String(r.daily_date || "") === today && (Number(r.daily_best) || 0) > 0)
     .sort(cmp("daily_best"));
-  const totalIdx = totalList.findIndex((r) => r.player_id === playerId);
+  const weekIdx = weekList.findIndex((r) => r.player_id === playerId);
   const dailyIdx = dailyList.findIndex((r) => r.player_id === playerId);
   const claimRes = await env.DB.prepare(
     "SELECT category FROM rank_rewards WHERE player_id = ? AND date = ?"
@@ -565,14 +583,14 @@ async function computeRankRewardInfo(env, playerId) {
       claimable: !!reward && !claimed[category],
     };
   };
-  return { date: today, total: make("total", totalIdx), daily: make("daily", dailyIdx) };
+  return { date: today, weekly: make("weekly", weekIdx), daily: make("daily", dailyIdx) };
 }
 
 async function handleRankRewardStatus(env, url) {
   const playerId = url.searchParams.get("playerId");
   if (!validPlayerId(playerId)) return errorResponse(400, "playerIdが不正です");
   const info = await computeRankRewardInfo(env, playerId);
-  return jsonResponse({ ok: true, date: info.date, total: info.total, daily: info.daily });
+  return jsonResponse({ ok: true, date: info.date, weekly: info.weekly, daily: info.daily });
 }
 
 async function handleRankRewardClaim(env, request) {
@@ -582,7 +600,7 @@ async function handleRankRewardClaim(env, request) {
   const today = jstDateStr(now);
   const info = await computeRankRewardInfo(env, playerId);
   const granted = [];
-  for (const cat of ["total", "daily"]) {
+  for (const cat of ["weekly", "daily"]) {
     const it = info[cat];
     if (!it || !it.claimable) continue;
     // 主キー (player_id, date, category) の INSERT OR IGNORE で同時リクエストでも一度だけ付与
@@ -619,7 +637,7 @@ async function handleRankRewardClaim(env, request) {
     }
   }
   const after = await computeRankRewardInfo(env, playerId);
-  return jsonResponse({ ok: true, date: after.date, granted, total: after.total, daily: after.daily });
+  return jsonResponse({ ok: true, date: after.date, granted, weekly: after.weekly, daily: after.daily });
 }
 
 // 引換コードの報酬文字列を配列へ（JSON配列 / {"coin":100} / "coin:100;gem:5;skin:skin_gold;item:item_revive_feather:2"）
@@ -707,45 +725,87 @@ async function handleReview(env, request) {
   const body = await readJsonBody(request);
   const playerId = requirePlayerId(body);
   const name = typeof body.name === "string" ? body.name.trim().slice(0, 24) : "";
-  const hasStars = body.stars !== undefined && body.stars !== null && body.stars !== "";
-  const hasReason = typeof body.reason === "string";
-  let stars = 0;
-  if (hasStars) {
-    const starN = Number(body.stars);
-    if (!Number.isFinite(starN) || Math.floor(starN) !== starN || starN < 1 || starN > 5) return errorResponse(400, "星を1〜5から選んでね");
-    stars = starN;
+  const starN = Number(body.stars);
+  if (!Number.isFinite(starN) || Math.floor(starN) !== starN || starN < 1 || starN > 5) {
+    return errorResponse(400, "星を1〜5から選んでね");
   }
-  const reason = hasReason ? String(body.reason).trim().slice(0, 400) : "";
-  const row = await env.DB.prepare("SELECT player_id, stars, reason, coin_awarded, gem_awarded FROM reviews WHERE player_id = ?").bind(playerId).first();
-  const prevStars = row ? Number(row.stars) || 0 : 0;
-  const prevReason = row ? row.reason || "" : "";
-  const prevCoin = row ? Number(row.coin_awarded) || 0 : 0;
-  const prevGem = row ? Number(row.gem_awarded) || 0 : 0;
-  const nextStars = hasStars ? stars : prevStars;
-  const nextReason = hasReason ? reason : prevReason;
-  let coinAwarded = 0;
-  let gemAwarded = 0;
-  let nextCoin = prevCoin;
-  let nextGem = prevGem;
-  if (hasStars && nextStars >= 1 && !prevCoin) {
-    coinAwarded = 1000;
-    nextCoin = 1;
-  }
-  if (hasReason && reason.length >= 10 && !prevGem) {
-    gemAwarded = 50;
-    nextGem = 1;
-  }
+  const reason = typeof body.reason === "string" ? String(body.reason).trim().slice(0, 300) : "";
   const now = Date.now();
-  if (row) {
-    await env.DB.prepare("UPDATE reviews SET name = ?, stars = ?, reason = ?, coin_awarded = ?, gem_awarded = ?, updated_at = ? WHERE player_id = ?")
-      .bind(name || "", nextStars, nextReason, nextCoin, nextGem, now, playerId)
+  const today = jstDateStr(now);
+  const REVIEW_DAILY_LIMIT = 3;
+  const REVIEW_COIN = 500;
+  const row = await env.DB.prepare("SELECT count FROM review_logs WHERE player_id = ? AND date = ?")
+    .bind(playerId, today)
+    .first();
+  const count = row ? Number(row.count) || 0 : 0;
+  if (count >= REVIEW_DAILY_LIMIT) {
+    return jsonResponse({
+      ok: true,
+      coinAwarded: 0,
+      count,
+      remaining: 0,
+      message: "今日はもう3回送ったよ。また明日ね",
+    });
+  }
+  const nextCount = count + 1;
+  await env.DB.prepare(
+    "INSERT INTO review_logs (player_id, date, count) VALUES (?, ?, ?) " +
+      "ON CONFLICT(player_id, date) DO UPDATE SET count = excluded.count"
+  )
+    .bind(playerId, today, nextCount)
+    .run();
+  // レビュー本文は最新1件を残す（見返せるように）
+  const existing = await env.DB.prepare("SELECT player_id FROM reviews WHERE player_id = ?").bind(playerId).first();
+  if (existing) {
+    await env.DB.prepare("UPDATE reviews SET name = ?, stars = ?, reason = ?, coin_awarded = coin_awarded + ?, updated_at = ? WHERE player_id = ?")
+      .bind(name, starN, reason, REVIEW_COIN, now, playerId)
       .run();
   } else {
-    await env.DB.prepare("INSERT INTO reviews (player_id, name, stars, reason, coin_awarded, gem_awarded, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)")
-      .bind(playerId, name, nextStars, nextReason, nextCoin, nextGem, now)
+    await env.DB.prepare("INSERT INTO reviews (player_id, name, stars, reason, coin_awarded, gem_awarded, updated_at) VALUES (?, ?, ?, ?, ?, 0, ?)")
+      .bind(playerId, name, starN, reason, REVIEW_COIN, now)
       .run();
   }
-  return jsonResponse({ ok: true, stars: nextStars, coinAwarded, gemAwarded });
+  return jsonResponse({
+    ok: true,
+    coinAwarded: REVIEW_COIN,
+    stars: starN,
+    count: nextCount,
+    remaining: Math.max(0, REVIEW_DAILY_LIMIT - nextCount),
+  });
+}
+
+/* ------------------------------------------------------------- name check
+   名前の重複禁止（要件7）。profiles と rankings の両方を見て、
+   すでにほかの人が使っている名前は使えないようにする。 */
+async function handleNameCheck(env, url) {
+  await ensureSheetTables(env);
+  const raw = url.searchParams.get("name") || "";
+  const playerId = url.searchParams.get("playerId") || "";
+  const name = String(raw).trim();
+  if (!name) return jsonResponse({ ok: true, available: false, reason: "名前を入力してね" });
+  if (name.length > 12) return jsonResponse({ ok: true, available: false, reason: "12文字までだよ" });
+  if (name === "プレイヤー") return jsonResponse({ ok: true, available: false, reason: "「プレイヤー」以外の名前にしてね" });
+  const lower = name.toLowerCase();
+  let taken = false;
+  try {
+    const rows = await env.DB.prepare("SELECT player_id, name FROM rankings").all();
+    for (const r of rows.results || []) {
+      if (String(r.player_id) === String(playerId)) continue;
+      if (String(r.name || "").trim().toLowerCase() === lower) { taken = true; break; }
+    }
+  } catch { /* ランキングが無くても続ける */ }
+  if (!taken) {
+    try {
+      const res = await env.DB.prepare("SELECT player_id, data FROM profiles LIMIT 500").all();
+      for (const r of res.results || []) {
+        if (String(r.player_id) === String(playerId)) continue;
+        let nm = "";
+        try { nm = String((JSON.parse(r.data) || {}).name || ""); } catch { nm = ""; }
+        if (nm.trim().toLowerCase() === lower && nm.trim() !== "") { taken = true; break; }
+      }
+    } catch { /* profiles未作成でも続ける */ }
+  }
+  return jsonResponse({ ok: true, available: !taken, reason: taken ? "その名前はほかの人が使っているよ。別の名前にしてね" : "" });
 }
 
 // ------------------------------------------------------------------ rooms
@@ -904,17 +964,17 @@ function markClosed(state, role, reason, now) {
   return true;
 }
 
-// ポーリング/アクション時に見る「切断・放置」の自動終了。
-// 戻り値: 終了させたら true
+// ポーリング/アクション時に見る自動終了（v21）。
+// 方針: 自分が回線切れ・再読み込みをしても、相手が残っている限り試合は消さない。
+// 終了するのは「降参/退出が明示されたとき」と「両者が長くいなくなったとき」だけ。
 function checkForfeit(state, now, viewerRole) {
   const opponentRole = viewerRole === "host" ? "guest" : "host";
   const opponentForCheck = state.players ? state.players[opponentRole] : null;
+  const meForCheck = state.players ? state.players[viewerRole] : null;
   /* 試合が終わったあと（リザルト・再戦待ち）に相手が閉じた／切れた場合。
-     自分が再戦を押しているか、試合終了から15秒経っていれば部屋を閉じる印を付ける。
-     相手がまだ見ている（ポーリングが続いている）間は何もしない。 */
+     自分が再戦を押しているか、試合終了から15秒経っていれば部屋を閉じる印を付ける。 */
   if (state.status === "finished") {
     if (!state.closedBy && opponentForCheck) {
-      const meForCheck = state.players[viewerRole];
       const oppSeenFinished = Number(opponentForCheck.lastSeen || opponentForCheck.connectedAt || 0);
       const finishedAt = Number(state.finishedAt || 0) || now;
       const waitingRematch = !!(meForCheck && meForCheck.ready);
@@ -927,25 +987,17 @@ function checkForfeit(state, now, viewerRole) {
     return false;
   }
   if (state.status !== "playing") return false;
-  const me = state.players[viewerRole];
-  const opponent = state.players[opponentRole];
-  if (!me || !opponent) return false;
-  // 自分の無操作が30秒を超えていたら自分の降参（相手より先に判定する）
-  const myMove = Number(me.lastMoveAt || 0);
-  if (myMove && now - myMove >= IDLE_MS) {
-    finishByForfeit(state, opponentRole, viewerRole, "idle");
+  if (!meForCheck || !opponentForCheck) return false;
+  /* 両者が完全にいなくなった（10分以上どちらのポーリングも無い）ときだけ終了 */
+  const meSeen = Number(meForCheck.lastSeen || meForCheck.connectedAt || 0);
+  const oppSeen = Number(opponentForCheck.lastSeen || opponentForCheck.connectedAt || 0);
+  const bothGoneMs = BOTH_GONE_MS;
+  if (now - meSeen >= bothGoneMs && now - oppSeen >= bothGoneMs) {
+    finishByForfeit(state, null, viewerRole, "abandoned");
     return true;
   }
-  const oppSeen = Number(opponent.lastSeen || opponent.connectedAt || 0);
-  if (oppSeen && now - oppSeen >= DISCONNECT_MS) {
-    finishByForfeit(state, viewerRole, opponentRole, "disconnect");
-    return true;
-  }
-  const oppMove = Number(opponent.lastMoveAt || 0);
-  if (oppMove && now - oppMove >= IDLE_MS) {
-    finishByForfeit(state, viewerRole, opponentRole, "idle");
-    return true;
-  }
+  /* 切断・無操作では降参にしない（相手が残っている限り待つ）。
+     一時的な回線切れやリロードから何度でも復帰できる。 */
   return false;
 }
 
@@ -1361,6 +1413,10 @@ async function handleApi(request, env, url) {
   }
   if (path === "/api/rankings") {
     if (method === "GET") return handleRankings(env, url);
+    return errorResponse(405, "メソッドが許可されていません");
+  }
+  if (path === "/api/name-check") {
+    if (method === "GET") return handleNameCheck(env, url);
     return errorResponse(405, "メソッドが許可されていません");
   }
   if (path === "/api/rank-reward") {
