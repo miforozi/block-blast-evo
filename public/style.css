@@ -4761,3 +4761,92 @@ body.gacha-punch #app{animation:gachaPunchShake .42s cubic-bezier(.36,.07,.19,.9
 .dg-win-h,.dg-over-h,.dg-treasure-h{animation:dgResultPop .4s cubic-bezier(.2,1.4,.4,1) both}
 .dgw-floor{font-size:18px;color:#ffe066}
 @keyframes dgResultPop{from{opacity:0;transform:scale(.88) translateY(10px)}to{opacity:1;transform:none}}
+
+/* =====================================================================
+   2026-12-18 v25: ダンジョン改修
+   階ごとの盤面リセット／宝箱はダンジョン専用アイテム／敵のクセ（persona）／
+   ギミック階（氷・爆弾・岩盤・指定色）
+   ===================================================================== */
+
+/* ---------- 岩盤ブロック（ラインでは消えない障害物） ---------- */
+.bb-cell.gim-rock .gim-base{
+  background:linear-gradient(150deg,#8a6b4a,#5d452c 55%,#3a2b1a);
+  box-shadow:inset 0 0 0 2px rgba(255,225,180,.30),inset 0 -6px 10px rgba(0,0,0,.45)}
+.bb-cell.gim-rock .gim-sym{color:#ffe6bd;filter:drop-shadow(0 1px 2px rgba(0,0,0,.7))}
+.bb-cell.gim-rock .gim-crack{position:absolute;inset:0;pointer-events:none;
+  background:linear-gradient(125deg,transparent 46%,rgba(0,0,0,.55) 47%,transparent 49%),
+             linear-gradient(35deg,transparent 58%,rgba(0,0,0,.45) 59%,transparent 61%)}
+
+/* ---------- 階層ルート・種別チップ（ギミック階） ---------- */
+.dg-route-node.t-gimmick{background:rgba(30,60,90,.6);border-color:rgba(140,220,255,.55)}
+.dg-type.dg-gimmick{background:#1c4a52;color:#c9f6ff}
+.dg-type.dg-battle{background:#3a2a66;color:#d9c8ff}
+
+/* ---------- ギミック目標（HUD） ---------- */
+.dg-goal{display:flex;align-items:center;gap:6px;font-weight:900;font-size:10.5px;
+  background:rgba(0,0,0,.35);border:1px solid var(--gc,rgba(140,220,255,.55));border-radius:9px;
+  padding:3px 7px;color:#e8f6ff;min-height:22px}
+.dg-goal-ico{display:flex;color:var(--gc,#8fd4ff);flex:0 0 auto}
+.dg-goal-txt{flex:0 1 auto;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:#fff}
+.dg-goal-bar{flex:1 1 40px;min-width:34px;height:7px;border-radius:999px;background:rgba(255,255,255,.16);overflow:hidden}
+.dg-goal-bar>i{display:block;height:100%;background:linear-gradient(90deg,var(--gc,#8fd4ff),#fff);
+  transition:width .3s}
+.dg-goal-left{font-style:normal;color:#ffe9a8;flex:0 0 auto}
+
+/* ---------- 敵のクセ（HUD） ---------- */
+.dg-foe-quirk{display:flex;align-items:center;gap:4px;font-size:10px;font-weight:900;color:#ffd9ff;min-width:0}
+.dg-foe-quirk svg{flex:0 0 auto;color:#e5a6ff}
+.dg-foe-quirk b{color:#ffe066;white-space:nowrap;flex:0 0 auto}
+.dg-foe-quirk span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:#e8d5ff;font-weight:800}
+.dg-foe.quirk-hit{animation:dgFoeHit .42s ease-out}
+.dgw-quirk{display:flex;align-items:center;justify-content:center;gap:6px;font-size:13px;color:#ffe9a8;font-weight:900}
+
+/* ---------- 敵のクセ告知（登場時） ---------- */
+.dg-quirk-intro{position:fixed;left:50%;top:16%;transform:translateX(-50%);z-index:135;pointer-events:none;
+  display:flex;flex-direction:column;align-items:center;gap:2px;
+  background:linear-gradient(160deg,rgba(60,20,90,.94),rgba(18,8,34,.94));
+  border:2px solid rgba(255,216,61,.75);border-radius:14px;padding:8px 18px;
+  box-shadow:0 10px 30px rgba(0,0,0,.5),0 0 18px rgba(255,160,60,.35);
+  animation:dqiIn .4s cubic-bezier(.2,1.5,.4,1) both}
+.dqi-head{display:inline-flex;align-items:center;gap:5px;font-size:11px;font-weight:900;color:#ffd83d}
+.dqi-name{font-size:19px;font-weight:900;color:#fff;text-shadow:0 0 12px rgba(255,140,60,.8)}
+.dqi-desc{font-size:12px;font-weight:800;color:#e8d5ff}
+@keyframes dqiIn{from{opacity:0;transform:translateX(-50%) translateY(-10px) scale(.9)}to{opacity:1;transform:translateX(-50%)}}
+
+/* ---------- 階層カットインのクセ表示 ---------- */
+.dgc-quirk{display:inline-flex;align-items:center;gap:6px;font-size:clamp(11px,2.4vw,15px);font-weight:900;
+  color:#ffe9a8;background:rgba(0,0,0,.5);border:1px dashed rgba(255,216,61,.55);border-radius:999px;
+  padding:2px 12px;animation:dgcTextIn .5s .32s both;max-width:88vw}
+.dgc-quirk b{color:#fff}
+
+/* ---------- 宝箱の中身（アイテムだけ） ---------- */
+.dgt-note{display:flex;align-items:center;justify-content:center;gap:5px;margin-top:9px;
+  font-size:11px;font-weight:800;color:#c9bdf0}
+.dgt-item{display:inline-flex;align-items:center;gap:7px;font-weight:900;font-size:14.5px;
+  background:rgba(255,255,255,.09);border:1.5px solid var(--rc,rgba(255,216,61,.45));
+  border-radius:999px;padding:4px 13px;opacity:0;box-shadow:0 0 12px -4px var(--rc,rgba(255,216,61,.6))}
+.dg-treasure.opened .dgt-item{animation:dgtRow .42s cubic-bezier(.2,1.4,.4,1) both}
+.dgt-item .dgt-ico-s{display:flex;color:#fff}
+.dgt-rar{font-style:normal;font-size:10px;font-weight:900;color:#1a1024;background:var(--rc,#9fb4cc);
+  border-radius:6px;padding:1px 5px}
+.dgt-num{color:#ffe066}
+
+/* ---------- ダンジョン中のアイテムバー ---------- */
+.item-bar.dungeon-items .dg-item-bar-note{grid-column:1/-1;display:flex;align-items:center;gap:5px;
+  font-size:10.5px;font-weight:900;color:#ffd9a8;background:rgba(60,30,10,.45);
+  border:1px solid rgba(255,180,90,.45);border-radius:9px;padding:3px 8px}
+.dg-items{display:flex;flex-wrap:wrap;gap:4px;align-items:center;min-height:18px}
+.dg-items.empty{font-size:10px;font-weight:800;color:#a49cc4;display:flex;align-items:center;gap:4px}
+.dg-item-chip{display:inline-flex;align-items:center;gap:3px;border-radius:999px;padding:1px 7px;
+  background:rgba(60,40,110,.55);border:1px solid rgba(140,220,255,.35);color:#fff;font-size:10px;font-weight:900}
+.dg-item-chip b{color:#cfe9ff;font-weight:900}
+.dg-item-chip em{font-style:normal;color:#ffe066}
+.dg-item-chip.more{color:#d8ccff}
+
+@media (max-height:620px){
+ .dg-goal{font-size:9.5px;padding:2px 6px;min-height:20px}
+ .dg-foe-quirk{font-size:9px}
+ .dg-item-chip{font-size:9px}
+ .dg-quirk-intro{padding:6px 14px}
+ .dqi-name{font-size:16px}
+}
