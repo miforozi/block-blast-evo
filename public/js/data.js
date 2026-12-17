@@ -555,7 +555,6 @@
     { kind: 'title', key: 'TITLES', label: '称号', icon: 'tag', items: TITLES },
     { kind: 'font', key: 'FONTS', label: 'フォント', icon: 'font', items: FONTS },
     { kind: 'bgm', key: 'BGMS', label: 'BGM', icon: 'music', items: BGMS },
-    { kind: 'sfx', key: 'SFXS', label: '効果音', icon: 'sound', items: SFXS },
     { kind: 'icon', key: 'ICONS', label: 'アイコン', icon: 'cube_classic', items: ICONS },
     { kind: 'frame', key: 'FRAMES', label: 'フレーム', icon: 'frame', items: FRAMES },
     { kind: 'nameplate', key: 'NAMEPLATES', label: 'ネームプレート', icon: 'tag', items: NAMEPLATES },
@@ -651,7 +650,7 @@
       contents = [
         { kind: 'coin', amount: 20000 }, { kind: 'gem', amount: 50 },
         { kind: 'item', id: 'item_bomb', amount: 5 }, { kind: 'item', id: 'item_score_drink', amount: 3 },
-        { kind: 'effect', id: 'effect_confetti' }, { kind: 'sfx', id: 'sfx_explosion' }
+        { kind: 'effect', id: 'effect_confetti' }, { kind: 'item', id: 'item_mega_bomb', amount: 2 }
       ];
     } else if (id === 'set_kawaii') {
       contents = [
@@ -667,7 +666,7 @@
       ];
     } else {
       // テーマに合わせてカタログを回しながら中身を決める（実在IDのみ）
-      var kindsCycle = ['skin', 'background', 'title', 'font', 'bgm', 'sfx', 'icon', 'frame', 'nameplate', 'effect', 'boardframe'];
+      var kindsCycle = ['skin', 'background', 'title', 'font', 'bgm', 'icon', 'frame', 'nameplate', 'effect', 'boardframe'];
       var kind1 = kindsCycle[idx % kindsCycle.length];
       var kind2 = kindsCycle[(idx + 5) % kindsCycle.length];
       var pool1 = purchasable(CATALOG_BY_KIND[kind1]);
@@ -1360,7 +1359,7 @@
 
   var DEFAULT_EQUIPMENT = {
     skin: 'skin_classic', background: 'bg_classic_blue', title: 'title_beginner',
-    font: 'font_mplus_rounded', bgm: 'bgm_pop', sfx: 'sfx_gun',
+    font: 'font_mplus_rounded', bgm: 'bgm_pop',
     icon: 'icon_block_classic', frame: 'frame_simple', nameplate: 'plate_simple',
     effect: 'effect_sparkle', boardframe: 'boardframe_classic'
   };

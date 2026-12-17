@@ -89,7 +89,6 @@ var CATS = [
  { key: 'title', label: '称号', data: 'TITLES', ico: 'tag'},
  { key: 'font', label: 'フォント', data: 'FONTS', ico: 'font'},
  { key: 'bgm', label: 'BGM', data: 'BGMS', ico: 'music'},
- { key: 'sfx', label: '効果音', data: 'SFXS', ico: 'sound'},
  { key: 'icon', label: 'アイコン', data: 'ICONS', ico: 'cube_classic'},
  { key: 'frame', label: 'フレーム', data: 'FRAMES', ico: 'frame'},
  { key: 'nameplate', label: 'ネームプレート', data: 'NAMEPLATES', ico: 'tag'},
@@ -108,7 +107,6 @@ var KIND_ALIAS = {
  title: 'title', titles: 'title', '称号': 'title',
  font: 'font', fonts: 'font', 'フォント': 'font',
  bgm: 'bgm', bgms: 'bgm', music: 'bgm', 'BGM': 'bgm',
- sfx: 'sfx', sfxs: 'sfx', se: 'sfx', '効果音': 'sfx',
  icon: 'icon', icons: 'icon', 'アイコン': 'icon',
  frame: 'frame', frames: 'frame', 'フレーム': 'frame',
  nameplate: 'nameplate', nameplates: 'nameplate', 'ネームプレート': 'nameplate',
@@ -213,7 +211,7 @@ function defaultProfile() {
    gachaSkip: false, gachaAutoTen: false,
    se: { game: true, ui: true, gacha: true },
    panicKey: '', panicUrl: 'https://www.google.com', panicShow: true },
-  rating: 1000, soloSave: null, stageResume: null, tourDone: false, updatedAt: 0,
+  rating: 1000, soloSave: null, stageResume: null, dungeonSave: null, tourDone: false, updatedAt: 0,
   seenGimmicks: {}, review: { lastAskAt: 0, stars: 0, gemDone: false },
   /* v21: コレクション強化・アイテム初回サービス・レビュー回数（日付ごと） */
   upgrades: {}, itemFirstBonus: {}, reviewDays: { date: '', count: 0 },
@@ -276,12 +274,16 @@ function saveLocal() {
  try { localStorage.setItem('bbe_profile', JSON.stringify(P)); } catch (e) { /* 容量超過等は無視 */ }
 }
 function save() {
+ if (G && G.mode === 'dungeon' && !G.over && !G.finished && G.dungeon && G.dungeon.floor && G.dungeon.phase !== 'cleared') {
+  try { var dsnap = dungeonSnapshot(); if (dsnap) P.dungeonSave = dsnap; } catch (e) { /* noop */ }
+ }
  saveLocal();
  if (saveTimer) clearTimeout(saveTimer);
  saveTimer = setTimeout(syncProfile, 2000);
 }
 function api(path, body) {
  if (location.protocol === 'file:') return Promise.reject(new Error('offline'));
+ var sentAt = Date.now();
  var ctrl = (typeof AbortController !== 'undefined') ? new AbortController() : null;
  var timer = ctrl ? setTimeout(function () { ctrl.abort(); }, 8000) : null;
  return fetch(path, {
@@ -297,6 +299,7 @@ function api(path, body) {
     err.status = res.status; err.json = json;
     throw err;
    }
+   if (json && json.serverNow) noteServerTime(json.serverNow, sentAt);
    return json;
   });
  }, function (e) { if (timer) clearTimeout(timer); throw e; });
@@ -383,8 +386,7 @@ function applyAudioSettings() {
     （コレクションの効果音は個別装備をやめ、スキン連動に統合した） */
  var skinSe = '';
  try { skinSe = (D && typeof D.skinSeOf === 'function') ? D.skinSeOf(equippedSkinId()) : ''; } catch (eSe) { skinSe = ''; }
- var sfx = equippedItem('sfx');
- audioCall('setSfxPack', skinSe || (sfx && sfx.id) || 'default');
+ audioCall('setSfxPack', skinSe || 'default');
 }
 /* 画面ごとのBGM。装備中のBGMパック（コレクション）があるときは、
    プレイ中の曲だけパックの曲に差し替える（メニューは画面ごとの曲のまま）。 */
@@ -1828,8 +1830,8 @@ function previewHTML(cat, item, big) {
  if (cat === 'item') {
   return '<div class="'+ cls + '" style="background:'+ grad + '">'+ itemIcon(item, big ? 60 : 44) + '</div>';
  }
- if (cat === 'bgm'|| cat === 'sfx') {
-  return '<div class="'+ cls + '" style="background:'+ grad + '">'+ ico(cat === 'bgm'? 'music': 'sound', big ? 60 : 44) + '</div>';
+ if (cat === 'bgm') {
+  return '<div class="'+ cls + '" style="background:'+ grad + '">'+ ico('music', big ? 60 : 44) + '</div>';
  }
   if (cat === 'frame') {
   var fStyle = (item.css ? cssDecl(item.css) : 'border:6px solid '+ (item.color || '#ffd83d')) + ';background:'+ (item.gradient || 'rgba(0,25,70,.35)') +
@@ -2210,6 +2212,13 @@ function renderHome() {
    '<div class="resume-actions"><button class="btn green" data-act="solo-resume">つづきからあそぶ</button>'+
    '<button class="btn ghost" data-act="play-solo">最初から</button></div></div>';
  }
+ if (P.dungeonSave && P.dungeonSave.floor) {
+  html += '<div class="banner-card resume dg-resume"><div class="b-head"><div style="flex:1;min-width:0">'+
+   '<div class="b-title">ダンジョンのつづきがあるよ！</div>'+
+   '<div class="b-sub">地下'+ esc(String(P.dungeonSave.floor)) +'階・スコア '+ fmt(P.dungeonSave.score || 0) +'から再開できるよ</div></div></div>'+
+   '<div class="resume-actions"><button class="btn green" data-act="dungeon-resume">つづきから</button>'+
+   '<button class="btn ghost" data-act="dungeon-fresh">最初から</button></div></div>';
+ }
  if (P.stageResume) {
   var srStageHome = null;
   try { allStages().forEach(function (s) { if (Number(s.id) === Number(P.stageResume.stageId)) srStageHome = s; }); } catch (e) { srStageHome = null; }
@@ -2229,7 +2238,7 @@ function renderHome() {
   modeButton('cpu', 'nav', 'robot', 'CPU対戦', cpuChars().length + '人とバトル', 'cpuSelect') +
   modeButton('local', 'nav', 'people', 'ローカル対戦', '1台で2人', 'localSetup') +
   modeButton('online', 'nav', 'globe', 'オンライン対戦', 'レート' + fmt(P.rating), 'onlineMenu') +
-  modeButton('dungeon', 'play-dungeon', 'castle', 'ダンジョン', '敵をたおして無限にのぼる') +
+  modeButton('dungeon', 'play-dungeon', 'castle', 'ダンジョン', '敵とおじゃま対戦・無限のぼり') +
   modeButton('daily', 'nav', 'calendar', 'デイリー', (dailyClearedToday() ? '今日はクリア済み' : '今日の1問'), 'daily',
    dailyClearedToday() ? '' : '<span class="badge dot">!</span>') +
   '</div>'; /* play-buttons */
@@ -2714,7 +2723,7 @@ function startGame(mode, opts) {
   G.opp = newSide(opts.oppName || '対戦相手', 'globe', null);
   G.oppCard = opts.oppCard || null;
  }
- if (mode === 'dungeon') dungeonInit();
+ if (mode === 'dungeon') dungeonInit(opts.resume ? P.dungeonSave : null);
  track('games', 1);
  if (mode === 'chaos') track('chaosGames', 1);
  if (mode === 'oneblock') track('oneBlockGames', 1);
@@ -2724,6 +2733,7 @@ function startGame(mode, opts) {
  save();
  show('play');
  if (mode === 'cpu') { startCpuLoop(); if (G.cpu) cpuPersonaIntro(G.cpu); }
+ if (mode === 'dungeon') dungeonOnEnterPlay();
  if (mode === 'time') startTimeLoop();
  if (mode === 'stage' && G.timeLimit > 0) startStageTimer();
  if (mode === 'chaos') chaosStart();
@@ -3689,108 +3699,278 @@ function dailyFail() {
  } });
 }
 
-/* ================= v21: 新モード「ダンジョン」 =================
-   ブロックを置いてラインを消しながら敵にダメージを与え、階層を進む無限ダンジョン。
-   ・バトルフロア（敵） / ボスフロア（5階ごと） / 3択でレベルアップ / 宝箱フロア
-   ・進むほど敵が強くなり、配牌もソロと同じくスコアに応じてランダム化
-   ・進むほど3択と宝箱の中身が豪華になる */
+/* ================= v24: ダンジョン（おじゃま対戦ダンジョン） =================
+   地下をおりながら、敵と「おじゃまブロックを送り合う」対戦をする無限ダンジョン。
+   ・敵にも自分の盤面・手札・AIがあり、ラインを消すとこちらへおじゃまが飛んでくる
+   ・こちらもラインを消しておじゃまを送り、敵の盤面を埋め尽くせば撃破
+   ・バトル / 3択強化（N・R・SR・UR）/ 宝箱 / 5階ごとのボス
+   ・階が深いほど敵のAIが賢く速く、おじゃま圧も強くなる（配牌もソロと同じくランダム化）
+   ・ポーズから「中断して保存」で階層・盤面・強化・敵の状態まで再開できる */
 var DUNGEON_SEQ = ['battle', 'choice', 'battle', 'treasure', 'boss'];
 var DUNGEON_LABELS = { battle: 'バトル', boss: 'ボス', choice: '3択強化', treasure: '宝箱' };
-var DUNGEON_ENEMIES = ['スライム', 'コウモリ', 'ゴブリン', 'がいこつ兵', 'おばけ', 'アイアンゴーレム', 'まどうし', 'ドラゴン', 'デーモン', '深淵の王'];
+var DUNGEON_TYPE_ICON = { battle: 'swords', boss: 'crown', choice: 'sparkle', treasure: 'gift' };
+/* 敵の個性: junk=おじゃま特化 / speed=速攻型 / tank=鉄壁型 / combo=コンボ型 */
+var DUNGEON_FOES = [
+ { name: 'スライム', icon: 'bubble', type: 'junk', label: 'おじゃま特化' },
+ { name: 'コウモリ', icon: 'ghost', type: 'speed', label: '速攻型' },
+ { name: 'ゴブリン', icon: 'ninja', type: 'speed', label: '速攻型' },
+ { name: 'がいこつ兵', icon: 'skull', type: 'tank', label: '鉄壁型' },
+ { name: 'おばけ', icon: 'ghost', type: 'combo', label: 'コンボ型' },
+ { name: 'アイアンゴーレム', icon: 'robot', type: 'tank', label: '鉄壁型' },
+ { name: 'まどうし', icon: 'wizard', type: 'junk', label: 'おじゃま特化' },
+ { name: 'ドラゴン', icon: 'dragon', type: 'combo', label: 'コンボ型' },
+ { name: 'デーモン', icon: 'devil', type: 'junk', label: 'おじゃま特化' },
+ { name: '深淵の王', icon: 'ogre', type: 'tank', label: '鉄壁型' }
+];
+var DG_RARITY = {
+ N:  { color: '#9fb4cc', label: 'N' },
+ R:  { color: '#42a5f5', label: 'R' },
+ SR: { color: '#b388ff', label: 'SR' },
+ UR: { color: '#ffd83d', label: 'UR' }
+};
 function dungeonTypeFor(floor) {
  if (floor % 5 === 0) return 'boss';
  return DUNGEON_SEQ[(floor - 1) % DUNGEON_SEQ.length];
 }
-function dungeonEnemyFor(floor, type) {
- var idx = clamp(Math.floor((floor - 1) / 2) + (type === 'boss' ? 4 : 0), 0, DUNGEON_ENEMIES.length - 1);
- var boss = type === 'boss';
- var hp = Math.round((70 + floor * 34) * (boss ? 2.1 : 1));
- return {
-  name: boss ? 'ボス・' + DUNGEON_ENEMIES[DUNGEON_ENEMIES.length - 1 - Math.min(3, Math.floor(floor / 10))] : DUNGEON_ENEMIES[idx],
-  hp: hp, maxHp: hp, atk: Math.round((5 + floor * 1.5) * (boss ? 1.5 : 1)),
-  every: boss ? 3 : 3, icon: boss ? 'ogre' : ['fish', 'ghost', 'ninja', 'skull', 'ghost', 'robot', 'wizard', 'dragon', 'devil', 'ogre'][idx]
- };
+function dungeonFoeDefFor(floor, type) {
+ if (type === 'boss') {
+  var bi = DUNGEON_FOES.length - 1 - (((Math.floor(floor / 5) - 1) % 4) + 4) % 4;
+  return DUNGEON_FOES[clamp(bi, 0, DUNGEON_FOES.length - 1)];
+ }
+ return DUNGEON_FOES[clamp(Math.floor((floor - 1) / 2), 0, DUNGEON_FOES.length - 1)];
 }
-function dungeonInit() {
+function dungeonBossGimmick(floor) {
+ var tier = Math.floor(floor / 5) % 3;
+ if (tier === 1) return { key: 'junkWave', label: 'おじゃま2倍波', every: 4 };
+ if (tier === 2) return { key: 'rise2', label: '2列せり上がり', every: 5 };
+ return { key: 'rise1', label: 'せり上がり', every: 4 };
+}
+function dungeonMakeFoe(floor, type) {
+ var boss = type === 'boss';
+ var base = dungeonFoeDefFor(floor, type);
+ var side = newSide((boss ? 'ボス・' : '') + base.name, base.icon, { junkCut: base.type === 'tank' ? 2 : 0 });
+ side.tray = dealTray(side.board, side);
+ side.score = 0; side.combo = 0; side.grace = 3; side.cpuMoves = 0;
+ side.persona = base.type;
+ side.personaLabel = base.label;
+ side.skill = clamp(0.30 + floor * 0.022 + (boss ? 0.12 : 0) + (base.type === 'tank' ? 0.05 : 0), 0.30, 0.97);
+ side.interval = Math.round(clamp(2300 - floor * 62, 640, 2400) * (boss ? 0.86 : (base.type === 'speed' ? 0.86 : 1)));
+ side.junkMul = (boss ? 1.2 : (base.type === 'junk' ? 1.45 : (base.type === 'tank' ? 0.75 : 1))) * (1 + floor * 0.025) * (boss ? 1.35 : 1);
+ side.boss = boss;
+ side.floor = floor;
+ side.gimmick = boss ? dungeonBossGimmick(floor) : null;
+ side.randomTurnsLeft = 0;
+ return side;
+}
+function dungeonInit(resume) {
  var d = {
-  floor: 1, hp: 110, maxHp: 110, atk: 1, scoreMul: 1, guard: 0,
-  enemy: null, type: 'battle', steps: 0, totalLines: 0, kills: 0,
-  coins: 0, gems: 0, phase: 'battle', choices: [], log: [], rewards: [], bossKills: 0
+  v: 3, floor: 1, type: 'battle', phase: 'battle', foe: null,
+  junkMul: 1, junkBonus: 0, guard: 0, scoreMul: 1, autoClean: 0, reflect: 0, execute: 0,
+  graceBonus: 0, choices: [], rewards: [], kills: 0, bossKills: 0, totalLines: 0,
+  sentJunk: 0, junkTaken: 0, gems: 0, coins: 0, lastEvent: '', startedAt: Date.now()
  };
  G.dungeon = d;
- G.dungeon.startedAt = Date.now();
+ if (resume) {
+  try { dungeonRestore(resume); } catch (e) { G.dungeon = d; dungeonEnterFloor(1, true); }
+  return;
+ }
+ P.dungeonSave = null;
  dungeonEnterFloor(1, true);
 }
 function dungeonEnterFloor(floor, silent) {
- var d = G.dungeon;
+ var d = G && G.dungeon;
  if (!d) return;
  d.floor = floor;
- d.steps = 0;
  d.type = dungeonTypeFor(floor);
  d.phase = d.type === 'treasure' ? 'treasure' : (d.type === 'choice' ? 'choice' : 'battle');
- d.enemy = (d.phase === 'battle') ? dungeonEnemyFor(floor, d.type) : null;
- if (d.phase === 'choice') d.choices = dungeonRollChoices(floor);
+ d.foe = (d.phase === 'battle') ? dungeonMakeFoe(floor, d.type) : null;
+ d.choices = d.phase === 'choice' ? dungeonRollChoices(floor) : [];
+ d.lastEvent = '地下' + floor + '階 ' + DUNGEON_LABELS[d.type];
  updateDungeonHud();
- if (!silent) toast('地下' + floor + '階：' + DUNGEON_LABELS[d.type], 1800);
- audioCall('uiConfirm');
- if (d.phase === 'treasure') setTimeout(openDungeonTreasure, 260);
- if (d.phase === 'choice') setTimeout(openDungeonChoice, 260);
+ updateVersusBgm();
+ if (!silent) {
+  dungeonFloorCutin(floor, d.type);
+  audioCall('uiConfirm');
+  if (d.phase === 'battle') setTimeout(dungeonFoeAppear, 1150);
+  if (d.phase === 'treasure') setTimeout(openDungeonTreasure, 1250);
+  if (d.phase === 'choice') setTimeout(openDungeonChoice, 1250);
+ }
+ save();
+}
+function dungeonOnEnterPlay() {
+ var d = G && G.dungeon;
+ if (!d) return;
+ startDungeonLoop();
+ updateDungeonHud();
+ updateBoardUI(); updateTrayUI(); updateHudUI();
+ if (d.phase === 'battle') {
+  dungeonFloorCutin(d.floor, d.type);
+  setTimeout(dungeonFoeAppear, 1150);
+ } else if (d.phase === 'treasure') {
+  setTimeout(openDungeonTreasure, 700);
+ } else if (d.phase === 'choice') {
+  setTimeout(openDungeonChoice, 700);
+ }
+ updateVersusBgm();
+}
+var dungeonLoopTimer = null;
+function stopDungeonLoop() {
+ if (dungeonLoopTimer) { clearInterval(dungeonLoopTimer); dungeonLoopTimer = null; }
+}
+function startDungeonLoop() {
+ stopDungeonLoop();
+ var acc = 0, last = Date.now();
+ dungeonLoopTimer = setInterval(function () {
+  if (!G || G.mode !== 'dungeon' || G.over || G.finished) { stopDungeonLoop(); return; }
+  var d = G.dungeon;
+  if (!d || !d.foe) { last = Date.now(); acc = 0; return; }
+  var modalRoot = document.getElementById('modalRoot');
+  if (G.paused || (modalRoot && modalRoot.innerHTML)) { last = Date.now(); acc = 0; return; }
+  var now = Date.now();
+  acc += now - last;
+  last = now;
+  if (acc >= Number(d.foe.interval || 1800)) { acc = 0; dungeonFoeStep(); }
+ }, 120);
+ onCleanup(stopDungeonLoop);
+}
+/* --- 3択強化（レア度つき） ------------------------------------------------ */
+function dungeonChoiceDefs() {
+ return [
+  { key: 'junkMul', rarity: 'N', name: 'おじゃま攻撃', amount: '+12%', icon: 'swords', value: 0.12, desc: '相手に送るおじゃまが12%増える' },
+  { key: 'scoreMul', rarity: 'N', name: 'スコア', amount: '+12%', icon: 'crown', value: 0.12, desc: 'ダンジョン中のスコアが12%増える' },
+  { key: 'guard', rarity: 'N', name: 'おじゃまガード', amount: '+1', icon: 'shield', value: 1, desc: '受けるおじゃまが1個減る' },
+  { key: 'item', rarity: 'N', name: 'アイテム', amount: '+1個', icon: 'backpack', value: 1, desc: 'ランダムなアイテムを1個もらう' },
+  { key: 'gem', rarity: 'N', name: 'ジェム', amount: '+2', icon: 'gem', value: 2, desc: 'ジェムを2個もらう' },
+  { key: 'grace', rarity: 'N', name: 'コンボ猶予', amount: '+1', icon: 'flame', value: 1, desc: 'コンボが切れにくくなる' },
+  { key: 'junkMul', rarity: 'R', name: 'おじゃま攻撃', amount: '+25%', icon: 'swords', value: 0.25, desc: '相手に送るおじゃまが25%増える' },
+  { key: 'junkBonus', rarity: 'R', name: 'おじゃま追加', amount: '+1個', icon: 'bomb', value: 1, desc: 'ラインを消すたびに+1個送る' },
+  { key: 'guard', rarity: 'R', name: 'おじゃまガード', amount: '+2', icon: 'shield', value: 2, desc: '受けるおじゃまが2個減る' },
+  { key: 'scoreMul', rarity: 'R', name: 'スコア', amount: '+22%', icon: 'crown', value: 0.22, desc: 'ダンジョン中のスコアが22%増える' },
+  { key: 'clean', rarity: 'R', name: '盤面おじゃま掃除', amount: '6個', icon: 'broom', value: 6, desc: 'いまの盤面のおじゃまを6個消す' },
+  { key: 'autoClean', rarity: 'R', name: '自動掃除', amount: '1個/手', icon: 'broom', value: 1, desc: '毎手ごとにおじゃまを1個自動で消す' },
+  { key: 'junkMul', rarity: 'SR', name: 'おじゃま攻撃', amount: '+40%', icon: 'swords', value: 0.40, desc: '相手に送るおじゃまが40%増える' },
+  { key: 'junkBonus', rarity: 'SR', name: 'おじゃま追加', amount: '+2個', icon: 'bomb', value: 2, desc: 'ラインを消すたびに+2個送る' },
+  { key: 'guard', rarity: 'SR', name: 'おじゃまガード', amount: '+3', icon: 'shield', value: 3, desc: '受けるおじゃまが3個減る' },
+  { key: 'scoreMul', rarity: 'SR', name: 'スコア', amount: '+35%', icon: 'crown', value: 0.35, desc: 'ダンジョン中のスコアが35%増える' },
+  { key: 'reflect', rarity: 'SR', name: 'おじゃま反射', amount: '25%', icon: 'swap', value: 0.25, desc: '受けたおじゃまの25%を送り返す' },
+  { key: 'autoClean', rarity: 'SR', name: '自動掃除', amount: '2個/手', icon: 'broom', value: 2, desc: '毎手ごとにおじゃまを2個自動で消す' },
+  { key: 'execute', rarity: 'SR', name: '全消し追撃', amount: '+6個', icon: 'bolt', value: 6, desc: '全消ししたとき、さらに6個送る' },
+  { key: 'clean', rarity: 'SR', name: '盤面おじゃま掃除', amount: '12個', icon: 'broom', value: 12, desc: 'いまの盤面のおじゃまを12個消す' },
+  { key: 'junkMul', rarity: 'UR', name: 'おじゃま大増幅', amount: '+80%', icon: 'swords', value: 0.80, desc: '相手に送るおじゃまが80%増える' },
+  { key: 'reflect', rarity: 'UR', name: 'おじゃま反射', amount: '50%', icon: 'swap', value: 0.50, desc: '受けたおじゃまの半分を送り返す' },
+  { key: 'autoClean', rarity: 'UR', name: '毎手おじゃま自動掃除', amount: '3個/手', icon: 'broom', value: 3, desc: '毎手ごとにおじゃまを3個自動で消す' },
+  { key: 'execute', rarity: 'UR', name: '全消し追撃', amount: '+12個', icon: 'bolt', value: 12, desc: '全消ししたとき、さらに12個送る' },
+  { key: 'junkBonus', rarity: 'UR', name: 'おじゃま追加', amount: '+4個', icon: 'bomb', value: 4, desc: 'ラインを消すたびに+4個送る' },
+  { key: 'scoreMul', rarity: 'UR', name: 'スコア暴走', amount: '+100%', icon: 'crown', value: 1.00, desc: 'ダンジョン中のスコアが2倍になる' }
+ ];
+}
+function dungeonRarityWeights(floor) {
+ var f = Math.max(1, Number(floor) || 1);
+ var ur = f < 5 ? 0 : clamp((f - 4) * 1.5, 0, 20);
+ var sr = clamp(7 + f * 1.8, 7, 38);
+ var r = clamp(30 + f * 0.5, 30, 42);
+ var n = Math.max(8, 100 - ur - sr - r);
+ return { N: n, R: r, SR: sr, UR: ur };
+}
+function dungeonRollRarity(floor) {
+ var w = dungeonRarityWeights(floor);
+ var roll = Math.random() * 100, acc = 0;
+ var order = ['UR', 'SR', 'R', 'N'];
+ for (var i = 0; i < order.length; i++) {
+  acc += w[order[i]];
+  if (roll < acc) return order[i];
+ }
+ return 'N';
 }
 function dungeonRollChoices(floor) {
- var power = 1 + floor * 0.05;
- var pool = [
-  { key: 'atk', label: '攻撃力アップ', value: Math.round(14 * power), icon: 'swords', desc: '敵へのダメージが' + Math.round(14 * power) + '%アップ' },
-  { key: 'score', label: 'スコア倍率アップ', value: Math.round(12 * power), icon: 'crown', desc: 'スコアが' + Math.round(12 * power) + '%アップ' },
-  { key: 'hp', label: 'HPアップ', value: Math.round(30 * power), icon: 'heart', desc: '最大HP+' + Math.round(30 * power) + '＆その分回復' },
-  { key: 'heal', label: '大回復', value: Math.round(45 * power), icon: 'feather', desc: 'HPを' + Math.round(45 * power) + '回復' },
-  { key: 'guard', label: 'おじゃま耐性', value: 1 + Math.floor(floor / 12), icon: 'shield', desc: '敵の攻撃ダメージを' + (1 + Math.floor(floor / 12)) + '軽減' },
-  { key: 'clean', label: '盤面アシスト', value: 8 + Math.floor(floor / 4), icon: 'broom', desc: '盤面のブロックを' + (8 + Math.floor(floor / 4)) + 'マス消す' },
-  { key: 'item', label: 'アイテム補給', value: 2 + Math.floor(floor / 15), icon: 'backpack', desc: 'ランダムなアイテムを' + (2 + Math.floor(floor / 15)) + '個もらう' },
-  { key: 'gem', label: 'ジェム発見', value: 2 + Math.floor(floor / 5), icon: 'gem', desc: 'ジェムを' + (2 + Math.floor(floor / 5)) + '個もらう' }
- ];
- shuffle(pool);
- return pool.slice(0, 3);
+ var defs = dungeonChoiceDefs();
+ var out = [], usedKeys = {}, guard = 0;
+ while (out.length < 3 && guard++ < 120) {
+  var rar = dungeonRollRarity(floor);
+  var subset = defs.filter(function (c) { return c.rarity === rar && !usedKeys[c.key]; });
+  if (!subset.length) subset = defs.filter(function (c) { return !usedKeys[c.key]; });
+  if (!subset.length) break;
+  var c = pick(subset);
+  usedKeys[c.key] = true;
+  out.push({
+   key: c.key, rarity: c.rarity, name: c.name, amount: c.amount,
+   label: c.name + ' ' + c.amount, desc: c.desc, icon: c.icon, value: c.value
+  });
+ }
+ return out;
 }
 function openDungeonChoice() {
  var d = G && G.dungeon;
  if (!d || d.phase !== 'choice') return;
  G.paused = true;
+ var picks = d.choices.map(function (c, i) {
+  var meta = DG_RARITY[c.rarity] || DG_RARITY.N;
+  return '<button class="dg-choice rar-' + c.rarity + '" style="--rc:' + meta.color + ';animation-delay:' + (i * 90) + 'ms" data-act="dungeon-choice" data-arg="' + i + '">' +
+   '<span class="dgc-shine" aria-hidden="true"></span>' +
+   '<span class="dgc-top"><span class="dgc-rar">' + c.rarity + '</span><span class="dgc-ico">' + ico(c.icon, 26) + '</span></span>' +
+   '<b class="dgc-label">' + esc(c.name) + ' <em>' + esc(c.amount) + '</em></b>' +
+   '<span class="dgc-desc">' + esc(c.desc) + '</span></button>';
+ }).join('');
  openModal('<h2 class="dg-choice-h">' + ico('sparkle', 24) + ' 地下' + d.floor + '階：3択強化</h2>' +
-  '<p class="center muted" style="font-weight:800">好きな強化を1つ選んでね（階が深いほど豪華になるよ）</p>' +
-  '<div class="dg-choices">' + d.choices.map(function (c, i) {
-   return '<button class="dg-choice" data-act="dungeon-choice" data-arg="' + i + '">' +
-    '<span class="dgc-ico">' + ico(c.icon, 28) + '</span><b>' + esc(c.label) + '</b><span class="dgc-desc">' + esc(c.desc) + '</span></button>';
-  }).join('') + '</div>', { sticky: true });
+  '<p class="center muted" style="font-weight:800">好きな強化を1つ選んでね（階が深いほどレア度が上がるよ）</p>' +
+  '<div class="dg-choices">' + picks + '</div>' +
+  '<div class="dg-rar-legend">' + ['N', 'R', 'SR', 'UR'].map(function (r) {
+   return '<span class="dg-rar-chip rar-' + r + '" style="--rc:' + DG_RARITY[r].color + '">' + r + '</span>';
+  }).join('') + '<span class="dg-rar-note">URは階が深いほど出やすい</span></div>', { sticky: true });
+ audioCall('gachaStar');
+}
+function dungeonSetPicked(idx) {
+ var cards = document.querySelectorAll('.dg-choice');
+ for (var i = 0; i < cards.length; i++) {
+  var c = cards[i];
+  if (String(c.getAttribute('data-arg')) === String(idx)) c.classList.add('picked');
+  else c.classList.add('dim');
+ }
 }
 function dungeonPickChoice(idx) {
  var d = G && G.dungeon;
  if (!d || d.phase !== 'choice') return;
  var c = d.choices[Number(idx)] || d.choices[0];
  if (!c) return;
- if (c.key === 'atk') d.atk *= 1 + c.value / 100;
- else if (c.key === 'score') d.scoreMul *= 1 + c.value / 100;
- else if (c.key === 'hp') { d.maxHp += c.value; d.hp = Math.min(d.maxHp, d.hp + c.value); }
- else if (c.key === 'heal') d.hp = Math.min(d.maxHp, d.hp + c.value);
+ d.phase = 'cleared';
+ dungeonSetPicked(Number(idx));
+ audioCall('gachaImpact');
+ confetti(24);
+ setTimeout(function () { dungeonApplyBuff(c); }, 460);
+}
+function dungeonApplyBuff(c) {
+ var d = G && G.dungeon;
+ if (!d) return;
+ if (c.key === 'junkMul') d.junkMul *= 1 + c.value;
+ else if (c.key === 'junkBonus') d.junkBonus += c.value;
  else if (c.key === 'guard') d.guard += c.value;
- else if (c.key === 'clean') dungeonClearCells(c.value);
+ else if (c.key === 'scoreMul') d.scoreMul *= 1 + c.value;
+ else if (c.key === 'clean') dungeonCleanJunk(c.value);
+ else if (c.key === 'autoClean') d.autoClean += c.value;
+ else if (c.key === 'reflect') d.reflect = Math.min(0.9, d.reflect + c.value);
+ else if (c.key === 'execute') d.execute += c.value;
  else if (c.key === 'item') dungeonGrantItems(c.value);
  else if (c.key === 'gem') { d.gems += c.value; P.gems += c.value; track('gemsEarned', c.value); }
- d.rewards.push('地下' + d.floor + '階：' + c.label);
- d.phase = 'cleared';
+ else if (c.key === 'grace') { d.graceBonus += c.value; G.mods.graceBonus = Number(G.mods.graceBonus || 0) + c.value; }
+ d.rewards.push('地下' + d.floor + '階：[' + c.rarity + '] ' + c.name + ' ' + c.amount);
+ d.lastEvent = '[' + c.rarity + '] ' + c.name + ' ' + c.amount + ' を獲得';
  closeModal(true);
  G.paused = false;
  audioCall('buy');
- confetti(40);
- toast(c.label + 'を選んだ！', 1800);
+ confetti(46);
+ vibrate([30, 30, 70]);
+ toast(c.name + ' ' + c.amount + ' を手に入れた！', 1900);
+ updateDungeonHud();
  save();
  dungeonEnterFloor(d.floor + 1);
 }
-function dungeonClearCells(n) {
- var filled = [];
- G.me.board.forEach(function (v, i) { if (v) filled.push(i); });
- shuffle(filled);
- filled.slice(0, n).forEach(function (i) { G.me.board[i] = 0; });
+function dungeonCleanJunk(n) {
+ var targets = [];
+ G.me.board.forEach(function (v, i) { if (v === JUNK) targets.push(i); });
+ shuffle(targets);
+ targets.slice(0, n).forEach(function (i) { G.me.board[i] = 0; });
  updateBoardUI(); updateTrayUI();
+ if (targets.length) audioCall('gimmickBreak', 'junk');
 }
 function dungeonGrantItems(n) {
  var items = arr(D.ITEMS);
@@ -3803,6 +3983,7 @@ function dungeonGrantItems(n) {
  updateItemBarUI();
 }
 function d_pushReward(t) { if (G && G.dungeon) G.dungeon.rewards.push(t); }
+/* --- 宝箱 ----------------------------------------------------------------- */
 function openDungeonTreasure() {
  var d = G && G.dungeon;
  if (!d || d.phase !== 'treasure') return;
@@ -3815,16 +3996,31 @@ function openDungeonTreasure() {
  dungeonGrantItems(itemN);
  d.phase = 'cleared';
  d.rewards.push('地下' + d.floor + '階の宝箱：コイン' + fmt(coin) + '・ジェム' + gem);
+ d.lastEvent = '宝箱をあけた：コイン+' + fmt(coin) + ' ジェム+' + gem;
  save();
- audioCall('coinGain');
- confetti(50);
- openModal('<h2 class="dg-treasure-h">' + ico('gift', 26) + ' 宝箱をあけた！</h2>' +
-  '<div class="dg-treasure"><div class="dgt-ico">' + ico('gift', 56) + '</div>' +
-  '<div class="dgt-row">' + coinIco(22) + '<b>コイン +' + fmt(coin) + '</b></div>' +
-  '<div class="dgt-row">' + gemIco(22) + '<b>ジェム +' + gem + '</b></div>' +
-  '<div class="dgt-row">' + ico('backpack', 22) + '<b>アイテム +' + itemN + '個</b></div></div>' +
-  '<div class="actions"><button class="btn green big" data-act="dungeon-next">次の階へ</button></div>', { sticky: true });
+ audioCall('uiSwoosh');
+ openModal('<h2 class="dg-treasure-h">' + ico('gift', 26) + ' 宝箱を発見！</h2>' +
+  '<div class="dg-treasure" id="dgTreasure">' +
+   '<div class="dgt-chest"><span class="dgt-rays" aria-hidden="true"></span><span class="dgt-ico">' + ico('gift', 58) + '</span><span class="dgt-spark s1"></span><span class="dgt-spark s2"></span><span class="dgt-spark s3"></span></div>' +
+   '<div class="dgt-rewards">' +
+    '<div class="dgt-row" style="animation-delay:120ms">' + coinIco(22) + '<b>コイン +' + fmt(coin) + '</b></div>' +
+    '<div class="dgt-row" style="animation-delay:260ms">' + gemIco(22) + '<b>ジェム +' + gem + '</b></div>' +
+    '<div class="dgt-row" style="animation-delay:400ms">' + ico('backpack', 22) + '<b>アイテム +' + itemN + '個</b></div>' +
+   '</div>' +
+  '</div>' +
+  '<div class="actions"><button class="btn green big" id="dgTreasureNext" data-act="dungeon-next" style="opacity:0;pointer-events:none">次の階へ</button></div>', { sticky: true });
  G.paused = true;
+ setTimeout(function () {
+  var box = document.getElementById('dgTreasure');
+  if (box) box.classList.add('opened');
+  audioCall('gachaBurst');
+  audioCall('coinGain');
+  confetti(70);
+  flashScreen();
+  vibrate([40, 40, 90]);
+  var btn = document.getElementById('dgTreasureNext');
+  if (btn) { btn.style.opacity = ''; btn.style.pointerEvents = ''; btn.classList.add('pop-in'); }
+ }, 820);
 }
 function dungeonNext() {
  var d = G && G.dungeon;
@@ -3833,37 +4029,164 @@ function dungeonNext() {
  G.paused = false;
  dungeonEnterFloor(d.floor + 1);
 }
+/* --- 自分のおじゃま送信・被弾 --------------------------------------------- */
+function dungeonPlayerJunk(lines, combo, allClear) {
+ var d = G && G.dungeon;
+ if (!d) return 0;
+ var atk = attackFor(lines, combo, allClear, null);
+ var junk = Number(atk.junk) || 0;
+ if (!junk && lines > 0) junk = 1;
+ junk = Math.round(junk * Number(d.junkMul || 1)) + Number(d.junkBonus || 0);
+ if (allClear && d.execute) junk += Number(d.execute);
+ return Math.max(0, junk);
+}
 function dungeonAfterPlace(piece, sim) {
  var d = G && G.dungeon;
  if (!d || !G || G.finished) return;
  var lines = Number(sim && sim.lines) || 0;
- if (!lines) return;
- var dmg = Math.round((8 + lines * 15 + Math.max(0, G.me.combo - 1) * 5) * d.atk * d.scoreMul);
- if (d.enemy) {
-  d.enemy.hp = Math.max(0, d.enemy.hp - dmg);
-  d.totalLines += lines;
-  toast('敵に ' + fmt(dmg) + ' ダメージ！', 1200);
-  if (d.enemy.hp <= 0) { dungeonEnemyDown(); return; }
+ if (d.autoClean > 0) dungeonAutoClean(d.autoClean);
+ if (!lines) { updateDungeonHud(); return; }
+ d.totalLines += lines;
+ var junk = dungeonPlayerJunk(lines, G.me.combo, sim && sim.allClear);
+ if (d.foe && junk > 0) {
+  var placed = materializeJunk(d.foe, junk);
+  d.sentJunk += placed;
+  d.lastEvent = 'おじゃま×' + placed + 'を送った（' + lines + 'ライン）';
+  toast('おじゃまブロック×' + placed + 'を送った！', 1500);
+  dungeonHitFoe(placed);
+  audioCall('vsClash');
+  vibrate([30, 30, 60]);
+  if (!anyPlaceable(d.foe.board, d.foe.tray)) { dungeonFoeDown(); return; }
+ } else {
+  d.lastEvent = lines + 'ライン消去（おじゃまはガードで軽減）';
  }
- d.steps++;
- if (d.enemy && d.steps % d.enemy.every === 0) dungeonEnemyAttack();
  updateDungeonHud();
- if (G.mode === 'dungeon') save();
 }
-function dungeonEnemyAttack() {
+function dungeonAutoClean(n) {
+ var targets = [];
+ G.me.board.forEach(function (v, i) { if (v === JUNK) targets.push(i); });
+ if (!targets.length) return;
+ shuffle(targets);
+ targets.slice(0, n).forEach(function (i) { G.me.board[i] = 0; });
+ updateBoardUI(); updateTrayUI();
+ audioCall('gimmickBreak', 'junk');
+}
+/* --- 敵AI ----------------------------------------------------------------- */
+function dungeonFoeCandidates(foe) {
+ var cands = [];
+ (foe.tray || []).forEach(function (piece, idx) {
+  if (!piece) return;
+  for (var y = 0; y <= 8 - piece.h; y++) {
+   for (var x = 0; x <= 8 - piece.w; x++) {
+    if (!canPlaceAt(foe.board, piece, x, y)) continue;
+    var sim = simulatePlace(foe.board, piece, x, y);
+    var filled = 0;
+    for (var i = 0; i < 64; i++) if (sim.board[i]) filled++;
+    var value = sim.lines * 130 + (sim.allClear ? 420 : 0) - filled * 1.7 + piece.cells.length * 2;
+    if (foe.persona === 'junk') value += sim.lines * 85;
+    else if (foe.persona === 'combo') value += sim.lines * 125 + (sim.lines > 0 ? 35 : 0);
+    else if (foe.persona === 'tank') value += (filled < 44 ? 60 : 0) - (filled > 56 ? 90 : 0);
+    else if (foe.persona === 'speed') value += piece.cells.length <= 3 ? 18 : 0;
+    cands.push({ idx: idx, x: x, y: y, piece: piece, sim: sim, value: value });
+   }
+  }
+ });
+ return cands;
+}
+function dungeonFoeStep() {
  var d = G && G.dungeon;
- if (!d || !d.enemy) return;
- var dmg = Math.max(1, Math.round(d.enemy.atk) - d.guard);
- d.hp = Math.max(0, d.hp - dmg);
- damageFx(dmg, true);
- vibrate([60, 40, 90]);
- toast(d.enemy.name + 'の攻撃！ ' + fmt(dmg) + 'ダメージ', 1500);
+ if (!d || !d.foe || G.over || G.finished || G.paused) return;
+ var foe = d.foe;
+ if (!Array.isArray(foe.tray) || !foe.tray.length || foe.tray.every(function (p) { return !p; })) foe.tray = dealTray(foe.board, foe);
+ var cands = dungeonFoeCandidates(foe);
+ if (!cands.length) { dungeonFoeDown(); return; }
+ cands.sort(function (a, b) { return b.value - a.value; });
+ var choice;
+ if (Math.random() < foe.skill) choice = cands[Math.floor(Math.random() * Math.max(1, Math.min(3, cands.length)))];
+ else choice = pick(cands);
+ foe.board = choice.sim.board;
+ foe.tray[choice.idx] = null;
+ foe.cpuMoves = (foe.cpuMoves || 0) + 1;
+ var lines = choice.sim.lines;
+ if (lines > 0) {
+  foe.combo += lines;
+  foe.grace = 3;
+  var atk = attackFor(lines, foe.combo, choice.sim.allClear, null);
+  var junk = Number(atk.junk) || 0;
+  if (!junk) junk = 1;
+  if (foe.persona === 'junk') junk += 1;
+  if (foe.persona === 'combo' && foe.combo >= 4) junk += 1;
+  junk = Math.round(junk * foe.junkMul);
+  junk = Math.max(0, junk - Number(d.guard || 0) - Number(G.mods.junkCut || 0));
+  if (junk > 0 && d.reflect > 0) {
+   var back = Math.min(junk, Math.max(1, Math.round(junk * d.reflect)));
+   if (back > 0) {
+    junk -= back;
+    var bounced = materializeJunk(foe, back);
+    toast('おじゃま反射！' + bounced + '個を送り返した', 1700);
+    dungeonHitFoe(bounced);
+   }
+  }
+  if (junk > 0 && G.junkShield) {
+   G.junkShield = false;
+   junk = 0;
+   toast('シールドでおじゃまを防いだ！', 1600);
+  }
+  if (junk > 0) {
+   var placed = materializeJunk(G.me, junk);
+   d.junkTaken += placed;
+   d.lastEvent = foe.name + 'からおじゃま×' + placed + '！';
+   addBattleLog(foe.name + ' ' + lines + 'ライン・おじゃま' + placed + '個');
+   dungeonHurtFx(placed);
+   audioCall('vsClash');
+   vibrate([55, 40, 90]);
+   updateBoardUI(); updateTrayUI();
+  } else {
+   addBattleLog(foe.name + ' ' + lines + 'ライン消去（ガードで防いだ）');
+  }
+  foe.score += Math.round((choice.piece.cells.length * SCORE_PLACE_CELL + lines * SCORE_LINE_BASE) * (foe.combo > 0 ? 1 + foe.combo * 0.1 : 1));
+ } else {
+  foe.score += choice.piece.cells.length * SCORE_PLACE_CELL + 20;
+  if (foe.combo > 0) {
+   foe.grace--;
+   if (foe.grace < 0) { foe.combo = 0; foe.grace = 3; }
+  }
+ }
+ if (foe.gimmick && foe.cpuMoves % foe.gimmick.every === 0) dungeonBossGimmickFire(foe);
  updateDungeonHud();
- if (d.hp <= 0) { dungeonGameOver(); }
+ updateHudUI();
+ if (!anyPlaceable(foe.board, foe.tray)) { dungeonFoeDown(); return; }
+ if (!anyPlaceable(G.me.board, G.me.tray)) { stopDrag(true); dungeonGameOver(); return; }
 }
-function dungeonEnemyDown() {
- var d = G && G.dungeon;
- if (!d) return;
+function dungeonBossGimmickFire(foe) {
+ var d = G && G.dungeon; if (!d) return;
+ var g = foe.gimmick;
+ if (!g) return;
+ if (g.key === 'rise1') {
+  pushJunkRow(G.me);
+  toast(foe.name + 'の' + g.label + '！盤面が1段上がった', 2000);
+  d.lastEvent = foe.name + 'の' + g.label + '！';
+ } else if (g.key === 'rise2') {
+  pushJunkRow(G.me); pushJunkRow(G.me);
+  toast(foe.name + 'の' + g.label + '！盤面が2段上がった', 2100);
+  d.lastEvent = foe.name + 'の' + g.label + '！';
+ } else if (g.key === 'junkWave') {
+  var n = materializeJunk(G.me, 4 + Math.floor(d.floor / 10));
+  d.junkTaken += n;
+  toast(foe.name + 'の' + g.label + '！おじゃま×' + n, 2100);
+  d.lastEvent = foe.name + 'の' + g.label + '！';
+ }
+ audioCall('gimmickBreak', 'junk');
+ vibrate([60, 40, 100]);
+ updateBoardUI(); updateTrayUI();
+ if (!anyPlaceable(G.me.board, G.me.tray)) { stopDrag(true); dungeonGameOver(); }
+}
+/* --- 決着 ----------------------------------------------------------------- */
+function dungeonFoeDown() {
+ if (!G || !G.dungeon || G.finished) return;
+ var d = G.dungeon;
+ if (G.over) return;
+ d.phase = 'cleared';
  var boss = d.type === 'boss';
  d.kills++;
  if (boss) d.bossKills++;
@@ -3873,23 +4196,31 @@ function dungeonEnemyDown() {
  if (gem) { P.gems += gem; track('gemsEarned', gem); }
  d.coins += coin; d.gems += gem;
  d.rewards.push('地下' + d.floor + '階の' + (boss ? 'ボス' : '敵') + '撃破：コイン' + fmt(coin) + (gem ? '・ジェム' + gem : ''));
+ d.lastEvent = (boss ? 'ボス撃破！' : '敵を撃破！') + ' コイン+' + fmt(coin) + (gem ? ' ジェム+' + gem : '');
  G.me.score += Math.round((boss ? 1200 : 400) * d.scoreMul);
+ P.dungeonBest = Math.max(Number(P.dungeonBest || 0), d.floor);
  save();
+ dungeonFoeDownFx();
  audioCall('allClear');
- confetti(boss ? 100 : 50);
+ audioCall('winJingle');
+ confetti(boss ? 110 : 55);
  flashScreen();
+ vibrate([50, 40, 90, 40, 140]);
  openModal('<h2 class="dg-win-h">' + ico(boss ? 'crown' : 'swords', 26) + ' ' + (boss ? 'ボス撃破！' : '敵をたおした！') + '</h2>' +
-  '<div class="dg-win"><div class="dgw-line">地下' + d.floor + '階 ' + (boss ? 'ボス' : 'バトル') + 'クリア</div>' +
-  '<div class="dgw-line">' + coinIco(20) + 'コイン +' + fmt(coin) + (gem ? '　' + gemIco(20) + 'ジェム +' + gem : '') + '</div>' +
-  '<div class="dgw-line muted">最大HP ' + d.maxHp + '・攻撃 ' + d.atk.toFixed(2) + '倍・スコア ' + d.scoreMul.toFixed(2) + '倍</div></div>' +
-  '<div class="actions"><button class="btn green big" data-act="dungeon-next">次の階へ</button>' +
-  '<button class="btn ghost" data-act="dungeon-quit">ここでやめる</button></div>', { sticky: true });
+  '<div class="dg-win">' +
+   '<div class="dgw-line dgw-floor">地下' + d.floor + '階 ' + (boss ? 'ボス' : 'バトル') + 'クリア</div>' +
+   '<div class="dgw-line">' + coinIco(20) + 'コイン +' + fmt(coin) + (gem ? '　' + gemIco(20) + 'ジェム +' + gem : '') + '</div>' +
+   '<div class="dgw-line muted">送ったおじゃま ' + fmt(d.sentJunk) + '個・受けたおじゃま ' + fmt(d.junkTaken) + '個</div>' +
+   '<div class="dgw-line muted">' + esc(dungeonBuffSummaryText()) + '</div>' +
+  '</div>' +
+  '<div class="actions"><button class="btn green big" data-act="dungeon-next">次の階へ</button></div>', { sticky: true });
  G.paused = true;
 }
 function dungeonGameOver() {
  var d = G && G.dungeon;
  if (!d || G.finished) return;
  G.over = true; G.finished = true;
+ P.dungeonSave = null;
  stopDrag();
  closeModal(true);
  var coin = Math.round(200 + d.floor * 45 + G.me.score / 400);
@@ -3904,51 +4235,292 @@ function dungeonGameOver() {
  updateBest();
  save();
  audioCall('dryFire');
+ audioCall('loseSting');
  vibrate([100, 60, 150]);
  setBgmScene('home');
  openModal('<h2 class="dg-over-h">' + ico('skull', 26) + ' ダンジョン終了</h2>' +
   '<div class="dg-over"><div class="dgo-floor">到達：地下 <b>' + d.floor + '</b> 階</div>' +
   '<div class="dgo-row">撃破 ' + d.kills + '体（ボス ' + d.bossKills + '体）・ライン ' + d.totalLines + '</div>' +
+  '<div class="dgo-row">送ったおじゃま ' + fmt(d.sentJunk) + '個・受けたおじゃま ' + fmt(d.junkTaken) + '個</div>' +
   '<div class="dgo-row">スコア ' + fmt(G.me.score) + '</div>' +
   '<div class="dgo-reward">' + coinIco(22) + 'コイン +' + fmt(coin) + '　' + gemIco(22) + 'ジェム +' + gem + '</div>' +
   (d.rewards.length ? '<div class="dgo-list">' + d.rewards.slice(-6).map(function (r) { return '<div>' + esc(r) + '</div>'; }).join('') + '</div>' : '') +
   '</div><div class="actions"><button class="btn big green" data-act="play-dungeon">もう一度のぼる</button>' +
   '<button class="btn ghost" data-act="nav" data-arg="home">ホームへ</button></div>', { sticky: true });
 }
-function dungeonQuit() {
+/* --- 途中保存・再開 -------------------------------------------------------- */
+function dungeonSnapshot() {
+ var d = G && G.dungeon;
+ if (!d) return null;
+ function snapSide(s) {
+  if (!s) return null;
+  return {
+   board: s.board.slice(),
+   tray: (s.tray || []).map(pieceSnap),
+   score: s.score || 0, combo: s.combo || 0, grace: s.grace != null ? s.grace : 3,
+   randomTurnsLeft: s.randomTurnsLeft || 0, cpuMoves: s.cpuMoves || 0
+  };
+ }
+ var foe = d.foe;
+ return {
+  v: 1, floor: d.floor, type: d.type, phase: d.phase,
+  me: snapSide(G.me),
+  foe: foe ? {
+   meta: {
+    name: foe.name, icon: foe.icon, persona: foe.persona, personaLabel: foe.personaLabel,
+    skill: foe.skill, interval: foe.interval, junkMul: foe.junkMul,
+    boss: !!foe.boss, gimmick: foe.gimmick, floor: foe.floor, junkCut: foe.junkCut || 0
+   },
+   side: snapSide(foe)
+  } : null,
+  junkMul: d.junkMul, junkBonus: d.junkBonus, guard: d.guard, scoreMul: d.scoreMul,
+  autoClean: d.autoClean, reflect: d.reflect, execute: d.execute, graceBonus: d.graceBonus,
+  choices: d.choices, rewards: d.rewards.slice(-24), kills: d.kills, bossKills: d.bossKills,
+  totalLines: d.totalLines, sentJunk: d.sentJunk, junkTaken: d.junkTaken, gems: d.gems, coins: d.coins,
+  score: G.me.score, linesTotal: G.linesTotal, placements: G.placements, bestComboRun: G.bestComboRun,
+  savedAt: Date.now()
+ };
+}
+function dungeonRestoreTray(list) {
+ var t = arr(list).map(function (p) { return p ? normalizePiece(p) : null; });
+ while (t.length < 3) t.push(null);
+ return t.slice(0, 3);
+}
+function dungeonRestore(s) {
+ var d = G.dungeon;
+ if (!s || !s.me || !s.me.board) throw new Error('bad save');
+ d.floor = Number(s.floor) || 1;
+ d.type = s.type || dungeonTypeFor(d.floor);
+ d.phase = s.phase === 'treasure' ? 'treasure' : (s.phase === 'choice' ? 'choice' : 'battle');
+ d.junkMul = Number(s.junkMul || 1);
+ d.junkBonus = Number(s.junkBonus || 0);
+ d.guard = Number(s.guard || 0);
+ d.scoreMul = Number(s.scoreMul || 1);
+ d.autoClean = Number(s.autoClean || 0);
+ d.reflect = Number(s.reflect || 0);
+ d.execute = Number(s.execute || 0);
+ d.graceBonus = Number(s.graceBonus || 0);
+ d.choices = arr(s.choices);
+ if (d.phase === 'choice' && !d.choices.length) d.choices = dungeonRollChoices(d.floor);
+ d.rewards = arr(s.rewards);
+ d.kills = Number(s.kills || 0);
+ d.bossKills = Number(s.bossKills || 0);
+ d.totalLines = Number(s.totalLines || 0);
+ d.sentJunk = Number(s.sentJunk || 0);
+ d.junkTaken = Number(s.junkTaken || 0);
+ d.gems = Number(s.gems || 0);
+ d.coins = Number(s.coins || 0);
+ G.mods.graceBonus = Number(G.mods.graceBonus || 0) + d.graceBonus;
+ G.me.board = s.me.board.slice(0, 64);
+ G.me.tray = dungeonRestoreTray(s.me.tray);
+ if (!anyPlaceable(G.me.board, G.me.tray)) G.me.tray = dealTray(G.me.board, G.me);
+ G.me.score = Number(s.score || s.me.score || 0);
+ G.me.combo = Number(s.me.combo || 0);
+ G.me.grace = Number(s.me.grace != null ? s.me.grace : 3);
+ G.linesTotal = Number(s.linesTotal || 0);
+ G.placements = Number(s.placements || 0);
+ G.bestComboRun = Number(s.bestComboRun || 0);
+ if (d.phase === 'battle' && s.foe && s.foe.side) {
+  var m = s.foe.meta || {};
+  var foe = newSide(m.name || 'てき', m.icon || 'ghost', { junkCut: Number(m.junkCut || 0) });
+  foe.board = s.foe.side.board.slice(0, 64);
+  foe.tray = dungeonRestoreTray(s.foe.side.tray);
+  if (!anyPlaceable(foe.board, foe.tray)) foe.tray = dealTray(foe.board, foe);
+  foe.score = Number(s.foe.side.score || 0);
+  foe.combo = Number(s.foe.side.combo || 0);
+  foe.grace = Number(s.foe.side.grace || 3);
+  foe.randomTurnsLeft = Number(s.foe.side.randomTurnsLeft || 0);
+  foe.cpuMoves = Number(m.cpuMoves || s.foe.side.cpuMoves || 0);
+  foe.persona = m.persona || 'junk';
+  foe.personaLabel = m.personaLabel || '';
+  foe.skill = Number(m.skill || 0.4);
+  foe.interval = Number(m.interval || 1800);
+  foe.junkMul = Number(m.junkMul || 1);
+  foe.boss = !!m.boss;
+  foe.gimmick = m.gimmick || null;
+  foe.floor = Number(m.floor || d.floor);
+  d.foe = foe;
+ } else if (d.phase === 'battle') {
+  d.foe = dungeonMakeFoe(d.floor, d.type);
+ } else {
+  d.foe = null;
+ }
+ updateDungeonHud();
+ updateBoardUI(); updateTrayUI();
+}
+function dungeonSaveAndHome() {
  var d = G && G.dungeon;
  if (!d) { show('home'); return; }
- /* 途中でやめるときも、そこまでの報酬（コイン・ジェム）は受け取れる */
- var coin = Math.round(80 + d.floor * 20);
- var gem = 1 + Math.floor(d.floor / 6);
- P.coins += coin; track('coinsEarned', coin);
- P.gems += gem; track('gemsEarned', gem);
- track('dungeonGames', 1);
- track('dungeonBest', d.floor, true);
- P.dungeonBest = Math.max(Number(P.dungeonBest || 0), d.floor);
+ var snap = dungeonSnapshot();
+ if (snap) P.dungeonSave = snap;
  G.over = true; G.finished = true;
  save();
- toast('地下' + d.floor + '階で引き返したよ（コイン+' + fmt(coin) + '・ジェム+' + gem + '）', 3000);
+ closeModal(true);
+ G.paused = false;
+ setBgmScene('home');
  show('home');
+ toast('地下' + d.floor + '階の続きを保存したよ。ホームから再開できるよ', 2800);
+}
+function dungeonStartFlow() {
+ if (P.dungeonSave && P.dungeonSave.floor) {
+  var s = P.dungeonSave;
+  openModal('<h2>ダンジョンのつづき</h2>' +
+   '<p class="center" style="font-weight:800;line-height:1.7">地下 <b>' + esc(String(s.floor)) + '</b> 階・スコア ' + fmt(s.score || 0) + ' から再開できるよ。</p>' +
+   '<div class="actions"><button class="btn green" data-act="dungeon-resume">つづきから</button>' +
+   '<button class="btn ghost" data-act="dungeon-fresh">最初から</button></div>');
+  return;
+ }
+ startGame('dungeon');
+}
+/* --- HUD・演出 ------------------------------------------------------------- */
+function dungeonRouteHTML() {
+ var d = G && G.dungeon;
+ if (!d) return '';
+ var from = Math.max(1, d.floor - 1), to = d.floor + 4;
+ var items = [];
+ for (var f = from; f <= to; f++) {
+  var t = dungeonTypeFor(f);
+  items.push('<span class="dg-route-node t-' + t + (f === d.floor ? ' now' : '') + (f < d.floor ? ' past' : '') + '" title="地下' + f + '階 ' + DUNGEON_LABELS[t] + '">' +
+   '<i>' + ico(DUNGEON_TYPE_ICON[t], 13) + '</i><b>' + f + '</b></span>');
+ }
+ return '<div class="dg-route" aria-label="つぎの階層">' + items.join('<span class="dg-route-sep" aria-hidden="true"></span>') + '</div>';
+}
+function dungeonBuffChips() {
+ var d = G && G.dungeon;
+ if (!d) return [];
+ var out = [];
+ if (Number(d.junkMul) > 1.001) out.push({ icon: 'swords', name: 'おじゃま攻撃', text: '+' + Math.round((d.junkMul - 1) * 100) + '%' });
+ if (Number(d.junkBonus) > 0) out.push({ icon: 'bomb', name: '追加送信', text: '+' + d.junkBonus });
+ if (Number(d.guard) > 0) out.push({ icon: 'shield', name: 'ガード', text: '-' + d.guard });
+ if (Number(d.scoreMul) > 1.001) out.push({ icon: 'crown', name: 'スコア', text: '+' + Math.round((d.scoreMul - 1) * 100) + '%' });
+ if (Number(d.autoClean) > 0) out.push({ icon: 'broom', name: '自動掃除', text: d.autoClean + '個/手' });
+ if (Number(d.reflect) > 0) out.push({ icon: 'swap', name: '反射', text: Math.round(d.reflect * 100) + '%' });
+ if (Number(d.execute) > 0) out.push({ icon: 'bolt', name: '全消し追撃', text: '+' + d.execute });
+ if (Number(d.graceBonus) > 0) out.push({ icon: 'flame', name: 'コンボ猶予', text: '+' + d.graceBonus });
+ return out;
+}
+function dungeonBuffSummaryText() {
+ var chips = dungeonBuffChips();
+ if (!chips.length) return '強化なし';
+ return chips.map(function (c) { return c.name + c.text; }).join(' / ');
+}
+function dungeonBuffStripHTML() {
+ var chips = dungeonBuffChips();
+ if (!chips.length) return '<div class="dg-buffs empty">まだ強化なし（3択でビルドを組もう）</div>';
+ var shown = chips.slice(0, 6);
+ var rest = chips.length - shown.length;
+ return '<div class="dg-buffs">' + shown.map(function (c) {
+  return '<span class="dg-buff">' + ico(c.icon, 13) + '<b>' + esc(c.name) + '</b><em>' + esc(c.text) + '</em></span>';
+ }).join('') + (rest > 0 ? '<span class="dg-buff more">+' + rest + '</span>' : '') + '</div>';
 }
 function dungeonHudHTML() {
  var d = G && G.dungeon;
  if (!d) return '';
- var e = d.enemy;
- var hpPct = clamp(d.hp / Math.max(1, d.maxHp) * 100, 0, 100);
- var ePct = e ? clamp(e.hp / Math.max(1, e.maxHp) * 100, 0, 100) : 0;
- return '<div class="dg-top"><span class="dg-floor">地下 <b>' + d.floor + '</b> 階</span>' +
-  '<span class="dg-type dg-' + (d.type || 'battle') + '">' + ico(d.type === 'boss' ? 'crown' : d.type === 'treasure' ? 'gift' : d.type === 'choice' ? 'sparkle' : 'swords', 15) + DUNGEON_LABELS[d.type] + '</span>' +
-  '<span class="dg-stats">攻撃 ' + d.atk.toFixed(2) + '倍・スコア ' + d.scoreMul.toFixed(2) + '倍</span></div>' +
-  '<div class="dg-bars"><div class="dg-bar me"><span class="dg-bl">HP</span><i style="width:' + hpPct + '%"></i><b>' + Math.ceil(d.hp) + '/' + d.maxHp + '</b></div>' +
-  (e ? '<div class="dg-bar foe"><span class="dg-bl">' + esc(e.name) + '</span><i style="width:' + ePct + '%"></i><b>' + Math.ceil(e.hp) + '/' + e.maxHp + '</b></div>'
-     : '<div class="dg-bar none"><span class="dg-bl">' + (d.type === 'treasure' ? '宝箱フロア' : '3択強化') + '</span></div>') +
+ var mePct = sideDangerPct(G.me);
+ var foe = d.foe;
+ var foePct = foe ? sideDangerPct(foe) : 0;
+ var typeIco = DUNGEON_TYPE_ICON[d.type] || 'swords';
+ var html = '<div class="dg-top">' +
+  '<span class="dg-floor">地下 <b>' + d.floor + '</b> 階</span>' +
+  '<span class="dg-type dg-' + (d.type || 'battle') + '">' + ico(typeIco, 15) + DUNGEON_LABELS[d.type] + '</span>' +
+  '<span class="dg-stats">スコア ' + fmt(G.me.score) + '・送った ' + fmt(d.sentJunk) + '</span>' +
+  '</div>' + dungeonRouteHTML();
+ html += '<div class="dg-arena">';
+ if (foe) {
+  html += '<div class="dg-foe" id="dgFoe">' +
+   '<div class="dg-mini" id="dgFoeMini"></div>' +
+   '<div class="dg-foe-side">' +
+    '<div class="dg-foe-name">' + ico(foe.icon, 15) + '<b>' + esc(foe.name) + '</b></div>' +
+    '<div class="dg-foe-type">' + esc(foe.personaLabel || '') + (foe.gimmick ? '・' + esc(foe.gimmick.label) : '') + '</div>' +
+    '<div class="dg-meter foe"><i style="width:' + foePct + '%"></i><b>キケン ' + foePct + '%</b></div>' +
+    '<div class="dg-foe-score">敵スコア ' + fmt(foe.score || 0) + '・手 ' + (foe.cpuMoves || 0) + '</div>' +
+   '</div></div>';
+ } else {
+  html += '<div class="dg-foe none"><div class="dg-mini empty">' + ico(d.type === 'treasure' ? 'gift' : 'sparkle', 30) + '</div>' +
+   '<div class="dg-foe-side"><div class="dg-foe-name"><b>' + (d.type === 'treasure' ? '宝箱フロア' : '3択強化フロア') + '</b></div>' +
+   '<div class="dg-foe-type">' + (d.type === 'treasure' ? 'ごほうびをもらおう' : '強化を選んでビルドしよう') + '</div></div></div>';
+ }
+ html += '<div class="dg-me">' +
+  '<div class="dg-me-top">' + ico('people', 14) + '<b>あなた</b></div>' +
+  '<div class="dg-meter me"><i style="width:' + mePct + '%"></i><b>キケン ' + mePct + '%</b></div>' +
+  (Number(G.me.pendingJunk || 0) > 0 ? '<div class="dg-junk-warn">' + ico('bomb', 12) + 'おじゃま接近 +' + G.me.pendingJunk + '</div>' : '') +
+  '<div class="dg-me-sub">' + esc(d.lastEvent || 'ラインを消しておじゃまを送ろう') + '</div>' +
   '</div>';
+ html += '</div>' + dungeonBuffStripHTML();
+ return html;
 }
 function updateDungeonHud() {
  if (!G || G.mode !== 'dungeon') return;
  var el = document.getElementById('dgHud');
- if (el) el.innerHTML = dungeonHudHTML();
+ if (!el) return;
+ el.innerHTML = dungeonHudHTML();
+ var d = G.dungeon;
+ if (d && d.foe) {
+  var mini = document.getElementById('dgFoeMini');
+  if (mini) {
+   try { renderBoardInto(mini, d.foe.board, true); } catch (e) { /* noop */ }
+  }
+ }
+}
+/* --- ダンジョン用の演出 ---------------------------------------------------- */
+function dungeonFxEl(cls, html, life) {
+ var el = document.createElement('div');
+ el.className = cls;
+ if (html) el.innerHTML = html;
+ document.body.appendChild(el);
+ setTimeout(function () { if (el.parentNode) el.parentNode.removeChild(el); }, life || 1600);
+ return el;
+}
+function dungeonFloorCutin(floor, type) {
+ if (typeof effectScale === 'function' && effectScale() === 0) return;
+ var boss = type === 'boss';
+ var el = dungeonFxEl('dg-cutin t-' + type + (boss ? ' boss' : ''), '<div class="dgc-bg" aria-hidden="true"></div>' +
+  '<div class="dgc-lines" aria-hidden="true"></div>' +
+  '<div class="dgc-door" aria-hidden="true"><span class="dgc-door-l"></span><span class="dgc-door-r"></span><i class="dgc-door-glow"></i></div>' +
+  '<div class="dgc-text"><span class="dgc-floor">地下 ' + floor + '階</span><span class="dgc-type">' + esc(DUNGEON_LABELS[type]) + '</span></div>' +
+  (boss ? '<div class="dgc-warn">BOSS戦！</div>' : ''), boss ? 1900 : 1500);
+ if (boss) {
+  flashScreen();
+  vibrate([60, 50, 120]);
+  audioCall('vsStart');
+  setTimeout(function () { audioCall('gachaImpact'); }, 420);
+ } else {
+  audioCall('uiSwoosh');
+ }
+ setTimeout(function () { if (el && el.parentNode) el.classList.add('out'); }, boss ? 1500 : 1150);
+ setTimeout(function () { if (el && el.parentNode) el.parentNode.removeChild(el); }, boss ? 1900 : 1550);
+}
+function dungeonFoeAppear() {
+ var d = G && G.dungeon;
+ if (!d || !d.foe) return;
+ updateDungeonHud();
+ var el = document.getElementById('dgFoe');
+ if (el) { el.classList.remove('appear'); void el.offsetWidth; el.classList.add('appear'); }
+}
+function dungeonHitFoe(n) {
+ var d = G && G.dungeon;
+ updateDungeonHud();
+ var el = document.getElementById('dgFoe');
+ if (!el || !(n > 0)) return;
+ el.classList.remove('hit'); void el.offsetWidth; el.classList.add('hit');
+ var num = document.createElement('div');
+ num.className = 'dg-hit-num';
+ num.textContent = '+' + n;
+ el.appendChild(num);
+ setTimeout(function () { if (num.parentNode) num.parentNode.removeChild(num); }, 900);
+}
+function dungeonHurtFx(n) {
+ damageFx(n, true);
+ if (typeof effectScale === 'function' && effectScale() === 0) return;
+ var el = dungeonFxEl('dg-hurt-flash', '', 700);
+ if (el) el.classList.add('on');
+}
+function dungeonFoeDownFx() {
+ if (typeof effectScale === 'function' && effectScale() === 0) return;
+ var el = document.getElementById('dgFoe');
+ if (el) { el.classList.add('down'); }
+ dungeonFxEl('dg-ko', '<div class="dg-ko-rays" aria-hidden="true"></div><div class="dg-ko-ring r1" aria-hidden="true"></div><div class="dg-ko-ring r2" aria-hidden="true"></div><div class="dg-ko-text">BREAK!</div>', 1500);
+ bigPop('BREAK!!', true);
 }
 
 /* ================= プレイ画面描画 ================= */
@@ -4111,6 +4683,7 @@ function afterRenderPlay() {
  updateTrayUI();
  updateHudUI();
  updateSideUI();
+ if (G && G.mode === 'dungeon') updateDungeonHud();
  updateItemBarUI();
  bindBoardTap();
  if (G.mode === 'time') updateTimerUI();
@@ -4323,6 +4896,7 @@ function updateHudUI() {
 }
 function updateSideUI() {
  if (!G) return;
+ if (G.mode === 'dungeon') updateDungeonHud();
  var rows = $('#hpRows');
  var meta = $('#panelMeta');
  var oppBox = $('#oppCardBox');
@@ -4508,6 +5082,7 @@ function applyChaosGravity(board, up) {
 }
 function onPieceDown(ev, el) {
  if (!G || G.over) return;
+ if (G.onlineFrozen) return;
  if (ev && ev.button != null && ev.button > 0) return; /* 右クリック・中クリックは掴まない */
  recoverStuckPause();
  if (drag) {
@@ -4736,6 +5311,7 @@ function bindBoardTap() {
  if (!wrap) return;
  wrap.addEventListener('pointerdown', function (ev) {
   if (!G || G.over) return;
+  if (G.onlineFrozen) return;
   if (ev && ev.button != null && ev.button > 0) return;
   recoverStuckPause();
   if (G.paused) return;
@@ -4993,7 +5569,7 @@ function placementEffects(piece, gx, gy, sim, points) {
  else if (sim.lines === 2) bigPop('Great!');
 }
 function doPlace(idx, gx, gy) {
- if (!G || G.over || G.paused) return;
+ if (!G || G.over || G.paused || G.onlineFrozen) return;
  var side = activeSide();
  var piece = side.tray[idx];
  if (!piece || !canPlaceAt(side.board, piece, gx, gy)) return;
@@ -5234,6 +5810,11 @@ function updateVersusBgm() {
  } else if (G.mode === 'online'|| G.mode === 'local') {
   var low = sideDangerPct(G.mode === 'local' ? activeSide() : G.me) >= 72;
   setBgmScene(low ? 'pinch': 'versus');
+ } else if (G.mode === 'dungeon') {
+  var dgd = sideDangerPct(G.me);
+  if (dgd >= 76) setBgmScene('pinch');
+  else if (G.dungeon && G.dungeon.type === 'boss') setBgmScene('boss');
+  else setBgmScene('versus');
  } else if (G.mode === 'chaos') {
   setBgmScene('chaos');
  } else if (G.mode === 'oneblock') {
@@ -6306,6 +6887,8 @@ function doPauseRestart() {
  else if (mode === 'stage') {
   if (wasDaily) startDaily();
   else if (stageId != null) { clearStageResume(stageId); playStage(stageId); }
+ } else if (mode === 'dungeon') {
+  P.dungeonSave = null; save(); startGame('dungeon');
  }
 }
 function doPauseQuitHome() {
@@ -6315,6 +6898,7 @@ function doPauseQuitHome() {
  if (G && !G.over) { G.over = true; G.finished = true; stopDrag(); recordScoreHistory(G.mode, G.me.score || 0); clearChaosCss(); }
  if (quitMode === 'solo' && P.soloSave) { P.soloSave = null; save(); }
  if (quitMode === 'stage' && quitStageId != null) clearStageResume(quitStageId);
+ if (quitMode === 'dungeon') { P.dungeonSave = null; save(); }
  if (G) G.paused = false;
  show('home');
  toast('今回のプレイを終了してホームに戻ったよ');
@@ -6337,9 +6921,11 @@ function openPause() {
  } else if (G.mode === 'stage') {
   html += '<button class="btn big green pause-main pause-save" data-act="stage-save-home">' + ico('pause', 20) + '中断して保存（あとで続きから）</button>' +
    '<button class="btn pause-save-alt" data-act="stage-save-list">中断して保存（ステージ一覧へ）</button>';
+ } else if (G.mode === 'dungeon') {
+  html += '<button class="btn big green pause-main pause-save" data-act="dungeon-save-home">' + ico('pause', 20) + '中断して保存（あとで続きから）</button>';
  }
  /* 小さめのボタン: 「最初からやりなおす」と「ホームに戻る」を1行に2つ横並び */
- if (G.mode === 'solo' || G.mode === 'time' || G.mode === 'stage' || G.mode === 'chaos' || G.mode === 'oneblock') {
+ if (G.mode === 'solo' || G.mode === 'time' || G.mode === 'stage' || G.mode === 'chaos' || G.mode === 'oneblock' || G.mode === 'dungeon') {
   html += '<div class="pause-sub-actions">' +
    '<button class="btn small blue pause-sub" data-act="pause-restart-ask">最初からやりなおす</button>' +
    '<button class="btn small red pause-sub" data-act="pause-quit-ask">' + ico('home', 16) + 'ホームに戻る</button>' +
@@ -6690,6 +7276,27 @@ var ON = null; /* オンライン対戦の進行状態（未接続時は null）
 
 function renderOnlineMenu() { return renderVersusMenu(); }
 
+/* ---- オンラインの時計合わせ（サーバー時刻とのズレを補正する） ---- */
+var serverClockOffset = 0;
+var serverClockRtt = 0;
+function noteServerTime(serverNow, sentAt) {
+ if (!serverNow || !sentAt) return;
+ var rtt = Math.max(0, Date.now() - sentAt);
+ var est = Number(serverNow) + rtt / 2 - Date.now();
+ serverClockRtt = rtt;
+ /* 初回はそのまま、以降は少しずつ平均して回線のブレをならす */
+ serverClockOffset = (serverClockOffset === 0) ? Math.round(est) : Math.round(serverClockOffset * 0.5 + est * 0.5);
+ if (typeof ON !== 'undefined' && ON) { ON.serverOffset = serverClockOffset; ON.lastRtt = rtt; }
+ updateOnlineSyncBadge();
+}
+function onlineServerNow() { return Date.now() + serverClockOffset; }
+function updateOnlineSyncBadge() {
+ var el = document.getElementById('onlineStatus');
+ if (!el) return;
+ var off = Math.abs(serverClockOffset);
+ el.textContent = (off > 500 ? '時計ズレ ' : '同期OK ') + (off / 1000).toFixed(2) + '秒・通信 ' + Math.round(serverClockRtt) + 'ms';
+ el.className = 'panel-online ' + (off > 500 ? 'warn' : 'ok');
+}
 function onlineBaseBody(mode) {
  var mods = skinMods(mode === 'gachi');
  return {
@@ -6779,12 +7386,21 @@ function beginOnlineMatch(state, resume) {
  ON.finishedRound = 0;
  ON.rematchSent = false;
  ON.koSent = false;
+ /* サーバーが決めた共通スタート時刻。両者そろってから始める */
+ var startAt = Number(state && state.startAt || 0);
+ var wait = startAt - onlineServerNow();
+ var useCountdown = !resume && startAt > 0 && wait > 120;
  startGame('online', {
   onlineMode: ON.mode,
   oppName: opp ? opp.name : '対戦相手',
   oppCard: opp && opp.card ? opp.card : null,
-  noIntro: !!resume
+  noIntro: !!resume || useCountdown
  });
+ if (useCountdown) {
+  G.onlineFrozen = true;
+  G.onlineStartAt = startAt;
+  onlineShowCountdown(startAt, opp ? opp.name : '対戦相手');
+ }
  if (resume && me) {
   /* リロード復帰: サーバーが持っている自分の盤面・スコア・コンボを戻す */
   try {
@@ -6797,9 +7413,62 @@ function beginOnlineMatch(state, resume) {
  }
  saveOnlineSession();
  updateSideUI(); updateHudUI();
- toast('対戦スタート！相手は '+ esc(G.opp.name) + 'さん');
- bigPop('FIGHT!');
+ if (!useCountdown) {
+  toast('対戦スタート！相手は '+ esc(G.opp.name) + 'さん');
+  bigPop('FIGHT!');
+ }
  onlineSendUpdate();
+}
+/* 同時スタート用のカウントダウン。サーバー時刻の startAt に全員そろって開始する。
+   通信が届かない場合も最大6.5秒で必ず始める（フェイルセーフ）。 */
+function onlineShowCountdown(startAt, oppName) {
+ var old = document.getElementById('onlineSync');
+ if (old && old.parentNode) old.parentNode.removeChild(old);
+ var el = document.createElement('div');
+ el.className = 'online-sync';
+ el.id = 'onlineSync';
+ el.innerHTML = '<div class="os-bg" aria-hidden="true"></div>' +
+  '<div class="os-card">' +
+  '<div class="os-vs"><span class="os-me">' + esc(P.name || 'あなた') + '</span><span class="os-vs-mark">VS</span><span class="os-foe">' + esc(oppName) + '</span></div>' +
+  '<div class="os-title">まもなく対戦開始</div>' +
+  '<div class="os-count" id="osCount">3</div>' +
+  '<div class="os-bar"><i id="osBar"></i></div>' +
+  '<div class="os-meta" id="osMeta">時計を合わせています…</div>' +
+  '</div>';
+ document.body.appendChild(el);
+ audioCall('vsStart');
+ var deadline = Date.now() + 6500;
+ var done = false;
+ var timer = null;
+ function finish() {
+  if (done) return;
+  done = true;
+  clearInterval(timer);
+  if (el.parentNode) el.parentNode.removeChild(el);
+  if (!G || G.mode !== 'online' || G.over) return;
+  G.onlineFrozen = false;
+  bigPop('FIGHT!');
+  audioCall('vsClash');
+  confetti(50);
+  vibrate([40, 40, 90]);
+  toast('対戦スタート！相手は ' + esc(G.opp.name) + 'さん');
+  updateSideUI();
+ }
+ timer = setInterval(function () {
+  if (!G || G.mode !== 'online' || G.over) { if (el.parentNode) el.parentNode.removeChild(el); clearInterval(timer); return; }
+  var remain = startAt - onlineServerNow();
+  var cnt = document.getElementById('osCount');
+  var bar = document.getElementById('osBar');
+  var meta = document.getElementById('osMeta');
+  if (cnt) cnt.textContent = remain > 0 ? String(Math.max(1, Math.ceil(remain / 1000))) : 'GO';
+  if (bar) bar.style.width = clamp(100 - remain / 25, 0, 100) + '%';
+  if (meta) {
+   var off = Math.abs(serverClockOffset);
+   meta.textContent = (off > 500 ? '時計ズレ ' : '同期OK ') + (off / 1000).toFixed(2) + '秒・通信 ' + Math.round(serverClockRtt) + 'ms';
+  }
+  if (remain <= 0 || Date.now() > deadline) finish();
+ }, 70);
+ onCleanup(function () { clearInterval(timer); if (el.parentNode) el.parentNode.removeChild(el); });
 }
 function onlineAction(type, payload, attempt) {
  if (!ON) return Promise.resolve(null);
@@ -7565,7 +8234,7 @@ function gachaFooterNote(kind) {
   missionDaily: 'デイリーミッションを全部クリアすると無料で10連引けるよ。',
   missionWeekly: 'ウィークリーミッションを全部クリアすると無料で10連引けるよ。'
  };
- return (notes[kind] || '') + ' スキン・背景・称号・フォント・BGM・効果音・アイコン・フレーム・ネームプレート・演出エフェクト・盤面フレーム・アイテム・コイン・ジェムが出るよ。'+
+ return (notes[kind] || '') + ' スキン・背景・称号・フォント・BGM・アイコン・フレーム・ネームプレート・演出エフェクト・盤面フレーム・アイテム・コイン・ジェムが出るよ。'+
   'ガチャでしか手に入らない限定品もある！流れ星が虹色ならUR、金色ならSSR、紫ならSR、青ならR以下！ダブりはコイン等に変換されるよ。';
 }
 /* ガチャの便利オプション（演出スキップ／10連をコインが尽きるまで自動） */
@@ -8367,7 +9036,7 @@ function collHelpHTML() {
    '<div class="ch-demo ch-font-demo"><span>あA ブロック 12345</span><small>フォント＝画面の文字ぜんぶ</small></div>' +
    '<div class="ch-tags">' +
     '<span class="ch-tag t-bgm">' + ico('music', 16) + 'BGM＝<b>画面ごとの曲</b>（装備するとプレイ中もその曲）</span>' +
-    '<span class="ch-tag t-sfx">' + ico('sound', 16) + '効果音＝置く・消すときの<b>音</b></span>' +
+    '<span class="ch-tag t-sfx">' + ico('sound', 16) + '効果音＝<b>スキンとセット</b>（スキンを着せると音も変わる）</span>' +
    '</div></div>' +
   '<p class="ch-foot">「お買い物」タブでは今日のセットが買えるよ。ほしい物は「ガチャへ狙いに行く」から。</p>' +
   '<div class="actions"><button class="btn green" data-act="modal-close">わかった！</button></div>';
@@ -8482,7 +9151,7 @@ function renderShopBuy() {
 function equipButtonLabel(catKey) {
  return {
   skin: '装備する', background: '使う', title: '付ける', font: '使う',
-  bgm: '使う', sfx: '使う', icon: '使う', frame: '使う',
+  bgm: '使う', icon: '使う', frame: '使う',
   nameplate: '使う', effect: '使う', boardframe: '使う'
  }[catKey] || '使う';
 }
@@ -8517,6 +9186,59 @@ function effectBadgeHTML(item) {
  var meta = EFFECT_META[ef.key] || EFFECT_META.score_up;
  return '<span class="fx-badge key-' + esc(ef.key) + '" style="--fxc:' + meta.color + '">' +
   ico(meta.icon, 15) + '<b>' + esc(meta.label) + ' ' + esc(effectValueText(ef)) + '</b></span>';
+}
+
+/* ---- v24: コレクションの特殊効果を「大きく・高コントラスト」で見せる ---- */
+function effectPillList(item) {
+ var ef = item && item.effect;
+ var list = Array.isArray(ef) ? ef : (ef ? [ef] : []);
+ return list.filter(function (x) { return x && (x.key || typeof x === 'string'); });
+}
+function effectGalleryHTML(cat, item, big) {
+ if (!item) return '';
+ var cls = 'fx-gallery' + (big ? ' big' : '');
+ if (cat === 'skin') {
+  var list = effectPillList(item);
+  if (!list.length) {
+   return '<div class="' + cls + '"><span class="fx-pill none">' + ico('lock', 14) + '<b>効果なし</b><em>見た目だけ</em></span></div>';
+  }
+  return '<div class="' + cls + '">' + list.map(function (ef) {
+   if (typeof ef === 'string') {
+    return '<span class="fx-pill"><b>' + esc(ef) + '</b></span>';
+   }
+   var meta = EFFECT_META[ef.key] || EFFECT_META.score_up;
+   return '<span class="fx-pill key-' + esc(ef.key) + '" style="--fxc:' + meta.color + '">' +
+    '<i>' + ico(meta.icon, big ? 18 : 16) + '</i>' +
+    '<b>' + esc(meta.label) + '</b><em>' + esc(effectValueText(ef)) + '</em></span>';
+  }).join('') + '</div>';
+ }
+ if (cat === 'icon') {
+  var gi = gadgetInfoFor('icon', item);
+  if (!gi) return '';
+  var lv = upgradeLevel('icon', item.id);
+  return '<div class="' + cls + '"><span class="gadget-pill">' +
+   '<span class="gp-tag">' + ico('bolt', 13) + '必殺</span>' +
+   '<b class="gp-name">' + esc(gi.name) + '</b>' +
+   '<span class="gp-desc">' + esc(gi.desc) + '</span>' +
+   '<span class="gp-lv">威力 ' + Math.round((1 + 0.08 * (lv - 1)) * 100) + '%</span>' +
+   '</span></div>';
+ }
+ if (cat === 'frame') {
+  var r = rarityOf(item);
+  var up = (r === 'SSR' || r === 'UR');
+  return '<div class="' + cls + '"><span class="gadget-pill frame' + (up ? ' plus' : '') + '">' +
+   '<span class="gp-tag">' + ico('frame', 13) + 'ガジェット</span>' +
+   '<b class="gp-name">' + (up ? '回数 +1回（計3回）' : '回数 2回') + '</b>' +
+   '<span class="gp-desc">' + (up ? '必殺ガジェットが1回多く使える' : 'SSR/URフレームなら計3回に増える') + '</span>' +
+   '</span></div>';
+ }
+ return '';
+}
+function canUpgradeItem(cat, item) {
+ if (!item) return false;
+ if (cat === 'skin') return effectPillList(item).length > 0;
+ if (cat === 'icon') return !!gadgetInfoFor('icon', item);
+ return false;
 }
 
 /* ================= v21: スキン・アイコンなどのアップグレード =================
@@ -8570,20 +9292,25 @@ function upgradeEffectTextAt(cat, item, lv) {
 }
 function upgradeEffectText(cat, item) { return upgradeEffectTextAt(cat, item, upgradeLevel(cat, item.id)); }
 function upgradeBadgeHTML(cat, item) {
- if (!UPGRADE_CATS[cat] || !item) return '';
+ if (!canUpgradeItem(cat, item)) return '';
  var lv = upgradeLevel(cat, item.id);
  return lv > 1 ? '<span class="up-lv-chip">Lv.' + lv + '</span>' : '';
 }
 function upgradeModal(cat, id) {
  var item = itemById(cat, id);
  if (!item) return;
+ if (!canUpgradeItem(cat, item)) {
+  toast('特殊効果がないアイテムは強化できないよ');
+  audioCall('error');
+  return;
+ }
  var lv = upgradeLevel(cat, item.id);
  var cost = upgradeCost(cat, item);
  var nextTxt = lv < UPGRADE_MAX ? upgradeEffectTextAt(cat, item, lv + 1) : '';
  var dots = '';
  for (var i = 1; i <= UPGRADE_MAX; i++) dots += '<i class="up-dot' + (i <= lv ? ' on' : '') + '"></i>';
  openModal('<h2>強化する</h2>' +
-  '<div class="up-card">' + previewHTML(cat, item, true) +
+  '<div class="up-card">' + previewHTML(cat, item, true) + effectGalleryHTML(cat, item, true) +
   '<div class="center" style="font-weight:900;font-size:19px;margin-top:6px">' + esc(item.name) + '　' + rarityBadge(item) + '</div>' +
   (item.desc ? '<p class="center muted" style="margin-top:5px;line-height:1.55">' + esc(item.desc) + '</p>' : '') + '</div>' +
   '<div class="up-lv-row"><b>Lv.' + lv + ' / ' + UPGRADE_MAX + '</b><span class="up-dots">' + dots + '</span></div>' +
@@ -8598,6 +9325,7 @@ function upgradeModal(cat, id) {
 function doUpgrade(cat, id) {
  var item = itemById(cat, id);
  if (!item || !isOwned(cat, id)) { toast('所持しているアイテムだけ強化できるよ'); audioCall('error'); return; }
+ if (!canUpgradeItem(cat, item)) { toast('特殊効果がないアイテムは強化できないよ'); audioCall('error'); return; }
  var lv = upgradeLevel(cat, item.id);
  if (lv >= UPGRADE_MAX) { toast('これ以上は強化できないよ'); audioCall('error'); return; }
  var cost = upgradeCost(cat, item);
@@ -8773,20 +9501,19 @@ function renderCollection(catKey) {
   var owned = isOwned(catKey, item.id);
   var equipped = String(P.equipped[catKey]) === String(item.id);
   var price = priceOf(item);
-  var desc = item.desc || (catKey === 'skin' ? skinEffectText(item) : '');
-  var ginfo = gadgetInfoFor(catKey, item);
-  if (ginfo) desc = (desc ? desc + '。' : '') + ginfo.name + '：' + ginfo.desc;
-  var ulv = UPGRADE_CATS[catKey] ? upgradeLevel(catKey, item.id) : 1;
-  if (ulv > 1) desc += '　［強化Lv.' + ulv + '：' + upgradeEffectText(catKey, item) + '］';
+  var desc = item.desc || '';
+  var canUp = canUpgradeItem(catKey, item);
+  var ulv = canUp ? upgradeLevel(catKey, item.id) : 1;
+  if (ulv > 1) desc += '［強化Lv.' + ulv + '：' + upgradeEffectText(catKey, item) + '］';
   var actions = '';
-  if (catKey === 'bgm' || catKey === 'sfx') {
+  if (catKey === 'bgm') {
    actions += '<button class="preview-btn" data-act="audio-preview" data-arg="'+ catKey + ':'+ esc(item.id) + '">'+ ico('play', 17) + '試聴</button>';
   } else if (catKey === 'skin') {
    actions += '<button class="preview-btn" data-act="skin-try" data-arg="'+ esc(item.id) + '">試着プレビュー</button>';
   } else if (['icon', 'frame', 'nameplate', 'effect', 'boardframe'].indexOf(catKey) >= 0) {
    actions += '<button class="preview-btn" data-act="shop-preview" data-arg="'+ catKey + ':'+ esc(item.id) + '">プレビュー</button>';
   }
-  if (owned && UPGRADE_CATS[catKey]) {
+  if (owned && canUp) {
    actions += '<button class="up-btn" data-act="upgrade-item" data-arg="'+ catKey + ':'+ esc(item.id) + '">'+ ico('sparkle', 15) + '強化 Lv.' + ulv + '</button>';
   }
   if (owned) {
@@ -8808,7 +9535,7 @@ function renderCollection(catKey) {
    previewHTML(catKey, item, false) +
    '<div class="collection-main"><div class="sc-name">'+ esc(item.name) + '</div>'+
    (desc ? '<div class="sc-desc">'+ esc(desc) + '</div>' : '') +
-   (catKey === 'skin' ? '<div class="fx-badge-row">'+ effectBadgeHTML(item) + '</div>' : '') +
+   (['skin', 'icon', 'frame'].indexOf(catKey) >= 0 ? effectGalleryHTML(catKey, item, false) : '') +
    (price ? '' : '<div class="sc-desc gacha-src-line">'+ esc(gachaSourceLabel(item)) + '</div>') +
    '</div><div class="sc-actions">'+ actions + '</div>'+
    (owned ? '' : '<div class="veil"></div>') +
@@ -8846,11 +9573,11 @@ function skinTryOn(id) {
     var svg = (E && typeof E.blockHTML === 'function') ? E.blockHTML(i, null, cols, item.id) : '';
     return '<i style="--c:'+ esc(c) + '">'+ svg + '</i>';
    }).join('') + '</div>'+
+  effectGalleryHTML('skin', item, true) +
   '<p class="try-fx-label">質感：'+ esc(skinFxLabel(item)) + '</p>'+
-  '<p class="try-effect">'+ esc(skinEffectText(item) || '') + '</p>'+
-  '<p class="center muted" style="font-weight:800;line-height:1.65">このスキンを装備すると、盤面とピースがこの9色＋'+ esc(skinFxLabel(item)) + 'の質感になります。ドラッグ中やトレイでも同じ見た目だよ。</p>'+
+  '<p class="center muted" style="font-weight:800;line-height:1.65">このスキンを装備すると、盤面とピースがこの9色＋'+ esc(skinFxLabel(item)) + 'の質感になり、効果音もこのスキンの音に切り替わるよ。</p>'+
   '<div class="actions">'+
-  (owned ? '<button class="btn purple" data-act="upgrade-item" data-arg="skin:'+ esc(id) + '">' + ico('sparkle', 18) + '強化する（Lv.' + upgradeLevel('skin', id) + '）</button>' : '') +
+  (owned && canUpgradeItem('skin', item) ? '<button class="btn purple" data-act="upgrade-item" data-arg="skin:'+ esc(id) + '">' + ico('sparkle', 18) + '強化する（Lv.' + upgradeLevel('skin', id) + '）</button>' : '') +
   (owned && !equipped ? '<button class="btn green" data-act="skin-try-equip" data-arg="'+ esc(id) + '">このスキンを装備する</button>'
    : (equipped ? '<button class="btn" disabled>装備中</button>' : '<button class="btn" data-act="shop-buy" data-arg="skin:'+ esc(id) + '">買って使う</button>')) +
   '<button class="btn ghost" data-act="modal-close">閉じる</button></div>');
@@ -8861,9 +9588,10 @@ function shopPreview(catKey, id) {
  openModal('<h2>プレビュー</h2>'+ previewHTML(catKey, item, true) +
   '<div class="center" style="font-weight:900;font-size:19px">'+ esc(item.name) + '　'+ rarityBadge(item) + '</div>' +
   (item.desc ? '<p class="center muted" style="margin-top:7px;line-height:1.6">'+ esc(item.desc) + '</p>' : '') +
+  effectGalleryHTML(catKey, item, true) +
   gadgetInfoHTML(catKey, item) +
   '<div class="actions">' +
-  (isOwned(catKey, item.id) && UPGRADE_CATS[catKey] ? '<button class="btn green" data-act="upgrade-item" data-arg="'+ catKey + ':'+ esc(item.id) + '">' + ico('sparkle', 18) + '強化する（Lv.' + upgradeLevel(catKey, item.id) + '）</button>' : '') +
+  (isOwned(catKey, item.id) && canUpgradeItem(catKey, item) ? '<button class="btn green" data-act="upgrade-item" data-arg="'+ catKey + ':'+ esc(item.id) + '">' + ico('sparkle', 18) + '強化する（Lv.' + upgradeLevel(catKey, item.id) + '）</button>' : '') +
   '<button class="btn" data-act="modal-close">閉じる</button></div>');
 }
 
@@ -9462,7 +10190,7 @@ function transferWhatHTML() {
   '<ul class="tw-list">'+
   '<li>プレイヤー名・レベル・経験値・コイン・ジェム・レート</li>'+
   '<li>戦績（最高スコア・コンボ・勝敗など）と連続ログイン日数</li>'+
-  '<li>所持アイテム・スキン・アイコン・背景・フレーム・称号・BGM・効果音・エフェクト</li>'+
+  '<li>所持アイテム・スキン・アイコン・背景・フレーム・称号・BGM・エフェクト</li>'+
   '<li>ステージの進捗・ミッション/実績の記録・設定（音量・振動・パニックボタンなど）</li>'+
   '<li>プレイ中のセーブデータ（ソロ／ステージのつづき）</li>'+
   '</ul>'+
@@ -9925,8 +10653,10 @@ document.addEventListener('click', function (ev) {
   case 'open-review': openReviewModal(); break;
   case 'dungeon-choice': dungeonPickChoice(Number(arg)); break;
   case 'dungeon-next': dungeonNext(); break;
-  case 'dungeon-quit': closeModal(true); if (G) G.paused = false; dungeonQuit(); break;
-  case 'play-dungeon': startGame('dungeon'); break;
+  case 'dungeon-save-home': dungeonSaveAndHome(); break;
+  case 'dungeon-resume': closeModal(true); if (G) G.paused = false; startGame('dungeon', { resume: true }); break;
+  case 'dungeon-fresh': closeModal(true); if (G) G.paused = false; P.dungeonSave = null; save(); startGame('dungeon'); break;
+  case 'play-dungeon': dungeonStartFlow(); break;
   case 'name-force-ok': submitForceName(); break;
   case 'locked-feature': showFeatureLock(arg); break;
   case 'ranking-tab': setRankingMode(arg); break;
@@ -10181,10 +10911,6 @@ document.addEventListener('click', function (ev) {
     applyAudioSettings();
     var st2 = audioCall('playBgm', eqId);
     currentBgmScene = eqId;
-   } else if (ep[0] === 'sfx') {
-    audioCall('setSfxPack', eqId);
-    audioCall('place', 4);
-    toast('この効果音で鳴らしてみたよ', 2200);
    }
    show('shop');
    break;
@@ -10204,11 +10930,7 @@ document.addEventListener('click', function (ev) {
    var ap = arg.split(':');
    var aCat = ap[0], aId = ap.slice(1).join(':');
    initAudio();
-   if (aCat === 'sfx') {
-    toast('効果音を試聴中…（配置→消去→この音の合図）', 3000);
-    if (typeof A.previewSfx === 'function') audioCall('previewSfx', aId);
-    else { audioCall('setSfxPack', aId); audioCall('place', 4); setTimeout(applyAudioSettings, 900); }
-   } else if (typeof A.previewBgm === 'function') {
+   if (typeof A.previewBgm === 'function') {
     /* 選んだBGMの「曲そのもの」に切り替える。この画面ではそのまま流し続ける */
     shopBgmSel = aId;
     audioCall('previewBgm', aId);
@@ -10773,7 +11495,7 @@ function submitRedeem() {
 }
 function redeemKindToCat(kind) {
  var k = String(kind || '').toLowerCase();
- if (k === 'skin' || k === 'icon' || k === 'frame' || k === 'nameplate' || k === 'title' || k === 'bgm' || k === 'sfx' || k === 'background' || k === 'boardframe' || k === 'effect' || k === 'font') return k;
+ if (k === 'skin' || k === 'icon' || k === 'frame' || k === 'nameplate' || k === 'title' || k === 'bgm' || k === 'background' || k === 'boardframe' || k === 'effect' || k === 'font') return k;
  if (k === 'item') return 'item';
  return KIND_ALIAS[k] || '';
 }

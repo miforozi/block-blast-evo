@@ -4487,3 +4487,277 @@ body.gacha-punch #app{animation:gachaPunchShake .42s cubic-bezier(.36,.07,.19,.9
   .mode-grid .play-btn .sub{font-size:clamp(7.5px,1.05vh,11.5px);margin-top:0}
   .play-btn.dungeon{background:linear-gradient(160deg,#7a4dd8,#4b2b96)}
 }
+
+/* =====================================================================
+   v24: ダンジョン（おじゃま対戦）／3択レア度／階層ルート／演出／
+        コレクションの特殊効果バッジ／オンライン同時スタート
+   ===================================================================== */
+
+/* ---------- ダンジョンHUD（コンパクト＋ルート＋敵盤面） ---------- */
+.dg-hud{background:linear-gradient(160deg,#261a44,#140f2c);border:2px solid rgba(179,136,255,.45);
+  border-radius:16px;padding:7px 10px 8px;box-shadow:var(--shadow);display:flex;flex-direction:column;gap:5px}
+.dg-top{display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-weight:900}
+.dg-floor{font-size:16px;color:#e6dcff}
+.dg-floor b{font-size:20px;color:#ffd83d}
+.dg-stats{margin-left:auto;font-size:12px;color:#c9bdf0;font-weight:800;white-space:nowrap}
+.dg-route{display:flex;align-items:center;gap:3px;overflow-x:auto;scrollbar-width:none;padding:1px 0}
+.dg-route::-webkit-scrollbar{display:none}
+.dg-route-node{flex:0 0 auto;display:inline-flex;align-items:center;gap:3px;border-radius:9px;
+  padding:2px 6px;background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.14);
+  color:#cdbff0;font-size:10.5px;font-weight:900;line-height:1}
+.dg-route-node b{font-size:11px;color:#fff}
+.dg-route-node i{display:flex;line-height:0;opacity:.9}
+.dg-route-node.t-boss{background:rgba(107,28,46,.55);border-color:rgba(255,120,120,.5)}
+.dg-route-node.t-treasure{background:rgba(107,82,15,.55);border-color:rgba(255,216,61,.5)}
+.dg-route-node.t-choice{background:rgba(31,77,107,.55);border-color:rgba(120,210,255,.5)}
+.dg-route-node.past{opacity:.42}
+.dg-route-node.now{background:linear-gradient(140deg,#ffd83d,#ffab2e);color:#4a2c00;border-color:#fff;
+  box-shadow:0 0 12px rgba(255,216,61,.65);transform:scale(1.06)}
+.dg-route-node.now b,.dg-route-node.now i{color:#4a2c00}
+.dg-route-sep{flex:0 0 auto;width:6px;height:2px;background:rgba(255,255,255,.25);border-radius:2px}
+
+.dg-arena{display:flex;align-items:stretch;gap:8px}
+.dg-foe{position:relative;display:flex;align-items:center;gap:8px;flex:1 1 58%;min-width:0;
+  background:rgba(12,6,32,.62);border:1.5px solid rgba(255,120,120,.34);border-radius:12px;padding:5px 7px}
+.dg-foe.none{border-color:rgba(255,255,255,.16)}
+.dg-mini{flex:0 0 auto;width:56px;height:56px;border-radius:9px;background:rgba(0,0,0,.4);
+  border:1.5px solid rgba(255,255,255,.18);padding:3px;position:relative}
+.dg-mini.empty{display:flex;align-items:center;justify-content:center;color:#ffd83d;border-style:dashed}
+.dg-mini .board-grid{gap:1px}
+.dg-mini .cell{border-radius:20%}
+.dg-foe-side{min-width:0;flex:1;display:flex;flex-direction:column;gap:2px}
+.dg-foe-name{display:flex;align-items:center;gap:5px;font-size:12.5px;font-weight:900;color:#ffd6d6;min-width:0}
+.dg-foe-name b{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.dg-foe-name svg{flex:0 0 auto;color:#ff9d9d}
+.dg-foe-type{font-size:10.5px;font-weight:900;color:#e5b5ff}
+.dg-foe-score{font-size:10px;font-weight:800;color:#bfb3dd;white-space:nowrap}
+.dg-me{flex:1 1 42%;min-width:0;display:flex;flex-direction:column;gap:2px;
+  background:rgba(6,22,20,.5);border:1.5px solid rgba(61,220,132,.3);border-radius:12px;padding:5px 7px}
+.dg-me-top{display:flex;align-items:center;gap:5px;font-size:12px;font-weight:900;color:#c6ffdf}
+.dg-me-sub{font-size:10px;font-weight:800;color:#b9e6d0;line-height:1.25;overflow:hidden;
+  display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
+.dg-meter{position:relative;height:15px;border-radius:999px;background:rgba(0,0,0,.45);overflow:hidden;
+  border:1px solid rgba(255,255,255,.2)}
+.dg-meter>i{display:block;height:100%;transition:width .3s}
+.dg-meter>b{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;
+  font-size:10px;font-weight:900;color:#fff;text-shadow:0 1px 2px rgba(0,0,0,.7)}
+.dg-meter.foe>i{background:linear-gradient(90deg,#ff4d4d,#ffb03a)}
+.dg-meter.me>i{background:linear-gradient(90deg,#17b964,#6bf2a5)}
+.dg-meter.me.hot>i{background:linear-gradient(90deg,#ff9f2e,#ff5252)}
+.dg-junk-warn{font-size:10px;font-weight:900;color:#ffd0a8}
+.dg-buffs{display:flex;flex-wrap:wrap;gap:4px;min-height:20px;align-items:center}
+.dg-buffs.empty{font-size:10.5px;font-weight:800;color:#a49cc4}
+.dg-buff{display:inline-flex;align-items:center;gap:3px;border-radius:999px;padding:2px 7px;
+  background:rgba(255,255,255,.1);border:1px solid rgba(255,216,61,.35);color:#fff;font-size:10.5px;font-weight:900}
+.dg-buff b{color:#ffe9a8}
+.dg-buff em{font-style:normal;color:#9ef0c0}
+.dg-buff.more{color:#d8ccff}
+
+/* ---------- 3択強化（レア度・フリップ・選択演出） ---------- */
+.dg-choices{display:grid;grid-template-columns:1fr;gap:10px;margin:12px 0 6px;perspective:900px}
+.dg-choice{position:relative;display:flex;flex-direction:column;align-items:flex-start;gap:5px;text-align:left;
+  background:linear-gradient(140deg,#241c46,#161033);border:2px solid var(--rc,#b388ff);border-radius:16px;
+  padding:11px 13px;color:#fff;overflow:hidden;
+  box-shadow:0 4px 16px rgba(0,0,0,.35),inset 0 0 18px rgba(255,255,255,.04);
+  transform-origin:50% 50%;animation:dgChoiceIn .38s cubic-bezier(.2,1.3,.35,1) both;
+  transition:transform .14s,box-shadow .2s,opacity .2s}
+.dg-choice:active{transform:translateY(2px) scale(.995)}
+.dg-choice.rar-SR{border-width:2.5px;box-shadow:0 4px 20px rgba(179,136,255,.35),inset 0 0 22px rgba(179,136,255,.12)}
+.dg-choice.rar-UR{border-width:3px;border-color:#ffd83d;
+  background:linear-gradient(140deg,#3a2a10,#241640 55%,#1a1236);
+  box-shadow:0 0 0 2px rgba(255,216,61,.25),0 6px 26px rgba(255,180,40,.45),inset 0 0 26px rgba(255,216,61,.14);
+  animation:dgChoiceIn .38s cubic-bezier(.2,1.3,.35,1) both,dgUrGlow 1.8s ease-in-out infinite}
+.dg-choice.picked{animation:none;transform:scale(1.03);box-shadow:0 0 0 3px #fff,0 0 30px var(--rc,#ffd83d);z-index:2}
+.dg-choice.dim{opacity:.32;filter:saturate(.5)}
+.dgc-shine{position:absolute;top:-40%;left:-60%;width:40%;height:180%;transform:rotate(18deg);
+  background:linear-gradient(90deg,rgba(255,255,255,0),rgba(255,255,255,.28),rgba(255,255,255,0));
+  animation:dgShine 2.6s ease-in-out infinite;pointer-events:none}
+.dg-choice.rar-UR .dgc-shine{background:linear-gradient(90deg,rgba(255,216,61,0),rgba(255,255,180,.55),rgba(255,216,61,0))}
+.dgc-top{display:flex;align-items:center;gap:8px;width:100%}
+.dgc-rar{font-size:11px;font-weight:900;letter-spacing:.6px;color:#0d0820;background:var(--rc,#b388ff);
+  border-radius:7px;padding:1px 7px;line-height:1.5}
+.dg-choice.rar-UR .dgc-rar{background:linear-gradient(90deg,#ffe066,#ffab2e);box-shadow:0 0 10px rgba(255,216,61,.8)}
+.dgc-ico{display:flex;color:var(--rc,#ffd83d);filter:drop-shadow(0 0 6px var(--rc,#ffd83d))}
+.dgc-label{font-size:16.5px;font-weight:900;line-height:1.3}
+.dgc-label em{font-style:normal;color:#ffe066;font-size:17.5px}
+.dgc-desc{font-size:12px;font-weight:800;color:#cec2ee;line-height:1.4}
+.dg-rar-legend{display:flex;align-items:center;gap:6px;justify-content:center;margin-top:8px}
+.dg-rar-chip{font-size:11px;font-weight:900;color:#0d0820;background:var(--rc,#b388ff);border-radius:999px;padding:2px 9px}
+.dg-rar-chip.rar-UR{background:linear-gradient(90deg,#ffe066,#ffab2e);box-shadow:0 0 10px rgba(255,216,61,.7)}
+.dg-rar-note{font-size:10.5px;font-weight:800;color:#b6a9d8;margin-left:2px}
+@keyframes dgChoiceIn{from{opacity:0;transform:rotateX(-38deg) translateY(14px) scale(.94)}to{opacity:1;transform:none}}
+@keyframes dgShine{0%,62%{left:-60%}100%{left:130%}}
+@keyframes dgUrGlow{0%,100%{box-shadow:0 0 0 2px rgba(255,216,61,.25),0 6px 26px rgba(255,180,40,.4),inset 0 0 26px rgba(255,216,61,.12)}
+  50%{box-shadow:0 0 0 2px rgba(255,216,61,.55),0 6px 34px rgba(255,190,60,.7),inset 0 0 34px rgba(255,216,61,.22)}}
+
+/* ---------- 階層カットイン（扉が開く） ---------- */
+.dg-cutin{position:fixed;inset:0;z-index:150;display:flex;flex-direction:column;align-items:center;justify-content:center;
+  overflow:hidden;pointer-events:none;opacity:1;transition:opacity .35s}
+.dg-cutin.out{opacity:0}
+.dgc-bg{position:absolute;inset:0;background:radial-gradient(circle at 50% 46%,rgba(60,32,120,.86),rgba(4,2,12,.96) 70%)}
+.dg-cutin.t-boss .dgc-bg{background:radial-gradient(circle at 50% 46%,rgba(150,20,40,.9),rgba(10,0,4,.97) 70%)}
+.dgc-lines{position:absolute;inset:-20%;background:repeating-linear-gradient(115deg,rgba(255,255,255,.07) 0 2px,transparent 2px 26px);
+  animation:dgcLines .9s linear infinite}
+.dg-cutin.t-boss .dgc-lines{background:repeating-linear-gradient(115deg,rgba(255,80,80,.16) 0 3px,transparent 3px 24px)}
+.dgc-door{position:absolute;top:50%;left:50%;width:min(56vw,320px);height:min(56vw,320px);transform:translate(-50%,-50%)}
+.dgc-door-l,.dgc-door-r{position:absolute;top:0;bottom:0;width:50%;background:linear-gradient(160deg,#4a3a7a,#241a45);
+  border:3px solid rgba(255,216,61,.55);border-radius:12px 4px 4px 12px;box-shadow:inset 0 0 26px rgba(0,0,0,.6)}
+.dgc-door-r{right:0;border-radius:4px 12px 12px 4px}
+.dgc-door-glow{position:absolute;top:8%;bottom:8%;left:50%;width:4%;transform:translateX(-50%);
+  background:linear-gradient(180deg,rgba(255,240,180,0),rgba(255,240,180,.95),rgba(255,240,180,0));
+  box-shadow:0 0 34px 12px rgba(255,230,140,.65);animation:dgcGlow .7s ease-out both}
+.dg-cutin .dgc-text{position:relative;z-index:2;display:flex;flex-direction:column;align-items:center;gap:8px;
+  transform:translateY(96px);text-align:center}
+.dgc-floor{font-size:clamp(30px,7vw,54px);font-weight:900;color:#fff;letter-spacing:.04em;
+  text-shadow:0 0 18px rgba(255,216,61,.8),0 6px 0 rgba(40,10,60,.8);animation:dgcTextIn .5s .1s both}
+.dgc-type{font-size:clamp(14px,3vw,20px);font-weight:900;color:#ffe9a8;background:rgba(0,0,0,.45);
+  border:1.5px solid rgba(255,216,61,.6);border-radius:999px;padding:3px 16px;animation:dgcTextIn .5s .22s both}
+.dg-cutin.t-boss .dgc-floor{text-shadow:0 0 22px rgba(255,70,70,.9),0 6px 0 rgba(60,0,10,.9)}
+.dgc-warn{margin-top:14px;font-size:clamp(22px,5vw,38px);font-weight:900;color:#fff;
+  background:linear-gradient(90deg,#ff2d2d,#ff7a2d);border:3px solid #fff;border-radius:14px;padding:4px 22px;
+  text-shadow:0 3px 0 rgba(90,0,0,.7);animation:dgcWarn .45s .4s both,dgcPulse .8s .85s infinite;z-index:2}
+@keyframes dgcLines{from{transform:translateX(0)}to{transform:translateX(-52px)}}
+@keyframes dgcGlow{from{opacity:0;width:0}to{opacity:1;width:4%}}
+@keyframes dgcTextIn{from{opacity:0;transform:translateY(18px) scale(.9)}to{opacity:1;transform:none}}
+@keyframes dgcWarn{from{opacity:0;transform:scale(1.6) rotate(-4deg)}to{opacity:1;transform:none}}
+@keyframes dgcPulse{0%,100%{filter:brightness(1)}50%{filter:brightness(1.35)}}
+
+/* ---------- 宝箱（揺れてパカッと開く） ---------- */
+.dg-treasure{text-align:center;position:relative;padding:6px 0 4px}
+.dgt-chest{position:relative;display:flex;align-items:center;justify-content:center;height:96px}
+.dgt-ico{position:relative;z-index:2;color:#ffd83d;filter:drop-shadow(0 6px 12px rgba(0,0,0,.5));
+  animation:dgtShake .42s ease-in-out 2}
+.dgt-rays{position:absolute;width:8px;height:8px;border-radius:50%;background:rgba(255,240,170,0);
+  box-shadow:0 0 0 0 rgba(255,230,140,0);transition:box-shadow .5s,background .5s}
+.dg-treasure.opened .dgt-ico{animation:dgtOpen .5s cubic-bezier(.2,1.5,.4,1) both}
+.dg-treasure.opened .dgt-rays{background:rgba(255,240,170,.9);
+  box-shadow:0 0 60px 34px rgba(255,225,120,.55),0 0 120px 70px rgba(255,200,60,.28)}
+.dgt-spark{position:absolute;width:7px;height:7px;border-radius:50%;background:#ffe066;opacity:0;z-index:3}
+.dgt-spark.s1{left:24%;top:18%}.dgt-spark.s2{right:22%;top:30%}.dgt-spark.s3{left:46%;top:6%}
+.dg-treasure.opened .dgt-spark{animation:dgtSpark 1s ease-out .15s both}
+.dg-treasure.opened .dgt-spark.s2{animation-delay:.3s}
+.dg-treasure.opened .dgt-spark.s3{animation-delay:.45s}
+.dgt-rewards{display:flex;flex-direction:column;gap:6px;margin-top:8px;align-items:center}
+.dgt-row{display:inline-flex;align-items:center;gap:8px;font-weight:900;font-size:16px;
+  background:rgba(255,255,255,.1);border:1.5px solid rgba(255,216,61,.45);border-radius:999px;padding:5px 14px;
+  opacity:0}
+.dg-treasure.opened .dgt-row{animation:dgtRow .42s cubic-bezier(.2,1.4,.4,1) both}
+@keyframes dgtShake{0%,100%{transform:rotate(0)}25%{transform:rotate(-7deg) scale(1.04)}75%{transform:rotate(7deg) scale(1.04)}}
+@keyframes dgtOpen{0%{transform:scale(1)}45%{transform:scale(1.35) translateY(-8px)}100%{transform:scale(1.1)}}
+@keyframes dgtSpark{0%{opacity:0;transform:scale(.4)}40%{opacity:1;transform:scale(1.4)}100%{opacity:0;transform:translateY(-18px) scale(.6)}}
+@keyframes dgtRow{from{opacity:0;transform:translateY(10px) scale(.9)}to{opacity:1;transform:none}}
+
+/* ---------- おじゃま送信・被弾・撃破 ---------- */
+.dg-foe.appear{animation:dgFoeIn .5s cubic-bezier(.2,1.4,.4,1) both}
+.dg-foe.hit{animation:dgFoeHit .42s ease-out}
+.dg-foe.hit .dg-mini{box-shadow:0 0 0 3px rgba(255,80,80,.8),0 0 22px rgba(255,80,80,.7)}
+.dg-foe.down{filter:grayscale(.6) brightness(.7);opacity:.55;transition:filter .4s,opacity .4s}
+.dg-hit-num{position:absolute;right:8px;top:2px;font-size:19px;font-weight:900;color:#ffe066;
+  text-shadow:0 0 10px rgba(255,180,40,.9),0 2px 0 rgba(60,20,0,.8);pointer-events:none;animation:dgHitNum .85s ease-out both}
+.dg-hurt-flash{position:fixed;inset:0;z-index:120;pointer-events:none;
+  background:radial-gradient(circle at 50% 50%,rgba(255,0,0,0) 40%,rgba(255,30,30,.55) 100%);opacity:0;animation:dgHurt .6s ease-out}
+.dg-ko{position:fixed;inset:0;z-index:140;display:flex;align-items:center;justify-content:center;pointer-events:none}
+.dg-ko-rays{position:absolute;width:70vmin;height:70vmin;border-radius:50%;
+  background:radial-gradient(circle,rgba(255,240,180,.9),rgba(255,160,40,.35) 42%,transparent 68%);animation:dgKoRays .9s ease-out both}
+.dg-ko-ring{position:absolute;width:30vmin;height:30vmin;border-radius:50%;border:5px solid rgba(255,255,200,.9);animation:dgKoRing .8s ease-out both}
+.dg-ko-ring.r2{animation-delay:.12s;border-color:rgba(255,170,60,.8)}
+.dg-ko-text{position:relative;font-size:clamp(34px,9vw,74px);font-weight:900;color:#fff;
+  text-shadow:0 0 24px rgba(255,200,60,.95),0 8px 0 rgba(90,20,0,.75);animation:dgKoText .8s cubic-bezier(.2,1.6,.4,1) both}
+@keyframes dgFoeIn{from{opacity:0;transform:translateX(-16px) scale(.92)}to{opacity:1;transform:none}}
+@keyframes dgFoeHit{0%,100%{transform:translateX(0)}20%{transform:translateX(-6px)}45%{transform:translateX(5px)}70%{transform:translateX(-3px)}}
+@keyframes dgHitNum{0%{opacity:0;transform:translateY(6px) scale(.7)}25%{opacity:1;transform:none}100%{opacity:0;transform:translateY(-16px)}}
+@keyframes dgHurt{0%{opacity:0}18%{opacity:1}100%{opacity:0}}
+@keyframes dgKoRays{0%{opacity:0;transform:scale(.2)}35%{opacity:1}100%{opacity:0;transform:scale(1.25)}}
+@keyframes dgKoRing{0%{opacity:0;transform:scale(.2)}25%{opacity:.95}100%{opacity:0;transform:scale(2.1)}}
+@keyframes dgKoText{0%{opacity:0;transform:scale(.5) rotate(-8deg)}45%{opacity:1;transform:scale(1.12) rotate(2deg)}100%{opacity:1;transform:none}}
+
+/* ---------- コレクション: 特殊効果の大きなバッジ ---------- */
+.fx-gallery{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px;justify-content:center;width:100%}
+.fx-gallery.big{margin-top:10px;gap:8px;justify-content:center}
+.fx-pill{display:inline-flex;align-items:center;gap:6px;border-radius:999px;padding:5px 12px;
+  background:linear-gradient(180deg,rgba(255,255,255,.16),rgba(0,0,0,.28));
+  border:2px solid var(--fxc,#ffd83d);color:#fff;font-weight:900;line-height:1.15;
+  box-shadow:0 0 14px rgba(0,0,0,.35),0 0 12px var(--fxc,rgba(255,216,61,.35));
+  font-size:13px;text-shadow:0 1px 2px rgba(0,0,0,.55)}
+.fx-pill i{display:flex;line-height:0;color:var(--fxc,#ffd83d);filter:drop-shadow(0 0 5px var(--fxc,#ffd83d))}
+.fx-pill b{font-size:13px;letter-spacing:.02em}
+.fx-pill em{font-style:normal;font-size:15px;color:var(--fxc,#ffd83d);
+  background:rgba(0,0,0,.34);border-radius:8px;padding:1px 8px;text-shadow:0 1px 0 rgba(0,0,0,.6)}
+.fx-gallery.big .fx-pill{padding:7px 16px;font-size:15px;border-width:2.5px}
+.fx-gallery.big .fx-pill b{font-size:15px}
+.fx-gallery.big .fx-pill em{font-size:18px;padding:2px 10px}
+.fx-pill.none{border-color:rgba(255,255,255,.24);border-style:dashed;background:rgba(0,0,0,.24);
+  box-shadow:none;opacity:.72}
+.fx-pill.none b{font-size:12px;color:#cfd8e6}
+.fx-pill.none em{font-size:11px;color:#aeb9c8;background:transparent}
+
+.gadget-pill{display:flex;align-items:center;flex-wrap:wrap;gap:5px 8px;width:100%;
+  border-radius:14px;padding:7px 11px;text-align:left;
+  background:linear-gradient(140deg,rgba(30,90,190,.55),rgba(10,30,70,.6));
+  border:2px solid rgba(124,196,255,.75);
+  box-shadow:inset 0 0 18px rgba(124,196,255,.16),0 0 14px rgba(40,120,220,.3)}
+.gadget-pill .gp-tag{display:inline-flex;align-items:center;gap:3px;font-size:10.5px;font-weight:900;
+  color:#0a1a33;background:linear-gradient(90deg,#9adcff,#4aa8ff);border-radius:7px;padding:1px 7px;letter-spacing:.04em}
+.gadget-pill .gp-name{font-size:14.5px;font-weight:900;color:#fff;text-shadow:0 2px 3px rgba(0,0,0,.5)}
+.gadget-pill .gp-desc{flex-basis:100%;font-size:11.5px;font-weight:800;color:#d5e8ff;line-height:1.35}
+.gadget-pill .gp-lv{font-size:10.5px;font-weight:900;color:#ffe066}
+.gadget-pill.frame{border-color:rgba(255,216,61,.7);
+  background:linear-gradient(140deg,rgba(120,90,10,.5),rgba(40,25,0,.55));
+  box-shadow:inset 0 0 18px rgba(255,216,61,.16),0 0 14px rgba(255,190,40,.25)}
+.gadget-pill.frame .gp-tag{background:linear-gradient(90deg,#ffe066,#ffab2e)}
+.gadget-pill.frame.plus .gp-name{color:#ffe066}
+.fx-gallery.big .gadget-pill{padding:10px 14px}
+.fx-gallery.big .gp-name{font-size:17px}
+.fx-gallery.big .gp-desc{font-size:13px}
+
+/* ---------- オンライン同時スタート ---------- */
+.panel-online.ok{color:#8ef0b6}
+.panel-online.warn{color:#ffd83d;text-shadow:0 0 8px rgba(255,216,61,.6)}
+.online-sync{position:fixed;inset:0;z-index:160;display:flex;align-items:center;justify-content:center;pointer-events:none}
+.os-bg{position:absolute;inset:0;background:radial-gradient(circle at 50% 45%,rgba(20,50,120,.9),rgba(2,6,20,.96) 72%);
+  animation:osBg .3s ease-out both}
+.os-card{position:relative;display:flex;flex-direction:column;align-items:center;gap:10px;
+  padding:18px 26px;border-radius:22px;border:2px solid rgba(124,196,255,.5);
+  background:rgba(8,20,46,.86);box-shadow:0 14px 40px rgba(0,0,0,.5);min-width:min(78vw,340px)}
+.os-vs{display:flex;align-items:center;gap:10px;font-weight:900;font-size:14px}
+.os-me{color:#9ef0c0}.os-foe{color:#ffb3b3}
+.os-vs-mark{font-size:12px;color:#0b1a33;background:#ffd83d;border-radius:7px;padding:1px 7px}
+.os-title{font-weight:900;font-size:14px;color:#d7e8ff}
+.os-count{font-size:clamp(46px,12vw,76px);font-weight:900;line-height:1;color:#fff;
+  text-shadow:0 0 20px rgba(120,200,255,.9),0 5px 0 rgba(10,30,70,.8);animation:osCount .5s ease-out both}
+.os-bar{width:100%;height:9px;border-radius:999px;background:rgba(0,0,0,.5);overflow:hidden}
+.os-bar>i{display:block;height:100%;width:0;background:linear-gradient(90deg,#4aa8ff,#9ef0c0);transition:width .08s linear}
+.os-meta{font-size:11.5px;font-weight:900;color:#a9c6ea}
+@keyframes osBg{from{opacity:0}to{opacity:1}}
+@keyframes osCount{from{transform:scale(1.5);opacity:0}to{transform:none;opacity:1}}
+
+/* ---------- 小さい画面向けの詰め ---------- */
+@media (max-height:620px){
+ .dg-hud{padding:5px 8px 6px;gap:4px}
+ .dg-mini{width:46px;height:46px;padding:2px}
+ .dg-floor{font-size:14px}.dg-floor b{font-size:17px}
+ .dg-foe-name{font-size:11.5px}
+ .dg-meter{height:13px}
+ .dg-buffs{gap:3px}
+ .dg-buff{font-size:9.5px;padding:1px 6px}
+ .dg-route-node{font-size:9.5px;padding:1px 5px}
+}
+@media (max-width:520px){
+ .dg-arena{flex-wrap:wrap}
+ .dg-foe{flex:1 1 100%}
+ .dg-me{flex:1 1 100%}
+ .fx-pill{font-size:12px;padding:4px 10px}
+ .fx-pill b{font-size:12px}
+ .fx-pill em{font-size:13px}
+}
+
+/* 3択カードのホバー（マウス操作のときだけ） */
+@media (hover:hover){
+ .dg-choice:hover:not(.picked):not(.dim){transform:translateY(-3px) scale(1.012);
+   box-shadow:0 10px 26px rgba(0,0,0,.45),0 0 22px var(--rc,rgba(179,136,255,.55))}
+}
+/* 撃破リザルトのポップ */
+.dg-win,.dg-over{animation:dgResultPop .45s cubic-bezier(.2,1.4,.4,1) both}
+.dg-win-h,.dg-over-h,.dg-treasure-h{animation:dgResultPop .4s cubic-bezier(.2,1.4,.4,1) both}
+.dgw-floor{font-size:18px;color:#ffe066}
+@keyframes dgResultPop{from{opacity:0;transform:scale(.88) translateY(10px)}to{opacity:1;transform:none}}

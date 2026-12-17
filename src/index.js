@@ -17,6 +17,8 @@ const DISCONNECT_MS = 9000; // 8〜10秒の途絶で切断扱い
 // 相手が残っている限り待ち続け、両者が10分以上いなくなったときだけ部屋を畳む。
 const IDLE_MS = 30 * 60 * 1000;
 const BOTH_GONE_MS = 10 * 60 * 1000;
+// マッチ成立から実際に盤面が動き出すまでの猶予（両者のポーリングが届いてから同時に開始する）
+const MATCH_START_DELAY_MS = 2500;
 
 // 紛らわしい文字（0/O/1/I/L）を除いた英数字
 const CODE_CHARS = "ABCDEFGHJKMNPQRSTUVWXYZ23456789";
@@ -45,6 +47,14 @@ function jsonResponse(body, status = 200) {
 
 function errorResponse(status, error) {
   return jsonResponse({ ok: false, error }, status);
+}
+
+// ルーム系の応答にはサーバー時刻を添える（オンライン対戦の時計合わせ用）。
+function roomResponse(body, status = 200) {
+  if (body && typeof body === "object" && !Array.isArray(body) && body.serverNow === undefined) {
+    body.serverNow = Date.now();
+  }
+  return jsonResponse(body, status);
 }
 
 class HttpError extends Error {
@@ -836,6 +846,7 @@ function makeRoomState(roomId, code, mode, host, now) {
     status: "waiting",
     round: 1,
     winner: null,
+    startAt: null,
     version: 1,
     updatedAt: now,
     players: { host, guest: null },
@@ -1021,7 +1032,7 @@ async function handleRoomCreate(env, request) {
     );
     try {
       await insertRoom(env, state, "code", now);
-      return jsonResponse({ ok: true, roomId, code, role: "host", state });
+      return roomResponse({ ok: true, roomId, code, role: "host", state });
     } catch (e) {
       // code 衝突なら別コードで再試行
       const clash = await env.DB.prepare(
@@ -1051,6 +1062,8 @@ async function joinRoomAsGuest(env, roomId, playerId, name, body) {
     const stats = playerStats(state.mode, body);
     state.players.guest = makePlayer(playerId, name, stats, now, sanitizeCard(body.card));
     state.status = "playing";
+    // 両者が同じサーバー時刻でスタートできるよう、開始予定時刻を確定する
+    state.startAt = now + MATCH_START_DELAY_MS;
     // 試合開始時点を活動・操作の起点にする（開始直後に放置判定されないように）
     if (state.players.host) {
       state.players.host.lastSeen = now;
@@ -1081,7 +1094,7 @@ async function handleRoomJoin(env, request) {
   if (!row) return errorResponse(404, "ルームが見つかりません");
   const result = await joinRoomAsGuest(env, row.room_id, playerId, name, body);
   if (result.kind === "error") return errorResponse(result.status, result.error);
-  return jsonResponse({
+  return roomResponse({
     ok: true,
     roomId: row.room_id,
     code,
@@ -1122,7 +1135,7 @@ async function handleRoomRandom(env, request) {
       continue;
     }
     if (state.players.host && state.players.host.id === playerId) {
-      return jsonResponse({
+      return roomResponse({
         ok: true,
         roomId: row.room_id,
         code: null,
@@ -1136,7 +1149,7 @@ async function handleRoomRandom(env, request) {
   for (const row of candidates) {
     const result = await joinRoomAsGuest(env, row.room_id, playerId, name, body);
     if (result.kind !== "error") {
-      return jsonResponse({
+      return roomResponse({
         ok: true,
         roomId: row.room_id,
         code: null,
@@ -1158,7 +1171,7 @@ async function handleRoomRandom(env, request) {
     now
   );
   await insertRoom(env, state, "random", now);
-  return jsonResponse({ ok: true, roomId, code: null, role: "host", state });
+  return roomResponse({ ok: true, roomId, code: null, role: "host", state });
 }
 
 function requireRoomId(body) {
@@ -1185,7 +1198,7 @@ async function handleRoomPoll(env, request) {
     return { kind: "apply", value: { role } };
   });
   if (result.kind === "error") return errorResponse(result.status, result.error);
-  return jsonResponse({ ok: true, state: result.state });
+  return roomResponse({ ok: true, state: result.state });
 }
 
 // ----------------------------------------------------------- room actions
@@ -1358,6 +1371,7 @@ async function handleRoomAction(env, request) {
           state.winner = null;
           state.endReason = null;
           state.surrenderedBy = null;
+          state.startAt = now + MATCH_START_DELAY_MS;
           state.players.host.lastSeen = now;
           state.players.host.lastMoveAt = now;
           state.players.guest.lastSeen = now;
