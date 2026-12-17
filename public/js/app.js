@@ -214,7 +214,10 @@ function defaultProfile() {
    se: { game: true, ui: true, gacha: true },
    panicKey: '', panicUrl: 'https://www.google.com', panicShow: true },
   rating: 1000, soloSave: null, stageResume: null, tourDone: false, updatedAt: 0,
-  seenGimmicks: {}, review: { lastAskAt: 0, stars: 0, gemDone: false }
+  seenGimmicks: {}, review: { lastAskAt: 0, stars: 0, gemDone: false },
+  /* v21: コレクション強化・アイテム初回サービス・レビュー回数（日付ごと） */
+  upgrades: {}, itemFirstBonus: {}, reviewDays: { date: '', count: 0 },
+  dungeonBest: 0
  };
 }
 /* 廃止したアイテム（チェンジ）を持っていたセーブは、コインに交換して片付ける */
@@ -3896,6 +3899,7 @@ function dungeonGameOver() {
  d.coins += coin; d.gems += gem;
  track('dungeonGames', 1);
  track('dungeonBest', d.floor, true);
+ P.dungeonBest = Math.max(Number(P.dungeonBest || 0), d.floor);
  recordScoreHistory('dungeon', G.me.score);
  updateBest();
  save();
@@ -3921,6 +3925,7 @@ function dungeonQuit() {
  P.gems += gem; track('gemsEarned', gem);
  track('dungeonGames', 1);
  track('dungeonBest', d.floor, true);
+ P.dungeonBest = Math.max(Number(P.dungeonBest || 0), d.floor);
  G.over = true; G.finished = true;
  save();
  toast('地下' + d.floor + '階で引き返したよ（コイン+' + fmt(coin) + '・ジェム+' + gem + '）', 3000);
@@ -8516,7 +8521,7 @@ function effectBadgeHTML(item) {
    Lv.1→Lv.5。1段階ごとに効果値が約10%ずつ上がる（強すぎない範囲）。
    アイコンはガジェットの威力（消すマス数・もらえるコイン・スコア加点）が上がる。 */
 var UPGRADE_MAX = 5;
-var UPGRADE_CATS = { skin: 1, icon: 1, frame: 1, nameplate: 1, title: 1, background: 1, boardframe: 1, effect: 1 };
+var UPGRADE_CATS = { skin: 1, icon: 1 }; /* 強化できるのはスキンとアイコン（見た目だけの物は対象外） */
 var UPGRADE_BASE_COIN = { N: 300, R: 600, SR: 1200, SSR: 2400, UR: 4200 };
 function upgradesOf() {
  if (!P) return {};
