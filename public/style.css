@@ -5143,3 +5143,73 @@ body.gacha-punch #app{animation:gachaPunchShake .42s cubic-bezier(.36,.07,.19,.9
   .fu-card h2{font-size:19px}
   .fu-msg{font-size:14.5px}
 }
+
+/* ============================================================
+   2026-12-18 v28
+   ・iOS PWA「上の方が押せない」修正（ステータスバーに潜り込ませない＋safe-area＋
+     ページ全体の縮小表示と文字の自動拡大を止める）
+   ・スマホ版ホームの並び替え（プレイヤーカード → モードボタン）と
+     「今までの成績」タイルの文字切れ・改行崩れ修正
+   ・スマホ2列モードボタンの文字サイズ・ロック表示の余白調整
+   ・ダンジョンはLv.4から解放（JS側 FEATURE_LEVELS）
+   PC横画面のレイアウトには適用しない
+   ============================================================ */
+
+/* --- 全端末共通: 文字の自動拡大を止め、横はみ出しでページが縮小されないように --- */
+html{-webkit-text-size-adjust:100%;text-size-adjust:100%;overflow-x:hidden;overflow-x:clip}
+body{overflow-x:hidden;overflow-x:clip}
+button,[data-act],a,input,select,textarea{touch-action:manipulation}
+
+/* --- 「今までの成績」タイル: 数値と単位を同じ行に並べ、単位の途中で改行させない --- */
+.hs-tile b{display:flex;flex-wrap:wrap;align-items:baseline;justify-content:center;column-gap:2px;row-gap:0}
+.hs-tile b .hs-unit{display:inline-block;flex:0 0 auto;white-space:nowrap;margin:0;line-height:1.15}
+.hs-tile b .hs-unit svg{vertical-align:-1px}
+.hs-tile > small{overflow-wrap:anywhere;word-break:break-word}
+
+@media (orientation:portrait), (max-width:759px){
+  /* iOS PWA: ヘッダー・ドロワー・モーダル・トーストの上部に必ずセーフエリア分の余白を取る */
+  .mobile-header{padding-top:calc(8px + env(safe-area-inset-top, 0px))!important;padding-bottom:8px!important;z-index:50}
+  .mh-menu{min-width:46px;min-height:46px;touch-action:manipulation;position:relative;z-index:2}
+  .mobile-header .mh-logo,.mobile-header .mh-cur{position:relative;z-index:1;min-width:0}
+  .drawer{padding-top:calc(18px + env(safe-area-inset-top, 0px))!important}
+  .drawer-close{min-width:48px;min-height:48px;touch-action:manipulation}
+  .modal-backdrop{padding:calc(10px + env(safe-area-inset-top, 0px)) 10px 10px!important;align-items:flex-end}
+  .modal{max-height:calc(100dvh - 20px - env(safe-area-inset-top, 0px))!important}
+  #toastRoot{top:calc(12px + env(safe-area-inset-top, 0px))}
+  #drawerRoot:empty,#modalRoot:empty{display:none}
+  /* 自動修復がきくまでの応急処置: ビューポートが崩れて縮小されている間は
+     ヘッダー／ドロワーを大きく下げて、ステータスバー領域に潜り込ませない */
+  html.vp-broken .mobile-header{padding-top:150px!important}
+  html.vp-broken .drawer{padding-top:150px!important}
+
+  /* --- スマホ版ホームの並び替え: プレイヤーカード → （つづき）→ モードボタン → イベント → … --- */
+  .home-grid{display:flex;flex-direction:column;gap:10px}
+  .home-grid > .home-col{display:contents}
+  .home-grid .status-card{order:10}
+  .home-grid .banner-card.resume{order:20}
+  .home-grid .play-buttons.mode-grid{order:30}
+  .home-grid .banner-card.event{order:40}
+  .home-grid .banner-card.set{order:50}
+  .home-grid .home-ranking{order:60}
+  .home-grid .home-stats-card{order:70}
+  .home-grid .missions-card,.home-grid .tips-card{order:80}
+
+  /* モードボタン（2列）: 文字とアイコンに余白を、ロック表示は窮屈にしない */
+  .home-mid .play-buttons.mode-grid{gap:8px!important}
+  .home-mid .play-buttons.mode-grid .play-btn,
+  .play-buttons.mode-grid .play-btn{min-height:72px!important;padding:10px 10px!important;gap:8px!important}
+  .play-buttons.mode-grid .play-btn .ico{width:22px;height:22px;flex:0 0 22px}
+  .play-buttons.mode-grid .play-btn .ico svg{width:22px!important;height:22px!important}
+  .play-buttons.mode-grid .play-btn .mtxt{gap:2px}
+  .play-buttons.mode-grid .play-btn .mtxt b{font-size:15.5px!important;line-height:1.2}
+  .play-buttons.mode-grid .play-btn .sub{font-size:10.5px!important;line-height:1.3}
+  /* ロック中は右上の重複バッジを隠して、副題の「Lv.Xで解放」を読みやすく見せる */
+  .play-buttons.mode-grid .play-btn.locked > .lock-badge{display:none}
+  .play-buttons.mode-grid .play-btn.locked .sub{color:#ffe066;opacity:1;font-weight:900}
+  .play-buttons.mode-grid .play-btn.locked .ico{opacity:.85}
+
+  /* 成績タイルの文字サイズ微調整（2列でも収まるように） */
+  .home-stats-card .hs-tile > small{font-size:11px;letter-spacing:-.2px;line-height:1.3}
+  .home-stats-card .hs-tile b{font-size:18px}
+  .home-stats-card .hs-tile b .hs-unit{font-size:.66em}
+}

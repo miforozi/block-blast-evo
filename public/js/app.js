@@ -18,8 +18,8 @@ function inviteCodeFromURL() {
  } catch (e) { return ''; }
 }
 var inviteCode = inviteCodeFromURL();
-/* v27: アプリのバージョン（サーバーの latestVersion と不一致なら強制更新） */
-var APP_VERSION = 'v27';
+/* v28: アプリのバージョン（サーバーの latestVersion と不一致なら強制更新） */
+var APP_VERSION = 'v28';
 function isChromebookDevice() {
  try { return /CrOS/i.test(String(navigator.userAgent || '')); } catch (e) { return false; }
 }
@@ -2126,11 +2126,11 @@ function homeStatsCardHTML() {
  var maxCombo = Math.max(Number(P.bestCombo || 0), Number(s.bestCombo || 0));
  var streak = Number(P.bonusStreak || 0);
  var tiles = [
-  ['medal', esc(rankOf(P.rating)) + '<small class="hs-unit"> ' + fmt(P.rating) + '</small>', '今のレート'],
+  ['medal', esc(rankOf(P.rating)) + '<small class="hs-unit">' + fmt(P.rating) + '</small>', '今のレート'],
   ['flame', fmt(maxCombo), '最大コンボ数'],
   ['calendar', streak + '<small class="hs-unit">日</small>', '連続ログイン'],
   ['crown', fmt(Math.max(Number(P.bestScore || 0), Number(s.maxScore || 0))), '最大スコア'],
-  ['coin', fmt(s.coinsEarned || 0) + '<small class="hs-unit"> / ' + fmt(s.gemsEarned || 0) + gemIco(11) + '</small>', '累計コイン・ジェム'],
+  ['coin', fmt(s.coinsEarned || 0) + '<small class="hs-unit">/' + fmt(s.gemsEarned || 0) + gemIco(11) + '</small>', '累計コイン・ジェム'],
   ['map', fmt(cleared) + '<small class="hs-unit">/300</small>', 'ステージ到達']
  ];
  var html = '<div class="home-stats-card" data-tour="home-stats"><div class="hs-head">' +
@@ -2275,7 +2275,7 @@ function renderHome() {
    '<div class="resume-actions"><button class="btn green" data-act="solo-resume">つづきからあそぶ</button>'+
    '<button class="btn ghost" data-act="play-solo">最初から</button></div></div>';
  }
- if (P.dungeonSave && P.dungeonSave.floor) {
+ if (P.dungeonSave && P.dungeonSave.floor && featureUnlocked('dungeon')) {
   html += '<div class="banner-card resume dg-resume"><div class="b-head"><div style="flex:1;min-width:0">'+
    '<div class="b-title">ダンジョンのつづきがあるよ！</div>'+
    '<div class="b-sub">地下'+ esc(String(P.dungeonSave.floor)) +'階・スコア '+ fmt(P.dungeonSave.score || 0) +'から再開できるよ</div></div></div>'+
@@ -4933,6 +4933,7 @@ function dungeonSaveAndHome() {
  toast('地下' + d.floor + '階の続きを保存したよ。ホームから再開できるよ', 2800);
 }
 function dungeonStartFlow() {
+ if (!featureUnlocked('dungeon')) { showFeatureLock('dungeon'); return; }
  if (P.dungeonSave && P.dungeonSave.floor) {
   var s = P.dungeonSave;
   openModal('<h2>ダンジョンのつづき</h2>' +
@@ -11230,6 +11231,91 @@ function registerPwa() {
  } catch (e) { /* noop */ }
 }
 
+/* ================= v28: iOS スタンドアロンPWAのビューポート崩れ自動修復 =================
+   iOS のホーム画面PWA（standalone）は、スリープ/バックグラウンドからの復帰や起動直後に
+   WebKit が viewport 設定を落とし、端末幅よりずっと広い仮想ビューポート（例: 393pt の端末で
+   innerWidth 760〜980）に切り替わることがある（WebKit bug 262207 系）。
+   その状態だと画面全体が半分ほどに縮小され、ヘッダーが iOS のステータスバー領域に
+   潜り込んで上のボタンが押せなくなる。端末幅より大きく広がったのを検知したら、
+   viewport メタを一時的に貼り直して WebKit に再計算させ、正常な表示へ戻す。 */
+var V28_VIEWPORT_META = 'width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover, shrink-to-fit=no';
+var vpHealState = { busy: false, lastTouchAt: 0 };
+function isIosStandalone() {
+ try {
+  var nav = window.navigator || {};
+  var standalone = (nav.standalone === true) ||
+   !!(window.matchMedia && window.matchMedia('(display-mode: standalone)').matches);
+  var ios = /iP(hone|ad|od)/.test(String(nav.userAgent || '')) || (nav.platform === 'MacIntel' && nav.maxTouchPoints > 1);
+  return !!(standalone && ios);
+ } catch (e) { return false; }
+}
+function viewportLooksBroken() {
+ try {
+  if (!isIosStandalone()) return false;
+  var scr = window.screen || {};
+  var sw = Number(scr.width) || 0, sh = Number(scr.height) || 0;
+  if (sw <= 0 || sh <= 0) return false;
+  var iw = Number(window.innerWidth) || 0, ih = Number(window.innerHeight) || 0;
+  var isLand = (typeof window.orientation === 'number') ? (Math.abs(window.orientation) === 90) : (sw > sh);
+  var expectW = isLand ? Math.max(sw, sh) : Math.min(sw, sh);
+  if (expectW > 0 && iw > expectW * 1.12) return true; /* 端末幅より大きい仮想ビューポートに化けた */
+  var vv = window.visualViewport;
+  if (vv && vv.scale && vv.scale < 0.94 && vv.width && iw && Math.abs(vv.width - iw) < 2) return true; /* ページ全体が縮小して固まった */
+  return false;
+ } catch (e) { return false; }
+}
+function setVpBrokenMark(on) {
+ try {
+  var de = document.documentElement;
+  if (de && de.classList) { if (on) de.classList.add('vp-broken'); else de.classList.remove('vp-broken'); }
+ } catch (e) { /* noop */ }
+}
+function healIosViewport() {
+ try {
+  if (vpHealState.busy) return;
+  var broken = viewportLooksBroken();
+  setVpBrokenMark(broken);
+  if (!broken) return;
+  if (Date.now() - vpHealState.lastTouchAt < 900) return; /* ピンチ操作中は邪魔しない */
+  var vp = document.querySelector('meta[name="viewport"]');
+  if (!vp) return;
+  vpHealState.busy = true;
+  var tries = 0;
+  function attempt() {
+   tries++;
+   vp.setAttribute('content', 'width=device-width, initial-scale=1.0');
+   try { void document.documentElement.offsetWidth; } catch (e0) { /* noop */ }
+   try { window.scrollTo(0, 0); } catch (e1) { /* noop */ }
+   setTimeout(function () {
+    vp.setAttribute('content', V28_VIEWPORT_META);
+    try { void document.documentElement.offsetWidth; } catch (e2) { /* noop */ }
+    var still = viewportLooksBroken();
+    setVpBrokenMark(still);
+    if (still && tries < 3) { setTimeout(attempt, 250); return; }
+    vpHealState.busy = false;
+   }, 70);
+  }
+  attempt();
+ } catch (e) { vpHealState.busy = false; }
+}
+function installIosViewportHeal() {
+ try {
+  ['touchstart', 'pointerdown'].forEach(function (ev) {
+   document.addEventListener(ev, function () { vpHealState.lastTouchAt = Date.now(); }, { passive: true, capture: true });
+  });
+  ['pageshow', 'focus', 'orientationchange'].forEach(function (ev) {
+   window.addEventListener(ev, function () { setTimeout(healIosViewport, 260); });
+  });
+  document.addEventListener('visibilitychange', function () {
+   if (document.visibilityState === 'visible') setTimeout(healIosViewport, 260);
+  });
+  window.addEventListener('resize', function () { setTimeout(healIosViewport, 320); });
+  /* 起動直後にも確認する（起動した時点ですでに崩れているケース） */
+  setTimeout(healIosViewport, 360);
+  setTimeout(healIosViewport, 1500);
+ } catch (e) { /* noop */ }
+}
+
 /* ================= v27: 自前QRコード生成（外部API不使用・SVG） ================= */
 var QR_M_TABLE = [
  { ec: 10, blocks: [{ n: 1, d: 16 }] },
@@ -12367,6 +12453,7 @@ try {
 var FEATURE_LEVELS = {
  solo: 1, stats: 1, settings: 1, cpu: 2, gacha: 3, shop: 3, missions: 3, items: 3,
  stages: 4, stage: 4, chaos: 4, time: 4, oneblock: 4, daily: 4, tournament: 4, help: 4,
+ dungeon: 4, /* v28: ダンジョンはLv.4から解放 */
  local: 5, online: 5
 };
 var FEATURE_NAMES = {
@@ -12378,7 +12465,7 @@ var FEATURE_NAMES = {
 var FEATURE_UNLOCKS_AT = {
  2: ['cpu'],
  3: ['gacha', 'shop', 'missions', 'items'],
- 4: ['stages', 'chaos', 'time', 'oneblock', 'daily', 'tournament'],
+ 4: ['stages', 'chaos', 'time', 'oneblock', 'daily', 'tournament', 'dungeon'],
  5: ['local', 'online']
 };
 var NAV_FEATURE_KEYS = { home: '', versus: 'cpu', stages: 'stages', gacha: 'gacha', missions: 'missions', shop: 'shop', stats: 'stats', settings: 'settings' };
@@ -12428,6 +12515,7 @@ function modeFeatureKey(cls, act, arg) {
  if (arg === 'localSetup') return 'local';
  if (arg === 'onlineMenu') return 'online';
  if (arg === 'daily') return 'daily';
+ if (act === 'play-dungeon') return 'dungeon';
  return null;
 }
 function lockCardHTML(key) {
@@ -13282,7 +13370,7 @@ function showDataError() {
 }
 function boot() {
  document.title = 'Goblockogle';
- try { registerPwa(); installSharedSyncListeners(); } catch (ePwa) { /* noop */ }
+ try { registerPwa(); installIosViewportHeal(); installSharedSyncListeners(); } catch (ePwa) { /* noop */ }
  /* data.js が読めていないと、ガチャが「準備中」・ブロックが1マスだけ・
     フォントが欠ける、といった原因の分かりにくい壊れ方をする。
     別スクリプトとして後から来たデータはここで拾い直し、それでも
