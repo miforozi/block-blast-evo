@@ -5,6 +5,7 @@
 // 「読み直し → 変更 → 条件付きUPDATE（state/updated_at 一致）」の
 // 楽観ロック＋リトライで行うため、両者の同時攻撃も両方適用される。
 
+const APP_VERSION = "v27"; // クライアントの APP_VERSION と一致させる（不一致なら強制更新）
 const ROOM_TTL_MS = 30 * 60 * 1000; // ルーム失効: 最終更新から30分
 const TRANSFER_TTL_MS = 5 * 60 * 1000; // 引き継ぎコード有効期限: 5分
 const PROFILE_MAX_BYTES = 200 * 1024; // プロフィールJSON上限 200KB
@@ -175,6 +176,13 @@ async function readJsonBody(request, maxBytes = SMALL_BODY_MAX_BYTES) {
 
 // --------------------------------------------------------------- profiles
 
+let profileSchemaReady = false;
+async function ensureProfileSchema(env) {
+  if (profileSchemaReady) return;
+  try { await env.DB.prepare("ALTER TABLE profiles ADD COLUMN chromebook INTEGER NOT NULL DEFAULT 0").run(); } catch { /* 既にある */ }
+  profileSchemaReady = true;
+}
+
 async function getProfileRow(env, playerId) {
   return env.DB.prepare(
     "SELECT player_id, transfer_code, data, updated_at FROM profiles WHERE player_id = ?"
@@ -184,6 +192,7 @@ async function getProfileRow(env, playerId) {
 }
 
 async function handleGetProfile(env, url) {
+  await ensureProfileSchema(env);
   const id = url.searchParams.get("id");
   if (!validPlayerId(id)) return errorResponse(400, "idが不正です");
   const row = await getProfileRow(env, id);
@@ -204,6 +213,7 @@ async function handleGetProfile(env, url) {
 }
 
 async function handleSaveProfile(env, request) {
+  await ensureProfileSchema(env);
   const body = await readJsonBody(request, BODY_MAX_BYTES);
   const playerId = requirePlayerId(body);
   if (!isPlainObject(body.data)) {
@@ -214,17 +224,32 @@ async function handleSaveProfile(env, request) {
     return errorResponse(413, "プロフィールが大きすぎます");
   }
   const now = Date.now();
+  const deviceKnown = (body.chromebook === true || body.chromebook === false) ? 1 : 0;
+  const deviceFlag = body.chromebook === true ? 1 : 0;
+  const incomingUpdated = Number(body.data.updatedAt) || 0;
 
   for (let attempt = 0; attempt < 10; attempt++) {
     const existing = await getProfileRow(env, playerId);
     if (existing) {
       let code = existing.transfer_code || null;
       if (!code) code = "BB-" + randomString(4) + "-" + randomString(4);
+      /* v27: ほかの端末のほうが新しいセーブなら上書きせず、そちらを返す（同期モード） */
+      let existingParsed = null;
+      try { existingParsed = JSON.parse(existing.data); } catch { existingParsed = null; }
+      const existingUpdated = existingParsed ? (Number(existingParsed.updatedAt) || 0) : 0;
+      if (incomingUpdated > 0 && existingUpdated > incomingUpdated) {
+        try {
+          await env.DB.prepare(
+            "UPDATE profiles SET chromebook = CASE WHEN ? = 1 THEN ? ELSE COALESCE(chromebook, 0) END WHERE player_id = ?"
+          ).bind(deviceKnown, deviceFlag, playerId).run();
+        } catch { /* noop */ }
+        return jsonResponse({ ok: true, transferCode: code, conflict: true, profile: existingParsed });
+      }
       try {
         await env.DB.prepare(
-          "UPDATE profiles SET data = ?, transfer_code = ?, updated_at = ? WHERE player_id = ?"
+          "UPDATE profiles SET data = ?, transfer_code = ?, updated_at = ?, chromebook = CASE WHEN ? = 1 THEN ? ELSE COALESCE(chromebook, 0) END WHERE player_id = ?"
         )
-          .bind(serialized, code, now, playerId)
+          .bind(serialized, code, now, deviceKnown, deviceFlag, playerId)
           .run();
         await updateRankingRow(env, playerId, serialized, now);
         return jsonResponse({ ok: true, transferCode: code });
@@ -237,9 +262,9 @@ async function handleSaveProfile(env, request) {
     const code = "BB-" + randomString(4) + "-" + randomString(4);
     try {
       await env.DB.prepare(
-        "INSERT INTO profiles (player_id, transfer_code, data, updated_at) VALUES (?, ?, ?, ?)"
+        "INSERT INTO profiles (player_id, transfer_code, data, updated_at, chromebook) VALUES (?, ?, ?, ?, ?)"
       )
-        .bind(playerId, code, serialized, now)
+        .bind(playerId, code, serialized, now, deviceFlag)
         .run();
       await updateRankingRow(env, playerId, serialized, now);
       return jsonResponse({ ok: true, transferCode: code });
@@ -253,6 +278,50 @@ async function handleSaveProfile(env, request) {
   return errorResponse(409, "保存に失敗しました。もう一度お試しください");
 }
 
+/* v27: コードの中身を確認だけする（消費しない）。Chromebook同士は拒否 */
+function transferChromeBlocked(issuedChromebook, receiverChromebook) {
+  return !!(issuedChromebook && receiverChromebook);
+}
+const TRANSFER_CHROME_ERROR = "Chromebook同士では連携できないよ。スマホや別のPCのコードを使ってね";
+async function handleTransferPeek(env, request) {
+  await ensureTransferTable(env);
+  const body = await readJsonBody(request);
+  const code = normalizeTicketCode(typeof body.code === "string" ? body.code : "");
+  if (!code) return errorResponse(400, "codeが不正です");
+  const row = await env.DB.prepare(
+    "SELECT code, player_id, data, expires_at, consumed, issued_chromebook FROM transfer_tickets WHERE code = ?"
+  )
+    .bind(code)
+    .first();
+  if (!row) return errorResponse(404, "コードが見つかりません（期限切れかも）");
+  if (row.consumed) return errorResponse(409, "このコードはもう使われています");
+  const now = Date.now();
+  if (row.expires_at <= now) {
+    await env.DB.prepare("DELETE FROM transfer_tickets WHERE code = ?").bind(code).run();
+    return errorResponse(410, "コードの有効期限が切れました");
+  }
+  if (transferChromeBlocked(!!row.issued_chromebook, body.chromebook === true)) {
+    return errorResponse(403, TRANSFER_CHROME_ERROR);
+  }
+  let profile = null;
+  try { profile = JSON.parse(row.data); } catch { profile = null; }
+  if (!profile || typeof profile !== "object") return errorResponse(404, "元のデータが見つかりませんでした");
+  const stats = isPlainObject(profile.stats) ? profile.stats : {};
+  return jsonResponse({
+    ok: true,
+    code,
+    playerId: row.player_id,
+    name: String(profile.name || "プレイヤー").slice(0, 24),
+    level: clampInt(profile.level, 1, 9999, 1),
+    coins: Math.floor(Number(profile.coins) || 0),
+    gems: Math.floor(Number(profile.gems) || 0),
+    bestScore: Math.floor(Math.max(Number(profile.bestScore) || 0, Number(stats.maxScore) || 0, 0)),
+    updatedAt: Number(profile.updatedAt) || 0,
+    issuerChromebook: !!row.issued_chromebook,
+    expiresAt: row.expires_at,
+  });
+}
+
 async function handleTransfer(env, request) {
   await ensureTransferTable(env);
   const body = await readJsonBody(request);
@@ -262,7 +331,7 @@ async function handleTransfer(env, request) {
   }
   const now = Date.now();
   const row = await env.DB.prepare(
-    "SELECT code, player_id, data, expires_at, consumed FROM transfer_tickets WHERE code = ?"
+    "SELECT code, player_id, data, expires_at, consumed, issued_chromebook FROM transfer_tickets WHERE code = ?"
   )
     .bind(code)
     .first();
@@ -272,11 +341,16 @@ async function handleTransfer(env, request) {
     await env.DB.prepare("DELETE FROM transfer_tickets WHERE code = ?").bind(code).run();
     return errorResponse(410, "コードの有効期限が切れました");
   }
+  /* v27: 発行元も受け取り先もChromebookなら連携（コピー・同期とも）を拒否 */
+  if (transferChromeBlocked(!!row.issued_chromebook, body.chromebook === true)) {
+    return errorResponse(403, TRANSFER_CHROME_ERROR);
+  }
+  const mode = body.mode === "sync" ? "sync" : (body.mode === "copy" ? "copy" : "move");
   // 消費は条件付きUPDATEで1回だけ成立させる（同時に使われても二重に渡さない）
   const consumed = await env.DB.prepare(
-    "UPDATE transfer_tickets SET consumed = 1, consumed_at = ? WHERE code = ? AND consumed = 0 AND expires_at > ?"
+    "UPDATE transfer_tickets SET consumed = 1, consumed_at = ?, mode = ? WHERE code = ? AND consumed = 0 AND expires_at > ?"
   )
-    .bind(now, code, now)
+    .bind(now, mode, code, now)
     .run();
   if (changesOf(consumed) === 0) return errorResponse(409, "このコードはもう使われています");
   let profile = null;
@@ -285,8 +359,22 @@ async function handleTransfer(env, request) {
   } catch {
     profile = null;
   }
+  /* copy: 別プレイヤーIDを新しく振ってコピー（元の端末はそのまま） / sync: 同じIDを共有 */
+  if (mode === "copy") {
+    const newId = (globalThis.crypto && typeof globalThis.crypto.randomUUID === "function")
+      ? globalThis.crypto.randomUUID() : newRoomId();
+    return jsonResponse({
+      ok: true,
+      mode,
+      playerId: newId,
+      sourcePlayerId: row.player_id,
+      profile,
+      transferCode: code,
+    });
+  }
   return jsonResponse({
     ok: true,
+    mode,
     playerId: row.player_id,
     profile,
     transferCode: code,
@@ -326,7 +414,8 @@ const TRANSFER_TABLE_SQL =
   "CREATE TABLE IF NOT EXISTS transfer_tickets (" +
   "code TEXT PRIMARY KEY, player_id TEXT NOT NULL, token TEXT NOT NULL, " +
   "data TEXT NOT NULL, created_at INTEGER NOT NULL, expires_at INTEGER NOT NULL, " +
-  "consumed INTEGER NOT NULL DEFAULT 0, consumed_at INTEGER)";
+  "consumed INTEGER NOT NULL DEFAULT 0, consumed_at INTEGER, " +
+  "issued_chromebook INTEGER NOT NULL DEFAULT 0, mode TEXT NOT NULL DEFAULT '')";
 let transferSchemaReady = false;
 
 async function ensureTransferTable(env) {
@@ -335,6 +424,9 @@ async function ensureTransferTable(env) {
   await env.DB.prepare(
     "CREATE INDEX IF NOT EXISTS idx_transfer_tickets_player ON transfer_tickets(player_id, created_at)"
   ).run();
+  /* v27: Chromebook発行フラグと連携モード（既存DBには後から足す） */
+  try { await env.DB.prepare("ALTER TABLE transfer_tickets ADD COLUMN issued_chromebook INTEGER NOT NULL DEFAULT 0").run(); } catch { /* 既にある */ }
+  try { await env.DB.prepare("ALTER TABLE transfer_tickets ADD COLUMN mode TEXT NOT NULL DEFAULT ''").run(); } catch { /* 既にある */ }
   transferSchemaReady = true;
 }
 
@@ -373,14 +465,15 @@ async function handleTransferIssue(env, request) {
   await env.DB.prepare("DELETE FROM transfer_tickets WHERE expires_at < ?")
     .bind(now - 24 * 60 * 60 * 1000)
     .run();
+  const issuedChromebook = body.chromebook === true ? 1 : 0;
   for (let attempt = 0; attempt < 8; attempt++) {
     const code = "BB-" + randomString(4) + "-" + randomString(4);
     try {
       await env.DB.prepare(
-        "INSERT INTO transfer_tickets (code, player_id, token, data, created_at, expires_at, consumed) " +
-          "VALUES (?, ?, ?, ?, ?, ?, 0)"
+        "INSERT INTO transfer_tickets (code, player_id, token, data, created_at, expires_at, consumed, issued_chromebook, mode) " +
+          "VALUES (?, ?, ?, ?, ?, ?, 0, ?, '')"
       )
-        .bind(code, playerId, token, serialized, now, expiresAt)
+        .bind(code, playerId, token, serialized, now, expiresAt, issuedChromebook)
         .run();
       return jsonResponse({ ok: true, code, token, expiresAt, ttlMs: TRANSFER_TTL_MS });
     } catch (e) {
@@ -396,7 +489,7 @@ async function handleTransferStatus(env, url) {
   const token = String(url.searchParams.get("token") || "");
   if (!code) return errorResponse(400, "codeが不正です");
   const row = await env.DB.prepare(
-    "SELECT code, token, expires_at, consumed FROM transfer_tickets WHERE code = ?"
+    "SELECT code, token, expires_at, consumed, mode FROM transfer_tickets WHERE code = ?"
   )
     .bind(code)
     .first();
@@ -404,7 +497,7 @@ async function handleTransferStatus(env, url) {
     return jsonResponse({ ok: true, state: "invalid" });
   }
   if (row.consumed) {
-    return jsonResponse({ ok: true, state: "consumed", expiresAt: row.expires_at });
+    return jsonResponse({ ok: true, state: "consumed", mode: row.mode || "", expiresAt: row.expires_at });
   }
   if (row.expires_at <= Date.now()) {
     return jsonResponse({ ok: true, state: "expired", expiresAt: row.expires_at });
@@ -500,7 +593,11 @@ async function updateRankingRow(env, playerId, dataText, now) {
     await env.DB.prepare(
       "INSERT INTO rankings (player_id, name, best_score, rating, level, daily_date, daily_best, weekly_best, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) " +
         "ON CONFLICT(player_id) DO UPDATE SET name = excluded.name, best_score = excluded.best_score, rating = excluded.rating, " +
-        "level = excluded.level, daily_date = excluded.daily_date, daily_best = excluded.daily_best, " +
+        "level = excluded.level, " +
+        /* v27: 今日枠の保護。古い端末からの保存(dailyBest=0)で同じ日の今日ベストを消さない */
+        "daily_date = CASE WHEN excluded.daily_best > 0 THEN excluded.daily_date WHEN rankings.daily_date = excluded.daily_date THEN rankings.daily_date ELSE excluded.daily_date END, " +
+        "daily_best = CASE WHEN excluded.daily_best <= 0 THEN (CASE WHEN rankings.daily_date = excluded.daily_date THEN COALESCE(rankings.daily_best,0) ELSE 0 END) " +
+          "WHEN rankings.daily_date = excluded.daily_date THEN MAX(COALESCE(rankings.daily_best,0), excluded.daily_best) ELSE excluded.daily_best END, " +
         "weekly_best = CASE WHEN excluded.weekly_best > 0 THEN excluded.weekly_best ELSE COALESCE(rankings.weekly_best,0) END, updated_at = excluded.updated_at"
     )
       .bind(playerId, f.name, f.bestScore, f.rating, f.level, f.dailyDate, f.dailyBest, f.weeklyBest, now)
@@ -514,13 +611,15 @@ async function handleRankings(env, url) {
   await ensureSheetTables(env);
   const limit = clampInt(url.searchParams.get("limit"), 1, 50, 10);
   const today = jstDateStr();
+  /* v27: 名前が「プレイヤー」（空白含む）のレコードはランキングから除外 */
+  const NOT_DEFAULT_NAME = "TRIM(COALESCE(name, '')) <> 'プレイヤー'";
   const weekRes = await env.DB.prepare(
-    "SELECT player_id, name, best_score, weekly_best, rating, level FROM rankings WHERE COALESCE(weekly_best,0) > 0 ORDER BY weekly_best DESC, updated_at ASC, player_id ASC LIMIT ?"
+    "SELECT player_id, name, best_score, weekly_best, rating, level FROM rankings WHERE COALESCE(weekly_best,0) > 0 AND " + NOT_DEFAULT_NAME + " ORDER BY weekly_best DESC, updated_at ASC, player_id ASC LIMIT ?"
   )
     .bind(limit)
     .all();
   const dailyRes = await env.DB.prepare(
-    "SELECT player_id, name, best_score, weekly_best, rating, level, daily_best FROM rankings WHERE daily_date = ? AND daily_best > 0 ORDER BY daily_best DESC, updated_at ASC, player_id ASC LIMIT ?"
+    "SELECT player_id, name, best_score, weekly_best, rating, level, daily_best FROM rankings WHERE daily_date = ? AND daily_best > 0 AND " + NOT_DEFAULT_NAME + " ORDER BY daily_best DESC, updated_at ASC, player_id ASC LIMIT ?"
   )
     .bind(today, limit)
     .all();
@@ -536,6 +635,7 @@ async function handleRankings(env, url) {
   return jsonResponse({
     ok: true,
     date: today,
+    latestVersion: APP_VERSION,
     weekly: (weekRes.results || []).map((r) => toRow(r, "weekly")),
     daily: (dailyRes.results || []).map((r) => toRow(r, "daily")),
   });
@@ -557,9 +657,10 @@ async function computeRankRewardInfo(env, playerId) {
   await ensureSheetTables(env);
   const today = jstDateStr();
   const res = await env.DB.prepare(
-    "SELECT player_id, best_score, weekly_best, daily_date, daily_best, updated_at FROM rankings"
+    "SELECT player_id, name, best_score, weekly_best, daily_date, daily_best, updated_at FROM rankings"
   ).all();
-  const rows = res.results || [];
+  /* v27: 名前が「プレイヤー」のレコードは集計からも除外 */
+  const rows = (res.results || []).filter((r) => String(r.name == null ? "" : r.name).trim() !== "プレイヤー");
   const cmp = (scoreKey) => (a, b) => {
     const d = (Number(b[scoreKey]) || 0) - (Number(a[scoreKey]) || 0);
     if (d) return d;
@@ -1439,6 +1540,7 @@ async function handleApi(request, env, url) {
     return errorResponse(405, "メソッドが許可されていません");
   }
   const postRoutes = {
+    "/api/transfer/peek": handleTransferPeek,
     "/api/redeem": handleRedeem,
     "/api/review": handleReview,
     "/api/transfer": handleTransfer,

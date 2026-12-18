@@ -18,6 +18,12 @@ function inviteCodeFromURL() {
  } catch (e) { return ''; }
 }
 var inviteCode = inviteCodeFromURL();
+/* v27: アプリのバージョン（サーバーの latestVersion と不一致なら強制更新） */
+var APP_VERSION = 'v27';
+function isChromebookDevice() {
+ try { return /CrOS/i.test(String(navigator.userAgent || '')); } catch (e) { return false; }
+}
+function isDefaultPlayerName(n) { return String(n == null ? '' : n).trim() === '\u30d7\u30ec\u30a4\u30e4\u30fc'; }
 
 /* ================= 季節（四季） ================= */
 /* 季節ガチャの見た目・パーティクル用。
@@ -273,6 +279,8 @@ function saveLocal() {
  P.updatedAt = Date.now();
  try { localStorage.setItem('bbe_profile', JSON.stringify(P)); } catch (e) { /* 容量超過等は無視 */ }
 }
+/* v27: サーバーから取り込んだときは更新時刻を変えずに保存だけする */
+function saveLocalNoTouch() { try { localStorage.setItem('bbe_profile', JSON.stringify(P)); } catch (e) { /* noop */ } }
 function save() {
  if (G && G.mode === 'dungeon' && !G.over && !G.finished && G.dungeon && G.dungeon.floor && G.dungeon.phase !== 'cleared') {
   try { var dsnap = dungeonSnapshot(); if (dsnap) P.dungeonSave = dsnap; } catch (e) { /* noop */ }
@@ -305,8 +313,12 @@ function api(path, body) {
  }, function (e) { if (timer) clearTimeout(timer); throw e; });
 }
 function syncProfile() {
- api('/api/profile', { playerId: playerId, data: P }).then(function (res) {
+ api('/api/profile', { playerId: playerId, data: P, chromebook: isChromebookDevice() }).then(function (res) {
   if (res.transferCode) transferCode = res.transferCode;
+  /* v27: ほかの端末のほうが新しいセーブなら、上書きせずそちらに合わせる（同期モード） */
+  if (res && res.conflict && res.profile && Number(res.profile.updatedAt || 0) > Number(P.updatedAt || 0)) {
+   adoptServerProfile(res.profile, { toastMsg: 'ほかの端末の最新データに合わせたよ' });
+  }
  }).catch(function () { /* オフラインでもローカルで続行 */ });
 }
 function loadProfile() {
@@ -324,11 +336,48 @@ function loadProfile() {
   var server = res.profile;
   if (server && Number(server.updatedAt || 0) >Number(P.updatedAt || 0)) {
    P = mergeProfile(server);
-   saveLocal();
+   saveLocalNoTouch();
   } else if (!server || Number(P.updatedAt || 0) >Number(server.updatedAt || 0)) {
    syncProfile();
   }
  }).catch(function () { /* オフライン起動 */ });
+}
+/* ================= v27: 複数端末の同期モード（同じプレイヤーIDを共有） ================= */
+var sharedPullBusy = false;
+var lastSharedPullAt = 0;
+function isSharedSync() { return !!(P && P.settings && P.settings.sharedSync); }
+function adoptServerProfile(prof, opts) {
+ if (!prof || typeof prof !== 'object') return false;
+ if (Number(prof.updatedAt || 0) <= Number(P.updatedAt || 0)) return false;
+ P = mergeProfile(prof);
+ saveLocalNoTouch();
+ try { ensureMissions(); ensureDailySet(); applyEquipped(); applyVisualSettings(); setPanicButton(); } catch (e) { /* noop */ }
+ if (opts && opts.toastMsg) { try { toast(opts.toastMsg, 2600); } catch (eT) { /* noop */ } }
+ if (screen === 'home' || screen === 'stats' || screen === 'shop' || screen === 'settings' || screen === 'missions') {
+  try { show(screen); } catch (e2) { /* noop */ }
+ }
+ return true;
+}
+/* フォーカス復帰・タブ復帰でほかの端末の新しいセーブを読み込む */
+function sharedSyncPull(force) {
+ if (!isSharedSync() || !playerId || sharedPullBusy) return;
+ var now = Date.now();
+ if (!force && now - lastSharedPullAt < 8000) return;
+ lastSharedPullAt = now;
+ sharedPullBusy = true;
+ api('/api/profile?id=' + encodeURIComponent(playerId)).then(function (res) {
+  sharedPullBusy = false;
+  var server = res && res.profile;
+  if (server && Number(server.updatedAt || 0) > Number(P.updatedAt || 0)) {
+   adoptServerProfile(server, { toastMsg: 'ほかの端末の最新データを読み込んだよ' });
+  }
+ }).catch(function () { sharedPullBusy = false; });
+}
+function installSharedSyncListeners() {
+ try { window.addEventListener('focus', function () { sharedSyncPull(false); }); } catch (e) { /* noop */ }
+ try {
+  document.addEventListener('visibilitychange', function () { if (!document.hidden) sharedSyncPull(false); });
+ } catch (e2) { /* noop */ }
 }
 
 /* ================= 音 ================= */
@@ -1596,7 +1645,19 @@ function topNavHTML(opts) {
    (locked ? '<small class="nav-lock-lv">Lv.'+ lockLv + '</small>' : '') + '</span>'+
    (n ? '<span class="badge">'+ n + '</span>': '') + '</button>';
  }).join('');
- return '<div class="topnav" data-tour="nav">'+
+ var cbBar = '';
+ try {
+  if (isChromebookDevice()) {
+   cbBar = '<button type="button" class="cb-notice" data-act="pwa-guide">'+ ico('globe', 18) +
+    '<span>スマホでも遊べる！PWA版の案内を見る</span>'+ ico('play', 14) + '</button>';
+  }
+ } catch (eCb) { cbBar = ''; }
+ var mobileHead = '<header class="mobile-header" data-tour="mobile-header">'+
+  '<button type="button" class="mh-menu" data-act="drawer" aria-label="メニューを開く">'+ ico('menu', 26) + '</button>'+
+  '<div class="mh-logo"><span class="mh-logo-ico">'+ ico('cube_classic', 26) + '</span><span class="mh-logo-txt">Goblockogle</span></div>'+
+  (opts.currencies === false ? '<span class="mh-spacer"></span>' : '<div class="mh-cur">'+ currencyChips() + '</div>') +
+  '</header>';
+ return cbBar + mobileHead + '<div class="topnav" data-tour="nav">'+
   '<div class="nav-items">'+ items + '</div>' +
   (opts.currencies === false ? '': '<div class="nav-cur">'+ currencyChips() + '</div>') +
   '</div>';
@@ -1724,12 +1785,11 @@ function openDrawer() {
   ['missions', 'flag', 'ミッション・実績', '報酬を受け取ろう', 'c-mission', badge],
   ['stages', 'map', 'ステージ', 'クリア '+ Object.keys(P.stageProgress.cleared || {}).length + '/300', 'c-stage', 0],
   ['stats', 'chart', '統計・記録', 'CPUリーグもここ', 'c-stats', 0],
-  ['settings', 'gear', '設定', '名前・音量・振動・エフェクト', 'c-settings', 0],
-  ['help', 'help', '遊び方', 'ルールとコツ', 'c-help', 0]
+  ['settings', 'gear', '設定', '名前・音量・振動・エフェクト', 'c-settings', 0]
  ];
  $('#drawerRoot').innerHTML =
   '<div class="drawer-backdrop" data-act="drawer-close"></div>'+
-  '<nav class="drawer">'+
+  '<nav class="drawer" aria-label="メニュー">'+
   '<div class="drawer-head"><div><div class="drawer-name">'+ esc(P.name) + '</div>'+
   '<div class="drawer-lv">Lv.'+ P.level + '</div>'+
   '<div class="currency-row">'+
@@ -1741,11 +1801,14 @@ function openDrawer() {
   items.map(function (it) {
    var act = it[0] === 'versus'? 'nav-versus': 'nav';
    return '<button class="drawer-item '+ it[4] + '" data-act="'+ act + '" data-arg="'+ it[0] + '">'+
-    '<span class="d-ico">'+ ico(it[1], 34) + '</span>'+
-    '<span><span class="d-title">'+ it[2] + '</span><span class="d-sub" style="display:block">'+ it[3] + '</span></span>'+
+    '<span class="d-ico">'+ ico(it[1], 30) + '</span>'+
+    '<span class="d-txt"><span class="d-title">'+ it[2] + '</span><span class="d-sub" style="display:block">'+ it[3] + '</span></span>'+
     (it[5] ? '<span class="badge">'+ it[5] + '</span>': '') + (screen === it[0] ? '<span class="here">いまここ</span>': '') +
     '</button>';
   }).join('') +
+  '<button class="drawer-item c-redeem" data-act="open-redeem">'+
+   '<span class="d-ico">'+ ico('gift', 30) + '</span>'+
+   '<span class="d-txt"><span class="d-title">引換コード</span><span class="d-sub" style="display:block">コードを入力して報酬をもらう</span></span></button>'+
   '</div>'+
   '<div class="drawer-foot">ブロックブラスト 超絶進化版<br>セーブデータは自動で保存されるよ</div>'+
   '</nav>';
@@ -2845,18 +2908,31 @@ function attackLogText(name, lines, combo, atk) {
 }
 
 function materializeJunk(side, count) {
- /* 下段優先でランダムな空きマスにおじゃまを置く（HPダメージは無し。盤面をふさぐだけ）。
-    空きが無いときは置ける分だけ置く。置けなくなったらサバイバルルールで負け。 */
+ /* v27: 空きマス全体からランダムに選んで置く（下段優先をやめて偏りをなくす）。
+    さらに、そのマスに置くと縦か横が8マス埋まってラインが揃ってしまうマスは避ける。
+    避けきれない分だけは仕方なく置く。HPダメージは無し。 */
+ if (!side || !side.board) return 0;
+ var board = side.board;
+ var need = Math.max(0, Math.floor(Number(count) || 0));
  var empties = [];
- for (var y = 7; y >= 0; y--) {
-  var row = [];
-  for (var x = 0; x < 8; x++) if (!side.board[y * 8 + x]) row.push(y * 8 + x);
-  shuffle(row);
-  empties = empties.concat(row);
+ for (var i0 = 0; i0 < 64; i0++) if (!board[i0]) empties.push(i0);
+ shuffle(empties);
+ function completesLine(idx) {
+  var r = Math.floor(idx / 8), c = idx % 8;
+  var rowFull = true, colFull = true;
+  for (var x = 0; x < 8; x++) { if (x !== c && !board[r * 8 + x]) { rowFull = false; break; } }
+  for (var y = 0; y < 8; y++) { if (y !== r && !board[y * 8 + c]) { colFull = false; break; } }
+  return rowFull || colFull;
  }
- var placed = 0;
- for (var i = 0; i < Math.min(count, empties.length); i++) {
-  side.board[empties[i]] = JUNK;
+ var placed = 0, deferred = [];
+ for (var k = 0; k < empties.length && placed < need; k++) {
+  var idx = empties[k];
+  if (completesLine(idx)) { deferred.push(idx); continue; }
+  board[idx] = JUNK;
+  placed++;
+ }
+ for (var d = 0; d < deferred.length && placed < need; d++) {
+  board[deferred[d]] = JUNK;
   placed++;
  }
  return placed;
@@ -3817,10 +3893,10 @@ function dungeonFoeDefFor(floor, type) {
 }
 function dungeonBossGimmick(floor) {
  var tier = Math.floor(floor / 5) % 3;
- /* v26: ボスギミックも1段階強化（発動間隔を短縮） */
- if (tier === 1) return { key: 'junkWave', label: 'おじゃま2倍波', every: 3 };
- if (tier === 2) return { key: 'rise2', label: '2列せり上がり', every: 4 };
- return { key: 'rise1', label: 'せり上がり', every: 3 };
+ /* v27: ボスギミックの発動間隔を戻して遊びやすく */
+ if (tier === 1) return { key: 'junkWave', label: 'おじゃま2倍波', every: 4 };
+ if (tier === 2) return { key: 'rise2', label: '2列せり上がり', every: 5 };
+ return { key: 'rise1', label: 'せり上がり', every: 4 };
 }
 function dungeonPersonaOf(key) { return DUNGEON_PERSONAS[key] || DUNGEON_PERSONAS.junk; }
 function dungeonTypeLabel(d) {
@@ -3866,36 +3942,36 @@ function dungeonFoeDealTray(foe) {
  for (var k = 0; k < 3; k++) fallback.push(normalizePiece({ shape: single || { id: 'single', cells: [[0, 0]] }, color: 1 + Math.floor(Math.random() * 9) }));
  return fallback;
 }
-/* 敵の強さ（v26: 地下1階からガチ強。階が深いほどエグくなる）
-   1階: 間隔 約0.80秒 / 最善手率 0.88 / おじゃま倍率 約1.6〜
-   5階: 約0.64秒 / 0.93 / 約1.9   10階: 約0.46秒 / 0.95〜0.97 / 約2.2
-   15階: 約0.30秒 / 0.99前後    20階以降: 約0.24〜0.25秒 / 1.00 */
+/* 敵の強さ（v27: v26で強くしすぎたため結構弱く調整。遊びやすく勝てる手応えに）
+   1階: 間隔 約1.32秒 / 最善手率 0.70 / おじゃま倍率 約1.05〜1.10
+   5階: 約1.15秒 / 0.73 / 約1.15   10階: 約1.00秒 / 0.76 / 約1.25
+   20階: 約0.79秒 / 0.81 / 約1.35   30階以降: 約0.5秒台 / 0.87前後 */
 function dungeonMakeFoe(floor, type) {
  var f = Math.max(1, Math.floor(Number(floor) || 1));
  var boss = type === 'boss';
  var base = dungeonFoeDefFor(f, type);
  var pi = dungeonPersonaOf(base.persona);
- var junkCut = base.persona === 'guard' ? (1 + (f >= 8 ? 1 : 0)) : 0;
+ var junkCut = base.persona === 'guard' ? (1 + (f >= 12 ? 1 : 0)) : 0;
  var side = newSide((boss ? 'ボス・' : '') + base.name, base.icon, { junkCut: junkCut });
  side.score = 0; side.combo = 0; side.grace = 3; side.cpuMoves = 0;
  side.persona = base.persona;
  side.personaName = pi.name;
  side.personaLabel = pi.name;
  side.quirk = base.quirk || pi.quirk;
- side.skill = clamp(0.88 + (f - 1) * 0.008 + (boss ? 0.02 : 0) + (base.persona === 'guard' ? 0.01 : 0), 0.88, 1.0);
- var iv = clamp(800 - (f - 1) * 34, 240, 820);
- if (boss) iv *= 0.94;
- if (base.persona === 'speed') iv *= 0.85;
+ side.skill = clamp(0.70 + (f - 1) * 0.006 + (boss ? 0.02 : 0) + (base.persona === 'guard' ? 0.01 : 0), 0.70, 0.98);
+ var iv = clamp(1320 - (f - 1) * 28, 480, 1340);
+ if (boss) iv *= 0.95;
+ if (base.persona === 'speed') iv *= 0.88;
  if (base.persona === 'heavy') iv *= 1.06;
  if (base.persona === 'guard') iv *= 1.02;
- side.interval = Math.round(clamp(iv, 230, 850));
- side.junkMul = Math.round((1.6 + (f - 1) * 0.07)
-  * (base.persona === 'junk' ? 1.35 : base.persona === 'combo' ? 1.12 : base.persona === 'heavy' ? 1.06 : base.persona === 'guard' ? 0.95 : base.persona === 'rise' ? 1.04 : 1)
-  * (boss ? 1.38 : 1) * 100) / 100;
+ side.interval = Math.round(clamp(iv, 460, 1360));
+ side.junkMul = Math.round((0.82 + (f - 1) * 0.028)
+  * (base.persona === 'junk' ? 1.30 : base.persona === 'combo' ? 1.10 : base.persona === 'heavy' ? 1.05 : base.persona === 'guard' ? 0.95 : base.persona === 'rise' ? 1.03 : 1)
+  * (boss ? 1.30 : 1) * 100) / 100;
  side.boss = boss;
  side.floor = f;
  side.gimmick = boss ? dungeonBossGimmick(f)
-  : (base.persona === 'rise' ? { key: 'rise1', label: 'せり上がり', every: Math.max(2, 4 - Math.floor(f / 15)) } : null);
+  : (base.persona === 'rise' ? { key: 'rise1', label: 'せり上がり', every: Math.max(3, 5 - Math.floor(f / 15)) } : null);
  /* 敵は最初から計画配牌（賢い配り）を使い、1手目から手加減しない */
  side.randomTurnsLeft = 0;
  side.tray = dungeonFoeDealTray(side);
@@ -4065,7 +4141,7 @@ function startDungeonLoop() {
   acc += now - last;
   last = now;
   var iv = Number(d.foe.interval || 800);
-  if (d.rushUntil && now < d.rushUntil) iv = Math.round(iv * 0.55);
+  if (d.rushUntil && now < d.rushUntil) iv = Math.round(iv * 0.70);
   if (acc >= iv) { acc = 0; dungeonFoeStep(); }
  }, 100);
  onCleanup(stopDungeonLoop);
@@ -4539,15 +4615,14 @@ function dungeonFoeJunk(foe, lines, allClear, piece, filled) {
  var junk = Number(atk.junk) || 0;
  if (!junk) junk = 1;
  if (lines > junk) junk = lines;
- /* v26: クセの発動頻度・威力も1段階強化 */
- if (foe.persona === 'junk') junk += 2 + Math.floor(Number(foe.floor || 1) / 20);
+ /* v27: クセの追加おじゃまも控えめに（v26の強化を緩和） */
+ if (foe.persona === 'junk') junk += 1 + Math.floor(Number(foe.floor || 1) / 25);
  else if (foe.persona === 'combo') {
-  if (Number(foe.combo) >= 2) junk += 1 + Math.floor(Number(foe.combo) / 3);
+  if (Number(foe.combo) >= 2) junk += 1 + Math.floor(Number(foe.combo) / 4);
  } else if (foe.persona === 'heavy') {
-  if (piece && piece.cells.length >= 4) junk += 1 + (piece.cells.length >= 5 ? 1 : 0);
+  if (piece && piece.cells.length >= 4) junk += 1;
  } else if (foe.persona === 'guard') {
-  if (filled >= 40) junk += 1; /* ピンチほど反撃が強くなる */
-  if (filled >= 50) junk += 1;
+  if (filled >= 45) junk += 1; /* ピンチほど反撃が強くなる */
  }
  return Math.round(junk * Number(foe.junkMul || 1));
 }
@@ -4581,7 +4656,7 @@ function dungeonFoeStep() {
   foe.combo += lines;
   foe.grace = 3;
   var junk = dungeonFoeJunk(foe, lines, choice.sim.allClear, choice.piece, filledBefore);
-  if (foe.persona === 'speed') d.rushUntil = Date.now() + 2000;
+  if (foe.persona === 'speed') d.rushUntil = Date.now() + 1500;
   junk = Math.max(0, junk - Number(d.guard || 0) - Number(G.mods.junkCut || 0));
   if (junk > 0 && d.reflect > 0) {
    var back = Math.min(junk, Math.max(1, Math.round(junk * d.reflect)));
@@ -4640,7 +4715,7 @@ function dungeonBossGimmickFire(foe) {
   toast(foe.name + 'の' + g.label + '！盤面が2段上がった', 2100);
   d.lastEvent = foe.name + 'の' + g.label + '！';
  } else if (g.key === 'junkWave') {
-  var n = materializeJunk(G.me, 5 + Math.floor(d.floor / 8));
+  var n = materializeJunk(G.me, 4 + Math.floor(d.floor / 10));
   d.junkTaken += n;
   toast(foe.name + 'の' + g.label + '！おじゃま×' + n, 2100);
   d.lastEvent = foe.name + 'の' + g.label + '！';
@@ -7030,6 +7105,8 @@ function recordScoreHistory(mode, score) {
  if (!Array.isArray(P.stats.scoreHistory)) P.stats.scoreHistory = [];
  P.stats.scoreHistory.push({ mode: mode, score: Math.max(0, Math.floor(score || 0)), at: Date.now() });
  if (P.stats.scoreHistory.length > 30) P.stats.scoreHistory = P.stats.scoreHistory.slice(-30);
+ /* v27: スコアを記録したらランキング（今日枠）を次に開いたとき必ず取り直す */
+ try { if (rankingState) rankingState.fetchedAt = 0; } catch (e) { /* noop */ }
 }
 function updateBest() {
  var hadBest = Number(P.bestScore || 0);
@@ -9536,6 +9613,14 @@ function previewIconOnly(cat, item) {
 
 /* ================= コレクション ================= */
 var shopTab = 'buy';
+/* v27: コレクションの1列／2列表示切替（未設定ならカテゴリの既定に合わせる） */
+function collColsMode() {
+ var pref = P && P.settings && P.settings.collCols ? String(P.settings.collCols) : '';
+ if (pref === '1' || pref === '2') return pref;
+ if (shopTab === 'skin') return '2';
+ var listCats = ['title', 'font', 'bgm', 'icon', 'frame', 'nameplate', 'effect', 'boardframe'];
+ return listCats.indexOf(shopTab) >= 0 ? '1' : '2';
+}
 function renderShop() {
  var tabs = [{ key: 'buy', label: 'お買い物', sub: '今日のセット', ico: 'gift' }].concat(CATS.map(function (c) {
   var items = catItems(c.key);
@@ -10089,9 +10174,13 @@ function renderCollection(catKey) {
  html += '<div class="coll-sortbar" role="group" aria-label="並び替え">' + ico('shuffle', 16) +
   COLL_SORTS.map(function (sp) {
    return '<button class="coll-sort' + (collSort === sp[0] ? ' active' : '') + '" data-act="coll-sort" data-arg="' + sp[0] + '">' + esc(sp[1]) + '</button>';
-  }).join('') + '</div>';
+  }).join('') +
+  '<span class="coll-cols-group" role="group" aria-label="表示列数">' +
+  '<button class="coll-cols-btn' + (collColsMode() === '1' ? ' active' : '') + '" data-act="coll-cols" data-arg="1" aria-pressed="' + (collColsMode() === '1' ? 'true' : 'false') + '">1列</button>' +
+  '<button class="coll-cols-btn' + (collColsMode() === '2' ? ' active' : '') + '" data-act="coll-cols" data-arg="2" aria-pressed="' + (collColsMode() === '2' ? 'true' : 'false') + '">2列</button>' +
+  '</span></div>';
  var listCats = ['title', 'font', 'bgm', 'icon', 'frame', 'nameplate', 'effect', 'boardframe']; /* v21: 効果音はスキン連動に統合 */
- var gridClass = listCats.indexOf(catKey) >= 0 ? 'collection-list' : 'shop-grid collection-grid';
+ var gridClass = collColsMode() === '1' ? 'collection-list' : 'shop-grid collection-grid';
  html += '<div class="'+ gridClass + '">'+ items.map(function (item) {
   var owned = isOwned(catKey, item.id);
   var equipped = String(P.equipped[catKey]) === String(item.id);
@@ -10750,7 +10839,7 @@ function startTransferTick() {
 function issueTransferCode() {
  if (transferBusy) return;
  transferBusy = true;
- api('/api/transfer/issue', { playerId: playerId, data: P }).then(function (res) {
+ api('/api/transfer/issue', { playerId: playerId, data: P, chromebook: isChromebookDevice() }).then(function (res) {
   transferTicket = { code: res.code, token: res.token, expiresAt: res.expiresAt };
   saveTransferTicket();
   paintTransferBox();
@@ -10771,7 +10860,30 @@ function checkTransferTicket() {
  var code = transferTicket.code, token = transferTicket.token;
  api('/api/transfer/status?code='+ encodeURIComponent(code) + '&token='+ encodeURIComponent(token)).then(function (res) {
   if (!transferTicket || transferTicket.code !== code) return;
-  if (res.state === 'consumed') { resetTransferredDevice(); return; }
+  if (res.state === 'consumed') {
+   var cmode = res.mode || '';
+   if (cmode === 'sync') {
+    /* 同期モード: 元の端末も同じプレイヤーIDのまま同期をONにする（初期化しない） */
+    transferTicket = null; saveTransferTicket();
+    if (transferWatchTimer) { clearInterval(transferWatchTimer); transferWatchTimer = null; }
+    if (!P.settings) P.settings = {};
+    P.settings.sharedSync = true;
+    try { localStorage.setItem('bbe_shared_sync', '1'); } catch (eS1) { /* noop */ }
+    save();
+    paintTransferBox();
+    toast('別の端末と同期モードになったよ！保存のたびに自動で同期するよ', 3200);
+    return;
+   }
+   if (cmode === 'copy') {
+    /* コピー: 元の端末のデータはそのまま残す */
+    transferTicket = null; saveTransferTicket();
+    if (transferWatchTimer) { clearInterval(transferWatchTimer); transferWatchTimer = null; }
+    paintTransferBox();
+    toast('別の端末にデータがコピーされたよ（この端末のデータはそのまま）', 3200);
+    return;
+   }
+   resetTransferredDevice(); return;
+  }
   if (res.state === 'expired' || res.state === 'invalid') {
    if (res.state === 'invalid') { transferTicket = null; saveTransferTicket(); }
    paintTransferBox();
@@ -10789,7 +10901,7 @@ function transferWhatHTML() {
   '<li>ステージの進捗・ミッション/実績の記録・設定（音量・振動・パニックボタンなど）</li>'+
   '<li>プレイ中のセーブデータ（ソロ／ステージのつづき）</li>'+
   '</ul>'+
-  '<div class="tw-note">引き継ぎが完了すると、元の端末のデータは削除されるよ。</div></div>';
+  '<div class="tw-note">「データを全部引き継ぐ（コピー）」は元の端末のデータをそのまま残して別端末で遊べるよ。「データを同期する」は同じプレイヤーIDを共有して、どちらの端末でも同じ続きから遊べるよ。Chromebook同士では連携できないよ。</div></div>';
 }
 /* 発行したコードをキャンセル: サーバー側で即無効化してポーリングを止める */
 function cancelTransfer() {
@@ -11036,44 +11148,485 @@ function renderSettings() {
   '<div class="setting-row"><div><div class="lbl">右下のボタンを表示</div><div class="sub">ドラッグで位置を変えられるよ。タップで飛び先URLを開くよ</div></div>'+
    switchHTML('toggle-setting', 'panicShow', st.panicShow !== false, '右下のボタンを表示') +'</div>'+
   '</div>';
- html += '<div class="card" style="margin-top:13px"><h3 style="font-size:18px;font-weight:900;margin-bottom:9px">引き継ぎコード（5分だけ有効）</h3>'+
-  '<p class="muted" style="font-weight:700;line-height:1.7">別の端末で続きを遊ぶときに使うよ。「発行する」を押したときだけコードができて、5分で自動的に消えるよ。引き継ぎが終わると、この端末のデータは自動で初期化されて二重に持たないようになるよ。</p>'+
+ html += '<div class="card" style="margin-top:13px"><h3 style="font-size:18px;font-weight:900;margin-bottom:9px">引き継ぎ／同期コード（5分だけ有効）</h3>'+
+  '<p class="muted" style="font-weight:700;line-height:1.7">別の端末で続きを遊ぶときに使うよ。「発行する」を押したときだけコードができて、5分で自動的に消えるよ。受け取る側で「コピー（別端末として遊ぶ）」か「同期（同じIDを共有して自動同期）」を選べるよ。</p>'+
   transferWhatHTML()+
   '<div id="transferBox" style="margin:12px 0">'+ renderTransferBoxHTML() +'</div>'+
-  '<div class="setting-row" style="border:none"><div class="lbl">コードで引き継ぐ</div>'+
-   '<div class="row"><input type="text" id="transferInput" placeholder="BB-XXXX-XXXX" style="width:170px;text-transform:uppercase">'+
-   '<button class="btn small green" data-act="apply-transfer">引き継ぐ</button></div></div></div>';
+  '<div class="setting-row" style="border:none;flex-direction:column;align-items:stretch"><div class="lbl">コードで引き継ぐ／同期する</div>'+
+   '<div class="row link-code-row"><input type="text" id="transferInput" placeholder="BB-XXXX-XXXX" style="text-transform:uppercase">'+
+   '<button class="btn small green" data-act="apply-transfer">コードを使う</button></div></div></div>';
  html += '<button class="btn red settings-reset" data-act="data-reset">セーブデータリセット</button>';
  return html;
 }
 
 function applyTransfer() {
  var input = $('#transferInput');
- var code = input ? input.value.trim().toUpperCase() : '';
- if (!code) { toast('コードを入力してね'); return; }
- confirmModal('引き継ぎする？',
-  '今のデータは上書きされて、コードのデータになるよ。本当にいい？'+
-  transferWhatHTML(),
-  '引き継ぐ（5秒長押し）', function () {
-   api('/api/transfer', { code: code }).then(function (res) {
-    playerId = res.playerId;
-    try { localStorage.setItem('bbe_player_id', playerId); } catch (e) { /* noop */ }
-    P = mergeProfile(res.profile);
-    transferCode = code;
-    transferTicket = null;
-    saveTransferTicket();
-    saveLocal();
-    ensureMissions();
-    ensureDailySet();
-    applyEquipped();
-    setPanicButton();
-    toast('引き継ぎ完了！');
-    show('home');
-   }).catch(function (err) {
-    toast('引き継げなかったよ（'+ esc(err.message || 'コードを確認してね') + '）');
-    audioCall('error');
-   });
-  }, 'green', 5000);
+ var code = input ? String(input.value || '').trim().toUpperCase() : '';
+ openLinkCodeModal(code);
+ if (code) linkCodePeek();
+}
+
+/* ================= v27: 強制アップデート（サーバーの latestVersion と不一致） ================= */
+var forceUpdateShown = false;
+function checkLatestVersion(lv) {
+ try {
+  if (!lv) return false;
+  var serverV = String(lv).trim();
+  if (!serverV) return false;
+  if (serverV !== APP_VERSION) { showForceUpdateModal(serverV); return true; }
+ } catch (e) { /* noop */ }
+ return false;
+}
+function reloadLatestApp() {
+ try { if (window.top && window.top !== window) { window.top.location.reload(); return; } } catch (e) { /* iframe cross-origin */ }
+ try { window.location.reload(); } catch (e2) { try { location.href = location.href; } catch (e3) { /* noop */ } }
+}
+function showForceUpdateModal(serverV) {
+ if (forceUpdateShown) return;
+ forceUpdateShown = true;
+ try { closeModal(true); } catch (e) { /* noop */ }
+ try { closeDrawer(); } catch (e1) { /* noop */ }
+ var ov = document.createElement('div');
+ ov.id = 'forceUpdateOverlay';
+ ov.className = 'force-update';
+ ov.setAttribute('role', 'alertdialog');
+ ov.setAttribute('aria-modal', 'true');
+ ov.innerHTML = '<div class="fu-card"><div class="fu-ico">' + ico('bolt', 48) + '</div>' +
+  '<h2>新しいバージョンが公開されたよ</h2>' +
+  '<p class="fu-msg">ゲームを最新版（<b>' + esc(serverV) + '</b>）に更新するために、<br>読み込み直してください。<br>古いバージョンのままでは遊べないよ。</p>' +
+  '<div class="actions"><button type="button" class="btn big green" id="forceUpdateReload">再読み込み</button></div></div>';
+ document.body.appendChild(ov);
+ var btn = document.getElementById('forceUpdateReload');
+ if (btn) btn.addEventListener('click', function (ev) { try { ev.stopPropagation(); } catch (eS) { /* noop */ } reloadLatestApp(); });
+ try { document.documentElement.style.overflow = 'hidden'; } catch (e2) { /* noop */ }
+ /* 閉じるボタンなし・背景タップ不可・ESC不可。操作を一切受け付けない */
+ document.addEventListener('keydown', function (ev) {
+  if (ev.target && ev.target.id === 'forceUpdateReload' && (ev.key === 'Enter' || ev.key === ' ')) return;
+  ev.preventDefault(); ev.stopPropagation();
+ }, true);
+ document.addEventListener('keyup', function (ev) { ev.preventDefault(); ev.stopPropagation(); }, true);
+ document.addEventListener('click', function (ev) {
+  if (ev.target && ev.target.closest && ev.target.closest('#forceUpdateReload')) return;
+  ev.preventDefault(); ev.stopPropagation();
+ }, true);
+ document.addEventListener('pointerdown', function (ev) {
+  if (ev.target && ev.target.closest && ev.target.closest('#forceUpdateReload')) return;
+  ev.stopPropagation();
+ }, true);
+}
+
+/* ================= v27: PWA（Cloudflare版だけ Service Worker 登録） ================= */
+function isGasEnv() {
+ try { return (typeof google !== 'undefined' && google.script && google.script.run) ? true : false; } catch (e) { return false; }
+}
+function registerPwa() {
+ try {
+  if (isGasEnv()) return;
+  var host = String(location.hostname || '');
+  if (/googleusercontent\.com$/.test(host) || host === 'script.google.com') return;
+  if (typeof navigator === 'undefined' || !('serviceWorker' in navigator)) return;
+  if (!/^https?:$/.test(String(location.protocol))) return;
+  navigator.serviceWorker.register('sw.js').catch(function () { /* noop */ });
+ } catch (e) { /* noop */ }
+}
+
+/* ================= v27: 自前QRコード生成（外部API不使用・SVG） ================= */
+var QR_M_TABLE = [
+ { ec: 10, blocks: [{ n: 1, d: 16 }] },
+ { ec: 16, blocks: [{ n: 1, d: 28 }] },
+ { ec: 26, blocks: [{ n: 1, d: 44 }] },
+ { ec: 18, blocks: [{ n: 2, d: 32 }] },
+ { ec: 24, blocks: [{ n: 2, d: 43 }] },
+ { ec: 16, blocks: [{ n: 4, d: 27 }] },
+ { ec: 18, blocks: [{ n: 4, d: 31 }] },
+ { ec: 22, blocks: [{ n: 2, d: 38 }, { n: 2, d: 39 }] },
+ { ec: 22, blocks: [{ n: 3, d: 36 }, { n: 2, d: 37 }] },
+ { ec: 26, blocks: [{ n: 4, d: 43 }, { n: 1, d: 44 }] }
+];
+var QR_ALIGN_POS = [
+ [], [6, 18], [6, 22], [6, 26], [6, 30], [6, 34], [6, 22, 38], [6, 24, 42], [6, 26, 46], [6, 28, 50]
+];
+function qrGfMul(a, b) {
+ var p = 0;
+ for (var i = 0; i < 8; i++) {
+  if (b & 1) p ^= a;
+  var hi = a & 0x80;
+  a = (a << 1) & 0xFF;
+  if (hi) a ^= 0x1D;
+  b >>= 1;
+ }
+ return p & 0xFF;
+}
+function qrRsCompute(data, ecLen) {
+ /* 生成多項式: Π (x + α^r) over GF(256) */
+ var gpoly = [1];
+ for (var r = 0; r < ecLen; r++) {
+  var factor = qrGfPow(2, r);
+  var ng = new Array(gpoly.length + 1);
+  for (var z = 0; z < ng.length; z++) ng[z] = 0;
+  for (var a = 0; a < gpoly.length; a++) {
+   ng[a] ^= gpoly[a];
+   ng[a + 1] ^= qrGfMul(gpoly[a], factor);
+  }
+  gpoly = ng;
+ }
+ var rem = new Array(ecLen);
+ for (var q = 0; q < ecLen; q++) rem[q] = 0;
+ for (var d = 0; d < data.length; d++) {
+  var lead = data[d] ^ rem[0];
+  for (var m = 0; m < ecLen - 1; m++) rem[m] = rem[m + 1] ^ qrGfMul(gpoly[m + 1], lead);
+  rem[ecLen - 1] = qrGfMul(gpoly[ecLen], lead);
+ }
+ return rem;
+}
+function qrGfPow(base, exp) {
+ var res = 1;
+ for (var i = 0; i < exp; i++) res = qrGfMul(res, base);
+ return res;
+}
+function qrFormatBits(mask) {
+ /* ECCレベル M = 00 */
+ var data = (0 << 3) | (mask & 7);
+ var rem = data;
+ for (var i = 0; i < 10; i++) rem = (rem << 1) ^ ((rem >>> 9) * 0x537);
+ return ((data << 10) | (rem & 0x3FF)) ^ 0x5412;
+}
+function qrVersionBits(ver) {
+ var rem = ver;
+ for (var i = 0; i < 12; i++) rem = (rem << 1) ^ ((rem >>> 11) * 0x1F25);
+ return (ver << 12) | (rem & 0xFFF);
+}
+function qrMaskBit(mask, row, col) {
+ var v;
+ if (mask === 0) return (row + col) % 2 === 0;
+ if (mask === 1) return row % 2 === 0;
+ if (mask === 2) return col % 3 === 0;
+ if (mask === 3) return (row + col) % 3 === 0;
+ if (mask === 4) return (Math.floor(row / 2) + Math.floor(col / 3)) % 2 === 0;
+ if (mask === 5) { v = row * col; return (v % 2) + (v % 3) === 0; }
+ if (mask === 6) { v = row * col; return ((v % 2) + (v % 3)) % 2 === 0; }
+ v = row * col;
+ return (((row + col) % 2) + (v % 3)) % 2 === 0;
+}
+function qrPenalty(mat, size) {
+ var score = 0, r, c, run, i;
+ for (r = 0; r < size; r++) {
+  run = 1;
+  for (c = 1; c < size; c++) {
+   if (mat[r][c] === mat[r][c - 1]) { run++; if (run === 5) score += 3; else if (run > 5) score += 1; }
+   else run = 1;
+  }
+ }
+ for (c = 0; c < size; c++) {
+  run = 1;
+  for (r = 1; r < size; r++) {
+   if (mat[r][c] === mat[r - 1][c]) { run++; if (run === 5) score += 3; else if (run > 5) score += 1; }
+   else run = 1;
+  }
+ }
+ for (r = 0; r < size - 1; r++) for (c = 0; c < size - 1; c++) {
+  if (mat[r][c] === mat[r][c + 1] && mat[r][c] === mat[r + 1][c] && mat[r][c] === mat[r + 1][c + 1]) score += 3;
+ }
+ function finderLike(arr) {
+  var s = 0;
+  for (var p = 0; p + 11 <= arr.length; p++) {
+   var a = arr.slice(p, p + 11).join('');
+   if (a === '10111010000' || a === '00001011101') s += 40;
+  }
+  return s;
+ }
+ for (r = 0; r < size; r++) score += finderLike(mat[r]);
+ for (c = 0; c < size; c++) {
+  var colArr = [];
+  for (r = 0; r < size; r++) colArr.push(mat[r][c]);
+  score += finderLike(colArr);
+ }
+ var dark = 0;
+ for (r = 0; r < size; r++) for (c = 0; c < size; c++) if (mat[r][c]) dark++;
+ var total = size * size;
+ var k = Math.floor(Math.abs(dark * 100 / total - 50) / 5);
+ score += k * 10;
+ return score;
+}
+function qrEncode(text) {
+ var bytes = [];
+ for (var i = 0; i < text.length; i++) {
+  var ch = text.charCodeAt(i);
+  if (ch < 0x80) bytes.push(ch);
+  else if (ch < 0x800) { bytes.push(0xC0 | (ch >> 6), 0x80 | (ch & 0x3F)); }
+  else { bytes.push(0xE0 | (ch >> 12), 0x80 | ((ch >> 6) & 0x3F), 0x80 | (ch & 0x3F)); }
+ }
+ var ver = 0, info = null, dataCw = 0;
+ for (var v = 1; v <= 10; v++) {
+  var t = QR_M_TABLE[v - 1], dc = 0;
+  for (var b = 0; b < t.blocks.length; b++) dc += t.blocks[b].n * t.blocks[b].d;
+  var cbits = v < 10 ? 8 : 16;
+  if (4 + cbits + bytes.length * 8 <= dc * 8) { ver = v; info = t; dataCw = dc; break; }
+ }
+ if (!ver) return null;
+ var bits = [];
+ function pushBits(val, len) { for (var bi = len - 1; bi >= 0; bi--) bits.push((val >>> bi) & 1); }
+ pushBits(4, 4);
+ pushBits(bytes.length, ver < 10 ? 8 : 16);
+ for (var y = 0; y < bytes.length; y++) pushBits(bytes[y], 8);
+ var capBits = dataCw * 8;
+ var term = Math.min(4, capBits - bits.length);
+ for (var z = 0; z < term; z++) bits.push(0);
+ while (bits.length % 8 !== 0) bits.push(0);
+ var dataBytes = [];
+ for (var bi2 = 0; bi2 < bits.length; bi2 += 8) {
+  var v2 = 0;
+  for (var bj = 0; bj < 8; bj++) v2 = (v2 << 1) | bits[bi2 + bj];
+  dataBytes.push(v2);
+ }
+ var pads = [0xEC, 0x11], pi = 0;
+ while (dataBytes.length < dataCw) dataBytes.push(pads[(pi++) % 2]);
+ var blocks = [], off = 0;
+ for (var tb = 0; tb < info.blocks.length; tb++) {
+  var blk = info.blocks[tb];
+  for (var n = 0; n < blk.n; n++) { blocks.push(dataBytes.slice(off, off + blk.d)); off += blk.d; }
+ }
+ var ecBlocks = [];
+ for (var eb = 0; eb < blocks.length; eb++) ecBlocks.push(qrRsCompute(blocks[eb], info.ec));
+ var maxData = 0;
+ for (var md = 0; md < blocks.length; md++) if (blocks[md].length > maxData) maxData = blocks[md].length;
+ var finalCw = [];
+ for (var di = 0; di < maxData; di++) {
+  for (var b2 = 0; b2 < blocks.length; b2++) if (di < blocks[b2].length) finalCw.push(blocks[b2][di]);
+ }
+ for (var ei = 0; ei < info.ec; ei++) {
+  for (var b3 = 0; b3 < ecBlocks.length; b3++) finalCw.push(ecBlocks[b3][ei]);
+ }
+ var size = 17 + ver * 4;
+ var isFunc = [], base = [];
+ for (var r0 = 0; r0 < size; r0++) {
+  isFunc.push(new Array(size)); base.push(new Array(size));
+  for (var c0 = 0; c0 < size; c0++) { isFunc[r0][c0] = false; base[r0][c0] = 0; }
+ }
+ function setFunc(r, c, dark) { if (r < 0 || c < 0 || r >= size || c >= size) return; base[r][c] = dark ? 1 : 0; isFunc[r][c] = true; }
+ function drawFinder(fr, fc) {
+  for (var dr = -1; dr <= 7; dr++) for (var dc = -1; dc <= 7; dc++) {
+   var rr = fr + dr, cc = fc + dc;
+   if (rr < 0 || cc < 0 || rr >= size || cc >= size) continue;
+   var dist = Math.max(Math.abs(dr - 3), Math.abs(dc - 3));
+   setFunc(rr, cc, dist !== 2 && dist <= 3);
+  }
+ }
+ for (var ti = 0; ti < size; ti++) { setFunc(6, ti, ti % 2 === 0); setFunc(ti, 6, ti % 2 === 0); }
+ drawFinder(0, 0); drawFinder(0, size - 7); drawFinder(size - 7, 0);
+ var apos = QR_ALIGN_POS[ver - 1];
+ for (var ai = 0; ai < apos.length; ai++) for (var aj = 0; aj < apos.length; aj++) {
+  var ar = apos[ai], ac = apos[aj];
+  if ((ai === 0 && aj === 0) || (ai === 0 && aj === apos.length - 1) || (ai === apos.length - 1 && aj === 0)) continue;
+  for (var adr = -2; adr <= 2; adr++) for (var adc = -2; adc <= 2; adc++) {
+   setFunc(ar + adr, ac + adc, Math.max(Math.abs(adr), Math.abs(adc)) !== 1);
+  }
+ }
+ /* 形式情報の領域を予約（あとで書き込む） */
+ for (var fi = 0; fi <= 8; fi++) { if (fi !== 6) { setFunc(8, fi, false); setFunc(fi, 8, false); } }
+ for (var fj = size - 8; fj < size; fj++) setFunc(8, fj, false);
+ for (var fk = size - 8; fk < size; fk++) setFunc(fk, 8, false);
+ setFunc(size - 8, 8, true);
+ if (ver >= 7) {
+  var vbits = qrVersionBits(ver);
+  for (var vi = 0; vi < 18; vi++) {
+   var vbit = ((vbits >>> vi) & 1) === 1;
+   var va = size - 11 + (vi % 3), vb = Math.floor(vi / 3);
+   setFunc(vb, va, vbit); setFunc(va, vb, vbit);
+  }
+ }
+ /* データ配置（右から2列ずつジグザグ） */
+ var bitIdx = 0, totalBits = finalCw.length * 8, upward = true;
+ for (var col = size - 1; col >= 1; col -= 2) {
+  if (col === 6) col = 5;
+  for (var step = 0; step < size; step++) {
+   var row = upward ? (size - 1 - step) : step;
+   for (var dx = 0; dx < 2; dx++) {
+    var cc2 = col - dx;
+    if (isFunc[row][cc2]) continue;
+    var bit = 0;
+    if (bitIdx < totalBits) bit = (finalCw[bitIdx >> 3] >> (7 - (bitIdx & 7))) & 1;
+    base[row][cc2] = bit;
+    bitIdx++;
+   }
+  }
+  upward = !upward;
+ }
+ function buildMask(mask) {
+  var m = [];
+  for (var r = 0; r < size; r++) {
+   m.push(new Array(size));
+   for (var c = 0; c < size; c++) {
+    if (isFunc[r][c]) m[r][c] = base[r][c];
+    else m[r][c] = base[r][c] ^ (qrMaskBit(mask, r, c) ? 1 : 0);
+   }
+  }
+  var fb = qrFormatBits(mask);
+  /* 形式情報 1つめ */
+  for (var k1 = 0; k1 <= 5; k1++) m[k1][8] = (fb >>> k1) & 1;
+  m[7][8] = (fb >>> 6) & 1;
+  m[8][8] = (fb >>> 7) & 1;
+  m[8][7] = (fb >>> 8) & 1;
+  for (var k2 = 9; k2 < 15; k2++) m[8][14 - k2] = (fb >>> k2) & 1;
+  /* 形式情報 2つめ */
+  for (var k3 = 0; k3 < 8; k3++) m[8][size - 1 - k3] = (fb >>> k3) & 1;
+  for (var k4 = 8; k4 < 15; k4++) m[size - 15 + k4][8] = (fb >>> k4) & 1;
+  m[size - 8][8] = 1;
+  return m;
+ }
+ var bestMask = 0, bestScore = 1e9, bestMat = null;
+ for (var mk = 0; mk < 8; mk++) {
+  var cand = buildMask(mk);
+  var sc = qrPenalty(cand, size);
+  if (sc < bestScore) { bestScore = sc; bestMask = mk; bestMat = cand; }
+ }
+ return { size: size, version: ver, mask: bestMask, modules: bestMat };
+}
+function qrSvg(text, px) {
+ try {
+  var qr = qrEncode(String(text || ''));
+  if (!qr) return '';
+  var n = qr.size, border = 4, total = n + border * 2;
+  var path = '';
+  for (var r = 0; r < n; r++) for (var c = 0; c < n; c++) {
+   if (qr.modules[r][c]) path += 'M' + (c + border) + ',' + (r + border) + 'h1v1h-1z';
+  }
+  var sizePx = px || 220;
+  return '<svg class="qr-svg" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ' + total + ' ' + total + '" width="' + sizePx + '" height="' + sizePx + '" role="img" aria-label="QRコード"><rect width="' + total + '" height="' + total + '" fill="#ffffff"/><path d="' + path + '" fill="#0a2653"/></svg>';
+ } catch (e) { return ''; }
+}
+
+/* ================= v27: Chromebook向け PWA案内モーダル ================= */
+function openPwaGuideModal() {
+ var url = 'https://block.miforozi.workers.dev';
+ var qr = qrSvg(url, 220);
+ openModal('<h2 class="pwa-guide-h">' + ico('globe', 26) + ' スマホでも遊べる！</h2>' +
+  '<p class="center pwa-lead">このゲームはスマホのPWA版でも遊べるよ。下のURLを開くか、QRコードを読み取ってね。</p>' +
+  '<div class="pwa-qr">' + qr + '</div>' +
+  '<div class="pwa-url-row"><span class="pwa-url">' + esc(url) + '</span>' +
+  '<button class="btn small blue" data-act="copy-pwa-url" data-arg="' + esc(url) + '">コピー</button></div>' +
+  '<div class="pwa-steps"><div class="pwa-step-t">ホーム画面に追加する方法</div>' +
+  '<div class="pwa-step"><b>iPhone（Safari）</b><span>共有ボタン → 「ホーム画面に追加」 → 「追加」</span></div>' +
+  '<div class="pwa-step"><b>Android（Chrome）</b><span>右上のメニュー（3点）→ 「ホーム画面に追加」または「アプリをインストール」</span></div>' +
+  '<div class="pwa-note">学校のChromebookでは、このURLがフィルターで開けないことがあるよ。スマホから開いてみてね。</div></div>' +
+  '<div class="actions"><button class="btn ghost" data-act="modal-close">閉じる</button></div>');
+}
+
+/* ================= v27: 引き継ぎコード（コピー／同期の選択・Chromebook同士は不可） ================= */
+var linkState = { code: '', info: null, busy: false };
+function linkErrText(err) {
+ var m = (err && err.message) ? String(err.message) : '通信エラー';
+ return m;
+}
+function openLinkCodeModal(prefill) {
+ linkState = { code: prefill || '', info: null, busy: false };
+ var backBtn = nameNeedsSetup()
+  ? '<button class="btn ghost" data-act="link-cancel">名前の入力にもどる</button>'
+  : '<button class="btn ghost" data-act="modal-close">閉じる</button>';
+ openModal('<h2 class="link-h">' + ico('swap', 26) + ' 引き継ぎコード</h2>' +
+  '<p class="center link-lead">別の端末で発行した「引き継ぎコード（BB-XXXX-XXXX）」を入力してね。<br>コードは5分だけ有効だよ。</p>' +
+  '<div class="link-row"><input type="text" id="linkCodeInput" maxlength="12" placeholder="BB-XXXX-XXXX" style="text-transform:uppercase" value="' + esc(prefill || '') + '" autocomplete="off" autocapitalize="characters">' +
+  '<button class="btn green" id="linkCodeCheckBtn" data-act="link-peek">確認する</button></div>' +
+  '<div class="name-msg" id="linkMsg"></div>' +
+  '<div class="link-note">Chromebook同士では連携できないよ（スマホや別のPCのコードを使ってね）。</div>' +
+  '<div class="actions">' + backBtn + '</div>', { sticky: true });
+ var inp = document.getElementById('linkCodeInput');
+ if (inp) {
+  setTimeout(function () { try { inp.focus(); } catch (e) { /* noop */ } }, 120);
+  inp.addEventListener('keydown', function (ev) { if (ev.key === 'Enter') { ev.preventDefault(); ev.stopPropagation(); linkCodePeek(); } });
+ }
+}
+function linkCodePeek() {
+ if (linkState.busy) return;
+ var inp = document.getElementById('linkCodeInput');
+ var code = inp ? String(inp.value || '').trim().toUpperCase() : '';
+ var msg = document.getElementById('linkMsg');
+ function bad(t) { if (msg) msg.innerHTML = '<span class="ng">' + esc(t) + '</span>'; audioCall('error'); }
+ if (!code) { bad('コードを入力してね'); return; }
+ linkState.busy = true;
+ if (msg) msg.innerHTML = '<span class="checking">確認中…</span>';
+ api('/api/transfer/peek', { code: code, chromebook: isChromebookDevice() }).then(function (res) {
+  linkState.busy = false;
+  linkState.code = code;
+  linkState.info = res || {};
+  showLinkModeModal(res || {}, code);
+ }).catch(function (err) {
+  linkState.busy = false;
+  bad(linkErrText(err) || 'コードを確認できなかったよ');
+ });
+}
+function showLinkModeModal(info, code) {
+ var nm = info.name || 'プレイヤー';
+ var lines = '<div class="link-summary">' +
+  '<div class="ls-title">' + ico('check', 18) + ' データを確認したよ</div>' +
+  '<div class="ls-row"><span>プレイヤー名</span><b>' + esc(nm) + '</b></div>' +
+  '<div class="ls-row"><span>レベル</span><b>Lv.' + esc(String(info.level || 1)) + '</b></div>' +
+  '<div class="ls-row"><span>最高スコア</span><b>' + fmt(info.bestScore || 0) + '</b></div>' +
+  '<div class="ls-row"><span>コイン／ジェム</span><b>' + fmt(info.coins || 0) + ' ／ ' + fmt(info.gems || 0) + '</b></div>' +
+  '</div>';
+ openModal('<h2 class="link-h">' + ico('swap', 26) + ' どうやって引き継ぐ？</h2>' +
+  '<p class="center link-lead">コード「' + esc(code) + '」のデータが見つかったよ。どちらかを選んでね。</p>' +
+  lines +
+  '<div class="link-choices">' +
+  '<button class="link-choice copy" data-act="link-mode" data-arg="copy">' +
+   '<span class="lc-ico">' + ico('save', 30) + '</span>' +
+   '<span class="lc-body"><b>データを全部引き継ぐ</b><small>コピーして別端末として遊ぶ。元の端末のデータはそのまま残るよ。</small></span></button>' +
+  '<button class="link-choice sync" data-act="link-mode" data-arg="sync">' +
+   '<span class="lc-ico">' + ico('swap', 30) + '</span>' +
+   '<span class="lc-body"><b>データを同期する</b><small>同じプレイヤーIDを共有して、プレイ・保存のたびに自動で同期するよ。</small></span></button>' +
+  '</div>' +
+  '<div class="actions"><button class="btn ghost" data-act="link-back">コードを入れなおす</button>' +
+  (nameNeedsSetup() ? '' : '<button class="btn ghost" data-act="modal-close">やめる</button>') + '</div>', { sticky: true });
+}
+function applyLinkMode(mode) {
+ if (linkState.busy) return;
+ var code = linkState.code;
+ if (!code) { openLinkCodeModal(); return; }
+ var m = (mode === 'sync') ? 'sync' : 'copy';
+ linkState.busy = true;
+ api('/api/transfer', { code: code, mode: m, chromebook: isChromebookDevice() }).then(function (res) {
+  linkState.busy = false;
+  var prof = res.profile || {};
+  playerId = res.playerId || playerId;
+  try { localStorage.setItem('bbe_player_id', playerId); } catch (e) { /* noop */ }
+  P = mergeProfile(prof);
+  if (!P.settings) P.settings = {};
+  if (m === 'sync') {
+   P.settings.sharedSync = true;
+   try { localStorage.setItem('bbe_shared_sync', '1'); } catch (e1) { /* noop */ }
+  } else {
+   P.settings.sharedSync = false;
+   try { localStorage.removeItem('bbe_shared_sync'); } catch (e2) { /* noop */ }
+  }
+  transferTicket = null;
+  saveTransferTicket();
+  saveLocal();
+  ensureMissions();
+  ensureDailySet();
+  applyEquipped();
+  setPanicButton();
+  closeModal(true);
+  show('home');
+  audioCall('allClear');
+  confetti(80);
+  if (m === 'sync') {
+   toast('同期モードをONにしたよ！保存のたびにほかの端末と自動で同期するよ', 3200);
+   save();
+   setTimeout(function () { sharedSyncPull(true); }, 800);
+  } else {
+   toast('引き継ぎ完了！コピーしたデータで遊べるよ', 2800);
+   save();
+  }
+  if (nameNeedsSetup()) setTimeout(function () { openNameModal(true); }, 200);
+  else setTimeout(afterNameReady, 300);
+ }).catch(function (err) {
+  linkState.busy = false;
+  audioCall('error');
+  openModal('<h2>' + ico('close', 24) + ' 連携できなかったよ</h2>' +
+   '<div class="center link-err">' + esc(linkErrText(err)) + '</div>' +
+   '<div class="actions"><button class="btn ghost" data-act="link-back">コードを入れなおす</button>' +
+   (nameNeedsSetup() ? '<button class="btn ghost" data-act="link-cancel">名前の入力にもどる</button>' : '<button class="btn ghost" data-act="modal-close">閉じる</button>') + '</div>', { sticky: true });
+ });
 }
 
 /* ================= v21: プレイヤー名の設定（初回は必須） ================= */
@@ -11090,6 +11643,8 @@ function nameModalBody(msg) {
   '<input type="text" id="forceNameInput" maxlength="12" placeholder="なまえを入力（12文字まで）" value="' + esc(P && P.name && P.name !== 'プレイヤー' ? P.name : '') + '" autocomplete="off">' +
   '<div class="name-msg" id="nameMsg">' + (msg || '') + '</div>' +
   '<div class="actions"><button class="btn green big" data-act="name-force-ok">この名前で決定</button></div>' +
+  '<div class="name-link-sep"><span>すでに別の端末で遊んでいる人</span></div>' +
+  '<div class="actions"><button class="btn blue big name-link-btn" data-act="open-link-code">' + ico('swap', 20) + '引き継ぎコードを利用する</button></div>' +
   '<p class="center muted" style="font-weight:700;font-size:13px">名前を決めるまでゲームは始められないよ</p></div>';
 }
 function openNameModal(forced, msg) {
@@ -11255,8 +11810,28 @@ document.addEventListener('click', function (ev) {
   case 'name-force-ok': submitForceName(); break;
   case 'locked-feature': showFeatureLock(arg); break;
   case 'ranking-tab': setRankingMode(arg); break;
+  case 'pwa-guide': openPwaGuideModal(); break;
+  case 'copy-pwa-url': copyText(String(arg || 'https://block.miforozi.workers.dev'), 'URL'); break;
+  case 'coll-cols': {
+   if (!P.settings) P.settings = {};
+   P.settings.collCols = (arg === '1') ? '1' : '2';
+   save();
+   var keepY = window.scrollY || 0;
+   show('shop');
+   try { window.scrollTo(0, keepY); } catch (eScr) { /* noop */ }
+   break;
+  }
+  case 'open-link-code': openLinkCodeModal(); break;
+  case 'link-peek': linkCodePeek(); break;
+  case 'link-mode': applyLinkMode(arg); break;
+  case 'link-back': openLinkCodeModal(); break;
+  case 'link-cancel': {
+   closeModal(true);
+   if (nameNeedsSetup()) openNameModal(true);
+   break;
+  }
   case 'rank-reward-claim': claimRankReward(); break;
-  case 'open-redeem': openRedeemModal(); break;
+  case 'open-redeem': closeDrawer(); openRedeemModal(); break;
   case 'redeem-submit': submitRedeem(); break;
   case 'review-star': submitReviewStars(Number(arg)); break;
   case 'review-send': submitReviewReason(); break;
@@ -11997,13 +12572,15 @@ function claimRankReward() {
  });
 }
 function rankingRowsHTML() {
- var list = rankingState.mode === 'daily' ? rankingState.daily : rankingState.weekly;
+ var list = (rankingState.mode === 'daily' ? rankingState.daily : rankingState.weekly) || [];
+ list = list.filter(function (r) { return r && !isDefaultPlayerName(r.name); });
  if (!list.length) {
   var msg = rankingState.loading ? '読み込み中…' : (rankingState.error ? 'ランキングを読み込めなかったよ（オフラインかも）'
    : (rankingState.mode === 'daily' ? '今日の記録はまだないよ。プレイして1位を目指そう！' : 'まだ記録がないよ。プレイしてランキングにのろう！'));
   return '<div class="rk-empty">' + msg + '</div>';
  }
- return list.slice(0, 10).map(function (r, i) {
+ var filtered = list.filter(function (r) { return !isDefaultPlayerName(r && r.name); });
+ return filtered.slice(0, 10).map(function (r, i) {
   var me = String(r.playerId) === String(playerId);
   var md = i === 0 ? ' gold' : i === 1 ? ' silver' : i === 2 ? ' bronze' : '';
   return '<div class="rk-row' + (me ? ' me' : '') + '"><span class="rk-pos' + md + '">' + (i + 1) + '</span>' +
@@ -12039,6 +12616,8 @@ function refreshRankings(force) {
   rankingState.error = '';
   paintRanking();
   refreshRankReward(true);
+  /* v27: サーバーの最新バージョンと照合。古いクライアントは強制更新 */
+  checkLatestVersion(res.latestVersion);
  }).catch(function () {
   rankingState.loading = false;
   rankingState.fetchedAt = Date.now();
@@ -12048,9 +12627,12 @@ function refreshRankings(force) {
  });
 }
 function setRankingMode(mode) {
+ var prev = rankingState.mode;
  rankingState.mode = (mode === 'daily') ? 'daily' : 'weekly';
  audioCall('uiTap');
  paintRanking();
+ /* v27: タブを切り替えたとき、直近の取得が古ければ取り直す（今日枠が空のままにならないように） */
+ if (prev !== rankingState.mode && !rankingState.loading && Date.now() - rankingState.fetchedAt > 5000) refreshRankings(true);
 }
 
 /* ---------------- 引換コード（細かく設定可能） ---------------- */
@@ -12700,6 +13282,7 @@ function showDataError() {
 }
 function boot() {
  document.title = 'Goblockogle';
+ try { registerPwa(); installSharedSyncListeners(); } catch (ePwa) { /* noop */ }
  /* data.js が読めていないと、ガチャが「準備中」・ブロックが1マスだけ・
     フォントが欠ける、といった原因の分かりにくい壊れ方をする。
     別スクリプトとして後から来たデータはここで拾い直し、それでも
