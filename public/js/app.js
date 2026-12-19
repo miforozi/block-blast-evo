@@ -19,7 +19,7 @@ function inviteCodeFromURL() {
 }
 var inviteCode = inviteCodeFromURL();
 /* v28: アプリのバージョン（サーバーの latestVersion と不一致なら強制更新） */
-var APP_VERSION = 'v31';
+var APP_VERSION = 'v32';
 function isChromebookDevice() {
  try { return /CrOS/i.test(String(navigator.userAgent || '')); } catch (e) { return false; }
 }
@@ -1719,7 +1719,9 @@ function mobileTopBarHTML(titleHtml, opts) {
   back = '<button type="button" class="m-back" data-act="' + (opts.backAct || 'nav') + '" data-arg="' + esc(opts.backArg != null ? opts.backArg : 'home') + '" aria-label="もどる">' + ico('back', 22) + '</button>';
  }
  var title = titleHtml || 'Goblockogle';
- return '<header class="m-topbar' + (back ? ' has-back' : '') + '" data-tour="mobile-header">' + back +
+ /* v32: 長い画面タイトル（デイリーチャレンジ等）は少し詰めて省略されないようにする */
+ var longTitle = String(title).replace(/<[^>]*>/g, '').length >= 7 ? ' long' : '';
+ return '<header class="m-topbar' + (back ? ' has-back' : '') + longTitle + '" data-tour="mobile-header">' + back +
   '<div class="m-topbar-title">' + title + '</div>' + cur + '</header>';
 }
 function topNavHTML(opts) {
@@ -2418,7 +2420,7 @@ function renderMobileHome() {
     '<span class="m-hero-go">' + ico('play', 24) + '</span></button></div>';
  }
 
- /* ほかのモード（2列カード） */
+ /* ほかのモード（v32: 1列カード） */
  html += '<div class="mhome-sec">ほかのモード</div>';
  html += '<div class="play-buttons mode-grid mhome-modes" data-tour="play">' +
   modeButton('chaos', 'play-chaos', 'sparkle', 'カオス', '30秒ごとに異変') +
