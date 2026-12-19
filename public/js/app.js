@@ -13128,7 +13128,8 @@ function rankRewardClaimableList() {
 }
 function rankRewardPanelHTML() {
  var rules = RANK_REWARD_RULES.map(function (r) {
-  return '<span class="rk-rw-rule"><b class="rk-rw-n' + r.rank + '">' + r.rank + '位</b>' + (r.kind === 'gem' ? gemIco(13) : coinIco(13)) + '<span>' + r.label + '</span></span>';
+  var mi = r.rank === 1 ? ico('crown_royal', 17) : ico('medal', 14);
+  return '<span class="rk-rw-rule rrk-' + r.rank + '"><b class="rk-rw-n' + r.rank + '">' + mi + r.rank + '位</b>' + (r.kind === 'gem' ? gemIco(14) : coinIco(14)) + '<span>' + r.label + '</span></span>';
  }).join('');
  var claimable = rankRewardClaimableList();
  var parts = claimable.map(function (c) { return rankRewardLabel(c.reward); });
@@ -13137,11 +13138,11 @@ function rankRewardPanelHTML() {
  var note = '';
  if (!loaded) note = rankRewardState.error ? '順位報酬の情報を読み込めなかったよ' : '順位報酬を確認中…';
  var weekInfo = rankRewardCatInfo('weekly'), dailyInfo = rankRewardCatInfo('daily');
- return '<div class="rk-reward">' +
-  '<div class="rk-rw-head">' + ico('medal', 15) + '<span>順位報酬</span><small>1日1回・7日間と今日の両方でもらえる</small></div>' +
+ return '<div class="rk-reward rk-rw-rich">' +
+  '<div class="rk-rw-head"><span class="rk-rw-crest">' + ico('medal', 16) + '</span><span>順位報酬</span><small>1日1回・7日間と今日の両方でもらえる</small></div>' +
   '<div class="rk-rw-rules">' + rules + '</div>' +
-  '<div class="rk-rw-status"><span class="rk-rw-cat weekly' + (weekInfo && weekInfo.eligible && !weekInfo.claimed ? ' ok' : '') + '">' + esc(rankRewardCatText('weekly')) + '</span>' +
-   '<span class="rk-rw-cat daily' + (dailyInfo && dailyInfo.eligible && !dailyInfo.claimed ? ' ok' : '') + '">' + esc(rankRewardCatText('daily')) + '</span></div>' +
+  '<div class="rk-rw-status"><span class="rk-rw-cat weekly' + (weekInfo && weekInfo.eligible && !weekInfo.claimed ? ' ok' : '') + '">' + ico('medal', 12) + esc(rankRewardCatText('weekly')) + '</span>' +
+   '<span class="rk-rw-cat daily' + (dailyInfo && dailyInfo.eligible && !dailyInfo.claimed ? ' ok' : '') + '">' + ico('flame', 12) + esc(rankRewardCatText('daily')) + '</span></div>' +
   (note ? '<div class="rk-rw-note">' + esc(note) + '</div>' : '') +
   '<button class="btn small rk-rw-btn' + (claimable.length ? ' green' : '') + '" data-act="rank-reward-claim"' + (claimable.length && !rankRewardState.claiming ? '' : ' disabled') + '>' +
    ico('gift', 15) + esc(rankRewardState.claiming ? '受け取り中…' : btnLabel) + '</button>' +
@@ -13209,30 +13210,77 @@ function claimRankReward() {
   audioCall('error');
  });
 }
+/* ---------- v33: ランキング大幅リッチ化 ----------
+   ・1〜3位: 表彰台風の金・銀・鋼カード（光沢グラデ・グロー枠・王冠/メダルSVG・アバター・Lv・スコア強調）
+   ・4位以下: 立体カード。自分の行はハイライト
+   ・絵文字は使わず、装飾はすべて既存SVG（crown_royal / medal / cube_* など）とCSS */
+function rkHue(name) {
+ var s = String(name || '');
+ var h = 0;
+ for (var i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) % 360;
+ return h;
+}
+function rankingPodiumHTML(r, i) {
+ var me = String(r.playerId) === String(playerId);
+ var lv = Number(r.level) || 0;
+ var tier = i === 0 ? 'gold' : (i === 1 ? 'silver' : 'bronze');
+ var cube = i === 0 ? 'cube_crown' : (i === 1 ? 'cube_gem' : 'cube_crystal');
+ var medal = i === 0 ? ico('crown_royal', 34) : ico('medal', 24);
+ return '<div class="rk-podium-card p' + (i + 1) + ' ' + tier + (me ? ' me' : '') + '" data-rank="' + (i + 1) + '">' +
+  '<span class="rk-shine" aria-hidden="true"></span>' +
+  '<span class="rk-p-ribbon"><b>' + (i + 1) + '</b><span>位</span></span>' +
+  '<span class="rk-medal">' + medal + '</span>' +
+  '<span class="rk-ava rk-p-ava" style="--rk-hue:' + rkHue(r.name) + '">' + ico(cube, 26) + '</span>' +
+  '<span class="rk-p-name">' + esc(r.name || 'プレイヤー') + '</span>' +
+  '<span class="rk-p-meta">' + (lv ? '<span class="rk-lv">Lv.' + lv + '</span>' : '') + (me ? '<span class="rk-me-tag">' + ico('star', 10) + 'あなた</span>' : '') + '</span>' +
+  '<span class="rk-p-score">' + fmt(r.score) + '<small>pt</small></span>' +
+  '</div>';
+}
+function rankingRowHTML(r, i) {
+ var me = String(r.playerId) === String(playerId);
+ var lv = Number(r.level) || 0;
+ return '<div class="rk-row rk-rank-row' + (me ? ' me' : '') + '" data-rank="' + (i + 1) + '">' +
+  '<span class="rk-pos">' + (i + 1) + '</span>' +
+  '<span class="rk-ava rk-row-ava" style="--rk-hue:' + rkHue(r.name) + '">' + ico('cube_classic', 18) + '</span>' +
+  '<span class="rk-mid"><span class="rk-name">' + esc(r.name || 'プレイヤー') + (me ? '<small>あなた</small>' : '') + '</span>' +
+   (lv ? '<span class="rk-sub"><span class="rk-lv">Lv.' + lv + '</span></span>' : '') + '</span>' +
+  '<span class="rk-score">' + fmt(r.score) + '<small>pt</small></span></div>';
+}
 function rankingRowsHTML() {
  var list = (rankingState.mode === 'daily' ? rankingState.daily : rankingState.weekly) || [];
  list = list.filter(function (r) { return r && !isDefaultPlayerName(r.name); });
  if (!list.length) {
   var msg = rankingState.loading ? '読み込み中…' : (rankingState.error ? 'ランキングを読み込めなかったよ（オフラインかも）'
    : (rankingState.mode === 'daily' ? '今日の記録はまだないよ。プレイして1位を目指そう！' : 'まだ記録がないよ。プレイしてランキングにのろう！'));
-  return '<div class="rk-empty">' + msg + '</div>';
+  return '<div class="rk-empty"><span class="rk-empty-ico">' + ico('trophy', 38) + '</span>' +
+   '<span class="rk-empty-tx">' + msg + '</span>' +
+   '<span class="rk-empty-hint">' + ico('star', 12) + 'トップ10に入るとここに載るよ</span></div>';
  }
  var filtered = list.filter(function (r) { return !isDefaultPlayerName(r && r.name); });
- return filtered.slice(0, 10).map(function (r, i) {
-  var me = String(r.playerId) === String(playerId);
-  var md = i === 0 ? ' gold' : i === 1 ? ' silver' : i === 2 ? ' bronze' : '';
-  return '<div class="rk-row' + (me ? ' me' : '') + '"><span class="rk-pos' + md + '">' + (i + 1) + '</span>' +
-   '<span class="rk-name">' + esc(r.name || 'プレイヤー') + (me ? '<small>あなた</small>' : '') + '</span>' +
-   '<span class="rk-score">' + fmt(r.score) + '</span></div>';
- }).join('');
+ var rows = filtered.slice(0, 10);
+ var top = rows.slice(0, 3);
+ var rest = rows.slice(3);
+ var html = '';
+ if (top.length) {
+  var order;
+  if (top.length === 1) order = [{ r: top[0], i: 0 }];
+  else if (top.length === 2) order = [{ r: top[0], i: 0 }, { r: top[1], i: 1 }];
+  else order = [{ r: top[1], i: 1 }, { r: top[0], i: 0 }, { r: top[2], i: 2 }];
+  html += '<div class="rk-podium">' + order.map(function (o) { return rankingPodiumHTML(o.r, o.i); }).join('') + '</div>';
+ }
+ if (rest.length) {
+  html += '<div class="rk-rest">' + rest.map(function (r, j) { return rankingRowHTML(r, j + 3); }).join('') + '</div>';
+ }
+ return html;
 }
 function homeRankingInnerHTML() {
  var mode = rankingState.mode === 'daily' ? 'daily' : 'weekly';
- return '<div class="ranking-card"><div class="rk-head"><span class="rk-ico">' + ico('trophy', 22) + '</span>' +
+ return '<div class="ranking-card rk-rich"><div class="rk-head"><span class="rk-crest">' + ico('crown_royal', 26) + '</span>' +
+  '<span class="rk-ico">' + ico('trophy', 22) + '</span>' +
   '<span class="rk-title">ランキング</span><span class="rk-top10">TOP 10</span></div>' +
   '<div class="rk-tabs" role="tablist">' +
-   '<button class="rk-tab' + (mode === 'weekly' ? ' active' : '') + '" role="tab" aria-selected="' + (mode === 'weekly' ? 'true' : 'false') + '" data-act="ranking-tab" data-arg="weekly">7日間ランキング</button>' +
-   '<button class="rk-tab' + (mode === 'daily' ? ' active' : '') + '" role="tab" aria-selected="' + (mode === 'daily' ? 'true' : 'false') + '" data-act="ranking-tab" data-arg="daily">今日だけ</button>' +
+   '<button class="rk-tab' + (mode === 'weekly' ? ' active' : '') + '" role="tab" aria-selected="' + (mode === 'weekly' ? 'true' : 'false') + '" data-act="ranking-tab" data-arg="weekly">' + ico('medal', 15) + '<span>7日間ランキング</span></button>' +
+   '<button class="rk-tab' + (mode === 'daily' ? ' active' : '') + '" role="tab" aria-selected="' + (mode === 'daily' ? 'true' : 'false') + '" data-act="ranking-tab" data-arg="daily">' + ico('flame', 15) + '<span>今日だけ</span></button>' +
   '</div>' +
   '<div class="rk-list">' + rankingRowsHTML() + '</div>' +
   rankRewardPanelHTML() + '</div>';

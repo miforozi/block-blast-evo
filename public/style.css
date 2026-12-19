@@ -6313,7 +6313,7 @@ button,[data-act],a,input,select,textarea{touch-action:manipulation}
 
 
 /* ============================================================
-   2026-12-19 v33
+   2026-12-19 v33 固定シェル
    スマホ版: ヘッダー完全固定・ボトムタブ完全固定・真ん中だけスクロール
    ・html/body は縦スクロールさせず（html.v33-shell / body.v33-shell）、
      #app を 100dvh 固定の flex シェル（#app.m-shell）にする
@@ -6357,4 +6357,223 @@ button,[data-act],a,input,select,textarea{touch-action:manipulation}
   @media (display-mode: standalone){
     #app.m-shell{height:100lvh}
   }
+}
+
+
+/* ============================================================
+   2026-12-19 v33 ランキング強化
+   ・1〜3位: 表彰台風の金・銀・銅カード（光沢グラデ・グロー枠・王冠/メダルSVG・アバター・Lv・スコア強調）
+   ・4位以下: 立体カード。自分の行はハイライト
+   ・7日間/今日タブ・順位報酬パネル・空の状態もリッチに
+   ・絵文字ゼロ（装飾はすべて既存SVGとCSS）。新しいアニメーション定義・点滅なし
+   ・PCホーム左カラム（.home-left）ではコンパクトに縮小して1画面に収める
+   ============================================================ */
+
+/* ---------- 共通（PC・スマホ） ---------- */
+.rk-rich{position:relative}
+.rk-crest{display:inline-flex;align-items:center;justify-content:center;width:32px;height:32px;flex:0 0 32px;border-radius:10px;
+  background:linear-gradient(160deg,#ffe680,#ffb300);box-shadow:0 2px 0 #a86b00,inset 0 2px 0 rgba(255,255,255,.6)}
+.rk-crest svg{width:20px;height:20px}
+.rk-rich .rk-ico{color:#ffd83d;filter:drop-shadow(0 2px 4px rgba(0,0,0,.35))}
+.rk-rich .rk-title{letter-spacing:.5px;text-shadow:0 2px 0 rgba(0,10,40,.45)}
+.rk-rich .rk-top10{box-shadow:0 2px 0 #a86b00,inset 0 1px 0 rgba(255,255,255,.5)}
+.rk-rich .rk-tabs{gap:5px;border:1.5px solid rgba(255,255,255,.12);box-shadow:inset 0 2px 5px rgba(0,8,30,.5)}
+.rk-rich .rk-tab{display:inline-flex;align-items:center;justify-content:center;gap:5px;line-height:1.15}
+.rk-rich .rk-tab svg{flex:0 0 auto}
+.rk-rich .rk-tab.active{background:linear-gradient(180deg,#5aa2ff,#1f62d6 70%,#184fb5);color:#fff;
+  box-shadow:0 2px 0 #0f3c95,inset 0 2px 0 rgba(255,255,255,.35),0 0 14px rgba(90,162,255,.55)}
+.rk-rich .rk-list{display:flex;flex-direction:column;gap:8px}
+.rk-podium{display:flex;justify-content:center;align-items:flex-end;gap:6px;padding:2px 0;min-width:0}
+.rk-podium-card{position:relative;flex:1 1 0;min-width:0;display:flex;flex-direction:column;align-items:center;text-align:center;
+  gap:2px;padding:26px 4px 8px;border-radius:16px;border:2px solid rgba(255,255,255,.75);overflow:hidden;isolation:isolate}
+.rk-podium-card .rk-shine{position:absolute;left:-30%;top:-40%;width:120%;height:80%;transform:rotate(-18deg);
+  background:linear-gradient(180deg,rgba(255,255,255,.55),rgba(255,255,255,0));pointer-events:none;z-index:-1;opacity:.55}
+.rk-podium-card.gold{background:linear-gradient(165deg,#fff3b0 0%,#ffd24a 30%,#e89a16 72%,#9c5c02 100%);color:#3a2200;
+  box-shadow:0 0 0 2px #ffe680 inset,0 5px 0 #a06300,0 10px 22px rgba(255,180,0,.5)}
+.rk-podium-card.silver{background:linear-gradient(165deg,#ffffff 0%,#dde8f4 32%,#9db0c6 72%,#63768c 100%);color:#13233a;
+  box-shadow:0 0 0 2px #ffffff inset,0 5px 0 #5d7086,0 10px 22px rgba(160,190,225,.45)}
+.rk-podium-card.bronze{background:linear-gradient(165deg,#ffd9b8 0%,#e09a5e 36%,#a55e2c 75%,#6b3712 100%);color:#2a1200;
+  box-shadow:0 0 0 2px #ffc28f inset,0 5px 0 #6e3a16,0 10px 22px rgba(190,110,50,.45)}
+.rk-podium-card.me{outline:3px solid #fff;outline-offset:-3px;box-shadow:0 0 0 3px #5aa2ff inset,0 0 20px rgba(90,162,255,.85),0 5px 0 rgba(0,0,0,.35)}
+.rk-podium-card.p1{flex:1.12 1 0}
+.rk-p-ribbon{position:absolute;top:6px;left:6px;display:inline-flex;align-items:baseline;gap:1px;padding:1px 7px;border-radius:999px;
+  background:rgba(18,14,2,.72);color:#fff;font-weight:900;line-height:1.2}
+.rk-p-ribbon b{font-size:13px}
+.rk-p-ribbon span{font-size:11px}
+.rk-podium-card.silver .rk-p-ribbon{background:rgba(12,24,42,.75)}
+.rk-podium-card.bronze .rk-p-ribbon{background:rgba(40,18,2,.75)}
+.rk-medal{display:inline-flex;align-items:center;justify-content:center;line-height:0;filter:drop-shadow(0 2px 3px rgba(0,0,0,.28))}
+.rk-ava{display:inline-flex;align-items:center;justify-content:center;flex:0 0 auto;border-radius:50%;overflow:hidden;
+  background:radial-gradient(circle at 32% 26%,hsl(var(--rk-hue,210) 96% 76%),hsl(var(--rk-hue,210) 82% 46%) 62%,hsl(var(--rk-hue,210) 80% 30%) 100%);
+  box-shadow:inset 0 0 0 2px rgba(255,255,255,.6),0 2px 5px rgba(0,10,40,.35)}
+.rk-p-ava{width:46px;height:46px;flex:0 0 46px;border:2.5px solid rgba(255,255,255,.85)}
+.rk-p-name{font-weight:900;line-height:1.22;max-width:100%;overflow-wrap:anywhere;word-break:break-word;display:block}
+.rk-p-meta{display:flex;flex-wrap:wrap;justify-content:center;gap:3px;min-height:0}
+.rk-p-meta:empty{display:none}
+.rk-p-score{font-weight:900;font-variant-numeric:tabular-nums;line-height:1.1;white-space:nowrap}
+.rk-p-score small{font-weight:800;margin-left:1px}
+.rk-lv{display:inline-flex;align-items:center;border-radius:999px;padding:1px 6px;font-weight:900;line-height:1.25;
+  background:rgba(6,18,48,.78);color:#ffe066;border:1.5px solid rgba(255,255,255,.4)}
+.rk-me-tag{display:inline-flex;align-items:center;gap:2px;border-radius:999px;padding:1px 6px;font-weight:900;line-height:1.25;
+  background:#ffd83d;color:#3a2400}
+.rk-rest{display:flex;flex-direction:column;gap:7px;min-width:0}
+.rk-row.rk-rank-row{display:flex;align-items:center;gap:8px;border-radius:14px;padding:8px 10px;min-height:56px;
+  background:linear-gradient(180deg,#1a4484,#0e2b61);border:2px solid rgba(255,255,255,.14);
+  box-shadow:0 4px 0 rgba(2,14,40,.55),0 7px 12px rgba(0,10,35,.28),inset 0 2px 0 rgba(255,255,255,.14)}
+.rk-row.rk-rank-row .rk-pos{flex:0 0 36px;width:36px;height:36px;border-radius:50%;font-size:16px;font-weight:900;
+  background:radial-gradient(circle at 32% 26%,#4a6fb5,#243f78);border:2px solid rgba(255,255,255,.35);color:#fff}
+.rk-row-ava{width:34px;height:34px;flex:0 0 34px}
+.rk-mid{flex:1 1 auto;min-width:0;display:flex;flex-direction:column;gap:2px}
+.rk-row.rk-rank-row .rk-name{font-size:17px;font-weight:900;line-height:1.2}
+.rk-name{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.rk-name small{margin-left:5px;font-size:11px;color:#ffd83d;font-weight:900}
+.rk-sub{display:flex;gap:4px}
+.rk-row.rk-rank-row .rk-lv{font-size:11.5px}
+.rk-row.rk-rank-row .rk-score{font-size:19px;font-weight:900;color:#ffd83d;text-shadow:0 1px 0 rgba(0,10,40,.5);white-space:nowrap}
+.rk-score small{font-size:11px;opacity:.85;margin-left:1px}
+.rk-row.rk-rank-row.me{border-color:#ffd83d;background:linear-gradient(180deg,#2a58a6,#193f85);
+  box-shadow:0 0 0 2px rgba(255,216,61,.75),0 0 18px rgba(255,216,61,.45),0 4px 0 rgba(2,14,40,.55),inset 0 2px 0 rgba(255,255,255,.25)}
+.rk-row.rk-rank-row.me .rk-pos{background:linear-gradient(160deg,#ffe066,#ffb300);color:#5b3a00;border-color:#fff}
+.rk-empty{display:flex;flex-direction:column;align-items:center;text-align:center;gap:6px;padding:14px 8px;font-weight:800;color:var(--ink-dim);line-height:1.55;font-size:13.5px}
+.rk-empty-ico{display:flex;width:58px;height:58px;border-radius:50%;align-items:center;justify-content:center;color:#ffd83d;
+  background:radial-gradient(circle at 32% 26%,#244a90,#0d2657);border:2px solid rgba(255,216,61,.45);box-shadow:0 4px 0 rgba(0,10,35,.5)}
+.rk-empty-tx{max-width:100%}
+.rk-empty-hint{display:inline-flex;align-items:center;gap:4px;font-size:11.5px;font-weight:900;color:#ffe066;background:rgba(6,20,52,.7);border-radius:999px;padding:3px 10px}
+.rk-reward.rk-rw-rich{margin-top:10px;padding:11px 10px 10px;border-radius:18px;border:2px solid rgba(255,216,61,.42);
+  background:linear-gradient(165deg,#1b4486,#0d2658 70%,#081a40);
+  box-shadow:0 5px 0 rgba(4,14,40,.55),inset 0 2px 0 rgba(255,255,255,.16),0 0 18px rgba(255,216,61,.12);gap:6px}
+.rk-rw-rich .rk-rw-head{color:#ffd83d;font-weight:900}
+.rk-rw-crest{display:inline-flex;align-items:center;justify-content:center;width:26px;height:26px;flex:0 0 26px;border-radius:9px;
+  background:linear-gradient(160deg,#ffe680,#ffb300);color:#5b3a00;box-shadow:0 2px 0 #a86b00}
+.rk-rw-crest svg{width:15px;height:15px}
+.rk-rw-rich .rk-rw-rules{gap:5px}
+.rk-rw-rich .rk-rw-rule{display:inline-flex;align-items:center;gap:3px;padding:3px 8px 3px 3px;border-radius:999px;
+  background:rgba(4,18,48,.72);border:1.5px solid rgba(255,255,255,.2);font-weight:900;color:#fff}
+.rk-rw-rich .rk-rw-rule.rrk-1{border-color:rgba(255,216,61,.75);box-shadow:0 0 10px rgba(255,216,61,.25)}
+.rk-rw-rich .rk-rw-rule.rrk-2{border-color:rgba(220,232,245,.75)}
+.rk-rw-rich .rk-rw-rule.rrk-3{border-color:rgba(224,160,112,.8)}
+.rk-rw-rich .rk-rw-rule .rk-rw-n1,.rk-rw-rich .rk-rw-rule .rk-rw-n2,.rk-rw-rich .rk-rw-rule .rk-rw-n3{display:inline-flex;align-items:center;justify-content:center;gap:2px;padding:2px 7px;font-size:12px;font-weight:900;border-radius:999px;color:#5b3a00}
+.rk-rw-rich .rk-rw-rule .rk-rw-n1{background:linear-gradient(160deg,#ffe066,#ffb300)}
+.rk-rw-rich .rk-rw-rule .rk-rw-n2{background:linear-gradient(160deg,#ffffff,#9fb0c4);color:#13233a}
+.rk-rw-rich .rk-rw-rule .rk-rw-n3{background:linear-gradient(160deg,#e0a070,#a8663a);color:#2a1200}
+.rk-rw-rich .rk-rw-status{display:flex;flex-direction:column;gap:4px}
+.rk-rw-rich .rk-rw-cat{display:inline-flex;align-items:center;gap:5px;font-size:12.5px;font-weight:900;color:#cfe0ff;line-height:1.35}
+.rk-rw-rich .rk-rw-cat svg{width:13px;height:13px;flex:0 0 13px}
+.rk-rw-rich .rk-rw-cat.ok{color:#7be495}
+.rk-rw-rich .rk-rw-btn{margin-top:3px;min-height:46px;border-radius:14px;font-size:15.5px;font-weight:900;gap:6px;
+  background:linear-gradient(180deg,#4fe089,#17a85a);color:#043a1e;box-shadow:0 4px 0 #0c7a3f,inset 0 2px 0 rgba(255,255,255,.35)}
+.rk-rw-rich .rk-rw-btn[disabled]{background:linear-gradient(180deg,#5f7db5,#3a5590);color:#dbe7ff;box-shadow:0 3px 0 #22386b;opacity:.75}
+
+/* ---------- PCホーム左カラム: コンパクトに縮小して1画面に収める ---------- */
+.home-left .rk-crest{width:24px;height:24px;flex:0 0 24px;border-radius:8px}
+.home-left .rk-crest svg{width:15px;height:15px}
+.home-left .rk-podium{gap:4px;margin-top:clamp(2px,.5vh,6px)}
+.home-left .rk-podium-card{padding:clamp(13px,2.1vh,19px) 2px clamp(2px,.5vh,6px);border-radius:10px;border-width:1.5px;gap:1px}
+.home-left .rk-p-ribbon{top:3px;left:3px;padding:0 5px}
+.home-left .rk-p-ribbon b{font-size:10px}
+.home-left .rk-p-ribbon span{font-size:8px}
+.home-left .rk-medal svg{width:clamp(16px,2.4vh,22px);height:clamp(16px,2.4vh,22px)}
+.home-left .rk-podium-card.p1 .rk-medal svg{width:clamp(20px,2.9vh,27px);height:clamp(20px,2.9vh,27px)}
+.home-left .rk-p-ava{width:clamp(26px,3.8vh,36px);height:clamp(26px,3.8vh,36px);flex-basis:clamp(26px,3.8vh,36px);border-width:1.5px}
+.home-left .rk-p-ava svg{width:clamp(15px,2.2vh,21px);height:clamp(15px,2.2vh,21px)}
+.home-left .rk-p-name{font-size:clamp(9px,1.32vh,12px);line-height:1.15}
+.home-left .rk-lv{font-size:clamp(7.5px,1.05vh,10px);padding:0 4px;border-width:1px}
+.home-left .rk-p-score{font-size:clamp(10px,1.5vh,14px)}
+.home-left .rk-podium-card.p1 .rk-p-score{font-size:clamp(11px,1.65vh,15px)}
+.home-left .rk-p-score small{font-size:clamp(7px,1vh,9px)}
+.home-left .rk-me-tag{font-size:clamp(7px,1vh,9.5px);padding:0 4px}
+.home-left .rk-rest{gap:clamp(2px,.45vh,5px)}
+.home-left .rk-row.rk-rank-row{min-height:0;padding:clamp(2px,.45vh,5px) 7px;gap:5px;border-radius:8px;border-width:1.5px;box-shadow:0 2px 0 rgba(2,14,40,.5)}
+.home-left .rk-row.rk-rank-row .rk-pos{flex-basis:clamp(16px,2.35vh,22px);width:clamp(16px,2.35vh,22px);height:clamp(16px,2.35vh,22px);font-size:clamp(8.5px,1.25vh,11.5px);border-width:1.5px}
+.home-left .rk-row-ava{width:clamp(16px,2.35vh,22px);height:clamp(16px,2.35vh,22px);flex-basis:clamp(16px,2.35vh,22px)}
+.home-left .rk-row-ava svg{width:clamp(11px,1.6vh,14px);height:clamp(11px,1.6vh,14px)}
+.home-left .rk-row.rk-rank-row .rk-name{font-size:clamp(9.5px,1.35vh,12.5px)}
+.home-left .rk-row.rk-rank-row .rk-lv{font-size:clamp(7.5px,1.05vh,10px);padding:0 4px}
+.home-left .rk-row.rk-rank-row .rk-score{font-size:clamp(10px,1.5vh,13.5px)}
+.home-left .rk-score small{font-size:clamp(7px,1vh,9px)}
+.home-left .rk-name small{font-size:clamp(7px,.95vh,9.5px);margin-left:3px}
+.home-left .rk-rw-crest{width:clamp(16px,2.2vh,22px);height:clamp(16px,2.2vh,22px);flex-basis:clamp(16px,2.2vh,22px);border-radius:6px}
+.home-left .rk-rw-crest svg{width:clamp(10px,1.4vh,14px);height:clamp(10px,1.4vh,14px)}
+.home-left .rk-rw-rich{padding:clamp(3px,.6vh,7px) clamp(5px,.5vw,8px);border-radius:10px;gap:clamp(1px,.3vh,4px);margin-top:clamp(2px,.5vh,6px);border-width:1.5px}
+.home-left .rk-rw-rich .rk-rw-rule .rk-rw-n1,.home-left .rk-rw-rich .rk-rw-rule .rk-rw-n2,.home-left .rk-rw-rich .rk-rw-rule .rk-rw-n3{font-size:clamp(7px,.95vh,10px);padding:0 3px}
+.home-left .rk-rw-rich .rk-rw-rule .rk-rw-n1 svg,.home-left .rk-rw-rich .rk-rw-rule .rk-rw-n2 svg,.home-left .rk-rw-rich .rk-rw-rule .rk-rw-n3 svg{width:clamp(9px,1.2vh,12px);height:clamp(9px,1.2vh,12px)}
+.home-left .rk-rw-rich .rk-rw-cat{font-size:clamp(7.5px,1.05vh,10.5px);gap:3px}
+.home-left .rk-rw-rich .rk-rw-cat svg{width:clamp(9px,1.2vh,11px);height:clamp(9px,1.2vh,11px);flex-basis:auto}
+.home-left .rk-rw-rich .rk-rw-btn{min-height:0;padding:clamp(1px,.35vh,4px) 5px;border-radius:8px;font-size:clamp(8px,1.15vh,12px);margin-top:0}
+.home-left .rk-empty{padding:clamp(2px,.5vh,8px) 4px;gap:3px;font-size:clamp(9px,1.3vh,12px)}
+.home-left .rk-empty-ico{width:clamp(26px,4vh,38px);height:clamp(26px,4vh,38px)}
+.home-left .rk-empty-ico svg{width:clamp(15px,2.3vh,22px);height:clamp(15px,2.3vh,22px)}
+.home-left .rk-empty-hint{font-size:clamp(7.5px,1vh,10px);padding:1px 6px}
+
+/* ---------- スマホ（縦・幅759px以下）: 大きくリッチに ---------- */
+@media (orientation:portrait), (max-width:759px){
+  .ranking-card.rk-rich{padding:14px 12px 16px;border-radius:24px}
+  .rk-rich .rk-head{gap:8px}
+  .rk-crest{width:36px;height:36px;flex:0 0 36px;border-radius:12px}
+  .rk-crest svg{width:24px;height:24px}
+  .rk-rich .rk-title{font-size:clamp(20px,5.6vw,24px)}
+  .rk-rich .rk-top10{font-size:clamp(11px,3vw,14px);padding:3px 10px}
+  .rk-rich .rk-tabs{margin-top:10px;padding:4px;gap:5px}
+  .rk-rich .rk-tab{min-height:54px;font-size:clamp(14px,4vw,18.5px);padding:6px 6px;gap:4px;border-radius:999px}
+  .rk-rich .rk-tab svg{width:clamp(13px,3.4vw,16px);height:clamp(13px,3.4vw,16px)}
+  .rk-rich .rk-list{margin-top:10px;gap:10px}
+  .rk-podium{gap:6px}
+  .rk-podium-card{min-height:138px;padding:28px 4px 10px;border-radius:18px;gap:3px}
+  .rk-podium-card.p1{min-height:152px;padding-top:30px}
+  .rk-p-ribbon{top:6px;left:6px;padding:2px 8px}
+  .rk-p-ribbon b{font-size:15px}
+  .rk-p-ribbon span{font-size:11.5px}
+  .rk-medal svg{width:30px;height:30px}
+  .rk-podium-card.p1 .rk-medal svg{width:38px;height:38px}
+  .rk-p-ava{width:48px;height:48px;flex:0 0 48px;border-width:2.5px}
+  .rk-p-ava svg{width:27px;height:27px}
+  .rk-p-name{font-size:clamp(13.5px,3.8vw,15.5px);line-height:1.22}
+  .rk-lv{font-size:clamp(10.5px,2.9vw,12px);padding:1px 7px;border-width:1.5px}
+  .rk-p-score{font-size:clamp(14px,4.4vw,20px)}
+  .rk-podium-card.p1 .rk-p-score{font-size:clamp(14px,4.4vw,22px)}
+  .rk-p-score small{font-size:clamp(10px,2.8vw,11.5px)}
+  .rk-me-tag{font-size:clamp(10px,2.8vw,11.5px);padding:1px 7px;gap:2px}
+  .rk-rest{gap:8px}
+  .rk-row.rk-rank-row{min-height:64px;padding:10px 12px;gap:10px;border-radius:16px;border-width:2px}
+  .rk-row.rk-rank-row .rk-pos{flex-basis:40px;width:40px;height:40px;font-size:18px;border-width:2px}
+  .rk-row-ava{width:38px;height:38px;flex:0 0 38px}
+  .rk-row-ava svg{width:22px;height:22px}
+  .rk-row.rk-rank-row .rk-name{font-size:clamp(16px,4.4vw,19px)}
+  .rk-row.rk-rank-row .rk-lv{font-size:clamp(10.5px,2.9vw,12.5px);padding:1px 7px}
+  .rk-row.rk-rank-row .rk-score{font-size:clamp(18px,5vw,21px)}
+  .rk-score small{font-size:clamp(10.5px,2.9vw,12px)}
+  .rk-name small{font-size:clamp(10.5px,2.9vw,12px)}
+  .rk-empty{padding:18px 8px;gap:8px;font-size:clamp(14.5px,4vw,16.5px)}
+  .rk-empty-ico{width:64px;height:64px}
+  .rk-empty-ico svg{width:36px;height:36px}
+  .rk-empty-hint{font-size:clamp(12px,3.3vw,13.5px);padding:4px 12px}
+  .rk-reward.rk-rw-rich{margin-top:12px;padding:14px 12px;border-radius:20px;gap:8px}
+  .rk-rw-rich .rk-rw-head{font-size:clamp(16px,4.4vw,18.5px);gap:7px;flex-wrap:nowrap}
+  .rk-rw-rich .rk-rw-head > span:not(.rk-rw-crest){white-space:nowrap;flex:0 0 auto}
+  .rk-rw-crest{width:30px;height:30px;flex:0 0 30px;border-radius:10px}
+  .rk-rw-crest svg{width:18px;height:18px}
+  .rk-rw-rich .rk-rw-head small{flex:1 1 auto;min-width:0;font-size:clamp(11px,3vw,13px);white-space:normal;text-align:right;line-height:1.25}
+  .rk-rw-rich .rk-rw-rules{gap:6px}
+  .rk-rw-rich .rk-rw-rule{font-size:clamp(12.5px,3.5vw,15px);gap:4px;padding:3px 9px 3px 3px}
+  .rk-rw-rich .rk-rw-rule .rk-rw-n1,.rk-rw-rich .rk-rw-rule .rk-rw-n2,.rk-rw-rich .rk-rw-rule .rk-rw-n3{font-size:clamp(11.5px,3.2vw,13.5px);padding:2px 8px;gap:3px}
+  .rk-rw-rich .rk-rw-rule .rk-rw-n1 svg,.rk-rw-rich .rk-rw-rule .rk-rw-n2 svg,.rk-rw-rich .rk-rw-rule .rk-rw-n3 svg{width:15px;height:15px}
+  .rk-rw-rich .rk-rw-rule > svg{width:15px;height:15px}
+  .rk-rw-rich .rk-rw-cat{font-size:clamp(13.5px,3.7vw,15.5px);gap:6px}
+  .rk-rw-rich .rk-rw-cat svg{width:15px;height:15px;flex-basis:15px}
+  .rk-rw-rich .rk-rw-note{font-size:clamp(12px,3.3vw,13.5px)}
+  .rk-rw-rich .rk-rw-btn{min-height:54px;font-size:clamp(15.5px,4.3vw,18px);border-radius:16px}
+  .rk-rw-rich .rk-rw-btn svg{width:18px;height:18px}
+}
+@media (orientation:portrait) and (max-width:380px){
+  .rk-podium{gap:4px}
+  .rk-podium-card{padding:30px 2px 8px}
+  .rk-podium-card.p1{padding-top:32px}
+  .rk-p-ava{width:42px;height:42px;flex-basis:42px}
+  .rk-p-ava svg{width:24px;height:24px}
+  .rk-rich .rk-tab{gap:3px;padding-left:3px;padding-right:3px}
+  .rk-rich .rk-tab svg{width:12px;height:12px}
+  .rk-rich .rk-top10{padding:3px 8px}
+  /* 360px級でも「コレクション」などの画面タイトルが省略されないよう少しだけ詰める */
+  .m-topbar-title{font-size:21.5px;gap:6px}
+  .m-topbar-title svg{width:24px;height:24px;flex:0 0 24px}
 }
