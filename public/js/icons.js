@@ -151,13 +151,25 @@
   };
   /* 旧名 cube は新しいクラシックキューブに揃える */
   F.cube = F.cube_classic;
+  // HUD再描画などで同じアイコンを何度も組み立てるため、結果をキャッシュする。
+  // アイコン名は data.js の icon フィールド等から動的に引かれ、ICO_NAMES も
+  // 公開APIなので、参照が見つからない名前もここでは削除しない。
+  var icoCache = {};
+  var icoCacheCount = 0;
   function ico(name, size) {
     size = size || 22;
+    var key = name + '|' + size;
+    var cached = icoCache[key];
+    if (cached) return cached;
     var body = F[name] || P[name] || F.cube;
     var filled = !!F[name];
-    return '<svg class="ico-svg" width="' + size + '" height="' + size + '" viewBox="0 0 24 24" aria-hidden="true"' +
+    var svg = '<svg class="ico-svg" width="' + size + '" height="' + size + '" viewBox="0 0 24 24" aria-hidden="true"' +
       (filled ? '' : ' fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"') +
       '>' + body + '</svg>';
+    if (icoCacheCount >= 512) { icoCache = {}; icoCacheCount = 0; }
+    icoCache[key] = svg;
+    icoCacheCount++;
+    return svg;
   }
   global.ICO = ico;
   global.ICO_NAMES = Object.keys(P).concat(Object.keys(F));

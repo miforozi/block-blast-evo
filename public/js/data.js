@@ -564,9 +564,10 @@
   ];
   var CATALOG_BY_KIND = {};
   CATALOGS.forEach(function (cat) {
-    CATALOG_BY_KIND[cat.kind] = cat;
-    CATALOG_BY_KIND[cat.key] = cat;
-    CATALOG_BY_KIND[cat.kind + 's'] = cat;
+    // kind / KEY / kinds の3表記を同じカタログへの別名として登録する
+    [cat.kind, cat.key, cat.kind + 's'].forEach(function (alias) {
+      CATALOG_BY_KIND[alias] = cat;
+    });
     cat.items.forEach(function (x) { x.kind = cat.kind; });
   });
   // kind は 'skin' / 'skins' / 'SKINS' のどれでも可。見つからなければ null。
@@ -1367,29 +1368,31 @@
   var SHAPE_BY_ID = {};
   SHAPES.forEach(function (s) { SHAPE_BY_ID[s.id] = s; });
 
+  // 公開契約 window.BB_DATA。正規名だけをここに書き、別名は下の
+  // ALIASES 表で一元管理する（キー集合と参照先は従来と同一）。
   window.BB_DATA = {
     VERSION: 1,
     SHAPES: SHAPES, SHAPE_BY_ID: SHAPE_BY_ID,
     COLORS: COLORS, COLOR_NAMES: COLOR_NAMES,
     RARITIES: RARITIES, RARITY_ORDER: RARITY_ORDER, RARITY_LABELS: RARITY_LABELS,
-    RARITY_COLORS: RARITY_COLORS, RARITY_WEIGHTS: RARITY_WEIGHTS, rarityWeights: RARITY_WEIGHTS,
+    RARITY_COLORS: RARITY_COLORS, RARITY_WEIGHTS: RARITY_WEIGHTS,
     SKINS: SKINS, BACKGROUNDS: BACKGROUNDS, TITLES: TITLES, FONTS: FONTS,
     SKIN_FX: SKIN_FX, skinFxOf: skinFxOf, SKIN_SE: SKIN_SE, skinSeOf: skinSeOf,
     BGMS: BGMS, SFXS: SFXS, ICONS: ICONS, FRAMES: FRAMES, NAMEPLATES: NAMEPLATES,
     EFFECTS: EFFECTS, BOARDFRAMES: BOARDFRAMES, ITEMS: ITEMS,
     CATALOGS: CATALOGS, CATALOG_BY_KIND: CATALOG_BY_KIND,
-    itemById: itemById, getItem: itemById, findItem: itemById, findItemAnywhere: findItemAnywhere,
+    itemById: itemById, findItemAnywhere: findItemAnywhere,
     SETS: SETS,
     CPU_CHARS: CPU_CHARS, CPU_TIERS: CPU_TIERS, CPU_PERSONAS: CPU_PERSONAS, CHAOS_EFFECTS: CHAOS_EFFECTS,
     STAGES: STAGES, WORLDS: WORLDS, WORLD_NAMES: WORLD_NAMES,
     MISSIONS: MISSIONS, DAILY_MISSIONS: DAILY_MISSIONS, WEEKLY_MISSIONS: WEEKLY_MISSIONS,
     ACHIEVEMENTS: ACHIEVEMENTS, METRICS: METRICS, METRIC_KEYS: METRIC_KEYS,
     GACHA_BANNERS: GACHA_BANNERS, GUARANTEED_SLOT_RATES: GUARANTEED_SLOT,
-    gachaRatesForLevel: gachaRatesForLevel, ratesForLevel: gachaRatesForLevel,
+    gachaRatesForLevel: gachaRatesForLevel,
     bannerGroup: bannerGroup, isBannerAvailable: isBannerAvailable,
     EVENTS: EVENTS,
     HOLIDAYS_JP: HOLIDAYS_JP,
-    eventForDate: eventForDate, activeEvents: eventForDate,
+    eventForDate: eventForDate,
     eventSummaryForDate: eventSummaryForDate,
     holidayForDate: holidayForDate, isHoliday: isHoliday,
     seasonForDate: seasonForDate, SEASON_NAMES: SEASON_NAMES,
@@ -1397,4 +1400,18 @@
     applySeasonalSeason: applySeasonalSeason,
     DEFAULT_EQUIPMENT: DEFAULT_EQUIPMENT
   };
+
+  // 互換用の別名（正規名 -> 別名）。app.js が使う getItem / ratesForLevel を含め、
+  // 従来のキー集合をそのまま保つ。新しいコードは正規名を使うこと。
+  var ALIASES = {
+    RARITY_WEIGHTS: ['rarityWeights'],
+    itemById: ['getItem', 'findItem'],
+    gachaRatesForLevel: ['ratesForLevel'],
+    eventForDate: ['activeEvents']
+  };
+  Object.keys(ALIASES).forEach(function (canonical) {
+    ALIASES[canonical].forEach(function (alias) {
+      window.BB_DATA[alias] = window.BB_DATA[canonical];
+    });
+  });
 })();
