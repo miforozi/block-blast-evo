@@ -5,7 +5,11 @@
 // 「読み直し → 変更 → 条件付きUPDATE（state/updated_at 一致）」の
 // 楽観ロック＋リトライで行うため、両者の同時攻撃も両方適用される。
 
-const APP_VERSION = "v33"; // クライアントの APP_VERSION と一致させる（不一致なら強制更新）
+const APP_VERSION = "v34"; // クライアントの APP_VERSION と一致させる（不一致なら強制更新）
+// v34: 引換コードはスプレッドシート管理が主。Cloudflare直アクセス時も下の GAS へ
+//      シート判定を問い合わせ、シートに無いコードだけ D1 の予備コードへフォールバックする。
+const GAS_EXEC_URL = "https://script.google.com/macros/s/AKfycbxe-qs10M8v4QyAFG5BQDx0fs8ZB5WDwYW1BHyJ186H9OV520bGHOvsEAzKtnGWY76E/exec";
+const GAS_REDEEM_TIMEOUT_MS = 8000;
 const ROOM_TTL_MS = 30 * 60 * 1000; // ルーム失効: 最終更新から30分
 const TRANSFER_TTL_MS = 5 * 60 * 1000; // 引き継ぎコード有効期限: 5分
 const PROFILE_MAX_BYTES = 200 * 1024; // プロフィールJSON上限 200KB
@@ -795,12 +799,66 @@ function parseRewards(raw) {
   return out;
 }
 
+async function fetchWithTimeout(url, options, ms) {
+  const ctrl = (typeof AbortController !== "undefined") ? new AbortController() : null;
+  let timer = null;
+  if (ctrl) timer = setTimeout(() => { try { ctrl.abort(); } catch { /* noop */ } }, ms);
+  try {
+    return await fetch(url, ctrl ? { ...options, signal: ctrl.signal } : options);
+  } finally {
+    if (timer) clearTimeout(timer);
+  }
+}
+
+// シート管理の引換コードを GAS 側（/api/redeem・スプレッドシート判定）へ問い合わせる。
+//   { handled: true, status, body } … シート側の判定結果をそのまま返す
+//   { handled: false } … シートに無い / GAS に届かない → D1 の予備コードへフォールバック
+async function redeemViaGasSheet(playerId, code) {
+  try {
+    const res = await fetchWithTimeout(GAS_EXEC_URL, {
+      method: "POST",
+      headers: { "content-type": "application/json; charset=utf-8" },
+      body: JSON.stringify({
+        method: "POST",
+        path: "/api/redeem",
+        body: { playerId, code, fromCloudflare: true },
+      }),
+      redirect: "follow",
+    }, GAS_REDEEM_TIMEOUT_MS);
+    const text = await res.text();
+    let envelope = null;
+    try { envelope = JSON.parse(text); } catch { envelope = null; }
+    if (!envelope || typeof envelope !== "object" || Array.isArray(envelope)) return { handled: false };
+    if (typeof envelope.status !== "number" || !envelope.body || typeof envelope.body !== "object") return { handled: false };
+    if (envelope.status === 200 && envelope.body.ok === true) {
+      return { handled: true, status: 200, body: envelope.body };
+    }
+    // シートに無い(404)・GAS側の一時エラー(5xx) → D1 の予備コードを試す。
+    // それ以外（403 無効・409 使用済み・400 期限切れ等）はシート側の確定判定として返す。
+    if (envelope.status === 404 || envelope.status >= 500) return { handled: false };
+    return { handled: true, status: envelope.status, body: envelope.body };
+  } catch {
+    return { handled: false };
+  }
+}
+
 async function handleRedeem(env, request) {
   await ensureSheetTables(env);
   const body = await readJsonBody(request);
   const playerId = requirePlayerId(body);
   const code = String(body.code == null ? "" : body.code).trim().toUpperCase();
   if (!code || code.length > 64) return errorResponse(400, "コードを入力してね");
+
+  /* v34: スプレッドシート管理のコードを優先して判定（GASへ問い合わせ）。
+     d1Only は GAS からのフォールバック呼び出し（ループ防止のため D1 だけを見る）。 */
+  if (body.d1Only !== true) {
+    const sheet = await redeemViaGasSheet(playerId, code);
+    if (sheet.handled) {
+      if (sheet.status === 200) return jsonResponse({ ...sheet.body, source: "sheet" });
+      return jsonResponse(sheet.body, sheet.status);
+    }
+  }
+
   const row = await env.DB.prepare(
     "SELECT code, enabled, rewards, start_at, end_at, max_uses, per_player_limit, allowed_ids, note FROM redeem_codes WHERE UPPER(code) = ?"
   )
@@ -828,7 +886,7 @@ async function handleRedeem(env, request) {
     if (Number(mine && mine.n) >= limitN) return errorResponse(409, "このコードはもう使ったよ");
   }
   await env.DB.prepare("INSERT INTO redeem_logs (code, player_id, used_at) VALUES (?, ?, ?)").bind(code, playerId, now).run();
-  return jsonResponse({ ok: true, code, rewards: parseRewards(row.rewards), note: row.note || "" });
+  return jsonResponse({ ok: true, code, rewards: parseRewards(row.rewards), note: row.note || "", source: "d1" });
 }
 
 async function handleReview(env, request) {

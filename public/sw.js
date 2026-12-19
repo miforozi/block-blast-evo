@@ -1,13 +1,13 @@
-/* Goblockogle Service Worker (v33)
+/* Goblockogle Service Worker (v34)
    方針:
    ・HTML / CSS / JS（アプリ本体）は「ネットワーク優先・オフライン時だけキャッシュ」。
      ネットワーク取得は cache:'no-store' で HTTP キャッシュも飛ばし、常に最新を取る。
-     成功したら同じキャッシュ名（goblokogle-v33）へ保存し、オフライン時の控えにする。
+     成功したら同じキャッシュ名（goblokogle-v34）へ保存し、オフライン時の控えにする。
    ・キャッシュ名にバージョンを持ち、古いキャッシュは activate で全削除する。
-   ・index.html は ?v=v33 付きの CSS/JS を読み込むので、古い CSS/JS が
+   ・index.html は ?v=v34 付きの CSS/JS を読み込むので、古い CSS/JS が
      HTTP キャッシュ／SW キャッシュに残っていても新しいURLで必ず取り直しになる。
    ・オフライン時のキャッシュ照合は ignoreSearch で ?v= の有無を問わず探す。 */
-var SW_VERSION = 'v33';
+var SW_VERSION = 'v34';
 var CACHE_NAME = 'goblokogle-' + SW_VERSION;
 var CORE_ASSETS = [
   './',

@@ -19,7 +19,7 @@ function inviteCodeFromURL() {
 }
 var inviteCode = inviteCodeFromURL();
 /* v28: アプリのバージョン（サーバーの latestVersion と不一致なら強制更新） */
-var APP_VERSION = 'v33';
+var APP_VERSION = 'v34';
 function isChromebookDevice() {
  try { return /CrOS/i.test(String(navigator.userAgent || '')); } catch (e) { return false; }
 }
@@ -13406,6 +13406,8 @@ function applyRedeemRewards(rewards, code) {
   }
  });
  save();
+ /* v34: 引換コードの報酬は D1（共通データベース）へすぐ反映する（2秒待たずに送る） */
+ try { syncProfile(); } catch (eSync) { /* noop */ }
  confetti(120);
  flashScreen();
  audioCall('allClear');
