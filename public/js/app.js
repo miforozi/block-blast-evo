@@ -19,7 +19,7 @@ function inviteCodeFromURL() {
 }
 var inviteCode = inviteCodeFromURL();
 /* v28: アプリのバージョン（サーバーの latestVersion と不一致なら強制更新） */
-var APP_VERSION = 'v29';
+var APP_VERSION = 'v30';
 function isChromebookDevice() {
  try { return /CrOS/i.test(String(navigator.userAgent || '')); } catch (e) { return false; }
 }
@@ -1560,6 +1560,7 @@ function show(next, params) {
   appLock.classList.remove('screen-in', 'screen-in-pop');
   void appLock.offsetWidth;
   appLock.classList.add('screen-in');
+  syncMobileTabbar();
   return;
  }
  var app = $('#app');
@@ -1605,7 +1606,8 @@ function show(next, params) {
  if (next === 'home') afterRenderHome();
  if (next === 'play') afterRenderPlay();
  if (next === 'shop') afterRenderShop();
- if (next === 'stats') { bindScoreChart(); bindModeChart(); fitRankStats(); }
+ if (next === 'stats') { bindScoreChart(); bindModeChart(); fitRankStats(); if (isMobileUI()) { paintRanking(); refreshRankings(); } }
+ syncMobileTabbar();
 }
 
 /* 画面上部の横並びナビゲーション（旧ドロワーのメニューを整理して1列に） */
@@ -1631,6 +1633,94 @@ function navBadgeCount(key) {
   if (key === 'gacha') return gachaFreeAvailable() ? 1 : 0;
  } catch (e) { /* データ読み込み前はバッジなし */ }
  return 0;
+}
+/* ================= v30: スマホ専用UI（ボトムタブ・専用トップバー） =================
+   PC横画面（(orientation:portrait), (max-width:759px) に一致しない画面）では
+   isMobileUI() が false になり、これまでのPC版の画面・部品がそのまま使われる。 */
+function isMobileUI() {
+ try {
+  if (window.matchMedia) return !!window.matchMedia('(orientation:portrait), (max-width:759px)').matches;
+ } catch (e) { /* fallback */ }
+ try { return (Number(window.innerWidth) || 0) <= 759; } catch (e2) { return false; }
+}
+var MOBILE_TABS = [
+ { key: 'home', icon: 'play', label: 'あそぶ', arg: 'home' },
+ { key: 'shop', icon: 'cart', label: 'ショップ', arg: 'shop' },
+ { key: 'collection', icon: 'three_blocks', label: 'コレクション', arg: 'collection' },
+ { key: 'stats', icon: 'chart', label: '記録', arg: 'stats' },
+ { key: 'settings', icon: 'gear', label: '設定', arg: 'settings' }
+];
+function mobileActiveTab() {
+ if (screen === 'home') return 'home';
+ if (screen === 'shop') return shopTab === 'buy' ? 'shop' : 'collection';
+ if (screen === 'stats') return 'stats';
+ if (screen === 'settings') return 'settings';
+ return 'home';
+}
+function mobileTabBadge(key) {
+ try {
+  if (key === 'shop') return gachaFreeAvailable() ? 1 : 0;
+ } catch (e) { /* データ読み込み前はバッジなし */ }
+ return 0;
+}
+function mobileTabbarHTML() {
+ var active = mobileActiveTab();
+ return MOBILE_TABS.map(function (t) {
+  var b = mobileTabBadge(t.key);
+  return '<button type="button" class="mtab-item' + (active === t.key ? ' active' : '') + '" data-act="mtab" data-arg="' + t.key + '"' +
+   (active === t.key ? ' aria-current="page"' : '') + '>' +
+   '<span class="mtab-ico">' + ico(t.icon, 25) + '</span><span class="mtab-label">' + t.label + '</span>' +
+   (b ? '<span class="mtab-badge">' + b + '</span>' : '') + '</button>';
+ }).join('');
+}
+function syncMobileTabbar() {
+ try {
+  var el = document.getElementById('mobileTabbar');
+  if (!el) {
+   el = document.createElement('nav');
+   el.id = 'mobileTabbar';
+   el.className = 'mtab-bar';
+   el.setAttribute('aria-label', 'メインメニュー');
+   document.body.appendChild(el);
+  }
+  el.innerHTML = mobileTabbarHTML();
+  document.body.classList.toggle('in-play', screen === 'play');
+ } catch (e) { /* noop */ }
+}
+function mobilePlayerChipHTML() {
+ var icon = equippedItem('icon');
+ var frame = equippedItem('frame');
+ var frameStyle = '';
+ if (frame && frame.gradient) frameStyle = 'background:' + frame.gradient;
+ else if (frame && (frame.color || frame.css)) frameStyle = 'background:' + (frame.color || '#2f6fd6');
+ var need = expForLevel(P.level);
+ var pct = clamp(P.exp / need * 100, 0, 100);
+ return '<div class="m-player" data-tour="player">' +
+  '<div class="m-ava" style="' + esc(frameStyle) + '">' + ico(icon ? (icon.icon || 'cube_classic') : 'cube_classic', 27) + '</div>' +
+  '<div class="m-pl">' +
+   '<div class="m-pl-name">' + esc(P.name) + '</div>' +
+   '<div class="m-pl-row"><span class="lv-badge">Lv.' + P.level + '</span>' +
+    '<div class="progress"><i style="width:' + pct + '%"></i></div></div>' +
+  '</div></div>';
+}
+function mobileCurrencyHTML() {
+ return '<button type="button" class="m-cur-chip coin" data-act="mtab" data-arg="shop" aria-label="ショップへ">' + coinIco(17) + '<span class="amt-coin">' + fmt(P.coins) + '</span></button>' +
+  '<button type="button" class="m-cur-chip gem" data-act="mtab" data-arg="shop" aria-label="ショップへ">' + gemIco(17) + '<span class="amt-gem">' + fmt(P.gems) + '</span></button>';
+}
+function mobileTopBarHTML(titleHtml, opts) {
+ opts = opts || {};
+ var cur = opts.currencies === false ? '' : '<div class="m-cur">' + mobileCurrencyHTML() + '</div>';
+ if (screen === 'home' && !titleHtml) {
+  return '<header class="m-topbar home" data-tour="mobile-header">' + mobilePlayerChipHTML() + cur + '</header>';
+ }
+ var primary = (screen === 'home' || screen === 'shop' || screen === 'stats' || screen === 'settings');
+ var back = '';
+ if (!primary && opts.back !== false) {
+  back = '<button type="button" class="m-back" data-act="' + (opts.backAct || 'nav') + '" data-arg="' + esc(opts.backArg != null ? opts.backArg : 'home') + '" aria-label="もどる">' + ico('back', 22) + '</button>';
+ }
+ var title = titleHtml || 'Goblockogle';
+ return '<header class="m-topbar' + (back ? ' has-back' : '') + '" data-tour="mobile-header">' + back +
+  '<div class="m-topbar-title">' + title + '</div>' + cur + '</header>';
 }
 function topNavHTML(opts) {
  opts = opts || {};
@@ -1664,6 +1754,7 @@ function topNavHTML(opts) {
 }
 function topbar(title, opts) {
  opts = opts || {};
+ if (isMobileUI()) return mobileTopBarHTML(title, opts);
  return topNavHTML(opts) +
   (title ? '<div class="page-title">'+ title + '</div>' : '');
 }
@@ -2231,7 +2322,124 @@ function afterRenderHome() {
  refreshRankings();
  setTimeout(maybeAskReview, 1500);
 }
+/* ================= v30: スマホ専用ホーム =================
+   ・トップバーはプレイヤー情報＋コイン/ジェムだけの1行
+   ・クイックチップ（ミッション / ガチャ / イベント受取）
+   ・つづきバナー（ダンジョン・ステージ）
+   ・大きな「あそぶ」ヒーロー（ソロ）
+   ・ほかのモードは2列カード
+   ・イベント・今日のセットはコンパクトな帯に整理 */
+function mobileResumeCardsHTML() {
+ var html = '';
+ if (P.dungeonSave && P.dungeonSave.floor && featureUnlocked('dungeon')) {
+  html += '<div class="m-resume-box">' +
+   '<button type="button" class="m-resume" data-act="dungeon-resume">' +
+    '<span class="m-resume-ico">' + ico('castle', 23) + '</span>' +
+    '<span class="m-resume-txt"><b>ダンジョンのつづき</b><small>地下' + esc(String(P.dungeonSave.floor)) + '階・スコア ' + fmt(P.dungeonSave.score || 0) + '</small></span>' +
+    '<span class="m-resume-go">' + ico('play', 20) + '</span></button>' +
+   '<button type="button" class="m-resume-alt" data-act="dungeon-fresh">最初から</button></div>';
+ }
+ if (P.stageResume) {
+  var srStageHome = null;
+  try { allStages().forEach(function (s) { if (Number(s.id) === Number(P.stageResume.stageId)) srStageHome = s; }); } catch (e) { srStageHome = null; }
+  var srSum = stageResumeSummary(P.stageResume);
+  html += '<div class="m-resume-box">' +
+   '<button type="button" class="m-resume stage" data-act="stage-resume">' +
+    '<span class="m-resume-ico">' + ico('map', 23) + '</span>' +
+    '<span class="m-resume-txt"><b>ステージ' + P.stageResume.stageId + 'のつづき</b><small>' +
+     (srStageHome ? '目標：' + esc(stageGoalText(srStageHome)) : '中断したところから再開できるよ') +
+     (srSum ? '・' + esc(srSum) : '') + '</small></span>' +
+    '<span class="m-resume-go">' + ico('play', 20) + '</span></button>' +
+   '<button type="button" class="m-resume-alt" data-act="stage-fresh" data-arg="' + P.stageResume.stageId + '">最初から</button></div>';
+ }
+ return html;
+}
+function renderMobileHome() {
+ ensureMissions();
+ var ev = todaysEvent();
+ var set = ensureDailySet();
+ var missionBadge = missionBadgeCount();
+ var canClaimGemGift = ev.gemGift > 0 && !P.eventClaimed['gemGift:' + todayStr()];
+ var gachaBadge = 0;
+ try { gachaBadge = gachaFreeAvailable() ? 1 : 0; } catch (eG) { gachaBadge = 0; }
+ var missionsLocked = !featureUnlocked('missions');
+ var gachaLocked = !featureUnlocked('gacha');
+ var evSub = String(ev.desc || '').trim();
+ if (!evSub) {
+  var evBonus = [];
+  if (ev.gachaDiscount > 0) evBonus.push('ガチャ' + Math.round(ev.gachaDiscount * 100) + '%OFF');
+  if (ev.scoreMul > 1) evBonus.push('スコア' + ev.scoreMul + '倍');
+  if (ev.coinMul > 1) evBonus.push('コイン' + ev.coinMul + '倍');
+  evSub = evBonus.join('・') || '今日のイベント開催中';
+ }
+ if (ev.themeLabel) evSub = ev.themeLabel + '・' + evSub;
+
+ var html = mobileTopBarHTML('', {});
+ html += '<div class="mhome">';
+
+ /* クイックチップ */
+ html += '<div class="mchips">';
+ html += missionsLocked
+  ? '<button type="button" class="mchip locked" data-act="locked-feature" data-arg="missions">' + ico('lock', 18) + 'ミッション <small>Lv.' + featureLevel('missions') + '</small></button>'
+  : '<button type="button" class="mchip' + (missionBadge > 0 ? ' alert' : '') + '" data-act="nav" data-arg="missions">' + ico('flag', 18) + 'ミッション' + (missionBadge > 0 ? '<span class="badge">' + missionBadge + '</span>' : '') + '</button>';
+ html += gachaLocked
+  ? '<button type="button" class="mchip locked" data-act="locked-feature" data-arg="gacha">' + ico('lock', 18) + 'ガチャ <small>Lv.' + featureLevel('gacha') + '</small></button>'
+  : '<button type="button" class="mchip' + (gachaBadge > 0 ? ' alert' : '') + '" data-act="nav" data-arg="gacha">' + ico('dice', 18) + 'ガチャ' + (gachaBadge > 0 ? '<span class="badge">' + gachaBadge + '</span>' : '') + '</button>';
+ var dailyLocked = !featureUnlocked('daily');
+ html += dailyLocked
+  ? '<button type="button" class="mchip locked" data-act="locked-feature" data-arg="daily">' + ico('lock', 18) + 'デイリー <small>Lv.' + featureLevel('daily') + '</small></button>'
+  : '<button type="button" class="mchip' + (dailyClearedToday() ? '' : ' alert') + '" data-act="nav" data-arg="daily">' + ico('calendar', 18) + 'デイリー' + (dailyClearedToday() ? '' : '<span class="badge dot">!</span>') + '</button>';
+ html += canClaimGemGift
+  ? '<button type="button" class="mchip gift" data-act="event-gift">' + ico('gift', 18) + 'ジェム+' + ev.gemGift + ' 受け取る</button>'
+  : '<span class="mchip plain">' + ico('calendar', 18) + esc(ev.name) + '</span>';
+ if (set && !P.dailySet.bought) {
+  html += '<button type="button" class="mchip set" data-act="nav-shop-set">' + ico('heart', 18) + '今日のセット</button>';
+ }
+ html += '</div>';
+
+ /* つづきバナー（ダンジョン・ステージ） */
+ html += mobileResumeCardsHTML();
+
+ /* 大きな「あそぶ」ヒーロー */
+ if (P.soloSave) {
+  html += '<div class="m-hero-box">' +
+   '<button type="button" class="m-hero resume" data-act="solo-resume">' +
+    '<span class="m-hero-ico">' + ico('play', 34) + '</span>' +
+    '<span class="m-hero-txt"><span class="m-hero-kicker">つづきから</span><span class="m-hero-title">ソロ</span>' +
+     '<span class="m-hero-sub">スコア ' + fmt(P.soloSave.score) + '・コンボ ' + (P.soloSave.combo || 0) + ' から再開</span></span>' +
+    '<span class="m-hero-go">' + ico('play', 24) + '</span></button>' +
+   '<button type="button" class="m-hero-alt" data-act="play-solo">最初からあそぶ</button></div>';
+ } else {
+  html += '<div class="m-hero-box">' +
+   '<button type="button" class="m-hero" data-act="play-solo">' +
+    '<span class="m-hero-ico">' + ico('play', 34) + '</span>' +
+    '<span class="m-hero-txt"><span class="m-hero-kicker">メインモード</span><span class="m-hero-title">ソロであそぶ</span>' +
+     '<span class="m-hero-sub">ベスト ' + fmt(P.bestScore || 0) + '・いつものパズル</span></span>' +
+    '<span class="m-hero-go">' + ico('play', 24) + '</span></button></div>';
+ }
+
+ /* ほかのモード（2列カード） */
+ html += '<div class="mhome-sec">ほかのモード</div>';
+ html += '<div class="play-buttons mode-grid mhome-modes" data-tour="play">' +
+  modeButton('chaos', 'play-chaos', 'sparkle', 'カオス', '30秒ごとに異変') +
+  modeButton('oneblock', 'play-oneblock', 'brick', 'ワンブロック', '目標 ' + fmt(ONE_BLOCK_GOAL)) +
+  modeButton('time', 'play-time', 'clock', 'タイムアタック', '120秒・消すと延長') +
+  modeButton('stage', 'nav', 'map', 'ステージ', 'クリア' + Object.keys(P.stageProgress.cleared || {}).length, 'stages') +
+  modeButton('cpu', 'nav', 'robot', 'CPU対戦', cpuChars().length + '人とバトル', 'cpuSelect') +
+  modeButton('local', 'nav', 'people', 'ローカル対戦', '1台で2人', 'localSetup') +
+  modeButton('online', 'nav', 'globe', 'オンライン対戦', 'レート' + fmt(P.rating), 'onlineMenu') +
+  modeButton('dungeon', 'play-dungeon', 'castle', 'ダンジョン', '敵とおじゃまバトル') +
+  '</div>';
+
+ /* イベントのコンパクトな帯（今日のセットは上のチップへ） */
+ html += '<div class="mstrips">';
+ html += '<div class="minfo event"><span class="mis-ico">' + ico('calendar', 22) + '</span><span class="mis-txt"><b>今日のイベント：' + esc(ev.name) + '</b><small>' + esc(evSub) + '</small></span></div>';
+ html += '</div>';
+ html += '</div>'; /* mhome */
+ return html;
+}
 function renderHome() {
+ if (isMobileUI()) return renderMobileHome();
  ensureMissions();
  var ev = todaysEvent();
  var set = ensureDailySet();
@@ -5195,7 +5403,7 @@ function renderPlayScreen() {
  var skinTxt = (!G.fair && skin && skinEffectText(skin)) ? (skin.name + '：'+ skinEffectText(skin)) : '';
  if (skinTxt.length > 28) skinTxt = skinTxt.slice(0, 28) + '…';
  var versus = isVersus();
- var html = '<div class="play'+ (versus ? ' versus-play' : '') + '"><div class="hud-all">';
+ var html = '<div class="play'+ (versus ? ' versus-play' : '') + (G.mode === 'dungeon' ? ' dungeon-play' : '') + '"><div class="hud-all">';
  html += '<div class="hud-top">'+
   '<button class="pause-btn" data-act="pause" aria-label="ポーズ">'+ ico('pause', 26) + '</button>'+
   '<div class="hud-mode" id="hudMode">'+ esc(modeTitle()) + '</div>'+
@@ -9622,7 +9830,49 @@ function collColsMode() {
  var listCats = ['title', 'font', 'bgm', 'icon', 'frame', 'nameplate', 'effect', 'boardframe'];
  return listCats.indexOf(shopTab) >= 0 ? '1' : '2';
 }
+/* ================= v30: スマホ専用ショップ・コレクション =================
+   ・「ショップ」タブ: ガチャのヒーローカード＋今日のセット・アイテム・両替
+   ・「コレクション」タブ: カテゴリーチップ＋2列カード（プレビューはカードタップで開く） */
+function mobileGachaHeroHTML() {
+ if (!featureUnlocked('gacha')) {
+  return '<div class="m-gacha-hero locked" data-locked="gacha">' + ico('lock', 30) +
+   '<div class="mgh-txt"><b>ガチャ</b><small>Lv.' + featureLevel('gacha') + 'で解放</small></div></div>';
+ }
+ var free = false;
+ try { free = gachaFreeAvailable(); } catch (e) { free = false; }
+ return '<button type="button" class="m-gacha-hero" data-act="nav" data-arg="gacha">' +
+  '<span class="mgh-ico">' + ico('dice', 30) + '</span>' +
+  '<span class="mgh-txt"><b>ガチャ</b><small>' + (free ? '無料ガチャが引けるよ！' : 'スキン・アイコンなどが当たる') + '</small></span>' +
+  (free ? '<span class="badge">!</span>' : '') +
+  '<span class="mgh-go">' + ico('chev', 20) + '</span></button>';
+}
+function renderMobileShop() {
+ if (!featureUnlocked('shop')) {
+  return topbar(ico('cart', 24) + 'ショップ') + lockCardHTML('shop');
+ }
+ var isBuy = (shopTab === 'buy');
+ if (!isBuy && !CAT_BY_KEY[shopTab]) { shopTab = 'skin'; isBuy = false; }
+ var html = '';
+ if (isBuy) {
+  html += topbar(ico('cart', 24) + 'ショップ');
+  html += mobileGachaHeroHTML();
+  html += '<div class="m-shop-wrap">' + renderShopBuy() + '</div>';
+  return html;
+ }
+ html += topbar(ico('frame', 24) + 'コレクション');
+ html += '<div class="m-cat-rail" role="tablist">' + CATS.map(function (c) {
+  return '<button type="button" class="m-cat' + (shopTab === c.key ? ' active' : '') + '" role="tab" aria-selected="' + (shopTab === c.key ? 'true' : 'false') + '" data-act="shop-tab" data-arg="' + c.key + '">' +
+   '<span class="m-cat-ico">' + ico(c.ico || 'tag', 18) + '</span><span>' + esc(c.label) + '</span></button>';
+ }).join('') + '</div>';
+ html += '<div class="m-coll-tools">' +
+  '<button type="button" class="m-tool-btn" data-act="auto-equip">' + ico('sparkle', 17) + 'おまかせ装備</button>' +
+  '<button type="button" class="m-tool-btn" data-act="coll-help">' + ico('help', 17) + '何が変わるの？</button>' +
+  '</div>';
+ html += renderCollection(shopTab);
+ return html;
+}
 function renderShop() {
+ if (isMobileUI()) return renderMobileShop();
  var tabs = [{ key: 'buy', label: 'お買い物', sub: '今日のセット', ico: 'gift' }].concat(CATS.map(function (c) {
   var items = catItems(c.key);
   var owned = items.filter(function (it) { return isOwned(c.key, it.id); }).length;
@@ -10231,7 +10481,15 @@ function renderCollection(catKey) {
 
 function shopCardTap(catKey, id) {
  var item = itemById(catKey, id);
- if (!item || isOwned(catKey, id)) return;
+ if (!item) return;
+ if (isMobileUI()) {
+  /* v30: スマホでは「プレビュー」ボタンを省き、カードのタップで開く */
+  var ownedNow = isOwned(catKey, id);
+  var canBuyNow = !!priceOf(item);
+  if (catKey === 'skin' && (ownedNow || canBuyNow)) { skinTryOn(id); return; }
+  if (['icon', 'frame', 'nameplate', 'effect', 'boardframe'].indexOf(catKey) >= 0 && (ownedNow || canBuyNow)) { shopPreview(catKey, id); return; }
+ }
+ if (isOwned(catKey, id)) return;
  if (isGachaOnly(item)) {
   gachaHunt(catKey, id);
   return;
@@ -10651,12 +10909,25 @@ function bindModeChart() {
  });
 }
 function renderStats() {
+ if (isMobileUI()) return renderMobileStats();
+ var html = topbar(ico('chart', 26) + '記録');
+ html += statsCoreHTML();
+ return html;
+}
+/* v30: スマホの「記録」タブ。ホームからランキング・成績をここへ集約 */
+function renderMobileStats() {
+ var html = topbar(ico('chart', 26) + '記録');
+ html += '<div id="homeRanking" class="home-ranking m-ranking">' + homeRankingInnerHTML() + '</div>';
+ html += statsCoreHTML();
+ return html;
+}
+function statsCoreHTML() {
  var s = P.stats;
  var collection = collectionProgress();
  var league = cpuLeagueEntries();
  var myRank = 0;
  league.forEach(function (e, i) { if (e.me) myRank = i; });
- var html = topbar(ico('chart', 26) + '記録');
+ var html = '';
  html += statusCardHTML({ big: true });
  html += '<div class="stats-extra"><span>CPUリーグ順位 <b>'+ (myRank + 1) + '位</b>／全'+ league.length + '人中</span>'+
   '<span>コレクション <b>'+ collection.pct + '%</b>（'+ collection.owned + '/'+ collection.total + '）</span></div>';
@@ -11079,7 +11350,108 @@ function updateTourKeyState() {
  if (next && P.settings.panicKey) next.disabled = false;
 }
 
+/* ================= v30: スマホ専用設定 =================
+   ・よく使うもの（引換コード・レビュー・引き継ぎ）は上部の大きなタイルに
+   ・細かい設定はアコーディオン（<details>）にたたんで、縦スクロールを短く */
+function renderMobileSettings() {
+ var st = P.settings || (P.settings = {});
+ var html = topbar(ico('gear', 24) + '設定');
+
+ html += '<div class="m-set-actions">' +
+  '<button type="button" class="m-set-tile redeem" data-act="open-redeem">' + ico('gift', 26) + '<span>引換コード</span></button>' +
+  '<button type="button" class="m-set-tile transfer" data-act="open-transfer-acc">' + ico('swap', 26) + '<span>引き継ぎ<br>・同期</span></button>' +
+  '<button type="button" class="m-set-tile review" data-act="open-review">' + ico('star', 26) + '<span>レビュー<small>500コイン</small></span></button>' +
+  '</div>';
+
+ html += '<div class="m-set-card"><div class="m-set-h">' + ico('people', 20) + 'アカウント</div>' +
+  '<div class="m-set-name-row"><input type="text" id="nameInput" value="' + esc(P.name) + '" maxlength="12" aria-label="プレイヤー名">' +
+  '<button class="btn small green" data-act="save-name">保存</button></div>' +
+  '<div class="m-set-note">オンライン対戦で表示される名前だよ</div></div>';
+
+ /* サウンド */
+ html += '<details class="m-acc"><summary>' + ico('sound', 20) + '<span>サウンド</span>' + ico('chev', 18) + '</summary><div class="m-acc-body">' +
+  '<div class="setting-row"><div><div class="lbl">全体の音量</div><div class="sub" id="volumeLabel">' + Math.round(st.volume * 100) + '%</div></div>' +
+   '<input type="range" min="0" max="100" value="' + Math.round(st.volume * 100) + '" data-setting="volume"></div>' +
+  '<div class="setting-row"><div><div class="lbl">BGMの音量</div><div class="sub" id="bgmVolumeLabel">' + Math.round(st.bgmVolume != null ? st.bgmVolume : 80) + '%</div></div>' +
+   '<input type="range" min="0" max="100" value="' + Math.round(st.bgmVolume != null ? st.bgmVolume : 80) + '" data-setting="bgmVolume"></div>' +
+  '<div class="setting-row"><div><div class="lbl">効果音の音量</div><div class="sub" id="seVolumeLabel">' + Math.round(st.seVolume != null ? st.seVolume : 100) + '%</div></div>' +
+   '<input type="range" min="0" max="100" value="' + Math.round(st.seVolume != null ? st.seVolume : 100) + '" data-setting="seVolume"></div>' +
+  '<div class="setting-row"><div class="lbl">BGM</div>' + switchHTML('toggle-setting', 'bgm', st.bgm, 'BGM') + '</div>' +
+  '<div class="setting-row" style="display:block"><div class="lbl">効果音の種類（ON/OFF）</div>' +
+   '<div class="sub" style="margin-bottom:8px">鳴らす音を選べるよ。変更は自動でセーブされるよ</div>' +
+   '<div class="sfx-toggle-grid">' + [
+    ['game', 'プレイ音（配置・消去・詰み）'],
+    ['ui', 'タップ・お知らせ音（ボタン・購入・エラー）'],
+    ['gacha', 'ガチャ演出音']
+   ].map(function (row) {
+    var on = !(st.se && st.se[row[0]] === false);
+    return '<div class="sfx-toggle"><span class="st-label">' + esc(row[1]) + '</span>' + switchHTML('toggle-se', row[0], on, row[1]) + '</div>';
+   }).join('') + '</div></div>' +
+  '</div></details>';
+
+ /* 操作 */
+ html += '<details class="m-acc"><summary>' + ico('gamepad', 20) + '<span>操作</span>' + ico('chev', 18) + '</summary><div class="m-acc-body">' +
+  '<div class="setting-row"><div><div class="lbl">ドラッグ時の指の上オフセット</div>' +
+   '<div class="sub" id="dragLiftLabel">' + st.dragLift + 'px</div>' +
+   '<div class="sub">ピースが指より上に浮く高さ。大きいほど盤面が見やすいよ</div></div>' +
+   '<input type="range" min="0" max="140" value="' + st.dragLift + '" data-setting="dragLift"></div>' +
+  '<div class="setting-row"><div><div class="lbl">タップで置く時の確認</div><div class="sub">ONにすると、盤面を2回タップしないと置かなくなるよ（誤タップ防止）</div></div>' +
+   switchHTML('toggle-setting', 'tapConfirm', !!st.tapConfirm, 'タップ配置確認') + '</div>' +
+  '<div class="setting-row"><div><div class="lbl">落下位置ゴーストの濃さ</div><div class="sub" id="ghostOpacityLabel">' + Math.round(st.ghostOpacity != null ? st.ghostOpacity : 55) + '%</div></div>' +
+   '<input type="range" min="10" max="100" value="' + Math.round(st.ghostOpacity != null ? st.ghostOpacity : 55) + '" data-setting="ghostOpacity"></div>' +
+  '</div></details>';
+
+ /* 演出 */
+ html += '<details class="m-acc"><summary>' + ico('sparkle', 20) + '<span>演出</span>' + ico('chev', 18) + '</summary><div class="m-acc-body">' +
+  '<div class="setting-row"><div><div class="lbl">エフェクトの量</div><div class="sub">紙吹雪や光の量</div></div>' +
+   '<div class="segmented">' + [['low', '少なめ'], ['normal', 'ふつう'], ['high', 'ド派手']].map(function (o) {
+    var active = st.effects === o[0] || (st.effects === 'off' && o[0] === 'low');
+    return '<button class="segment' + (active ? ' active' : '') + '" data-act="effects-setting" data-arg="' + o[0] + '">' + o[1] + '</button>';
+   }).join('') + '</div></div>' +
+  '<div class="setting-row"><div><div class="lbl">画面の光（フラッシュ）の強さ</div><div class="sub" id="flashLevelLabel">' + Math.round(st.flashLevel != null ? st.flashLevel : 70) + '%</div></div>' +
+   '<input type="range" min="0" max="100" value="' + Math.round(st.flashLevel != null ? st.flashLevel : 70) + '" data-setting="flashLevel"></div>' +
+  '<div class="setting-row"><div><div class="lbl">画面の揺れ</div><div class="sub">消去や被ダメージ時の揺れ</div></div>' +
+   switchHTML('toggle-setting', 'screenShake', st.screenShake !== false, '画面の揺れ') + '</div>' +
+  '<div class="setting-row"><div><div class="lbl">コンボカットイン</div><div class="sub">コンボが伸びた時の帯演出</div></div>' +
+   switchHTML('toggle-setting', 'comboCutin', st.comboCutin !== false, 'コンボカットイン') + '</div>' +
+  '<div class="setting-row"><div><div class="lbl">ステージのギミック説明</div><div class="sub">開始時やHUDにギミックの説明を出す</div></div>' +
+   switchHTML('toggle-setting', 'gimmickHints', st.gimmickHints !== false, 'ギミック説明') + '</div>' +
+  '<div class="setting-row"><div class="lbl">振動</div>' + switchHTML('toggle-setting', 'vibration', st.vibration, '振動') + '</div>' +
+  '<div class="setting-row season-row" style="display:block"><div class="lbl">季節プレビュー（季節ガチャ）</div>' +
+   '<div class="sub" style="margin-bottom:8px">いまは「' + esc(SEASON_LABELS[activeSeason()]) + '」。ほかの季節のガチャもすぐ見られるよ</div>' +
+   '<div class="segmented">' + [['', '自動'], ['spring', '春'], ['summer', '夏'], ['autumn', '秋'], ['winter', '冬']].map(function (o) {
+    var on = (o[0] === '' && !seasonOverride) || seasonOverride === o[0];
+    return '<button class="segment season-seg' + (on ? ' active' : '') + '" data-act="season-preview" data-arg="' + o[0] + '">' + o[1] + '</button>';
+   }).join('') + '</div></div>' +
+  '</div></details>';
+
+ /* パニックボタン */
+ html += '<details class="m-acc"><summary>' + ico('vibe', 20) + '<span>パニックボタン</span>' + ico('chev', 18) + '</summary><div class="m-acc-body">' +
+  '<p class="muted" style="font-weight:700;line-height:1.7;margin:4px 0 6px">とっさに画面を隠したいときに、設定したキーを押すか、右下の小さなボタンを押すと、飛び先URLがすぐ開くよ。</p>' +
+  '<div class="setting-row"><div><div class="lbl">発動キー</div><div class="sub" id="panicKeyLabel">' + esc(keyLabel(st.panicKey)) + '</div>' +
+   '<div class="sub">このキーを押すと飛び先URLを開くよ（入力欄では反応しないよ）</div></div>' +
+   '<button type="button" class="btn small blue" id="panicKeyBtn" data-act="panic-key-capture">キーを押して設定</button></div>' +
+  '<div class="setting-row"><div><div class="lbl">飛び先URL</div><div class="sub">右下のボタンと発動キーで開くページ</div></div>' +
+   '<div class="row" style="gap:6px"><input type="text" id="panicUrlInput" value="' + esc(panicUrlValue()) + '"><button class="btn small" data-act="save-panic-url">保存</button></div></div>' +
+  '<div class="setting-row"><div><div class="lbl">右下のボタンを表示</div><div class="sub">ドラッグで位置を変えられるよ。タップで飛び先URLを開くよ</div></div>' +
+   switchHTML('toggle-setting', 'panicShow', st.panicShow !== false, '右下のボタンを表示') + '</div>' +
+  '</div></details>';
+
+ /* 引き継ぎ・同期 */
+ html += '<details class="m-acc" id="mTransferAcc"><summary>' + ico('swap', 20) + '<span>引き継ぎ・同期コード</span>' + ico('chev', 18) + '</summary><div class="m-acc-body">' +
+  '<p class="muted" style="font-weight:700;line-height:1.7;margin:4px 0 6px">別の端末で続きを遊ぶときに使うよ。「発行する」を押したときだけコードができて、5分で自動的に消えるよ。受け取る側で「コピー（別端末として遊ぶ）」か「同期（同じIDを共有して自動同期）」を選べるよ。</p>' +
+  transferWhatHTML() +
+  '<div id="transferBox" style="margin:12px 0">' + renderTransferBoxHTML() + '</div>' +
+  '<div class="m-set-h" style="margin-top:12px">' + ico('key', 18) + 'コードで引き継ぐ／同期する</div>' +
+  '<div class="row link-code-row" style="gap:6px"><input type="text" id="transferInput" placeholder="BB-XXXX-XXXX" style="text-transform:uppercase">' +
+  '<button class="btn small green" data-act="apply-transfer">コードを使う</button></div>' +
+  '</div></details>';
+
+ html += '<button class="btn red settings-reset m-reset" data-act="data-reset">セーブデータリセット</button>';
+ return html;
+}
 function renderSettings() {
+ if (isMobileUI()) return renderMobileSettings();
  var st = P.settings || (P.settings = {});
  var html = topbar(ico('gear', 26) + '設定');
  html += '<div class="settings-top-actions">'+
@@ -11844,6 +12216,43 @@ document.addEventListener('click', function (ev) {
  switch (act) {
   case 'drawer': openDrawer(); break;
   case 'drawer-close': closeDrawer(); break;
+  case 'mtab': {
+   /* v30: スマホのボトムタブ */
+   var mtab = String(arg || 'home');
+   var scrollTopSmooth = function () { try { window.scrollTo({ top: 0, behavior: 'smooth' }); } catch (eT) { window.scrollTo(0, 0); } };
+   if (mtab === 'home') {
+    if (screen === 'home') { scrollTopSmooth(); break; }
+    closeModal(true); if (G && !G.over) G.paused = false;
+    show('home'); break;
+   }
+   if (mtab === 'shop') {
+    closeModal(true); if (G && !G.over) G.paused = false;
+    if (screen === 'shop' && shopTab === 'buy') { scrollTopSmooth(); break; }
+    shopTab = 'buy'; show('shop'); break;
+   }
+   if (mtab === 'collection') {
+    closeModal(true); if (G && !G.over) G.paused = false;
+    if (screen === 'shop' && shopTab !== 'buy' && CAT_BY_KEY[shopTab]) { scrollTopSmooth(); break; }
+    if (shopTab === 'buy' || !CAT_BY_KEY[shopTab]) shopTab = 'skin';
+    show('shop'); break;
+   }
+   if (mtab === 'stats') {
+    if (screen === 'stats') { scrollTopSmooth(); break; }
+    closeModal(true); if (G && !G.over) G.paused = false;
+    show('stats'); break;
+   }
+   if (mtab === 'settings') {
+    if (screen === 'settings') { scrollTopSmooth(); break; }
+    closeModal(true); if (G && !G.over) G.paused = false;
+    show('settings'); break;
+   }
+   break;
+  }
+  case 'open-transfer-acc': {
+   var macc = document.getElementById('mTransferAcc');
+   if (macc) { macc.open = true; try { macc.scrollIntoView({ block: 'start', behavior: 'smooth' }); } catch (eSc) { /* noop */ } }
+   break;
+  }
   case 'nav': {
    closeModal(true);
    if (G && G.mode === 'online'&& screen === 'play'&& arg === 'home') { onlineLeave(); break; }

@@ -4,6 +4,8 @@
   // stroke系アイコン（24x24, currentColor）
   var P = {
     menu: '<path d="M4 7h16M4 12h16M4 17h16"/>',
+    back: '<path d="M14.5 5.5 8 12l6.5 6.5" stroke-width="2.6"/>',
+    chev: '<path d="M9 5.5 15.5 12 9 18.5"/>',
     close: '<path d="M6 6l12 12M18 6L6 18" stroke-width="2.6"/>',
     pause: '<path d="M9 5v14M15 5v14" stroke-width="3.2"/>',
     play: '<path d="M8 5.5v13l11-6.5z" fill="currentColor" stroke="none"/>',
