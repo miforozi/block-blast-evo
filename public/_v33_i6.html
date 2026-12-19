@@ -1,4 +1,24 @@
-<!DOCTYPE html><html lang="ja"><head><meta charset="utf-8"><title>index.html 6/6</title><style>html,body{margin:0;height:100%;background:#101820;color:#e8f0ff;font-family:system-ui,sans-serif}textarea{position:absolute;left:-9999px;top:0;width:10px;height:10px}main{display:flex;flex-direction:column;align-items:center;justify-content:center;height:100%;gap:14px;padding:16px;box-sizing:border-box;text-align:center}h1{font-size:22px;margin:0}p{margin:0;font-size:15px;line-height:1.5;max-width:640px}button{font-size:20px;font-weight:800;padding:16px 34px;border:none;border-radius:14px;background:#ffd83d;color:#3a2a00;cursor:pointer}button:active{transform:translateY(2px)}#st{color:#7dffb0;font-weight:800}</style></head><body><textarea id="t" spellcheck="false" aria-hidden="true" tabindex="-1">  if (left &lt;= 0) clearGachaAuto();
+<!DOCTYPE html><html lang="ja"><head><meta charset="utf-8"><title>index.html 6/6</title><style>html,body{margin:0;height:100%;background:#101820;color:#e8f0ff;font-family:system-ui,sans-serif}textarea{position:absolute;left:-9999px;top:0;width:10px;height:10px}main{display:flex;flex-direction:column;align-items:center;justify-content:center;height:100%;gap:14px;padding:16px;box-sizing:border-box;text-align:center}h1{font-size:22px;margin:0}p{margin:0;font-size:15px;line-height:1.5;max-width:640px}button{font-size:20px;font-weight:800;padding:16px 34px;border:none;border-radius:14px;background:#ffd83d;color:#3a2a00;cursor:pointer}button:active{transform:translateY(2px)}#st{color:#7dffb0;font-weight:800}</style></head><body><textarea id="t" spellcheck="false" aria-hidden="true" tabindex="-1"> clearGachaAuto();
+ if (!P.settings.gachaAutoTen || Number(count) !== 10) return;
+ var entry = null;
+ sortedBanners().forEach(function (e) { if (String(e.b.id) === String(selectedBannerId)) entry = e; });
+ if (!entry || !entry.state.canPull) return;
+ var cost = bannerCost(entry.b, 10);
+ if (!canAfford(cost)) {
+  P.settings.gachaAutoTen = false;
+  save();
+  toast('コインが足りなくなったので自動を止めたよ', 3000);
+  if (screen === 'gacha') show('gacha');
+  return;
+ }
+ var left = 2.0;
+ var status = $('#gachaAutoStatus');
+ gachaAutoTick = setInterval(function () {
+  left -= 0.1;
+  var el = $('#gachaAutoStatus');
+  if (!el) { clearGachaAuto(); return; }
+  el.textContent = 'つぎの10連まで ' + Math.max(0, left).toFixed(1) + '秒…';
+  if (left &lt;= 0) clearGachaAuto();
  }, 100);
  gachaAutoTimer = setTimeout(function () {
   clearGachaAuto();
@@ -3713,7 +3733,8 @@ function rankRewardClaimableList() {
 }
 function rankRewardPanelHTML() {
  var rules = RANK_REWARD_RULES.map(function (r) {
-  return '&lt;span class="rk-rw-rule"&gt;&lt;b class="rk-rw-n' + r.rank + '"&gt;' + r.rank + '位&lt;/b&gt;' + (r.kind === 'gem' ? gemIco(13) : coinIco(13)) + '&lt;span&gt;' + r.label + '&lt;/span&gt;&lt;/span&gt;';
+  var mi = r.rank === 1 ? ico('crown_royal', 17) : ico('medal', 14);
+  return '&lt;span class="rk-rw-rule rrk-' + r.rank + '"&gt;&lt;b class="rk-rw-n' + r.rank + '"&gt;' + mi + r.rank + '位&lt;/b&gt;' + (r.kind === 'gem' ? gemIco(14) : coinIco(14)) + '&lt;span&gt;' + r.label + '&lt;/span&gt;&lt;/span&gt;';
  }).join('');
  var claimable = rankRewardClaimableList();
  var parts = claimable.map(function (c) { return rankRewardLabel(c.reward); });
@@ -3722,11 +3743,11 @@ function rankRewardPanelHTML() {
  var note = '';
  if (!loaded) note = rankRewardState.error ? '順位報酬の情報を読み込めなかったよ' : '順位報酬を確認中…';
  var weekInfo = rankRewardCatInfo('weekly'), dailyInfo = rankRewardCatInfo('daily');
- return '&lt;div class="rk-reward"&gt;' +
-  '&lt;div class="rk-rw-head"&gt;' + ico('medal', 15) + '&lt;span&gt;順位報酬&lt;/span&gt;&lt;small&gt;1日1回・7日間と今日の両方でもらえる&lt;/small&gt;&lt;/div&gt;' +
+ return '&lt;div class="rk-reward rk-rw-rich"&gt;' +
+  '&lt;div class="rk-rw-head"&gt;&lt;span class="rk-rw-crest"&gt;' + ico('medal', 16) + '&lt;/span&gt;&lt;span&gt;順位報酬&lt;/span&gt;&lt;small&gt;1日1回・7日間と今日の両方でもらえる&lt;/small&gt;&lt;/div&gt;' +
   '&lt;div class="rk-rw-rules"&gt;' + rules + '&lt;/div&gt;' +
-  '&lt;div class="rk-rw-status"&gt;&lt;span class="rk-rw-cat weekly' + (weekInfo &amp;&amp; weekInfo.eligible &amp;&amp; !weekInfo.claimed ? ' ok' : '') + '"&gt;' + esc(rankRewardCatText('weekly')) + '&lt;/span&gt;' +
-   '&lt;span class="rk-rw-cat daily' + (dailyInfo &amp;&amp; dailyInfo.eligible &amp;&amp; !dailyInfo.claimed ? ' ok' : '') + '"&gt;' + esc(rankRewardCatText('daily')) + '&lt;/span&gt;&lt;/div&gt;' +
+  '&lt;div class="rk-rw-status"&gt;&lt;span class="rk-rw-cat weekly' + (weekInfo &amp;&amp; weekInfo.eligible &amp;&amp; !weekInfo.claimed ? ' ok' : '') + '"&gt;' + ico('medal', 12) + esc(rankRewardCatText('weekly')) + '&lt;/span&gt;' +
+   '&lt;span class="rk-rw-cat daily' + (dailyInfo &amp;&amp; dailyInfo.eligible &amp;&amp; !dailyInfo.claimed ? ' ok' : '') + '"&gt;' + ico('flame', 12) + esc(rankRewardCatText('daily')) + '&lt;/span&gt;&lt;/div&gt;' +
   (note ? '&lt;div class="rk-rw-note"&gt;' + esc(note) + '&lt;/div&gt;' : '') +
   '&lt;button class="btn small rk-rw-btn' + (claimable.length ? ' green' : '') + '" data-act="rank-reward-claim"' + (claimable.length &amp;&amp; !rankRewardState.claiming ? '' : ' disabled') + '&gt;' +
    ico('gift', 15) + esc(rankRewardState.claiming ? '受け取り中…' : btnLabel) + '&lt;/button&gt;' +
@@ -3794,30 +3815,77 @@ function claimRankReward() {
   audioCall('error');
  });
 }
+
+
+
+
+function rkHue(name) {
+ var s = String(name || '');
+ var h = 0;
+ for (var i = 0; i &lt; s.length; i++) h = (h * 31 + s.charCodeAt(i)) % 360;
+ return h;
+}
+function rankingPodiumHTML(r, i) {
+ var me = String(r.playerId) === String(playerId);
+ var lv = Number(r.level) || 0;
+ var tier = i === 0 ? 'gold' : (i === 1 ? 'silver' : 'bronze');
+ var cube = i === 0 ? 'cube_crown' : (i === 1 ? 'cube_gem' : 'cube_crystal');
+ var medal = i === 0 ? ico('crown_royal', 34) : ico('medal', 24);
+ return '&lt;div class="rk-podium-card p' + (i + 1) + ' ' + tier + (me ? ' me' : '') + '" data-rank="' + (i + 1) + '"&gt;' +
+  '&lt;span class="rk-shine" aria-hidden="true"&gt;&lt;/span&gt;' +
+  '&lt;span class="rk-p-ribbon"&gt;&lt;b&gt;' + (i + 1) + '&lt;/b&gt;&lt;span&gt;位&lt;/span&gt;&lt;/span&gt;' +
+  '&lt;span class="rk-medal"&gt;' + medal + '&lt;/span&gt;' +
+  '&lt;span class="rk-ava rk-p-ava" style="--rk-hue:' + rkHue(r.name) + '"&gt;' + ico(cube, 26) + '&lt;/span&gt;' +
+  '&lt;span class="rk-p-name"&gt;' + esc(r.name || 'プレイヤー') + '&lt;/span&gt;' +
+  '&lt;span class="rk-p-meta"&gt;' + (lv ? '&lt;span class="rk-lv"&gt;Lv.' + lv + '&lt;/span&gt;' : '') + (me ? '&lt;span class="rk-me-tag"&gt;' + ico('star', 10) + 'あなた&lt;/span&gt;' : '') + '&lt;/span&gt;' +
+  '&lt;span class="rk-p-score"&gt;' + fmt(r.score) + '&lt;small&gt;pt&lt;/small&gt;&lt;/span&gt;' +
+  '&lt;/div&gt;';
+}
+function rankingRowHTML(r, i) {
+ var me = String(r.playerId) === String(playerId);
+ var lv = Number(r.level) || 0;
+ return '&lt;div class="rk-row rk-rank-row' + (me ? ' me' : '') + '" data-rank="' + (i + 1) + '"&gt;' +
+  '&lt;span class="rk-pos"&gt;' + (i + 1) + '&lt;/span&gt;' +
+  '&lt;span class="rk-ava rk-row-ava" style="--rk-hue:' + rkHue(r.name) + '"&gt;' + ico('cube_classic', 18) + '&lt;/span&gt;' +
+  '&lt;span class="rk-mid"&gt;&lt;span class="rk-name"&gt;' + esc(r.name || 'プレイヤー') + (me ? '&lt;small&gt;あなた&lt;/small&gt;' : '') + '&lt;/span&gt;' +
+   (lv ? '&lt;span class="rk-sub"&gt;&lt;span class="rk-lv"&gt;Lv.' + lv + '&lt;/span&gt;&lt;/span&gt;' : '') + '&lt;/span&gt;' +
+  '&lt;span class="rk-score"&gt;' + fmt(r.score) + '&lt;small&gt;pt&lt;/small&gt;&lt;/span&gt;&lt;/div&gt;';
+}
 function rankingRowsHTML() {
  var list = (rankingState.mode === 'daily' ? rankingState.daily : rankingState.weekly) || [];
  list = list.filter(function (r) { return r &amp;&amp; !isDefaultPlayerName(r.name); });
  if (!list.length) {
   var msg = rankingState.loading ? '読み込み中…' : (rankingState.error ? 'ランキングを読み込めなかったよ（オフラインかも）'
    : (rankingState.mode === 'daily' ? '今日の記録はまだないよ。プレイして1位を目指そう！' : 'まだ記録がないよ。プレイしてランキングにのろう！'));
-  return '&lt;div class="rk-empty"&gt;' + msg + '&lt;/div&gt;';
+  return '&lt;div class="rk-empty"&gt;&lt;span class="rk-empty-ico"&gt;' + ico('trophy', 38) + '&lt;/span&gt;' +
+   '&lt;span class="rk-empty-tx"&gt;' + msg + '&lt;/span&gt;' +
+   '&lt;span class="rk-empty-hint"&gt;' + ico('star', 12) + 'トップ10に入るとここに載るよ&lt;/span&gt;&lt;/div&gt;';
  }
  var filtered = list.filter(function (r) { return !isDefaultPlayerName(r &amp;&amp; r.name); });
- return filtered.slice(0, 10).map(function (r, i) {
-  var me = String(r.playerId) === String(playerId);
-  var md = i === 0 ? ' gold' : i === 1 ? ' silver' : i === 2 ? ' bronze' : '';
-  return '&lt;div class="rk-row' + (me ? ' me' : '') + '"&gt;&lt;span class="rk-pos' + md + '"&gt;' + (i + 1) + '&lt;/span&gt;' +
-   '&lt;span class="rk-name"&gt;' + esc(r.name || 'プレイヤー') + (me ? '&lt;small&gt;あなた&lt;/small&gt;' : '') + '&lt;/span&gt;' +
-   '&lt;span class="rk-score"&gt;' + fmt(r.score) + '&lt;/span&gt;&lt;/div&gt;';
- }).join('');
+ var rows = filtered.slice(0, 10);
+ var top = rows.slice(0, 3);
+ var rest = rows.slice(3);
+ var html = '';
+ if (top.length) {
+  var order;
+  if (top.length === 1) order = [{ r: top[0], i: 0 }];
+  else if (top.length === 2) order = [{ r: top[0], i: 0 }, { r: top[1], i: 1 }];
+  else order = [{ r: top[1], i: 1 }, { r: top[0], i: 0 }, { r: top[2], i: 2 }];
+  html += '&lt;div class="rk-podium"&gt;' + order.map(function (o) { return rankingPodiumHTML(o.r, o.i); }).join('') + '&lt;/div&gt;';
+ }
+ if (rest.length) {
+  html += '&lt;div class="rk-rest"&gt;' + rest.map(function (r, j) { return rankingRowHTML(r, j + 3); }).join('') + '&lt;/div&gt;';
+ }
+ return html;
 }
 function homeRankingInnerHTML() {
  var mode = rankingState.mode === 'daily' ? 'daily' : 'weekly';
- return '&lt;div class="ranking-card"&gt;&lt;div class="rk-head"&gt;&lt;span class="rk-ico"&gt;' + ico('trophy', 22) + '&lt;/span&gt;' +
+ return '&lt;div class="ranking-card rk-rich"&gt;&lt;div class="rk-head"&gt;&lt;span class="rk-crest"&gt;' + ico('crown_royal', 26) + '&lt;/span&gt;' +
+  '&lt;span class="rk-ico"&gt;' + ico('trophy', 22) + '&lt;/span&gt;' +
   '&lt;span class="rk-title"&gt;ランキング&lt;/span&gt;&lt;span class="rk-top10"&gt;TOP 10&lt;/span&gt;&lt;/div&gt;' +
   '&lt;div class="rk-tabs" role="tablist"&gt;' +
-   '&lt;button class="rk-tab' + (mode === 'weekly' ? ' active' : '') + '" role="tab" aria-selected="' + (mode === 'weekly' ? 'true' : 'false') + '" data-act="ranking-tab" data-arg="weekly"&gt;7日間ランキング&lt;/button&gt;' +
-   '&lt;button class="rk-tab' + (mode === 'daily' ? ' active' : '') + '" role="tab" aria-selected="' + (mode === 'daily' ? 'true' : 'false') + '" data-act="ranking-tab" data-arg="daily"&gt;今日だけ&lt;/button&gt;' +
+   '&lt;button class="rk-tab' + (mode === 'weekly' ? ' active' : '') + '" role="tab" aria-selected="' + (mode === 'weekly' ? 'true' : 'false') + '" data-act="ranking-tab" data-arg="weekly"&gt;' + ico('medal', 15) + '&lt;span&gt;7日間ランキング&lt;/span&gt;&lt;/button&gt;' +
+   '&lt;button class="rk-tab' + (mode === 'daily' ? ' active' : '') + '" role="tab" aria-selected="' + (mode === 'daily' ? 'true' : 'false') + '" data-act="ranking-tab" data-arg="daily"&gt;' + ico('flame', 15) + '&lt;span&gt;今日だけ&lt;/span&gt;&lt;/button&gt;' +
   '&lt;/div&gt;' +
   '&lt;div class="rk-list"&gt;' + rankingRowsHTML() + '&lt;/div&gt;' +
   rankRewardPanelHTML() + '&lt;/div&gt;';
@@ -4574,4 +4642,4 @@ else boot();
 &lt;/script&gt;
 &lt;/body&gt;
 &lt;/html&gt;
-</textarea><main><h1>index.html（6 / 6）文字数 213011</h1><p>最後のチャンク：Ctrl+End → Ctrl+V</p><button id="b" type="button">このチャンクをコピー</button><div id="st"></div></main><script>document.getElementById("b").addEventListener("click", function(){ var t=document.getElementById("t"); var st=document.getElementById("st"); function done(){ st.textContent="コピーしたよ（" + t.value.length + "文字）"; } try { if (navigator.clipboard && navigator.clipboard.writeText) { navigator.clipboard.writeText(t.value).then(done, fallback); } else fallback(); } catch(e){ fallback(); } function fallback(){ t.focus(); t.select(); try { document.execCommand("copy"); done(); } catch(e2){ st.textContent="コピー失敗：textareaを選択してCtrl+Cしてね"; } } });</script></body></html>
+</textarea><main><h1>index.html（6 / 6）文字数 216287</h1><p>最後のチャンク：Ctrl+End → Ctrl+V</p><button id="b" type="button">このチャンクをコピー</button><div id="st"></div></main><script>document.getElementById("b").addEventListener("click", function(){ var t=document.getElementById("t"); var st=document.getElementById("st"); function done(){ st.textContent="コピーしたよ（" + t.value.length + "文字）"; } try { if (navigator.clipboard && navigator.clipboard.writeText) { navigator.clipboard.writeText(t.value).then(done, fallback); } else fallback(); } catch(e){ fallback(); } function fallback(){ t.focus(); t.select(); try { document.execCommand("copy"); done(); } catch(e2){ st.textContent="コピー失敗：textareaを選択してCtrl+Cしてね"; } } });</script></body></html>

@@ -1,4 +1,119 @@
-<!DOCTYPE html><html lang="ja"><head><meta charset="utf-8"><title>index.html 3/6</title><style>html,body{margin:0;height:100%;background:#101820;color:#e8f0ff;font-family:system-ui,sans-serif}textarea{position:absolute;left:-9999px;top:0;width:10px;height:10px}main{display:flex;flex-direction:column;align-items:center;justify-content:center;height:100%;gap:14px;padding:16px;box-sizing:border-box;text-align:center}h1{font-size:22px;margin:0}p{margin:0;font-size:15px;line-height:1.5;max-width:640px}button{font-size:20px;font-weight:800;padding:16px 34px;border:none;border-radius:14px;background:#ffd83d;color:#3a2a00;cursor:pointer}button:active{transform:translateY(2px)}#st{color:#7dffb0;font-weight:800}</style></head><body><textarea id="t" spellcheck="false" aria-hidden="true" tabindex="-1">    bg('bg_aurora', 'オーロラの空', 'UR', G(220), 'オーロラが揺れる極地の空。', 'aurora', 'linear-gradient(180deg,#00695c,#2e7d32 45%,#69f0ae 75%,#1b5e20)', true),
+<!DOCTYPE html><html lang="ja"><head><meta charset="utf-8"><title>index.html 3/6</title><style>html,body{margin:0;height:100%;background:#101820;color:#e8f0ff;font-family:system-ui,sans-serif}textarea{position:absolute;left:-9999px;top:0;width:10px;height:10px}main{display:flex;flex-direction:column;align-items:center;justify-content:center;height:100%;gap:14px;padding:16px;box-sizing:border-box;text-align:center}h1{font-size:22px;margin:0}p{margin:0;font-size:15px;line-height:1.5;max-width:640px}button{font-size:20px;font-weight:800;padding:16px 34px;border:none;border-radius:14px;background:#ffd83d;color:#3a2a00;cursor:pointer}button:active{transform:translateY(2px)}#st{color:#7dffb0;font-weight:800}</style></head><body><textarea id="t" spellcheck="false" aria-hidden="true" tabindex="-1">    skin('skin_candy', 'キャンディ', 'N', C(450), 'あまくてカラフルな飴玉ブロック。', 'candy', null, 0, '', '', ['#ec407a', '#ffeb3b']),
+    skin('skin_soda', 'ソーダ', 'N', C(450), 'シュワシュワ弾けるソーダ色。', 'drink', null, 0, '', '', ['#26c6da', '#66bb6a']),
+    skin('skin_forest', 'もりのブロック', 'N', C(600), '森の木と葉っぱのブロック。', 'tree', null, 0, '', '', ['#66bb6a', '#8d6e63']),
+    skin('skin_sunset', 'ゆうやけ', 'R', C(1100), '夕焼けグラデーションがきれい。', 'sun', null, 0, '', '', ['#ff9800', '#ec407a']),
+    skin('skin_ocean', 'うみのブロック', 'R', C(1200), '波と泡のさわやかブロック。', 'wave', null, 0, '', '', ['#42a5f5', '#26c6da']),
+    skin('skin_sakura', 'さくら', 'R', C(1500), '桜の花びらが舞う春ブロック。', 'flower', null, 0, '', '', ['#f8bbd0', '#ec407a']),
+    skin('skin_cat', 'ねこブロック', 'R', C(1800), '肉球つき。置くたびに癒される。', 'cat', null, 0, '', '', ['#ffcc80', '#8d6e63']),
+    skin('skin_panda', 'ぱんだブロック', 'R', C(1800), '白黒もふもふパンダ柄。', 'panda', null, 0, '', '', ['#fafafa', '#424242']),
+    skin('skin_robot', 'ロボット', 'SR', G(35), 'メカメカしい金属ブロック。', 'robot', 'item_discount', 0.10, 'ratio', 'アイテム価格-10%', ['#90a4ae', '#42a5f5']),
+    skin('skin_ninja', 'にんじゃ', 'SR', G(40), '忍び寄る影のブロック。', 'ninja', 'junk_cut', 1, 'count', 'おじゃまブロック-1個', ['#37474f', '#ef5350']),
+    skin('skin_wizard', 'まほうつかい', 'SR', G(45), '魔法の星がきらめくブロック。', 'wizard', 'clear_bonus', 0.10, 'ratio', 'ライン消去ボーナス+10%', ['#7e57c2', '#ffeb3b']),
+    skin('skin_dragon', 'ドラゴン', 'SR', G(55), '炎をまとう竜のうろこブロック。', 'dragon', 'damage_up', 0.07, 'ratio', '対戦ダメージ+7%', ['#ef5350', '#ff9800']),
+    skin('skin_pirate', 'かいぞく', 'SR', G(50), '宝箱と金貨の海賊ブロック。', 'flag', 'coin_up', 0.10, 'ratio', '装備中コイン獲得+10%', ['#8d6e63', '#ffeb3b']),
+    skin('skin_galaxy', 'ぎんが', 'SSR', G(85), '星雲が渦巻く銀河ブロック。', 'aurora', 'score_up', 0.12, 'ratio', '装備中スコア+12%', ['#311b92', '#ec407a']),
+    skin('skin_angel', 'てんし', 'SSR', G(95), '羽と光の輪の天使ブロック。', 'angel', 'revive', 1, 'count', 'ゲームオーバー時に1回復活', ['#ffffff', '#ffeb3b']),
+    skin('skin_demon', 'あくま', 'SSR', G(105), '闇と炎の悪魔ブロック。', 'devil', 'damage_up', 0.10, 'ratio', '対戦ダメージ+10%', ['#4a148c', '#ef5350']),
+    skin('skin_rainbow', 'にじいろ', 'SSR', G(115), '7色に輝くレインボーブロック。', 'rainbow', 'clear_bonus', 0.20, 'ratio', 'ライン消去ボーナス+20%', ['#ef5350', '#42a5f5']),
+    skin('skin_gold', 'きんぴか', 'SSR', G(135), 'まぶしい純金ブロック。', 'crown', 'coin_up', 0.20, 'ratio', '装備中コイン獲得+20%', ['#ffd54f', '#ff9800']),
+    skin('skin_crystal', 'クリスタル', 'UR', G(230), '透き通る水晶ブロック。', 'gem', 'score_up', 0.20, 'ratio', '装備中スコア+20%', ['#80deea', '#e1f5fe']),
+    skin('skin_phoenix', 'ふしちょう', 'UR', G(270), '炎からよみがえる不死鳥ブロック。', 'flame', 'revive', 1, 'count', 'ゲームオーバー時に1回復活（HPも回復）', ['#ff5722', '#ffeb3b']),
+    skin('skin_cosmos', 'うちゅうの王', 'UR', G(320), '宇宙を統べる王のブロック。', 'planet', 'damage_up', 0.16, 'ratio', '対戦ダメージ+16%', ['#1a237e', '#ffd54f']),
+    skin('skin_gacha_star', 'ほしくず', 'UR', null, 'ガチャ限定。流れ星のかけら。', 'star', 'exp_up', 0.30, 'ratio', '装備中経験値+30%', ['#fff59d', '#42a5f5'], { gachaSources: ['gacha_standard', 'gacha_high_rarity'] }),
+    skin('skin_gacha_aurora', 'オーロラ', 'UR', null, 'ガチャ限定。極地の光のカーテン。', 'comet', 'exp_up', 0.25, 'ratio', '装備中経験値+25%', ['#69f0ae', '#7e57c2'], { gachaSources: ['gacha_seasonal'] }),
+    skin('skin_gacha_god', 'かみのブロック', 'UR', null, 'ガチャ限定。神々しく輝く伝説のブロック。', 'sparkle', 'score_up', 0.30, 'ratio', '装備中スコア+30%', ['#ffffff', '#ffd54f'], { gachaSources: ['gacha_high_rarity'] }),
+    skin('skin_mint', 'ミント', 'N', C(400), 'すーっと爽やかなミントブロック。', 'leaf', null, 0, '', '', ['#69f0ae', '#e0f2f1']),
+    skin('skin_flower_garden', 'はなばたけ', 'R', C(1600), '花が咲きみだれる庭のブロック。', 'flower', null, 0, '', '', ['#ff8fb3', '#8ce99a']),
+    skin('skin_candy_pop', 'キャンディポップ', 'R', C(1700), 'ぷちぷち弾けるキャンディ色。', 'candy', 'coin_up', 0.08, 'ratio', '装備中コイン獲得+8%', ['#ff80ab', '#80deea']),
+    skin('skin_neon_city', 'ネオンシティ', 'SR', G(52), '夜の街を照らすネオンブロック。', 'city', 'exp_up', 0.15, 'ratio', '装備中経験値+15%', ['#00e5ff', '#ff2bd6']),
+    skin('skin_thunder', 'かみなり', 'SR', G(48), '電気が走る雷ブロック。', 'bolt', 'damage_up', 0.09, 'ratio', '対戦ダメージ+9%', ['#ffe066', '#5c6bc0']),
+    skin('skin_starlight', 'スターライト', 'SSR', G(110), '星の光をまとった輝くブロック。', 'star', 'combo_grace', 1, 'count', 'コンボ猶予+1', ['#1a237e', '#ffe066']),
+    skin('skin_sun_god', 'たいよう神', 'UR', G(260), '太陽の力を宿した神々しいブロック。', 'sun', 'score_up', 0.25, 'ratio', '装備中スコア+25%', ['#ffb300', '#ff6d00']),
+    skin('skin_void', 'ヴォイド', 'UR', G(300), '光さえも飲み込む深淵のブロック。', 'moon', 'damage_up', 0.19, 'ratio', '対戦ダメージ+19%', ['#0d0d1a', '#b388ff'])
+  ];
+
+  
+  
+  
+  
+  
+  var SKIN_FX = {
+    skin_classic:      { fam: 'classic',  a: '#ffffff', b: '#8fd0ff', glow: 'rgba(120,190,255,.35)' },
+    skin_candy:        { fam: 'jelly',    a: '#ffb3dd', b: '#ffe27a', glow: 'rgba(255,140,200,.45)' },
+    skin_soda:         { fam: 'jelly',    a: '#a8f7ff', b: '#b6ffcf', glow: 'rgba(90,230,255,.48)' },
+    skin_forest:       { fam: 'washi',    a: '#a8e89a', b: '#c8a97e', glow: 'rgba(120,200,120,.32)' },
+    skin_sunset:       { fam: 'holo',     a: '#ffb36b', b: '#ff7ab8', glow: 'rgba(255,140,90,.45)' },
+    skin_ocean:        { fam: 'aqua',     a: '#a8ecff', b: '#4fc3f7', glow: 'rgba(80,200,240,.48)' },
+    skin_sakura:       { fam: 'washi',    a: '#ffc2d8', b: '#f48fb1', glow: 'rgba(255,170,200,.40)' },
+    skin_cat:          { fam: 'soft',     a: '#ffd9a8', b: '#b98a5e', glow: 'rgba(255,200,150,.38)' },
+    skin_panda:        { fam: 'soft',     a: '#ffffff', b: '#5a5a5a', glow: 'rgba(255,255,255,.32)' },
+    skin_robot:        { fam: 'neon',     a: '#6fe7ff', b: '#4f8cff', glow: 'rgba(90,200,255,.58)' },
+    skin_ninja:        { fam: 'obsidian', a: '#ff5a5a', b: '#7df0ff', glow: 'rgba(255,90,90,.40)' },
+    skin_wizard:       { fam: 'arcane',   a: '#c9a2ff', b: '#ffe06a', glow: 'rgba(170,120,255,.55)' },
+    skin_dragon:       { fam: 'scale',    a: '#ffb03a', b: '#e2402a', glow: 'rgba(255,110,50,.50)' },
+    skin_pirate:       { fam: 'gold',     a: '#ffe27a', b: '#b07a2a', glow: 'rgba(255,200,80,.45)' },
+    skin_galaxy:       { fam: 'cosmic',   a: '#c9a2ff', b: '#ff7ad9', glow: 'rgba(150,90,255,.55)' },
+    skin_angel:        { fam: 'radiant',  a: '#ffffff', b: '#ffe98a', glow: 'rgba(255,245,190,.58)' },
+    skin_demon:        { fam: 'obsidian', a: '#ff4a3a', b: '#b14cff', glow: 'rgba(255,60,50,.48)' },
+    skin_rainbow:      { fam: 'holo',     a: '#ff7ad9', b: '#7df0ff', glow: 'rgba(255,150,255,.52)' },
+    skin_gold:         { fam: 'gold',     a: '#fff3a8', b: '#c98a12', glow: 'rgba(255,215,90,.62)' },
+    skin_crystal:      { fam: 'crystal',  a: '#d8fbff', b: '#57d7f2', glow: 'rgba(130,235,255,.62)' },
+    skin_phoenix:      { fam: 'ember',    a: '#ffca5a', b: '#ff5a2a', glow: 'rgba(255,120,50,.60)' },
+    skin_cosmos:       { fam: 'cosmic',   a: '#ffd54f', b: '#7a5cff', glow: 'rgba(120,90,255,.62)' },
+    skin_gacha_star:   { fam: 'cosmic',   a: '#fff59d', b: '#6fa8ff', glow: 'rgba(255,240,150,.58)' },
+    skin_gacha_aurora: { fam: 'aurora',   a: '#69f0ae', b: '#b388ff', glow: 'rgba(110,240,190,.55)' },
+    skin_gacha_god:    { fam: 'crystal',  a: '#fff8c8', b: '#ffd54f', glow: 'rgba(255,235,140,.70)' },
+    skin_mint:         { fam: 'jelly',    a: '#c8ffe0', b: '#4dd0a0', glow: 'rgba(105,240,174,.45)' },
+    skin_flower_garden: { fam: 'washi',   a: '#ffd0e0', b: '#a8e89a', glow: 'rgba(255,160,190,.42)' },
+    skin_candy_pop:    { fam: 'jelly',    a: '#ffc2e2', b: '#b3ecff', glow: 'rgba(255,130,190,.48)' },
+    skin_neon_city:    { fam: 'neon',     a: '#7ff4ff', b: '#ff6ae6', glow: 'rgba(255,80,230,.55)' },
+    skin_thunder:      { fam: 'neon',     a: '#fff59d', b: '#7c8cff', glow: 'rgba(255,230,90,.58)' },
+    skin_starlight:    { fam: 'cosmic',   a: '#ffe98a', b: '#8fa8ff', glow: 'rgba(255,230,120,.62)' },
+    skin_sun_god:      { fam: 'radiant',  a: '#fff3c4', b: '#ff8a00', glow: 'rgba(255,190,60,.68)' },
+    skin_void:         { fam: 'obsidian', a: '#b388ff', b: '#3b1e6e', glow: 'rgba(150,90,255,.62)' }
+  };
+  SKINS.forEach(function (s) { s.fx = SKIN_FX[s.id] || SKIN_FX.skin_classic; });
+  
+
+
+  var SKIN_SE = {
+    classic: 'default', jelly: 'sfx_poyon', soft: 'sfx_soft', crystal: 'sfx_crystal',
+    aqua: 'sfx_awa', washi: 'sfx_washi', holo: 'sfx_holo', neon: 'sfx_neon',
+    obsidian: 'sfx_dark', cosmic: 'sfx_space', gold: 'sfx_gold_bell', radiant: 'sfx_bell',
+    arcane: 'sfx_magic', scale: 'sfx_wadaiko', ember: 'sfx_explosion', aurora: 'sfx_gacha_god'
+  };
+  function skinSeOf(id) {
+    var fx = SKIN_FX[id] || SKIN_FX.skin_classic;
+    return SKIN_SE[fx.fam] || 'default';
+  }
+  SKINS.forEach(function (s) { s.seId = skinSeOf(s.id); });
+
+  function skinFxOf(id) { return SKIN_FX[id] || SKIN_FX.skin_classic; }
+
+  
+  function bg(id, name, rarity, price, desc, icon, gradient, dark, extra) {
+    var o = it(id, name, rarity, price, desc, { icon: icon, gradient: gradient, css: gradient, dark: !!dark });
+    if (extra) for (var k in extra) o[k] = extra[k];
+    return o;
+  }
+  var BACKGROUNDS = [
+    bg('bg_classic_blue', 'クラシックブルー', 'N', C(200), '本家のプレーンな青背景。', 'board', 'linear-gradient(180deg,#1e88e5,#1565c0)', true),
+    bg('bg_sky', 'あおぞら', 'N', C(400), '雲が浮かぶ青空。', 'cloud', 'linear-gradient(180deg,#81d4fa,#e1f5fe)', false),
+    bg('bg_sunset', 'ゆうやけ空', 'N', C(500), 'オレンジ色の夕焼け。', 'sun', 'linear-gradient(180deg,#ff9800,#ec407a)', true),
+    bg('bg_forest', 'もり', 'N', C(500), '緑いっぱいの森。', 'tree', 'linear-gradient(180deg,#a5d6a7,#2e7d32)', false),
+    bg('bg_night', 'よぞら', 'R', C(1000), '星が瞬く夜空。', 'moon', 'linear-gradient(180deg,#1a237e,#000000)', true),
+    bg('bg_ocean', 'うみ', 'R', C(1100), '透き通る海の中。', 'fish', 'linear-gradient(180deg,#4fc3f7,#01579b)', true),
+    bg('bg_sakura', '桜の国', 'R', C(1400), '桜吹雪の並木道。', 'flower', 'linear-gradient(180deg,#f48fb1,#f8bbd0 55%,#fce4ec)', false),
+    bg('bg_snow', 'ゆきげしき', 'R', C(1400), '真っ白な雪景色。', 'snow', 'linear-gradient(180deg,#eceff1,#b0bec5)', false),
+    bg('bg_desert', 'さばく', 'R', C(1500), '砂丘と太陽の砂漠。', 'beach', 'linear-gradient(180deg,#ffe082,#ff9800)', false),
+    bg('bg_candy', 'おかしの国', 'SR', G(35), 'キャンディとケーキの国。', 'candy', 'linear-gradient(180deg,#f8bbd0,#ce93d8)', false),
+    bg('bg_space', 'うちゅう', 'SR', G(45), '惑星が浮かぶ宇宙空間。', 'rocket', 'linear-gradient(180deg,#311b92,#000000)', true),
+    bg('bg_neon_city', 'ネオンシティ', 'SR', G(50), 'ネオン輝く近未来都市。', 'city', 'linear-gradient(180deg,#12005e,#d500f9)', true),
+    bg('bg_rainbow', 'にじの橋', 'SR', G(55), '虹がかかる夢の空。', 'rainbow', 'linear-gradient(180deg,#ef5350,#ffeb3b,#66bb6a,#42a5f5)', false),
+    bg('bg_underwater', 'しんかい', 'SSR', G(85), '光る魚が泳ぐ深海。', 'fish', 'linear-gradient(180deg,#006064,#000d1a)', true),
+    bg('bg_volcano', 'かざん', 'SSR', G(95), 'マグマが流れる火山。', 'volcano', 'linear-gradient(180deg,#4e342e,#bf360c)', true),
+    bg('bg_gold_palace', 'きんの宮殿', 'SSR', G(120), '金ぴかの宮殿ホール。', 'castle', 'linear-gradient(180deg,#fff8e1,#ffb300)', false),
+    bg('bg_aurora', 'オーロラの空', 'UR', G(220), 'オーロラが揺れる極地の空。', 'aurora', 'linear-gradient(180deg,#00695c,#2e7d32 45%,#69f0ae 75%,#1b5e20)', true),
     bg('bg_gacha_crystal', 'クリスタル洞窟', 'UR', null, 'ガチャ限定。水晶が輝く洞窟。', 'gem', 'linear-gradient(180deg,#80deea,#4527a0)', true, { gachaSources: ['gacha_seasonal'] }),
     bg('bg_gacha_heaven', 'てんごく', 'UR', null, 'ガチャ限定。雲の上の天国。', 'cloud', 'linear-gradient(180deg,#ffffff,#fff9c4)', false, { gachaSources: ['gacha_holiday'] })
   ];
@@ -4501,177 +4616,4 @@
       sys.raf = 0;
       ctx.clearRect(0, 0, sys.w, sys.h);
       if (sys.canvas.parentNode === container) container.removeChild(sys.canvas);
-      if (particleSystems) particleSystems.delete(container);
-    }
-  }
-
-  function startParticles(container, sys) {
-    resizeCanvas(container, sys);
-    if (!sys.raf) {
-      sys.last = (typeof performance !== 'undefined') ? performance.now() : 0;
-      sys.raf = requestAnimationFrame(function (t) {
-        particleLoop(container, sys, t);
-      });
-    }
-  }
-
-  function pickColors(opts) {
-    if (opts &amp;&amp; opts.colors &amp;&amp; opts.colors.length) return opts.colors;
-    return getColors(opts &amp;&amp; opts.palette);
-  }
-
-  
-
-
-
-
-
-  function burst(container, x, y, opts) {
-    opts = opts || {};
-    var sys = getParticleSystem(container);
-    if (!sys) return;
-    var count = Math.min(220, opts.count || 28);
-    var colors = pickColors(opts);
-    var power = opts.power || 320;
-    var size = opts.size || 9;
-    var gravity = (typeof opts.gravity === 'number') ? opts.gravity : 900;
-    var shapes = opts.shapes || ['rect', 'circle', 'star'];
-    for (var i = 0; i &lt; count; i++) {
-      var ang = Math.random() * Math.PI * 2;
-      var speed = power * (0.25 + Math.random() * 0.95);
-      sys.particles.push({
-        x: x, y: y,
-        vx: Math.cos(ang) * speed,
-        vy: Math.sin(ang) * speed - power * 0.35,
-        gravity: gravity, drag: 1.6,
-        size: size * (0.5 + Math.random()),
-        color: colors[Math.floor(Math.random() * colors.length)],
-        shape: shapes[Math.floor(Math.random() * shapes.length)],
-        rot: Math.random() * Math.PI * 2,
-        vr: (Math.random() - 0.5) * 14,
-        life: 0.7 + Math.random() * 0.8,
-        fade: 0.45, age: 0, phase: Math.random() * 6.28,
-        sway: 0, swayFreq: 0
-      });
-    }
-    if (sys.particles.length &gt; 600) {
-      sys.particles.splice(0, sys.particles.length - 600);
-    }
-    startParticles(container, sys);
-  }
-
-  
-
-
-
-  function confetti(container, count, opts) {
-    opts = opts || {};
-    var sys = getParticleSystem(container);
-    if (!sys) return;
-    resizeCanvas(container, sys);
-    var n = Math.min(260, (typeof count === 'number' &amp;&amp; count &gt; 0) ? count : 90);
-    var colors = pickColors(opts);
-    var size = opts.size || 10;
-    for (var i = 0; i &lt; n; i++) {
-      sys.particles.push({
-        x: Math.random() * sys.w,
-        y: -20 - Math.random() * sys.h * 0.35,
-        vx: (Math.random() - 0.5) * 60,
-        vy: 90 + Math.random() * 160,
-        gravity: 130, drag: 0.25,
-        size: size * (0.6 + Math.random() * 0.9),
-        color: colors[Math.floor(Math.random() * colors.length)],
-        shape: Math.random() &lt; 0.18 ? 'star' : 'rect',
-        rot: Math.random() * Math.PI * 2,
-        vr: (Math.random() - 0.5) * 10,
-        life: 2.2 + Math.random() * 1.6,
-        fade: 0.8, age: 0, phase: Math.random() * 6.28,
-        sway: 0.7, swayFreq: 3 + Math.random() * 4
-      });
-    }
-    if (sys.particles.length &gt; 600) {
-      sys.particles.splice(0, sys.particles.length - 600);
-    }
-    startParticles(container, sys);
-  }
-
-  function stopParticles(container) {
-    var sys = particleSystems &amp;&amp; particleSystems.get(container);
-    if (!sys) return;
-    if (sys.raf) cancelAnimationFrame(sys.raf);
-    sys.particles = [];
-    sys.raf = 0;
-    if (sys.canvas.parentNode === container) container.removeChild(sys.canvas);
-    particleSystems.delete(container);
-  }
-
-  
-
-  global.BB_ENGINE = {
-    SIZE: SIZE,
-    FALLBACK_COLORS: FALLBACK_COLORS,
-    createBoard: createBoard,
-    cloneBoard: cloneBoard,
-    idx: idx,
-    countFilled: countFilled,
-    isEmpty: isEmpty,
-    getShapes: getShapes,
-    shapeById: shapeById,
-    normalizeShape: normalizeShape,
-    canPlace: canPlace,
-    place: place,
-    linePreview: linePreview,
-    placementsFor: placementsFor,
-    findPlacements: placementsFor,
-    anyPlaceable: anyPlaceable,
-    isGameOver: isGameOver,
-    dealTray: dealTray,
-    scoreFor: scoreFor,
-    scoreBreakdown: scoreBreakdown,
-    shadeColor: shadeColor,
-    blockElement: blockElement,
-    pieceElement: pieceElement,
-    blockHTML: blockHTML,
-    setSkin: setSkin,
-    getSkin: getSkin,
-    skinFx: skinFx,
-    renderBoard: renderBoard,
-    burst: burst,
-    confetti: confetti,
-    stopParticles: stopParticles
-  };
-})(typeof window !== 'undefined' ? window : globalThis);
-&lt;/script&gt;
-&lt;script&gt;
-/* ===== icons.js ===== */
-
-(function (global) {
-  'use strict';
-  
-  var P = {
-    menu: '&lt;path d="M4 7h16M4 12h16M4 17h16"/&gt;',
-    back: '&lt;path d="M14.5 5.5 8 12l6.5 6.5" stroke-width="2.6"/&gt;',
-    chev: '&lt;path d="M9 5.5 15.5 12 9 18.5"/&gt;',
-    close: '&lt;path d="M6 6l12 12M18 6L6 18" stroke-width="2.6"/&gt;',
-    pause: '&lt;path d="M9 5v14M15 5v14" stroke-width="3.2"/&gt;',
-    play: '&lt;path d="M8 5.5v13l11-6.5z" fill="currentColor" stroke="none"/&gt;',
-    clock: '&lt;circle cx="12" cy="12" r="8.5"/&gt;&lt;path d="M12 7.5V12l3.2 2"/&gt;',
-    map: '&lt;path d="M9 4 3.5 6v14L9 18l6 2 5.5-2V4L15 6 9 4z"/&gt;&lt;path d="M9 4v14M15 6v14"/&gt;',
-    robot: '&lt;rect x="5" y="9" width="14" height="10" rx="2.5"/&gt;&lt;path d="M12 9V5.5M9 5.5h6"/&gt;&lt;circle cx="9.2" cy="13.5" r="1.3" fill="currentColor" stroke="none"/&gt;&lt;circle cx="14.8" cy="13.5" r="1.3" fill="currentColor" stroke="none"/&gt;&lt;path d="M9.5 16.8h5"/&gt;',
-    people: '&lt;circle cx="9" cy="8.5" r="3.4"/&gt;&lt;path d="M3.5 19.5c.6-3 2.8-4.5 5.5-4.5s4.9 1.5 5.5 4.5"/&gt;&lt;path d="M15.5 5.6a3.4 3.4 0 0 1 0 5.9M17.8 15.3c1.6.7 2.5 2 2.9 4.2"/&gt;',
-    globe: '&lt;circle cx="12" cy="12" r="8.5"/&gt;&lt;path d="M3.5 12h17M12 3.5c2.6 2.3 3.9 5.2 3.9 8.5s-1.3 6.2-3.9 8.5c-2.6-2.3-3.9-5.2-3.9-8.5S9.4 5.8 12 3.5z"/&gt;',
-    flag: '&lt;path d="M6 21V4"/&gt;&lt;path d="M6 5h11l-2.6 3.6L17 12H6"/&gt;',
-    cart: '&lt;path d="M3.5 5h2.2l2.1 10.2a1.8 1.8 0 0 0 1.8 1.4h7.9a1.8 1.8 0 0 0 1.8-1.4L20.6 8H6.2"/&gt;&lt;circle cx="10" cy="20" r="1.5" fill="currentColor" stroke="none"/&gt;&lt;circle cx="17" cy="20" r="1.5" fill="currentColor" stroke="none"/&gt;',
-    home: '&lt;path d="M4.5 11 12 4l7.5 7"/&gt;&lt;path d="M6.5 9.5V20h11V9.5"/&gt;&lt;path d="M10 20v-5h4v5"/&gt;',
-    swords: '&lt;path d="M5 4l9.5 9.5M19 4l-9.5 9.5"/&gt;&lt;path d="M4 15l5 5M20 15l-5 5M3.5 13.5 6 16M20.5 13.5 18 16"/&gt;',
-    sword: '&lt;path d="M5 19 16.5 7.5M14 4l6 6-3.5.5L14 8z"/&gt;&lt;path d="M4 15l5 5"/&gt;',
-    chart: '&lt;path d="M4.5 4v15.5h15"/&gt;&lt;path d="M8.5 16v-5M12.5 16V8M16.5 16v-8"/&gt;',
-    gear: '&lt;circle cx="12" cy="12" r="3.2"/&gt;&lt;path d="M12 3.5v3M12 17.5v3M3.5 12h3M17.5 12h3M6 6l2.1 2.1M15.9 15.9 18 18M18 6l-2.1 2.1M8.1 15.9 6 18"/&gt;',
-    help: '&lt;circle cx="12" cy="12" r="8.8"/&gt;&lt;path d="M9.6 9.4A2.6 2.6 0 1 1 12 12.4V14"/&gt;&lt;circle cx="12" cy="17.2" r="1.15" fill="currentColor" stroke="none"/&gt;',
-    gift: '&lt;rect x="4.5" y="10" width="15" height="4"/&gt;&lt;path d="M6.5 14v6.5h11V14M12 10v10.5"/&gt;&lt;path d="M12 10c-3.8 0-5-1.4-5-3 0-1.4 1-2.3 2.2-2.3C11 4.7 12 7 12 10zm0 0c3.8 0 5-1.4 5-3 0-1.4-1-2.3-2.2-2.3C13 4.7 12 7 12 10z"/&gt;',
-    hammer: '&lt;path d="M13.5 4.5c2.8-.6 5.6.7 7 3.2-1.9.3-3.2 1.2-4.2 2.8l-3.4-3.4c.9-1 .9-2 .6-2.6z"/&gt;&lt;path d="M11.8 8.6 4.6 15.8a2 2 0 1 0 2.8 2.8l7.2-7.2"/&gt;',
-    bomb: '&lt;circle cx="10.5" cy="14.5" r="6.5"/&gt;&lt;path d="M14.5 9.5 17 7M17 7l1.8-2.2M18.8 4.8l.4-1.6M20.4 6.4l1.4-.6"/&gt;',
-    bolt: '&lt;path d="M13 3 5.5 13.5H11L9.8 21 18 10h-5.6z" fill="currentColor" stroke="none"/&gt;',
-    shuffle: '&lt;path d="M4 7h3.2c4.6 0 5.2 10 9.8 10H20M4 17h3.2c1.9 0 3.1-1.7 4.3-3.8M13.5 10.2C14.7 8.4 15.8 7 17.8 7H20"/&gt;&lt;path d="M17.2 4.4 20 7l-2.8 2.6M17.2 14.4 20 17l-2.8 2.6"/&gt;',
-    rotate: '&lt;path d="M19.5 12a7.5 7.5 0 1 1-2.2-5.3"/&gt;&lt;path d="M19.8 3.8v4h-4"/&gt;',
-    swap: '&lt;path d="M7 5v13M4 15l3 3.4L10 15M17 19V6M14 9l3-3.4L20 9"/&gt;',</textarea><main><h1>index.html（3 / 6）文字数 213204</h1><p>続きのチャンク：Ctrl+End → Ctrl+V</p><button id="b" type="button">このチャンクをコピー</button><div id="st"></div></main><script>document.getElementById("b").addEventListener("click", function(){ var t=document.getElementById("t"); var st=document.getElementById("st"); function done(){ st.textContent="コピーしたよ（" + t.value.length + "文字）"; } try { if (navigator.clipboard && navigator.clipboard.writeText) { navigator.clipboard.writeText(t.value).then(done, fallback); } else fallback(); } catch(e){ fallback(); } function fallback(){ t.focus(); t.select(); try { document.execCommand("copy"); done(); } catch(e2){ st.textContent="コピー失敗：textareaを選択してCtrl+Cしてね"; } } });</script></body></html>
+      if (particleSystems) particleSystems.delete(container);</textarea><main><h1>index.html（3 / 6）文字数 216553</h1><p>続きのチャンク：Ctrl+End → Ctrl+V</p><button id="b" type="button">このチャンクをコピー</button><div id="st"></div></main><script>document.getElementById("b").addEventListener("click", function(){ var t=document.getElementById("t"); var st=document.getElementById("st"); function done(){ st.textContent="コピーしたよ（" + t.value.length + "文字）"; } try { if (navigator.clipboard && navigator.clipboard.writeText) { navigator.clipboard.writeText(t.value).then(done, fallback); } else fallback(); } catch(e){ fallback(); } function fallback(){ t.focus(); t.select(); try { document.execCommand("copy"); done(); } catch(e2){ st.textContent="コピー失敗：textareaを選択してCtrl+Cしてね"; } } });</script></body></html>

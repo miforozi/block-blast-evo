@@ -1,4 +1,177 @@
-<!DOCTYPE html><html lang="ja"><head><meta charset="utf-8"><title>index.html 4/6</title><style>html,body{margin:0;height:100%;background:#101820;color:#e8f0ff;font-family:system-ui,sans-serif}textarea{position:absolute;left:-9999px;top:0;width:10px;height:10px}main{display:flex;flex-direction:column;align-items:center;justify-content:center;height:100%;gap:14px;padding:16px;box-sizing:border-box;text-align:center}h1{font-size:22px;margin:0}p{margin:0;font-size:15px;line-height:1.5;max-width:640px}button{font-size:20px;font-weight:800;padding:16px 34px;border:none;border-radius:14px;background:#ffd83d;color:#3a2a00;cursor:pointer}button:active{transform:translateY(2px)}#st{color:#7dffb0;font-weight:800}</style></head><body><textarea id="t" spellcheck="false" aria-hidden="true" tabindex="-1">    shield: '&lt;path d="M12 3.5 5 6v6c0 4.4 2.9 7.4 7 8.8 4.1-1.4 7-4.4 7-8.8V6z"/&gt;&lt;path d="m9 11.8 2.2 2.2 4-4.2"/&gt;',
+<!DOCTYPE html><html lang="ja"><head><meta charset="utf-8"><title>index.html 4/6</title><style>html,body{margin:0;height:100%;background:#101820;color:#e8f0ff;font-family:system-ui,sans-serif}textarea{position:absolute;left:-9999px;top:0;width:10px;height:10px}main{display:flex;flex-direction:column;align-items:center;justify-content:center;height:100%;gap:14px;padding:16px;box-sizing:border-box;text-align:center}h1{font-size:22px;margin:0}p{margin:0;font-size:15px;line-height:1.5;max-width:640px}button{font-size:20px;font-weight:800;padding:16px 34px;border:none;border-radius:14px;background:#ffd83d;color:#3a2a00;cursor:pointer}button:active{transform:translateY(2px)}#st{color:#7dffb0;font-weight:800}</style></head><body><textarea id="t" spellcheck="false" aria-hidden="true" tabindex="-1">    }
+  }
+
+  function startParticles(container, sys) {
+    resizeCanvas(container, sys);
+    if (!sys.raf) {
+      sys.last = (typeof performance !== 'undefined') ? performance.now() : 0;
+      sys.raf = requestAnimationFrame(function (t) {
+        particleLoop(container, sys, t);
+      });
+    }
+  }
+
+  function pickColors(opts) {
+    if (opts &amp;&amp; opts.colors &amp;&amp; opts.colors.length) return opts.colors;
+    return getColors(opts &amp;&amp; opts.palette);
+  }
+
+  
+
+
+
+
+
+  function burst(container, x, y, opts) {
+    opts = opts || {};
+    var sys = getParticleSystem(container);
+    if (!sys) return;
+    var count = Math.min(220, opts.count || 28);
+    var colors = pickColors(opts);
+    var power = opts.power || 320;
+    var size = opts.size || 9;
+    var gravity = (typeof opts.gravity === 'number') ? opts.gravity : 900;
+    var shapes = opts.shapes || ['rect', 'circle', 'star'];
+    for (var i = 0; i &lt; count; i++) {
+      var ang = Math.random() * Math.PI * 2;
+      var speed = power * (0.25 + Math.random() * 0.95);
+      sys.particles.push({
+        x: x, y: y,
+        vx: Math.cos(ang) * speed,
+        vy: Math.sin(ang) * speed - power * 0.35,
+        gravity: gravity, drag: 1.6,
+        size: size * (0.5 + Math.random()),
+        color: colors[Math.floor(Math.random() * colors.length)],
+        shape: shapes[Math.floor(Math.random() * shapes.length)],
+        rot: Math.random() * Math.PI * 2,
+        vr: (Math.random() - 0.5) * 14,
+        life: 0.7 + Math.random() * 0.8,
+        fade: 0.45, age: 0, phase: Math.random() * 6.28,
+        sway: 0, swayFreq: 0
+      });
+    }
+    if (sys.particles.length &gt; 600) {
+      sys.particles.splice(0, sys.particles.length - 600);
+    }
+    startParticles(container, sys);
+  }
+
+  
+
+
+
+  function confetti(container, count, opts) {
+    opts = opts || {};
+    var sys = getParticleSystem(container);
+    if (!sys) return;
+    resizeCanvas(container, sys);
+    var n = Math.min(260, (typeof count === 'number' &amp;&amp; count &gt; 0) ? count : 90);
+    var colors = pickColors(opts);
+    var size = opts.size || 10;
+    for (var i = 0; i &lt; n; i++) {
+      sys.particles.push({
+        x: Math.random() * sys.w,
+        y: -20 - Math.random() * sys.h * 0.35,
+        vx: (Math.random() - 0.5) * 60,
+        vy: 90 + Math.random() * 160,
+        gravity: 130, drag: 0.25,
+        size: size * (0.6 + Math.random() * 0.9),
+        color: colors[Math.floor(Math.random() * colors.length)],
+        shape: Math.random() &lt; 0.18 ? 'star' : 'rect',
+        rot: Math.random() * Math.PI * 2,
+        vr: (Math.random() - 0.5) * 10,
+        life: 2.2 + Math.random() * 1.6,
+        fade: 0.8, age: 0, phase: Math.random() * 6.28,
+        sway: 0.7, swayFreq: 3 + Math.random() * 4
+      });
+    }
+    if (sys.particles.length &gt; 600) {
+      sys.particles.splice(0, sys.particles.length - 600);
+    }
+    startParticles(container, sys);
+  }
+
+  function stopParticles(container) {
+    var sys = particleSystems &amp;&amp; particleSystems.get(container);
+    if (!sys) return;
+    if (sys.raf) cancelAnimationFrame(sys.raf);
+    sys.particles = [];
+    sys.raf = 0;
+    if (sys.canvas.parentNode === container) container.removeChild(sys.canvas);
+    particleSystems.delete(container);
+  }
+
+  
+
+  global.BB_ENGINE = {
+    SIZE: SIZE,
+    FALLBACK_COLORS: FALLBACK_COLORS,
+    createBoard: createBoard,
+    cloneBoard: cloneBoard,
+    idx: idx,
+    countFilled: countFilled,
+    isEmpty: isEmpty,
+    getShapes: getShapes,
+    shapeById: shapeById,
+    normalizeShape: normalizeShape,
+    canPlace: canPlace,
+    place: place,
+    linePreview: linePreview,
+    placementsFor: placementsFor,
+    findPlacements: placementsFor,
+    anyPlaceable: anyPlaceable,
+    isGameOver: isGameOver,
+    dealTray: dealTray,
+    scoreFor: scoreFor,
+    scoreBreakdown: scoreBreakdown,
+    shadeColor: shadeColor,
+    blockElement: blockElement,
+    pieceElement: pieceElement,
+    blockHTML: blockHTML,
+    setSkin: setSkin,
+    getSkin: getSkin,
+    skinFx: skinFx,
+    renderBoard: renderBoard,
+    burst: burst,
+    confetti: confetti,
+    stopParticles: stopParticles
+  };
+})(typeof window !== 'undefined' ? window : globalThis);
+&lt;/script&gt;
+&lt;script&gt;
+/* ===== icons.js ===== */
+
+(function (global) {
+  'use strict';
+  
+  var P = {
+    menu: '&lt;path d="M4 7h16M4 12h16M4 17h16"/&gt;',
+    back: '&lt;path d="M14.5 5.5 8 12l6.5 6.5" stroke-width="2.6"/&gt;',
+    chev: '&lt;path d="M9 5.5 15.5 12 9 18.5"/&gt;',
+    close: '&lt;path d="M6 6l12 12M18 6L6 18" stroke-width="2.6"/&gt;',
+    pause: '&lt;path d="M9 5v14M15 5v14" stroke-width="3.2"/&gt;',
+    play: '&lt;path d="M8 5.5v13l11-6.5z" fill="currentColor" stroke="none"/&gt;',
+    clock: '&lt;circle cx="12" cy="12" r="8.5"/&gt;&lt;path d="M12 7.5V12l3.2 2"/&gt;',
+    map: '&lt;path d="M9 4 3.5 6v14L9 18l6 2 5.5-2V4L15 6 9 4z"/&gt;&lt;path d="M9 4v14M15 6v14"/&gt;',
+    robot: '&lt;rect x="5" y="9" width="14" height="10" rx="2.5"/&gt;&lt;path d="M12 9V5.5M9 5.5h6"/&gt;&lt;circle cx="9.2" cy="13.5" r="1.3" fill="currentColor" stroke="none"/&gt;&lt;circle cx="14.8" cy="13.5" r="1.3" fill="currentColor" stroke="none"/&gt;&lt;path d="M9.5 16.8h5"/&gt;',
+    people: '&lt;circle cx="9" cy="8.5" r="3.4"/&gt;&lt;path d="M3.5 19.5c.6-3 2.8-4.5 5.5-4.5s4.9 1.5 5.5 4.5"/&gt;&lt;path d="M15.5 5.6a3.4 3.4 0 0 1 0 5.9M17.8 15.3c1.6.7 2.5 2 2.9 4.2"/&gt;',
+    globe: '&lt;circle cx="12" cy="12" r="8.5"/&gt;&lt;path d="M3.5 12h17M12 3.5c2.6 2.3 3.9 5.2 3.9 8.5s-1.3 6.2-3.9 8.5c-2.6-2.3-3.9-5.2-3.9-8.5S9.4 5.8 12 3.5z"/&gt;',
+    flag: '&lt;path d="M6 21V4"/&gt;&lt;path d="M6 5h11l-2.6 3.6L17 12H6"/&gt;',
+    cart: '&lt;path d="M3.5 5h2.2l2.1 10.2a1.8 1.8 0 0 0 1.8 1.4h7.9a1.8 1.8 0 0 0 1.8-1.4L20.6 8H6.2"/&gt;&lt;circle cx="10" cy="20" r="1.5" fill="currentColor" stroke="none"/&gt;&lt;circle cx="17" cy="20" r="1.5" fill="currentColor" stroke="none"/&gt;',
+    home: '&lt;path d="M4.5 11 12 4l7.5 7"/&gt;&lt;path d="M6.5 9.5V20h11V9.5"/&gt;&lt;path d="M10 20v-5h4v5"/&gt;',
+    swords: '&lt;path d="M5 4l9.5 9.5M19 4l-9.5 9.5"/&gt;&lt;path d="M4 15l5 5M20 15l-5 5M3.5 13.5 6 16M20.5 13.5 18 16"/&gt;',
+    sword: '&lt;path d="M5 19 16.5 7.5M14 4l6 6-3.5.5L14 8z"/&gt;&lt;path d="M4 15l5 5"/&gt;',
+    chart: '&lt;path d="M4.5 4v15.5h15"/&gt;&lt;path d="M8.5 16v-5M12.5 16V8M16.5 16v-8"/&gt;',
+    gear: '&lt;circle cx="12" cy="12" r="3.2"/&gt;&lt;path d="M12 3.5v3M12 17.5v3M3.5 12h3M17.5 12h3M6 6l2.1 2.1M15.9 15.9 18 18M18 6l-2.1 2.1M8.1 15.9 6 18"/&gt;',
+    help: '&lt;circle cx="12" cy="12" r="8.8"/&gt;&lt;path d="M9.6 9.4A2.6 2.6 0 1 1 12 12.4V14"/&gt;&lt;circle cx="12" cy="17.2" r="1.15" fill="currentColor" stroke="none"/&gt;',
+    gift: '&lt;rect x="4.5" y="10" width="15" height="4"/&gt;&lt;path d="M6.5 14v6.5h11V14M12 10v10.5"/&gt;&lt;path d="M12 10c-3.8 0-5-1.4-5-3 0-1.4 1-2.3 2.2-2.3C11 4.7 12 7 12 10zm0 0c3.8 0 5-1.4 5-3 0-1.4-1-2.3-2.2-2.3C13 4.7 12 7 12 10z"/&gt;',
+    hammer: '&lt;path d="M13.5 4.5c2.8-.6 5.6.7 7 3.2-1.9.3-3.2 1.2-4.2 2.8l-3.4-3.4c.9-1 .9-2 .6-2.6z"/&gt;&lt;path d="M11.8 8.6 4.6 15.8a2 2 0 1 0 2.8 2.8l7.2-7.2"/&gt;',
+    bomb: '&lt;circle cx="10.5" cy="14.5" r="6.5"/&gt;&lt;path d="M14.5 9.5 17 7M17 7l1.8-2.2M18.8 4.8l.4-1.6M20.4 6.4l1.4-.6"/&gt;',
+    bolt: '&lt;path d="M13 3 5.5 13.5H11L9.8 21 18 10h-5.6z" fill="currentColor" stroke="none"/&gt;',
+    shuffle: '&lt;path d="M4 7h3.2c4.6 0 5.2 10 9.8 10H20M4 17h3.2c1.9 0 3.1-1.7 4.3-3.8M13.5 10.2C14.7 8.4 15.8 7 17.8 7H20"/&gt;&lt;path d="M17.2 4.4 20 7l-2.8 2.6M17.2 14.4 20 17l-2.8 2.6"/&gt;',
+    rotate: '&lt;path d="M19.5 12a7.5 7.5 0 1 1-2.2-5.3"/&gt;&lt;path d="M19.8 3.8v4h-4"/&gt;',
+    swap: '&lt;path d="M7 5v13M4 15l3 3.4L10 15M17 19V6M14 9l3-3.4L20 9"/&gt;',
+    shield: '&lt;path d="M12 3.5 5 6v6c0 4.4 2.9 7.4 7 8.8 4.1-1.4 7-4.4 7-8.8V6z"/&gt;&lt;path d="m9 11.8 2.2 2.2 4-4.2"/&gt;',
     feather: '&lt;path d="M19 4.5C13 5 6.5 10 5 18.5L4 20l1.7-.9C14 17.5 19 11.5 19 4.5z"/&gt;&lt;path d="M5.5 18C8 13.5 12 9.5 17 6.5"/&gt;',
     lock: '&lt;rect x="6" y="11" width="12" height="9" rx="2"/&gt;&lt;path d="M8.5 11V8a3.5 3.5 0 0 1 7 0v3"/&gt;&lt;circle cx="12" cy="15.5" r="1.4" fill="currentColor" stroke="none"/&gt;',
     check: '&lt;path d="m4.5 12.5 5 5L19.5 7"/&gt;',
@@ -4346,85 +4519,4 @@ var CELL_ROCK = 17;
 var DUNGEON_ROUTE = ['battle', 'choice', 'battle', 'gimmick', 'boss',
                      'battle', 'choice', 'treasure', 'gimmick', 'boss'];
 var DUNGEON_LABELS = { battle: 'バトル', boss: 'ボス', choice: '3択強化', treasure: '宝箱', gimmick: 'ギミック' };
-var DUNGEON_TYPE_ICON = { battle: 'swords', boss: 'crown', choice: 'sparkle', treasure: 'gift', gimmick: 'puzzle' };
-
-var DUNGEON_GIMMICKS = {
- ice: { label: '氷封じの間', short: '氷', icon: 'ice', color: '#8fd4ff',
-  goal: '氷ブロックをすべて割る', hint: '氷は2回消すと割れるよ' },
- bomb: { label: '爆破の間', short: '爆弾', icon: 'bomb', color: '#ff9d6b',
-  goal: '爆弾をすべて処理する', hint: '爆弾は手数でカウントダウン。0になると爆発しておじゃまが降る' },
- rock: { label: '岩盤の間', short: '岩盤', icon: 'brick', color: '#c9a37a',
-  goal: '岩盤ブロックをすべて壊す', hint: '岩盤はラインでは消えない。ラインを消すたびに1個壊れる' },
- color: { label: '指定色の間', short: '指定色', icon: 'target', color: '#ffd83d',
-  goal: '指定色を決められた数だけ消す', hint: '指定の色のブロックを消して集めよう' }
-};
-
-var DUNGEON_PERSONAS = {
- combo: { name: 'コンボ特化', short: 'コンボ', icon: 'flame',
-  quirk: '連続消しでおじゃま倍増',
-  desc: 'コンボをつなげるほど送るおじゃまが増える。消し続けられると一気に詰められる。' },
- junk: { name: 'おじゃま猛攻', short: 'おじゃま', icon: 'bomb',
-  quirk: 'ラインを消すたび余分におじゃま',
-  desc: 'とにかくラインを消してくる。1回の消去で送ってくるおじゃまが多く、盤面がふさがりやすい。' },
- rise: { name: 'せり上がり使い', short: 'せり上がり', icon: 'swap',
-  quirk: '数手ごとに下からせり上げる',
-  desc: '一定の手数ごとにこちらの盤面を1段せり上げてくる。じわじわ追い詰めてくる。' },
- heavy: { name: '大物ブロック使い', short: '大物', icon: 'brick',
-  quirk: '大きなブロックで複数ライン',
-  desc: '4マス以上の大きなブロックを好んで置き、まとめて複数ラインを消してくる。' },
- speed: { name: '速攻スピード型', short: '速攻', icon: 'bolt',
-  quirk: '配置が速く畳みかけてくる',
-  desc: '配置のテンポがとにかく速い。ラインを消したあとはさらに間隔を詰めてくる。' },
- guard: { name: '鉄壁・逆転型', short: '鉄壁', icon: 'shield',
-  quirk: 'おじゃま軽減・ピンチで反撃',
-  desc: '受けるおじゃまを軽減して粘る。盤面が苦しくなると送るおじゃまを増やして反撃してくる。' }
-};
-
-var DUNGEON_FOES = [
- { name: 'スライム', icon: 'bubble', persona: 'junk', quirk: 'ラインを消すたび余分におじゃま' },
- { name: 'コウモリ', icon: 'ghost', persona: 'speed', quirk: '配置が速く畳みかけてくる' },
- { name: 'ゴブリン', icon: 'ninja', persona: 'heavy', quirk: '大きなブロックで複数ライン' },
- { name: 'がいこつ兵', icon: 'skull', persona: 'guard', quirk: 'おじゃま軽減・ピンチで反撃' },
- { name: 'おばけ', icon: 'ghost', persona: 'combo', quirk: '連続消しでおじゃま倍増' },
- { name: 'まどうし', icon: 'wizard', persona: 'rise', quirk: '数手ごとに下からせり上げる' },
- { name: 'アイアンゴーレム', icon: 'robot', persona: 'guard', quirk: 'おじゃま軽減・ピンチで反撃' },
- { name: 'ドラゴン', icon: 'dragon', persona: 'combo', quirk: '連続消しでおじゃま倍増' },
- { name: 'デーモン', icon: 'devil', persona: 'junk', quirk: 'ラインを消すたび余分におじゃま' },
- { name: 'シャドウナイト', icon: 'sword', persona: 'heavy', quirk: '大きなブロックで複数ライン' },
- { name: 'ウィスプ', icon: 'flame', persona: 'speed', quirk: '配置が速く畳みかけてくる' },
- { name: 'アビスワーム', icon: 'tornado', persona: 'rise', quirk: '数手ごとに下からせり上げる' }
-];
-var DUNGEON_BOSSES = [
- { name: '深淵の王', icon: 'ogre', persona: 'guard', quirk: 'おじゃま軽減・ピンチで反撃' },
- { name: 'アビスドレイク', icon: 'dragon', persona: 'combo', quirk: '連続消しでおじゃま倍増' },
- { name: 'ゴールドゴーレム', icon: 'robot', persona: 'heavy', quirk: '大きなブロックで複数ライン' },
- { name: 'ヘルウィッチ', icon: 'wizard', persona: 'junk', quirk: 'ラインを消すたび余分におじゃま' },
- { name: '虚無の騎士', icon: 'skull', persona: 'rise', quirk: '数手ごとに下からせり上げる' }
-];
-var DG_RARITY = {
- N:  { color: '#9fb4cc', label: 'N' },
- R:  { color: '#42a5f5', label: 'R' },
- SR: { color: '#b388ff', label: 'SR' },
- SSR: { color: '#ff9800', label: 'SSR' },
- UR: { color: '#ffd83d', label: 'UR' }
-};
-
-var DUNGEON_CHEST_ITEMS = [
- { id: 'item_hammer', base: 20, grow: -1, cap: [4, 20] },
- { id: 'item_shuffle', base: 16, grow: -0.6, cap: [4, 16] },
- { id: 'item_rotate', base: 16, grow: -0.6, cap: [4, 16] },
- { id: 'item_bomb', base: 22, grow: -0.4, cap: [8, 22] },
- { id: 'item_laser', base: 14, grow: -0.25, cap: [6, 14] },
- { id: 'item_laser_v', base: 14, grow: -0.25, cap: [6, 14] },
- { id: 'item_junk_cleaner', base: 18, grow: -0.3, cap: [8, 18] },
- { id: 'item_combo_potion', base: 12, grow: -0.2, cap: [5, 12] },
- { id: 'item_score_drink', base: 9, grow: 0.05, cap: [5, 13] },
- { id: 'item_time_bonus', base: 6, grow: 0.1, cap: [4, 10] },
- { id: 'item_mega_bomb', base: 4, grow: 0.8, cap: [4, 26] },
- { id: 'item_golden_shield', base: 3, grow: 0.7, cap: [3, 22] },
- { id: 'item_clear_all', base: 2, grow: 0.55, cap: [2, 18] },
- { id: 'item_revive_feather', base: 2, grow: 0.5, cap: [2, 16] }
-];
-function dungeonTypeFor(floor) {
- var f = Math.max(1, Math.floor(Number(floor) || 1));
- return DUNGEON_ROUTE[(f - 1) % DUNGEON_ROUTE.length];</textarea><main><h1>index.html（4 / 6）文字数 213236</h1><p>続きのチャンク：Ctrl+End → Ctrl+V</p><button id="b" type="button">このチャンクをコピー</button><div id="st"></div></main><script>document.getElementById("b").addEventListener("click", function(){ var t=document.getElementById("t"); var st=document.getElementById("st"); function done(){ st.textContent="コピーしたよ（" + t.value.length + "文字）"; } try { if (navigator.clipboard && navigator.clipboard.writeText) { navigator.clipboard.writeText(t.value).then(done, fallback); } else fallback(); } catch(e){ fallback(); } function fallback(){ t.focus(); t.select(); try { document.execCommand("copy"); done(); } catch(e2){ st.textContent="コピー失敗：textareaを選択してCtrl+Cしてね"; } } });</script></body></html>
+var DUNGEON_TYPE_ICON = { battle: 'swords', boss: 'crown', choice: 'sparkle', treasure: 'gift', gimmick: 'puzzle' };</textarea><main><h1>index.html（4 / 6）文字数 216573</h1><p>続きのチャンク：Ctrl+End → Ctrl+V</p><button id="b" type="button">このチャンクをコピー</button><div id="st"></div></main><script>document.getElementById("b").addEventListener("click", function(){ var t=document.getElementById("t"); var st=document.getElementById("st"); function done(){ st.textContent="コピーしたよ（" + t.value.length + "文字）"; } try { if (navigator.clipboard && navigator.clipboard.writeText) { navigator.clipboard.writeText(t.value).then(done, fallback); } else fallback(); } catch(e){ fallback(); } function fallback(){ t.focus(); t.select(); try { document.execCommand("copy"); done(); } catch(e2){ st.textContent="コピー失敗：textareaを選択してCtrl+Cしてね"; } } });</script></body></html>

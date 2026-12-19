@@ -3347,4 +3347,60 @@ body.dragging-piece #app{touch-action:none}
 .gim-chip.gim-x2{color:#ffd6ff;border-color:rgba(255,122,217,.8)}
 .gim-chip.gim-junkRain{color:#d7dbe6;border-color:rgba(160,170,190,.7)}
 .gim-chip.gim-targetColor{color:#c6ffdb;border-color:rgba(90,230,150,.75)}
-.gim-chip.gim-timeLimit{color:#d9e6ff;border-color:rgba(140,180,255,.75)}</textarea><main><h1>index.html（1 / 6）文字数 213222</h1><p>最初のチャンク：GASエディタで Ctrl+A → Ctrl+V</p><button id="b" type="button">このチャンクをコピー</button><div id="st"></div></main><script>document.getElementById("b").addEventListener("click", function(){ var t=document.getElementById("t"); var st=document.getElementById("st"); function done(){ st.textContent="コピーしたよ（" + t.value.length + "文字）"; } try { if (navigator.clipboard && navigator.clipboard.writeText) { navigator.clipboard.writeText(t.value).then(done, fallback); } else fallback(); } catch(e){ fallback(); } function fallback(){ t.focus(); t.select(); try { document.execCommand("copy"); done(); } catch(e2){ st.textContent="コピー失敗：textareaを選択してCtrl+Cしてね"; } } });</script></body></html>
+.gim-chip.gim-timeLimit{color:#d9e6ff;border-color:rgba(140,180,255,.75)}
+.st-gims{display:flex;gap:2px;justify-content:center;flex-wrap:wrap;margin:1px 0}
+.st-gim{display:inline-flex;color:#cfe6ff;opacity:.9}
+.st-gim svg{width:13px;height:13px}
+
+.bb-cell.gim-cell{overflow:hidden}
+.bb-cell.gim-cell .gim-base{position:absolute;inset:0;border-radius:18%}
+.bb-cell.gim-ice .gim-base{
+  background:linear-gradient(160deg,#e8f8ff,#93d7ff 46%,#3fa4e2);
+  box-shadow:inset 0 0 14px rgba(255,255,255,.95),inset 0 -7px 12px rgba(16,78,140,.5);
+}
+.bb-cell.gim-bomb .gim-base{
+  background:radial-gradient(circle at 34% 28%,#7d8494,#2c3140 58%,#12141b);
+  box-shadow:inset 0 0 12px rgba(255,120,60,.55),0 0 10px rgba(255,90,40,.35);
+}
+.bb-cell.gim-coin .gim-base{
+  background:radial-gradient(circle at 34% 26%,#fff6c2,#ffcf3d 52%,#c08500);
+  box-shadow:inset 0 0 12px rgba(255,255,255,.85);
+}
+.bb-cell.gim-x2 .gim-base{
+  background:linear-gradient(150deg,#ff7ad9,#9b5cff 58%,#4a2ea8);
+  box-shadow:inset 0 0 12px rgba(255,255,255,.5);
+}
+.bb-cell.gim-cell .gim-sym{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;
+  color:#fff;filter:drop-shadow(0 2px 3px rgba(0,0,0,.55))}
+.bb-cell.gim-ice .gim-sym{color:#0f4a76;filter:drop-shadow(0 1px 2px rgba(255,255,255,.85))}
+.bb-cell.gim-coin .gim-sym{color:#7a5000}
+.gim-crack{position:absolute;inset:0;pointer-events:none;
+  background:
+    linear-gradient(118deg,transparent 45%,rgba(255,255,255,.95) 47%,transparent 49%),
+    linear-gradient(62deg,transparent 52%,rgba(255,255,255,.85) 54%,transparent 56%),
+    linear-gradient(160deg,transparent 30%,rgba(255,255,255,.6) 32%,transparent 34%);
+  opacity:.95}
+.gim-num{position:absolute;right:3px;bottom:0;font-size:clamp(9px,1.6vh,14px);font-weight:900;color:#fff;
+  text-shadow:0 1px 3px #000,0 0 6px rgba(0,0,0,.8);line-height:1}
+.gim-num.urgent{color:#ff5252;animation:gimUrgent .45s infinite alternate}
+@keyframes gimUrgent{to{transform:scale(1.28)}}
+.bb-cell .gim-x2t{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;
+  font-size:clamp(11px,2.2vh,22px);font-weight:900;color:#fff;text-shadow:0 2px 5px rgba(0,0,0,.7)}
+.stage-time{margin-left:8px;font-weight:900;color:#ffe066}
+.stage-time.low{color:#ff6b6b;animation:gimUrgent .5s infinite alternate}
+.oneblock-hud{display:flex;flex-wrap:wrap;align-items:center;gap:8px;justify-content:center}
+.oneblock-hud .ob-goal{font-weight:900;color:#ffe066}
+.ob-bar{position:relative;height:clamp(10px,2vh,16px);border-radius:999px;background:rgba(0,10,40,.6);
+  border:1.5px solid rgba(255,255,255,.25);overflow:hidden;margin-top:2px}
+.ob-bar&gt;i{display:block;height:100%;width:0%;border-radius:999px;
+  background:linear-gradient(90deg,#3ddc84,#8bf59a,#ffe066);transition:width .45s;
+  box-shadow:0 0 12px rgba(140,255,190,.8)}
+.ob-bar&gt;span{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;
+  font-size:clamp(9px,1.4vh,12px);font-weight:900;color:#fff;text-shadow:0 1px 3px #000}
+
+/* ---------- 設定の見出し ---------- */
+.setting-group-t{margin:16px 2px 8px;font-size:12.5px;font-weight:900;letter-spacing:.1em;color:#8fc0ff}
+.card .setting-group-t:first-child{margin-top:0}
+
+/* ---------- 虹色カオスドロップ（顔なし・ドパドパMAX） ---------- */
+.chaos-fx .cd-star{fill:url(#cdRain);stroke:url(#cdRain);stroke-width:10;filter:drop-shadow(0 0 26px #ff7ad9) drop-shadow(0 0 48px #7a5cff)}</textarea><main><h1>index.html（1 / 6）文字数 216542</h1><p>最初のチャンク：GASエディタで Ctrl+A → Ctrl+V</p><button id="b" type="button">このチャンクをコピー</button><div id="st"></div></main><script>document.getElementById("b").addEventListener("click", function(){ var t=document.getElementById("t"); var st=document.getElementById("st"); function done(){ st.textContent="コピーしたよ（" + t.value.length + "文字）"; } try { if (navigator.clipboard && navigator.clipboard.writeText) { navigator.clipboard.writeText(t.value).then(done, fallback); } else fallback(); } catch(e){ fallback(); } function fallback(){ t.focus(); t.select(); try { document.execCommand("copy"); done(); } catch(e2){ st.textContent="コピー失敗：textareaを選択してCtrl+Cしてね"; } } });</script></body></html>

@@ -1,4 +1,85 @@
-<!DOCTYPE html><html lang="ja"><head><meta charset="utf-8"><title>index.html 5/6</title><style>html,body{margin:0;height:100%;background:#101820;color:#e8f0ff;font-family:system-ui,sans-serif}textarea{position:absolute;left:-9999px;top:0;width:10px;height:10px}main{display:flex;flex-direction:column;align-items:center;justify-content:center;height:100%;gap:14px;padding:16px;box-sizing:border-box;text-align:center}h1{font-size:22px;margin:0}p{margin:0;font-size:15px;line-height:1.5;max-width:640px}button{font-size:20px;font-weight:800;padding:16px 34px;border:none;border-radius:14px;background:#ffd83d;color:#3a2a00;cursor:pointer}button:active{transform:translateY(2px)}#st{color:#7dffb0;font-weight:800}</style></head><body><textarea id="t" spellcheck="false" aria-hidden="true" tabindex="-1">}
+<!DOCTYPE html><html lang="ja"><head><meta charset="utf-8"><title>index.html 5/6</title><style>html,body{margin:0;height:100%;background:#101820;color:#e8f0ff;font-family:system-ui,sans-serif}textarea{position:absolute;left:-9999px;top:0;width:10px;height:10px}main{display:flex;flex-direction:column;align-items:center;justify-content:center;height:100%;gap:14px;padding:16px;box-sizing:border-box;text-align:center}h1{font-size:22px;margin:0}p{margin:0;font-size:15px;line-height:1.5;max-width:640px}button{font-size:20px;font-weight:800;padding:16px 34px;border:none;border-radius:14px;background:#ffd83d;color:#3a2a00;cursor:pointer}button:active{transform:translateY(2px)}#st{color:#7dffb0;font-weight:800}</style></head><body><textarea id="t" spellcheck="false" aria-hidden="true" tabindex="-1">
+var DUNGEON_GIMMICKS = {
+ ice: { label: '氷封じの間', short: '氷', icon: 'ice', color: '#8fd4ff',
+  goal: '氷ブロックをすべて割る', hint: '氷は2回消すと割れるよ' },
+ bomb: { label: '爆破の間', short: '爆弾', icon: 'bomb', color: '#ff9d6b',
+  goal: '爆弾をすべて処理する', hint: '爆弾は手数でカウントダウン。0になると爆発しておじゃまが降る' },
+ rock: { label: '岩盤の間', short: '岩盤', icon: 'brick', color: '#c9a37a',
+  goal: '岩盤ブロックをすべて壊す', hint: '岩盤はラインでは消えない。ラインを消すたびに1個壊れる' },
+ color: { label: '指定色の間', short: '指定色', icon: 'target', color: '#ffd83d',
+  goal: '指定色を決められた数だけ消す', hint: '指定の色のブロックを消して集めよう' }
+};
+
+var DUNGEON_PERSONAS = {
+ combo: { name: 'コンボ特化', short: 'コンボ', icon: 'flame',
+  quirk: '連続消しでおじゃま倍増',
+  desc: 'コンボをつなげるほど送るおじゃまが増える。消し続けられると一気に詰められる。' },
+ junk: { name: 'おじゃま猛攻', short: 'おじゃま', icon: 'bomb',
+  quirk: 'ラインを消すたび余分におじゃま',
+  desc: 'とにかくラインを消してくる。1回の消去で送ってくるおじゃまが多く、盤面がふさがりやすい。' },
+ rise: { name: 'せり上がり使い', short: 'せり上がり', icon: 'swap',
+  quirk: '数手ごとに下からせり上げる',
+  desc: '一定の手数ごとにこちらの盤面を1段せり上げてくる。じわじわ追い詰めてくる。' },
+ heavy: { name: '大物ブロック使い', short: '大物', icon: 'brick',
+  quirk: '大きなブロックで複数ライン',
+  desc: '4マス以上の大きなブロックを好んで置き、まとめて複数ラインを消してくる。' },
+ speed: { name: '速攻スピード型', short: '速攻', icon: 'bolt',
+  quirk: '配置が速く畳みかけてくる',
+  desc: '配置のテンポがとにかく速い。ラインを消したあとはさらに間隔を詰めてくる。' },
+ guard: { name: '鉄壁・逆転型', short: '鉄壁', icon: 'shield',
+  quirk: 'おじゃま軽減・ピンチで反撃',
+  desc: '受けるおじゃまを軽減して粘る。盤面が苦しくなると送るおじゃまを増やして反撃してくる。' }
+};
+
+var DUNGEON_FOES = [
+ { name: 'スライム', icon: 'bubble', persona: 'junk', quirk: 'ラインを消すたび余分におじゃま' },
+ { name: 'コウモリ', icon: 'ghost', persona: 'speed', quirk: '配置が速く畳みかけてくる' },
+ { name: 'ゴブリン', icon: 'ninja', persona: 'heavy', quirk: '大きなブロックで複数ライン' },
+ { name: 'がいこつ兵', icon: 'skull', persona: 'guard', quirk: 'おじゃま軽減・ピンチで反撃' },
+ { name: 'おばけ', icon: 'ghost', persona: 'combo', quirk: '連続消しでおじゃま倍増' },
+ { name: 'まどうし', icon: 'wizard', persona: 'rise', quirk: '数手ごとに下からせり上げる' },
+ { name: 'アイアンゴーレム', icon: 'robot', persona: 'guard', quirk: 'おじゃま軽減・ピンチで反撃' },
+ { name: 'ドラゴン', icon: 'dragon', persona: 'combo', quirk: '連続消しでおじゃま倍増' },
+ { name: 'デーモン', icon: 'devil', persona: 'junk', quirk: 'ラインを消すたび余分におじゃま' },
+ { name: 'シャドウナイト', icon: 'sword', persona: 'heavy', quirk: '大きなブロックで複数ライン' },
+ { name: 'ウィスプ', icon: 'flame', persona: 'speed', quirk: '配置が速く畳みかけてくる' },
+ { name: 'アビスワーム', icon: 'tornado', persona: 'rise', quirk: '数手ごとに下からせり上げる' }
+];
+var DUNGEON_BOSSES = [
+ { name: '深淵の王', icon: 'ogre', persona: 'guard', quirk: 'おじゃま軽減・ピンチで反撃' },
+ { name: 'アビスドレイク', icon: 'dragon', persona: 'combo', quirk: '連続消しでおじゃま倍増' },
+ { name: 'ゴールドゴーレム', icon: 'robot', persona: 'heavy', quirk: '大きなブロックで複数ライン' },
+ { name: 'ヘルウィッチ', icon: 'wizard', persona: 'junk', quirk: 'ラインを消すたび余分におじゃま' },
+ { name: '虚無の騎士', icon: 'skull', persona: 'rise', quirk: '数手ごとに下からせり上げる' }
+];
+var DG_RARITY = {
+ N:  { color: '#9fb4cc', label: 'N' },
+ R:  { color: '#42a5f5', label: 'R' },
+ SR: { color: '#b388ff', label: 'SR' },
+ SSR: { color: '#ff9800', label: 'SSR' },
+ UR: { color: '#ffd83d', label: 'UR' }
+};
+
+var DUNGEON_CHEST_ITEMS = [
+ { id: 'item_hammer', base: 20, grow: -1, cap: [4, 20] },
+ { id: 'item_shuffle', base: 16, grow: -0.6, cap: [4, 16] },
+ { id: 'item_rotate', base: 16, grow: -0.6, cap: [4, 16] },
+ { id: 'item_bomb', base: 22, grow: -0.4, cap: [8, 22] },
+ { id: 'item_laser', base: 14, grow: -0.25, cap: [6, 14] },
+ { id: 'item_laser_v', base: 14, grow: -0.25, cap: [6, 14] },
+ { id: 'item_junk_cleaner', base: 18, grow: -0.3, cap: [8, 18] },
+ { id: 'item_combo_potion', base: 12, grow: -0.2, cap: [5, 12] },
+ { id: 'item_score_drink', base: 9, grow: 0.05, cap: [5, 13] },
+ { id: 'item_time_bonus', base: 6, grow: 0.1, cap: [4, 10] },
+ { id: 'item_mega_bomb', base: 4, grow: 0.8, cap: [4, 26] },
+ { id: 'item_golden_shield', base: 3, grow: 0.7, cap: [3, 22] },
+ { id: 'item_clear_all', base: 2, grow: 0.55, cap: [2, 18] },
+ { id: 'item_revive_feather', base: 2, grow: 0.5, cap: [2, 16] }
+];
+function dungeonTypeFor(floor) {
+ var f = Math.max(1, Math.floor(Number(floor) || 1));
+ return DUNGEON_ROUTE[(f - 1) % DUNGEON_ROUTE.length];
+}
 
 function dungeonGimmickFor(floor) {
  var f = Math.max(1, Math.floor(Number(floor) || 1));
@@ -5278,24 +5359,4 @@ function clearGachaAuto() {
  if (gachaAutoTimer) { clearTimeout(gachaAutoTimer); gachaAutoTimer = null; }
  if (gachaAutoTick) { clearInterval(gachaAutoTick); gachaAutoTick = null; }
 }
-function scheduleGachaAuto(count) {
- clearGachaAuto();
- if (!P.settings.gachaAutoTen || Number(count) !== 10) return;
- var entry = null;
- sortedBanners().forEach(function (e) { if (String(e.b.id) === String(selectedBannerId)) entry = e; });
- if (!entry || !entry.state.canPull) return;
- var cost = bannerCost(entry.b, 10);
- if (!canAfford(cost)) {
-  P.settings.gachaAutoTen = false;
-  save();
-  toast('コインが足りなくなったので自動を止めたよ', 3000);
-  if (screen === 'gacha') show('gacha');
-  return;
- }
- var left = 2.0;
- var status = $('#gachaAutoStatus');
- gachaAutoTick = setInterval(function () {
-  left -= 0.1;
-  var el = $('#gachaAutoStatus');
-  if (!el) { clearGachaAuto(); return; }
-  el.textContent = 'つぎの10連まで ' + Math.max(0, left).toFixed(1) + '秒…';</textarea><main><h1>index.html（5 / 6）文字数 213242</h1><p>続きのチャンク：Ctrl+End → Ctrl+V</p><button id="b" type="button">このチャンクをコピー</button><div id="st"></div></main><script>document.getElementById("b").addEventListener("click", function(){ var t=document.getElementById("t"); var st=document.getElementById("st"); function done(){ st.textContent="コピーしたよ（" + t.value.length + "文字）"; } try { if (navigator.clipboard && navigator.clipboard.writeText) { navigator.clipboard.writeText(t.value).then(done, fallback); } else fallback(); } catch(e){ fallback(); } function fallback(){ t.focus(); t.select(); try { document.execCommand("copy"); done(); } catch(e2){ st.textContent="コピー失敗：textareaを選択してCtrl+Cしてね"; } } });</script></body></html>
+function scheduleGachaAuto(count) {</textarea><main><h1>index.html（5 / 6）文字数 216522</h1><p>続きのチャンク：Ctrl+End → Ctrl+V</p><button id="b" type="button">このチャンクをコピー</button><div id="st"></div></main><script>document.getElementById("b").addEventListener("click", function(){ var t=document.getElementById("t"); var st=document.getElementById("st"); function done(){ st.textContent="コピーしたよ（" + t.value.length + "文字）"; } try { if (navigator.clipboard && navigator.clipboard.writeText) { navigator.clipboard.writeText(t.value).then(done, fallback); } else fallback(); } catch(e){ fallback(); } function fallback(){ t.focus(); t.select(); try { document.execCommand("copy"); done(); } catch(e2){ st.textContent="コピー失敗：textareaを選択してCtrl+Cしてね"; } } });</script></body></html>
