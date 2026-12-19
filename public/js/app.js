@@ -19,7 +19,7 @@ function inviteCodeFromURL() {
 }
 var inviteCode = inviteCodeFromURL();
 /* v28: アプリのバージョン（サーバーの latestVersion と不一致なら強制更新） */
-var APP_VERSION = 'v28';
+var APP_VERSION = 'v29';
 function isChromebookDevice() {
  try { return /CrOS/i.test(String(navigator.userAgent || '')); } catch (e) { return false; }
 }
@@ -11231,88 +11231,70 @@ function registerPwa() {
  } catch (e) { /* noop */ }
 }
 
-/* ================= v28: iOS スタンドアロンPWAのビューポート崩れ自動修復 =================
-   iOS のホーム画面PWA（standalone）は、スリープ/バックグラウンドからの復帰や起動直後に
-   WebKit が viewport 設定を落とし、端末幅よりずっと広い仮想ビューポート（例: 393pt の端末で
-   innerWidth 760〜980）に切り替わることがある（WebKit bug 262207 系）。
-   その状態だと画面全体が半分ほどに縮小され、ヘッダーが iOS のステータスバー領域に
-   潜り込んで上のボタンが押せなくなる。端末幅より大きく広がったのを検知したら、
-   viewport メタを一時的に貼り直して WebKit に再計算させ、正常な表示へ戻す。 */
-var V28_VIEWPORT_META = 'width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover, shrink-to-fit=no';
-var vpHealState = { busy: false, lastTouchAt: 0 };
-function isIosStandalone() {
+/* ================= v29: iOS スタンドアロンPWAのビューポート再計測（点滅なし・1回だけ） =================
+   v28 の viewport メタ書き換え＋html.vp-broken のパディング切替は、resize/focus のたびに
+   何度も走って画面が激しく点滅・上下ジャンプする原因だったので全廃した。
+   v29 では <meta name="viewport"> には一切触れず、レイアウトが端末幅より極端に広い
+   （＝iOS WebKit が画面全体を縮小表示している）ときだけ、同期リフローで WebKit に
+   ビューポートを再計測させる。display:none → offsetWidth 読み取り → 元に戻す、を
+   同じタスク内で行うので描画フレームは挟まらず、画面はチラつかない。
+   監視は起動時・復帰時・向き変更時の1回だけで、ループや連続タイマーは使わない。 */
+var v29ViewportGuard = { lastAt: 0 };
+function v29IsIosStandalone() {
  try {
   var nav = window.navigator || {};
   var standalone = (nav.standalone === true) ||
    !!(window.matchMedia && window.matchMedia('(display-mode: standalone)').matches);
-  var ios = /iP(hone|ad|od)/.test(String(nav.userAgent || '')) || (nav.platform === 'MacIntel' && nav.maxTouchPoints > 1);
+  var ua = String(nav.userAgent || '');
+  var ios = /iP(hone|ad|od)/.test(ua) || (nav.platform === 'MacIntel' && nav.maxTouchPoints > 1);
   return !!(standalone && ios);
  } catch (e) { return false; }
 }
-function viewportLooksBroken() {
+function v29ViewportLooksShrunk() {
  try {
-  if (!isIosStandalone()) return false;
+  if (!v29IsIosStandalone()) return false;
   var scr = window.screen || {};
   var sw = Number(scr.width) || 0, sh = Number(scr.height) || 0;
   if (sw <= 0 || sh <= 0) return false;
-  var iw = Number(window.innerWidth) || 0, ih = Number(window.innerHeight) || 0;
-  var isLand = (typeof window.orientation === 'number') ? (Math.abs(window.orientation) === 90) : (sw > sh);
-  var expectW = isLand ? Math.max(sw, sh) : Math.min(sw, sh);
-  if (expectW > 0 && iw > expectW * 1.12) return true; /* 端末幅より大きい仮想ビューポートに化けた */
+  var iw = Number(window.innerWidth) || 0;
+  var land = false;
+  try {
+   land = !!(scr.orientation && /landscape/.test(String(scr.orientation.type || '')));
+  } catch (eO) { land = false; }
+  if (!land) land = iw > (Number(window.innerHeight) || 0);
+  var expectW = land ? Math.max(sw, sh) : Math.min(sw, sh);
+  if (expectW > 0 && iw > expectW * 1.15) return true; /* 端末幅の1.15倍を超える仮想ビューポート＝縮小表示 */
   var vv = window.visualViewport;
-  if (vv && vv.scale && vv.scale < 0.94 && vv.width && iw && Math.abs(vv.width - iw) < 2) return true; /* ページ全体が縮小して固まった */
+  if (vv && vv.scale && vv.scale < 0.9) return true;
   return false;
+ } catch (e2) { return false; }
+}
+function v29RemeasureViewport() {
+ try {
+  if (!v29ViewportLooksShrunk()) return false;
+  var now = Date.now();
+  if (now - v29ViewportGuard.lastAt < 800) return false;
+  v29ViewportGuard.lastAt = now;
+  var de = document.documentElement;
+  var app = document.getElementById('app');
+  if (!app || !de) return false;
+  var y = 0;
+  try { y = window.scrollY || 0; } catch (e0) { y = 0; }
+  app.style.display = 'none';
+  void de.offsetWidth; /* 同期リフロー（描画は挟まない） */
+  app.style.display = '';
+  void de.offsetWidth;
+  try { window.scrollTo(0, y); } catch (e1) { /* noop */ }
+  return true;
  } catch (e) { return false; }
 }
-function setVpBrokenMark(on) {
+function installViewportGuard() {
  try {
-  var de = document.documentElement;
-  if (de && de.classList) { if (on) de.classList.add('vp-broken'); else de.classList.remove('vp-broken'); }
- } catch (e) { /* noop */ }
-}
-function healIosViewport() {
- try {
-  if (vpHealState.busy) return;
-  var broken = viewportLooksBroken();
-  setVpBrokenMark(broken);
-  if (!broken) return;
-  if (Date.now() - vpHealState.lastTouchAt < 900) return; /* ピンチ操作中は邪魔しない */
-  var vp = document.querySelector('meta[name="viewport"]');
-  if (!vp) return;
-  vpHealState.busy = true;
-  var tries = 0;
-  function attempt() {
-   tries++;
-   vp.setAttribute('content', 'width=device-width, initial-scale=1.0');
-   try { void document.documentElement.offsetWidth; } catch (e0) { /* noop */ }
-   try { window.scrollTo(0, 0); } catch (e1) { /* noop */ }
-   setTimeout(function () {
-    vp.setAttribute('content', V28_VIEWPORT_META);
-    try { void document.documentElement.offsetWidth; } catch (e2) { /* noop */ }
-    var still = viewportLooksBroken();
-    setVpBrokenMark(still);
-    if (still && tries < 3) { setTimeout(attempt, 250); return; }
-    vpHealState.busy = false;
-   }, 70);
-  }
-  attempt();
- } catch (e) { vpHealState.busy = false; }
-}
-function installIosViewportHeal() {
- try {
-  ['touchstart', 'pointerdown'].forEach(function (ev) {
-   document.addEventListener(ev, function () { vpHealState.lastTouchAt = Date.now(); }, { passive: true, capture: true });
-  });
-  ['pageshow', 'focus', 'orientationchange'].forEach(function (ev) {
-   window.addEventListener(ev, function () { setTimeout(healIosViewport, 260); });
-  });
+  window.addEventListener('pageshow', function () { v29RemeasureViewport(); });
+  window.addEventListener('orientationchange', function () { v29RemeasureViewport(); });
   document.addEventListener('visibilitychange', function () {
-   if (document.visibilityState === 'visible') setTimeout(healIosViewport, 260);
+   if (document.visibilityState === 'visible') v29RemeasureViewport();
   });
-  window.addEventListener('resize', function () { setTimeout(healIosViewport, 320); });
-  /* 起動直後にも確認する（起動した時点ですでに崩れているケース） */
-  setTimeout(healIosViewport, 360);
-  setTimeout(healIosViewport, 1500);
  } catch (e) { /* noop */ }
 }
 
@@ -13268,6 +13250,8 @@ function snapPlacement(board, piece, gx, gy, ev, rect, cell) {
 if (isDebugMode()) {
  try {
   window.__BB_DEBUG = {
+   viewportGuard: function () { return { shrunk: v29ViewportLooksShrunk(), iosStandalone: v29IsIosStandalone() }; },
+   remeasureViewport: function () { return v29RemeasureViewport(); },
    season: function () { return activeSeason(); },
    setSeason: function (s) { setSeasonOverride(s); return activeSeason(); },
    dragState: function () { return drag ? { pointerId: drag.pointerId, idx: drag.idx, moved: !!drag.moved } : null; },
@@ -13370,7 +13354,7 @@ function showDataError() {
 }
 function boot() {
  document.title = 'Goblockogle';
- try { registerPwa(); installIosViewportHeal(); installSharedSyncListeners(); } catch (ePwa) { /* noop */ }
+ try { registerPwa(); v29RemeasureViewport(); installViewportGuard(); installSharedSyncListeners(); } catch (ePwa) { /* noop */ }
  /* data.js が読めていないと、ガチャが「準備中」・ブロックが1マスだけ・
     フォントが欠ける、といった原因の分かりにくい壊れ方をする。
     別スクリプトとして後から来たデータはここで拾い直し、それでも

@@ -5,7 +5,7 @@
 // 「読み直し → 変更 → 条件付きUPDATE（state/updated_at 一致）」の
 // 楽観ロック＋リトライで行うため、両者の同時攻撃も両方適用される。
 
-const APP_VERSION = "v28"; // クライアントの APP_VERSION と一致させる（不一致なら強制更新）
+const APP_VERSION = "v29"; // クライアントの APP_VERSION と一致させる（不一致なら強制更新）
 const ROOM_TTL_MS = 30 * 60 * 1000; // ルーム失効: 最終更新から30分
 const TRANSFER_TTL_MS = 5 * 60 * 1000; // 引き継ぎコード有効期限: 5分
 const PROFILE_MAX_BYTES = 200 * 1024; // プロフィールJSON上限 200KB
