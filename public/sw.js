@@ -1,37 +1,49 @@
-/* Goblockogle Service Worker (v34)
+/* Goblockogle Service Worker (v33)
    方針:
-   ・HTML / CSS / JS（アプリ本体）は「ネットワーク優先・オフライン時だけキャッシュ」。
-     ネットワーク取得は cache:'no-store' で HTTP キャッシュも飛ばし、常に最新を取る。
-     成功したら同じキャッシュ名（goblokogle-v34）へ保存し、オフライン時の控えにする。
+   ・?v= 付き CSS/JS（バージョンで内容が固定されるアセット）は cache-first。
+     バージョンが上がれば URL が変わるので、古い内容を掴む心配がない。
+     再訪時の再取得（最大約1.4MB）をなくすのが目的。
+   ・HTML は network-first ＋ 2.5秒タイムアウト。遅い・固まった回線では
+     キャッシュ済みHTMLで即起動し、ネットワーク取得は裏でキャッシュを更新する。
+   ・画像・manifest 等は stale-while-revalidate（キャッシュ即返し＋裏で更新）。
    ・キャッシュ名にバージョンを持ち、古いキャッシュは activate で全削除する。
-   ・index.html は ?v=v34 付きの CSS/JS を読み込むので、古い CSS/JS が
-     HTTP キャッシュ／SW キャッシュに残っていても新しいURLで必ず取り直しになる。
-   ・オフライン時のキャッシュ照合は ignoreSearch で ?v= の有無を問わず探す。 */
-var SW_VERSION = 'v34';
+   ・プリキャッシュは index.html 1回だけ（./ との二重登録はしない）。
+     アイコンは manifest / apple-touch-icon が参照する分をすべて含める。 */
+var SW_VERSION = 'v35';
 var CACHE_NAME = 'goblokogle-' + SW_VERSION;
+var HTML_TIMEOUT_MS = 2500;
+var RUNTIME_CACHE_LIMIT = 80;
+
+function versioned(path) { return path + '?v=' + SW_VERSION; }
+
 var CORE_ASSETS = [
-  './',
   './index.html',
-  './style.css',
+  versioned('./style.css'),
+  versioned('./features.css'),
   './manifest.webmanifest',
-  './js/data.js',
-  './js/audio.js',
-  './js/engine.js',
-  './js/icons.js',
-  './js/app.js',
+  versioned('./js/data.js'),
+  versioned('./js/audio.js'),
+  versioned('./js/engine.js'),
+  versioned('./js/icons.js'),
+  versioned('./js/app.js'),
+  versioned('./js/features.js'),
+  './icon-180.png',
   './icon-192.png',
   './icon-512.png',
+  './icon-maskable-512.png',
   './icon.svg'
 ];
 
-/* アプリ本体（HTML/CSS/JS）かどうか。これらは必ずネットワーク優先 */
-function isAppShellAsset(url) {
+function isVersionedAsset(url) {
+  return /\.(css|js)$/i.test(url.pathname || '') && url.searchParams.has('v');
+}
+function isHtmlRequest(req, url) {
+  if (req.mode === 'navigate') return true;
   var p = url.pathname || '';
-  if (p === '/' || p === '/index.html' || p.charAt(p.length - 1) === '/') return true;
-  if (/\.html?$/i.test(p)) return true;
-  if (/\.(css|js)$/i.test(p)) return true;
-  if (/\.webmanifest$/i.test(p)) return true;
-  return false;
+  return p === '/' || /\.html?$/i.test(p) || p.charAt(p.length - 1) === '/';
+}
+function isApiRequest(url) {
+  return /(^|\/)api(\/|$)/.test(url.pathname || '');
 }
 
 self.addEventListener('install', function (event) {
@@ -55,6 +67,22 @@ self.addEventListener('activate', function (event) {
   );
 });
 
+function trimCache(cache) {
+  return cache.keys().then(function (keys) {
+    if (keys.length <= RUNTIME_CACHE_LIMIT) return null;
+    var excess = keys.slice(0, keys.length - RUNTIME_CACHE_LIMIT);
+    return Promise.all(excess.map(function (k) { return cache.delete(k); }));
+  }).catch(function () { /* noop */ });
+}
+
+function putInCache(req, res) {
+  if (!res || !res.ok || res.type !== 'basic') return Promise.resolve();
+  var copy = res.clone();
+  return caches.open(CACHE_NAME).then(function (cache) {
+    return cache.put(req, copy).then(function () { return trimCache(cache); });
+  }).catch(function () { /* noop */ });
+}
+
 function offlineFallback(req) {
   return caches.match(req, { ignoreSearch: true }).then(function (hit) {
     if (hit) return hit;
@@ -63,38 +91,69 @@ function offlineFallback(req) {
   });
 }
 
+/* HTML: network-first ＋ タイムアウトでキャッシュへフォールバック */
+function handleHtml(event, req) {
+  var network = fetch(req, { cache: 'no-store' }).then(function (res) {
+    if (res && res.ok) {
+      event.waitUntil(putInCache('./index.html', res.clone()));
+      event.waitUntil(putInCache(req, res.clone()));
+    }
+    return res;
+  });
+  var timeout = new Promise(function (resolve, reject) {
+    setTimeout(function () { reject(new Error('html timeout')); }, HTML_TIMEOUT_MS);
+  });
+  event.respondWith(
+    Promise.race([network, timeout]).catch(function () {
+      /* タイムアウト/失敗時はキャッシュで即起動。ネットワーク取得が
+         後から成功すれば上の putInCache で次回分が更新される。 */
+      event.waitUntil(network.catch(function () { /* noop */ }));
+      return offlineFallback(req);
+    })
+  );
+}
+
+/* ?v= 付き CSS/JS: cache-first（URLが変われば必ず取り直しになる） */
+function handleVersioned(event, req) {
+  event.respondWith(
+    caches.match(req).then(function (hit) {
+      if (hit) return hit;
+      return fetch(req).then(function (res) {
+        event.waitUntil(putInCache(req, res.clone()));
+        return res;
+      }).catch(function () { return offlineFallback(req); });
+    })
+  );
+}
+
+/* その他（画像・manifest・バージョンなしCSS/JS）: stale-while-revalidate */
+function handleStaleWhileRevalidate(event, req) {
+  event.respondWith(
+    caches.match(req, { ignoreSearch: true }).then(function (hit) {
+      var network = fetch(req).then(function (res) {
+        event.waitUntil(putInCache(req, res.clone()));
+        return res;
+      });
+      if (hit) {
+        event.waitUntil(network.catch(function () { /* noop */ }));
+        return hit;
+      }
+      return network.catch(function () { return offlineFallback(req); });
+    })
+  );
+}
+
 self.addEventListener('fetch', function (event) {
   var req = event.request;
   if (req.method !== 'GET') return;
   var url;
   try { url = new URL(req.url); } catch (e) { return; }
   if (url.origin !== self.location.origin) return;
-  if (url.pathname.indexOf('/api/') === 0) return;
+  if (isApiRequest(url)) return;
 
-  if (isAppShellAsset(url)) {
-    /* HTML/CSS/JS はネットワーク優先（オフライン時のみキャッシュ） */
-    event.respondWith(
-      fetch(req, { cache: 'no-store' }).then(function (res) {
-        if (res && res.ok && res.type === 'basic') {
-          var copy = res.clone();
-          caches.open(CACHE_NAME).then(function (cache) { return cache.put(req, copy); }).catch(function () {});
-        }
-        return res;
-      }).catch(function () { return offlineFallback(req); })
-    );
-    return;
-  }
-
-  /* 画像などその他もネットワーク優先（従来どおり）。オフライン時はキャッシュ */
-  event.respondWith(
-    fetch(req).then(function (res) {
-      if (res && res.ok && res.type === 'basic') {
-        var copy = res.clone();
-        caches.open(CACHE_NAME).then(function (cache) { return cache.put(req, copy); }).catch(function () {});
-      }
-      return res;
-    }).catch(function () { return offlineFallback(req); })
-  );
+  if (isVersionedAsset(url)) { handleVersioned(event, req); return; }
+  if (isHtmlRequest(req, url)) { handleHtml(event, req); return; }
+  handleStaleWhileRevalidate(event, req);
 });
 
 self.addEventListener('message', function (event) {

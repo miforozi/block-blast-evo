@@ -107,7 +107,6 @@
 
   /* 自動再生ポリシー対策: 最初のユーザー操作で必ず resume し、
      BGMがONなのに鳴っていなければ（タイマーが無ければ）鳴らし直す。 */
-  var resumeHooked = false;
   function resumeAudio() {
     if (!ctx) return Promise.resolve(false);
     var p = (ctx.state === 'suspended' && ctx.resume) ? ctx.resume() : null;
@@ -336,51 +335,87 @@
   /* いま装備中の効果音パックの性格（毎回キャッシュから引くだけ） */
   function packCh() { return sfxCharacter(sfxPack); }
 
+  /* ノードチェーン定型の共通化: 音源（osc/noise）→[filter]→gain（指数減衰）→dest。
+     tone/noiseBurst/thump/bgmNote/bgmHat/スネア/ドローンの7か所で共用する。
+     終了時に onended で全ノードを disconnect して明示的に解放する。
+     o: { t, dur, dest, peak, attack, immediate(peakから開始), stopPad,
+          osc:{type,freq,freqEnd} | noise:{rate},
+          filter:{type,freq,freqEnd,q} } */
+  function voice(o) {
+    var t = o.t;
+    var src;
+    if (o.noise) {
+      src = ctx.createBufferSource();
+      src.buffer = noiseBuffer;
+      src.loop = true;
+      if (o.noise.rate) src.playbackRate.value = o.noise.rate;
+    } else {
+      src = ctx.createOscillator();
+      src.type = o.osc.type || 'sine';
+      src.frequency.setValueAtTime(o.osc.freq, t);
+      if (o.osc.freqEnd) src.frequency.exponentialRampToValueAtTime(o.osc.freqEnd, t + o.dur);
+    }
+    var g = ctx.createGain();
+    if (o.immediate) {
+      g.gain.setValueAtTime(o.peak, t);
+    } else {
+      g.gain.setValueAtTime(0.0001, t);
+      g.gain.exponentialRampToValueAtTime(o.peak, t + (o.attack || 0.005));
+    }
+    g.gain.exponentialRampToValueAtTime(0.0001, t + o.dur);
+    var head = src;
+    var filter = null;
+    if (o.filter) {
+      filter = ctx.createBiquadFilter();
+      filter.type = o.filter.type || 'lowpass';
+      filter.frequency.setValueAtTime(o.filter.freq, t);
+      if (o.filter.freqEnd) filter.frequency.exponentialRampToValueAtTime(o.filter.freqEnd, t + o.dur);
+      if (o.filter.q != null) filter.Q.value = o.filter.q;
+      src.connect(filter);
+      head = filter;
+    }
+    head.connect(g);
+    g.connect(o.dest);
+    src.onended = function () {
+      try { src.disconnect(); } catch (e) { /* noop */ }
+      if (filter) { try { filter.disconnect(); } catch (e2) { /* noop */ } }
+      try { g.disconnect(); } catch (e3) { /* noop */ }
+    };
+    if (o.noise) src.start(t, Math.random() * 0.5);
+    else src.start(t);
+    src.stop(t + o.dur + (o.stopPad != null ? o.stopPad : 0.05));
+  }
+
   // 短いノイズバースト（フィルタ＋指数減衰）。持続ノイズにはならない。
   /* パックごとの「ノイズの質・明るさ・鋭さ・長さ・音量」をここで反映する。
      どのパックを装備しても、同じ配置音が別物に聞こえるのはこの層のおかげ。 */
   function noiseBurst(t, opts) {
     var ch = packCh();
     var dur = Math.max(0.01, (opts.dur || 0.1) * (ch.durMul || 1));
-    var src = ctx.createBufferSource();
-    src.buffer = noiseBuffer;
-    src.loop = true;
-    src.playbackRate.value = opts.rate || 1;
-    var filter = ctx.createBiquadFilter();
-    filter.type = ch.noise || opts.filterType || 'lowpass';
-    filter.frequency.setValueAtTime(Math.min(14000, (opts.freq || 1200) * (ch.nFreq || 1)), t);
-    if (opts.freqEnd) {
-      filter.frequency.exponentialRampToValueAtTime(
-        Math.max(40, opts.freqEnd * (ch.nFreq || 1)), t + dur);
-    }
-    filter.Q.value = Math.max(opts.q || 0.7, ch.q || 0.7);
-    var g = ctx.createGain();
-    g.gain.setValueAtTime(0.0001, t);
-    g.gain.exponentialRampToValueAtTime(Math.max(0.0002, (opts.gain || 0.2) * (ch.gain || 1)), t + (opts.attack || 0.002));
-    g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
-    src.connect(filter);
-    filter.connect(g);
-    g.connect(sfxGain);
-    src.start(t, Math.random() * 0.5);
-    src.stop(t + dur + 0.05);
+    voice({
+      t: t, dur: dur, dest: sfxGain,
+      peak: Math.max(0.0002, (opts.gain || 0.2) * (ch.gain || 1)),
+      attack: opts.attack || 0.002,
+      noise: { rate: opts.rate || 1 },
+      filter: {
+        type: ch.noise || opts.filterType || 'lowpass',
+        freq: Math.min(14000, (opts.freq || 1200) * (ch.nFreq || 1)),
+        freqEnd: opts.freqEnd ? Math.max(40, opts.freqEnd * (ch.nFreq || 1)) : null,
+        q: Math.max(opts.q || 0.7, ch.q || 0.7)
+      }
+    });
   }
 
   // 音程が落ちる低音のうなり（銃声の腹・爆発の芯）
   function thump(t, opts) {
     var ch = packCh();
     var dur = Math.max(0.02, (opts.dur || 0.2) * (ch.durMul || 1));
-    var osc = ctx.createOscillator();
-    osc.type = 'sine';
-    osc.frequency.setValueAtTime(opts.from || 150, t);
-    osc.frequency.exponentialRampToValueAtTime(opts.to || 42, t + dur);
-    var g = ctx.createGain();
-    g.gain.setValueAtTime(0.0001, t);
-    g.gain.exponentialRampToValueAtTime(Math.max(0.0002, (opts.gain || 0.3) * (ch.gain || 1)), t + 0.004);
-    g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
-    osc.connect(g);
-    g.connect(sfxGain);
-    osc.start(t);
-    osc.stop(t + dur + 0.05);
+    voice({
+      t: t, dur: dur, dest: sfxGain,
+      peak: Math.max(0.0002, (opts.gain || 0.3) * (ch.gain || 1)),
+      attack: 0.004,
+      osc: { type: 'sine', freq: opts.from || 150, freqEnd: opts.to || 42 }
+    });
   }
 
   /* メロディックな単音（UI・コイン・きらめき用）。
@@ -390,30 +425,15 @@
     opts = opts || {};
     var ch = packCh();
     var d = Math.max(0.012, (dur || 0.1) * (ch.durMul || 1));
-    var osc = ctx.createOscillator();
-    osc.type = opts.wave || ch.wave || 'sine';
-    osc.frequency.setValueAtTime(freq, t);
-    if (opts.freqEnd) {
-      osc.frequency.exponentialRampToValueAtTime(opts.freqEnd, t + d);
-    }
-    var g = ctx.createGain();
     var peak = Math.max(0.0005, (opts.gain || 0.18) * (ch.gain || 1));
-    g.gain.setValueAtTime(0.0001, t);
-    g.gain.exponentialRampToValueAtTime(peak, t + (opts.attack || 0.005));
-    g.gain.exponentialRampToValueAtTime(0.0001, t + d);
-    var dest = sfxGain;
-    if (opts.lowpass) {
-      var f = ctx.createBiquadFilter();
-      f.type = 'lowpass';
-      f.frequency.value = Math.min(14000, opts.lowpass * (ch.bright || 1));
-      osc.connect(f);
-      f.connect(g);
-    } else {
-      osc.connect(g);
-    }
-    g.connect(dest);
-    osc.start(t);
-    osc.stop(t + d + 0.05);
+    voice({
+      t: t, dur: d, dest: sfxGain, peak: peak, attack: opts.attack || 0.005,
+      osc: { type: opts.wave || ch.wave || 'sine', freq: freq, freqEnd: opts.freqEnd || null },
+      filter: opts.lowpass ? {
+        type: 'lowpass',
+        freq: Math.min(14000, opts.lowpass * (ch.bright || 1))
+      } : null
+    });
     /* パック固有の和音（3度・5度・オクターブなど）。音量が小さい音には付けない。 */
     if (!opts.noChord && ch.chord && peak >= 0.045 && d >= 0.03) {
       for (var i = 0; i < ch.chord.length && i < 2; i++) {
@@ -676,18 +696,11 @@
     var t0 = now() + 0.03;
 
     // 低いドローン（じわじわ上がる）
-    var osc = ctx.createOscillator();
-    osc.type = 'sine';
-    osc.frequency.setValueAtTime(58, t0);
-    osc.frequency.exponentialRampToValueAtTime(132, t0 + buildDur);
-    var og = ctx.createGain();
-    og.gain.setValueAtTime(0.0001, t0);
-    og.gain.exponentialRampToValueAtTime(0.085, t0 + buildDur * 0.75);
-    og.gain.exponentialRampToValueAtTime(0.0001, t0 + buildDur);
-    osc.connect(og);
-    og.connect(sfxGain);
-    osc.start(t0);
-    osc.stop(t0 + buildDur + 0.1);
+    voice({
+      t: t0, dur: buildDur, dest: sfxGain, peak: 0.085,
+      attack: buildDur * 0.75, stopPad: 0.1,
+      osc: { type: 'sine', freq: 58, freqEnd: 132 }
+    });
 
     // 上昇アルペジオ（だんだん速く・高く）
     var seq = [0, 3, 5, 7, 10, 12, 15, 17, 19, 22, 24, 27];
@@ -1666,42 +1679,19 @@
   }
 
   function bgmNote(t, freq, dur, wave, gain, lowpassFreq) {
-    var osc = ctx.createOscillator();
-    osc.type = wave;
-    osc.frequency.value = freq;
-    var g = ctx.createGain();
-    g.gain.setValueAtTime(0.0001, t);
-    g.gain.exponentialRampToValueAtTime(gain, t + 0.01);
-    g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
-    if (lowpassFreq) {
-      var f = ctx.createBiquadFilter();
-      f.type = 'lowpass';
-      f.frequency.value = lowpassFreq;
-      osc.connect(f);
-      f.connect(g);
-    } else {
-      osc.connect(g);
-    }
-    g.connect(bgmGain);
-    osc.start(t);
-    osc.stop(t + dur + 0.05);
+    voice({
+      t: t, dur: dur, dest: bgmGain, peak: gain, attack: 0.01,
+      osc: { type: wave, freq: freq },
+      filter: lowpassFreq ? { type: 'lowpass', freq: lowpassFreq } : null
+    });
   }
 
   function bgmHat(t, gain) {
-    var src = ctx.createBufferSource();
-    src.buffer = noiseBuffer;
-    src.loop = true;
-    var f = ctx.createBiquadFilter();
-    f.type = 'highpass';
-    f.frequency.value = 7000;
-    var g = ctx.createGain();
-    g.gain.setValueAtTime(gain, t);
-    g.gain.exponentialRampToValueAtTime(0.0001, t + 0.035);
-    src.connect(f);
-    f.connect(g);
-    g.connect(bgmGain);
-    src.start(t, Math.random() * 0.5);
-    src.stop(t + 0.06);
+    voice({
+      t: t, dur: 0.035, dest: bgmGain, peak: gain, immediate: true, stopPad: 0.025,
+      noise: {},
+      filter: { type: 'highpass', freq: 7000 }
+    });
   }
 
   function scheduleStep(step, t) {
@@ -1742,29 +1732,27 @@
     else if (cfg.hat === 1 && i % 4 === 2) bgmHat(t, 0.04);
     if ((cfg.hat >= 1) && (i === 4 || i === 12 || i === 20 || i === 28)) {
       // 軽いスネア代わり（短いノイズ、持続させない）
-      var src = ctx.createBufferSource();
-      src.buffer = noiseBuffer;
-      src.loop = true;
-      var f = ctx.createBiquadFilter();
-      f.type = 'bandpass';
-      f.frequency.value = 1800;
-      f.Q.value = 0.8;
-      var g = ctx.createGain();
-      g.gain.setValueAtTime(0.07, t);
-      g.gain.exponentialRampToValueAtTime(0.0001, t + 0.07);
-      src.connect(f);
-      f.connect(g);
-      g.connect(bgmGain);
-      src.start(t, Math.random() * 0.5);
-      src.stop(t + 0.1);
+      voice({
+        t: t, dur: 0.07, dest: bgmGain, peak: 0.07, immediate: true, stopPad: 0.03,
+        noise: {},
+        filter: { type: 'bandpass', freq: 1800, q: 0.8 }
+      });
     }
     return stepDur;
   }
 
   function sequencerTick() {
     if (!ctx || !currentScene) return;
+    /* 非表示タブではスケジュールしない。次回時刻を現在へ寄せておき、
+       復帰時に過去のステップを一気に大量生成（音バースト）しない。 */
+    if (typeof document !== 'undefined' && document.hidden) {
+      bgmNextTime = Math.max(bgmNextTime, ctx.currentTime + 0.06);
+      return;
+    }
+    if (bgmNextTime < ctx.currentTime - 0.25) bgmNextTime = ctx.currentTime + 0.03;
     var ahead = 0.12;
-    while (bgmNextTime < ctx.currentTime + ahead) {
+    var guard = 0;
+    while (bgmNextTime < ctx.currentTime + ahead && guard++ < 64) {
       if (bgmStep === 0 && pendingScene) {
         currentScene = pendingScene;
         pendingScene = null;
@@ -1864,6 +1852,22 @@
   }
 
   function currentBgmScene() { return pendingScene || currentScene; }
+
+  /* タブ復帰時: 次回時刻を現在へリセットしてから再開する（バースト防止）。
+     ポーズ中は stopBgm で currentScene が null になっているので割り込まない。 */
+  if (typeof document !== 'undefined' && document.addEventListener) {
+    document.addEventListener('visibilitychange', function () {
+      if (!ctx || document.hidden) return;
+      bgmNextTime = ctx.currentTime + 0.06;
+      if (bgmEnabled && currentScene) {
+        if (ctx.state === 'suspended' && ctx.resume) {
+          try { ctx.resume(); } catch (e) { /* noop */ }
+        }
+        if (bgmTimer) sequencerTick();
+        else startSequencer();
+      }
+    });
+  }
 
   /* BGMパック試聴（装備は変えない）。
      そのパックの「曲そのもの」へ即座に切り替えるので、押した瞬間に

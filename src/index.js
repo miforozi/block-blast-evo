@@ -5,7 +5,7 @@
 // 「読み直し → 変更 → 条件付きUPDATE（state/updated_at 一致）」の
 // 楽観ロック＋リトライで行うため、両者の同時攻撃も両方適用される。
 
-const APP_VERSION = "v34"; // クライアントの APP_VERSION と一致させる（不一致なら強制更新）
+const APP_VERSION = "v35"; // クライアントの APP_VERSION と一致させる（不一致なら強制更新）
 // v34: 引換コードはスプレッドシート管理が主。Cloudflare直アクセス時も下の GAS へ
 //      シート判定を問い合わせ、シートに無いコードだけ D1 の予備コードへフォールバックする。
 const GAS_EXEC_URL = "https://script.google.com/macros/s/AKfycbxe-qs10M8v4QyAFG5BQDx0fs8ZB5WDwYW1BHyJ186H9OV520bGHOvsEAzKtnGWY76E/exec";
@@ -24,6 +24,17 @@ const IDLE_MS = 30 * 60 * 1000;
 const BOTH_GONE_MS = 10 * 60 * 1000;
 // マッチ成立から実際に盤面が動き出すまでの猶予（両者のポーリングが届いてから同時に開始する）
 const MATCH_START_DELAY_MS = 2500;
+// アクション seq の順序逆転を許容する窓。この範囲内の未適用 seq は遅れて届いても適用し、
+// 適用済み seq の再送だけを重複として捨てる（攻撃が恒久的に消える問題の対策）。
+const SEQ_WINDOW = 128;
+// poll の lastSeen 書き込み間引き。これより新しい lastSeen が保存済みなら書き込まない。
+const POLL_TOUCH_MS = 3000;
+// 観戦者の上限と、観戦者として残す無通信時間
+const SPECTATOR_MAX = 30;
+const SPECTATOR_STALE_MS = 90 * 1000;
+// 期限切れ掃除の間引き（cron が無くても API アクセスついでに定期実行する）
+const CLEANUP_INTERVAL_MS = 10 * 60 * 1000;
+const DEFAULT_NAME = "プレイヤー";
 
 // 紛らわしい文字（0/O/1/I/L）を除いた英数字
 const CODE_CHARS = "ABCDEFGHJKMNPQRSTUVWXYZ23456789";
@@ -56,8 +67,9 @@ function errorResponse(status, error) {
 
 // ルーム系の応答にはサーバー時刻を添える（オンライン対戦の時計合わせ用）。
 function roomResponse(body, status = 200) {
-  if (body && typeof body === "object" && !Array.isArray(body) && body.serverNow === undefined) {
-    body.serverNow = Date.now();
+  if (body && typeof body === "object" && !Array.isArray(body)) {
+    if (body.serverNow === undefined) body.serverNow = Date.now();
+    if (body.state) body.state = publicState(body.state);
   }
   return jsonResponse(body, status);
 }
@@ -104,6 +116,7 @@ function byteLength(str) {
 }
 
 function clampInt(value, min, max, fallback) {
+  if (value === null || value === undefined || value === "") return fallback;
   const n = typeof value === "number" ? value : Number(value);
   if (!Number.isFinite(n)) return fallback;
   return Math.min(max, Math.max(min, Math.round(n)));
@@ -111,6 +124,79 @@ function clampInt(value, min, max, fallback) {
 
 function isPlainObject(v) {
   return typeof v === "object" && v !== null && !Array.isArray(v);
+}
+
+// 名前の正規化（重複判定のキー）。保存時もチェック時も必ずこれを通す。
+function normalizeName(v) {
+  return String(v == null ? "" : v).trim().toLowerCase();
+}
+
+// レートシーズンは JST の月替わり（例: "2026-12"）
+function seasonIdOf(ms) {
+  return jstDateStr(ms).slice(0, 7);
+}
+
+// 「今日の盤面」の決定的シード。FNV-1a 32bit で、クライアントがオフラインでも
+// 同じ値を計算できるよう単純な式に固定する（seedText をハッシュするだけ）。
+function dailyBoardSeed(dateStr) {
+  const text = "daily-board-" + dateStr;
+  let h = 0x811c9dc5;
+  for (let i = 0; i < text.length; i++) {
+    h ^= text.charCodeAt(i);
+    h = Math.imul(h, 0x01000193);
+  }
+  return h >>> 0;
+}
+
+// ------------------------------------------------------- schema bookkeeping
+// ensure 系の実行済みフラグは DB オブジェクトごとに持つ（isolate 内で1回だけ、
+// かつテストで別 DB を渡しても正しく初期化される）。
+const schemaStates = new WeakMap();
+function schemaState(env) {
+  const db = env && env.DB;
+  if (!db || (typeof db !== "object" && typeof db !== "function")) {
+    return {};
+  }
+  let st = schemaStates.get(db);
+  if (!st) {
+    st = {};
+    schemaStates.set(db, st);
+  }
+  return st;
+}
+
+async function tryExec(env, sql) {
+  try {
+    await env.DB.prepare(sql).run();
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+// 列が存在するか（migration 未適用でも ensure が足すので通常は true。
+// 足せなかった場合だけ旧来のフォールバック経路に落とすための判定）
+async function hasColumn(env, table, column) {
+  try {
+    await env.DB.prepare("SELECT " + column + " FROM " + table + " LIMIT 1").first();
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+// D1 の batch() があれば使い、無ければ順に実行する（SELECT 専用に使う）
+async function dbBatchAll(env, statements) {
+  if (env.DB && typeof env.DB.batch === "function") {
+    const results = await env.DB.batch(statements);
+    return results.map((r) => (r && r.results) || []);
+  }
+  const out = [];
+  for (const stmt of statements) {
+    const r = await stmt.all();
+    out.push((r && r.results) || []);
+  }
+  return out;
 }
 
 // ------------------------------------------------------------- validation
@@ -180,28 +266,75 @@ async function readJsonBody(request, maxBytes = SMALL_BODY_MAX_BYTES) {
 
 // --------------------------------------------------------------- profiles
 
-let profileSchemaReady = false;
 async function ensureProfileSchema(env) {
-  if (profileSchemaReady) return;
-  try { await env.DB.prepare("ALTER TABLE profiles ADD COLUMN chromebook INTEGER NOT NULL DEFAULT 0").run(); } catch { /* 既にある */ }
-  profileSchemaReady = true;
+  const st = schemaState(env);
+  if (st.profile) return;
+  await tryExec(
+    env,
+    "CREATE TABLE IF NOT EXISTS profiles (player_id TEXT PRIMARY KEY, transfer_code TEXT UNIQUE, " +
+      "data TEXT NOT NULL, updated_at INTEGER NOT NULL)"
+  );
+  await tryExec(env, "ALTER TABLE profiles ADD COLUMN chromebook INTEGER NOT NULL DEFAULT 0");
+  // 0006: 名前チェック用 name_lower と所有者トークン（migration 未適用でもここで足す）
+  await tryExec(env, "ALTER TABLE profiles ADD COLUMN name_lower TEXT NOT NULL DEFAULT ''");
+  await tryExec(env, "ALTER TABLE profiles ADD COLUMN profile_token TEXT");
+  st.profileNameLower = await hasColumn(env, "profiles", "name_lower");
+  st.profileToken = await hasColumn(env, "profiles", "profile_token");
+  if (st.profileNameLower) {
+    await tryExec(env, "CREATE INDEX IF NOT EXISTS idx_profiles_name_lower ON profiles(name_lower)");
+    // 旧コードで保存され name_lower が空のままの行を埋め直す（索引で空行だけ拾う）
+    await tryExec(
+      env,
+      "UPDATE profiles SET name_lower = lower(trim(COALESCE(json_extract(data, '$.name'), ''))) WHERE name_lower = ''"
+    );
+  }
+  st.profile = true;
 }
 
 async function getProfileRow(env, playerId) {
-  return env.DB.prepare(
-    "SELECT player_id, transfer_code, data, updated_at FROM profiles WHERE player_id = ?"
-  )
+  const st = schemaState(env);
+  const cols = st.profileToken
+    ? "player_id, transfer_code, data, updated_at, profile_token"
+    : "player_id, transfer_code, data, updated_at";
+  return env.DB.prepare("SELECT " + cols + " FROM profiles WHERE player_id = ?")
     .bind(playerId)
     .first();
 }
 
-async function handleGetProfile(env, url) {
+// プロフィールトークン: トークンが設定済みのプロフィールは、一致するトークンが
+// 無ければ取得も上書きもできない。トークンは「profileToken フィールドを送る
+// クライアント」が初めて保存したときに発行される（送らない旧クライアントの
+// プロフィールには設定されず、従来どおり動く）。playerId を知っているだけでは
+// 他人のデータを上書きできなくするための仕組み。
+function newProfileToken() {
+  const cryptoObj = globalThis.crypto;
+  if (cryptoObj && typeof cryptoObj.randomUUID === "function") {
+    return cryptoObj.randomUUID() + "-" + randomString(16).toLowerCase();
+  }
+  return randomString(32).toLowerCase() + "-" + randomString(16).toLowerCase();
+}
+
+function profileTokenError() {
+  return jsonResponse(
+    { ok: false, error: "このプロフィールは別の端末で保護されています", code: "profile_token_mismatch" },
+    403
+  );
+}
+
+async function handleGetProfile(env, request, url) {
   await ensureProfileSchema(env);
   const id = url.searchParams.get("id");
   if (!validPlayerId(id)) return errorResponse(400, "idが不正です");
   const row = await getProfileRow(env, id);
   if (!row) {
     return jsonResponse({ ok: true, profile: null, transferCode: null });
+  }
+  if (row.profile_token) {
+    const given =
+      (request.headers && request.headers.get("x-profile-token")) ||
+      url.searchParams.get("profileToken") ||
+      "";
+    if (given !== row.profile_token) return profileTokenError();
   }
   let profile = null;
   try {
@@ -218,6 +351,7 @@ async function handleGetProfile(env, url) {
 
 async function handleSaveProfile(env, request) {
   await ensureProfileSchema(env);
+  await ensureSheetTables(env);
   const body = await readJsonBody(request, BODY_MAX_BYTES);
   const playerId = requirePlayerId(body);
   if (!isPlainObject(body.data)) {
@@ -231,15 +365,35 @@ async function handleSaveProfile(env, request) {
   const deviceKnown = (body.chromebook === true || body.chromebook === false) ? 1 : 0;
   const deviceFlag = body.chromebook === true ? 1 : 0;
   const incomingUpdated = Number(body.data.updatedAt) || 0;
+  const st = schemaState(env);
+  // profileToken フィールドを送るクライアントだけがトークン保護の対象になる
+  const tokenSupport = Object.prototype.hasOwnProperty.call(body, "profileToken");
+  const givenToken = typeof body.profileToken === "string" ? body.profileToken : "";
+  const incomingNameLower = normalizeName(body.data.name);
 
   for (let attempt = 0; attempt < 10; attempt++) {
     const existing = await getProfileRow(env, playerId);
+    let existingParsed = null;
+    if (existing) {
+      try { existingParsed = JSON.parse(existing.data); } catch { existingParsed = null; }
+    }
+    // トークン照合（設定済みプロフィールは一致しないと上書きできない）
+    if (existing && existing.profile_token && givenToken !== existing.profile_token) {
+      return profileTokenError();
+    }
+    // 発行するトークン: 既存があればそれ、無ければ対応クライアントの初回保存で新規発行
+    // （クライアントが持っているトークンを送ってきた場合はそれを採用して締め出しを防ぐ）
+    let profileToken = existing && existing.profile_token ? existing.profile_token : null;
+    let issuedToken = null;
+    if (!profileToken && tokenSupport && st.profileToken) {
+      profileToken = validToken(givenToken) ? givenToken : newProfileToken();
+      issuedToken = profileToken;
+    }
+
     if (existing) {
       let code = existing.transfer_code || null;
       if (!code) code = "BB-" + randomString(4) + "-" + randomString(4);
       /* v27: ほかの端末のほうが新しいセーブなら上書きせず、そちらを返す（同期モード） */
-      let existingParsed = null;
-      try { existingParsed = JSON.parse(existing.data); } catch { existingParsed = null; }
       const existingUpdated = existingParsed ? (Number(existingParsed.updatedAt) || 0) : 0;
       if (incomingUpdated > 0 && existingUpdated > incomingUpdated) {
         try {
@@ -247,16 +401,54 @@ async function handleSaveProfile(env, request) {
             "UPDATE profiles SET chromebook = CASE WHEN ? = 1 THEN ? ELSE COALESCE(chromebook, 0) END WHERE player_id = ?"
           ).bind(deviceKnown, deviceFlag, playerId).run();
         } catch { /* noop */ }
-        return jsonResponse({ ok: true, transferCode: code, conflict: true, profile: existingParsed });
+        const conflictBody = { ok: true, transferCode: code, conflict: true, profile: existingParsed };
+        if (issuedToken) conflictBody.profileToken = issuedToken;
+        return jsonResponse(conflictBody);
       }
+    }
+
+    // 名前の所有権を原子的に取る。他人が持っている名前への「変更」は保存ごと拒否し、
+    // 昔から同じ名前を使っている重複（旧データ）は保存を通して警告だけ返す。
+    const existingNameLower = existingParsed ? normalizeName(existingParsed.name) : "";
+    const claim = await claimName(env, playerId, incomingNameLower, now);
+    if (claim.takenByOther && existingNameLower !== incomingNameLower) {
+      return jsonResponse(
+        { ok: false, error: "その名前はほかの人が使っているよ。別の名前にしてね", code: "name_taken" },
+        409
+      );
+    }
+    const nameTakenWarning = claim.takenByOther;
+
+    const finish = async (code) => {
+      await releaseOtherNameClaims(env, playerId, incomingNameLower);
+      await updateRankingRow(env, playerId, body.data, now);
+      const resBody = { ok: true, transferCode: code };
+      if (issuedToken) resBody.profileToken = issuedToken;
+      if (nameTakenWarning) {
+        resBody.nameTaken = true;
+        resBody.nameWarning = "その名前はほかの人も使っているよ。名前を変えるのがおすすめだよ";
+      }
+      return jsonResponse(resBody);
+    };
+
+    const nameLowerCol = st.profileNameLower ? ", name_lower = ?" : "";
+    const tokenCol = st.profileToken ? ", profile_token = COALESCE(profile_token, ?)" : "";
+    if (existing) {
+      let code = existing.transfer_code || null;
+      if (!code) code = "BB-" + randomString(4) + "-" + randomString(4);
       try {
+        const binds = [serialized, code, now, deviceKnown, deviceFlag];
+        if (st.profileNameLower) binds.push(incomingNameLower);
+        if (st.profileToken) binds.push(profileToken);
+        binds.push(playerId);
         await env.DB.prepare(
-          "UPDATE profiles SET data = ?, transfer_code = ?, updated_at = ?, chromebook = CASE WHEN ? = 1 THEN ? ELSE COALESCE(chromebook, 0) END WHERE player_id = ?"
+          "UPDATE profiles SET data = ?, transfer_code = ?, updated_at = ?, " +
+            "chromebook = CASE WHEN ? = 1 THEN ? ELSE COALESCE(chromebook, 0) END" +
+            nameLowerCol + tokenCol + " WHERE player_id = ?"
         )
-          .bind(serialized, code, now, deviceKnown, deviceFlag, playerId)
+          .bind(...binds)
           .run();
-        await updateRankingRow(env, playerId, serialized, now);
-        return jsonResponse({ ok: true, transferCode: code });
+        return finish(code);
       } catch (e) {
         // 引き継ぎコード衝突なら別コードで再試行
         if (existing.transfer_code) throw e;
@@ -265,13 +457,16 @@ async function handleSaveProfile(env, request) {
     }
     const code = "BB-" + randomString(4) + "-" + randomString(4);
     try {
+      const cols = ["player_id", "transfer_code", "data", "updated_at", "chromebook"];
+      const binds = [playerId, code, serialized, now, deviceFlag];
+      if (st.profileNameLower) { cols.push("name_lower"); binds.push(incomingNameLower); }
+      if (st.profileToken) { cols.push("profile_token"); binds.push(profileToken); }
       await env.DB.prepare(
-        "INSERT INTO profiles (player_id, transfer_code, data, updated_at, chromebook) VALUES (?, ?, ?, ?, ?)"
+        "INSERT INTO profiles (" + cols.join(", ") + ") VALUES (" + cols.map(() => "?").join(", ") + ")"
       )
-        .bind(playerId, code, serialized, now, deviceFlag)
+        .bind(...binds)
         .run();
-      await updateRankingRow(env, playerId, serialized, now);
-      return jsonResponse({ ok: true, transferCode: code });
+      return finish(code);
     } catch (e) {
       // player_id か transfer_code の衝突 → 読み直して再試行
       const check = await getProfileRow(env, playerId);
@@ -334,8 +529,11 @@ async function handleTransfer(env, request) {
     return errorResponse(400, "codeが不正です");
   }
   const now = Date.now();
+  const ticketCols = schemaState(env).transferProfileToken
+    ? "code, player_id, data, expires_at, consumed, issued_chromebook, profile_token"
+    : "code, player_id, data, expires_at, consumed, issued_chromebook";
   const row = await env.DB.prepare(
-    "SELECT code, player_id, data, expires_at, consumed, issued_chromebook FROM transfer_tickets WHERE code = ?"
+    "SELECT " + ticketCols + " FROM transfer_tickets WHERE code = ?"
   )
     .bind(code)
     .first();
@@ -367,6 +565,7 @@ async function handleTransfer(env, request) {
   if (mode === "copy") {
     const newId = (globalThis.crypto && typeof globalThis.crypto.randomUUID === "function")
       ? globalThis.crypto.randomUUID() : newRoomId();
+    // copy は別IDになるのでトークンは渡さない（新しいIDで初回保存時に発行される）
     return jsonResponse({
       ok: true,
       mode,
@@ -376,13 +575,16 @@ async function handleTransfer(env, request) {
       transferCode: code,
     });
   }
-  return jsonResponse({
+  const transferBody = {
     ok: true,
     mode,
     playerId: row.player_id,
     profile,
     transferCode: code,
-  });
+  };
+  // 同じIDを引き継ぐ場合はプロフィールトークンも渡す（受け取り先が締め出されないように）
+  if (row.profile_token) transferBody.profileToken = row.profile_token;
+  return jsonResponse(transferBody);
 }
 
 // 発行した本人（コード＋トークン一致）だけが、未使用のコードを即座に無効化できる。
@@ -420,18 +622,21 @@ const TRANSFER_TABLE_SQL =
   "data TEXT NOT NULL, created_at INTEGER NOT NULL, expires_at INTEGER NOT NULL, " +
   "consumed INTEGER NOT NULL DEFAULT 0, consumed_at INTEGER, " +
   "issued_chromebook INTEGER NOT NULL DEFAULT 0, mode TEXT NOT NULL DEFAULT '')";
-let transferSchemaReady = false;
-
 async function ensureTransferTable(env) {
-  if (transferSchemaReady) return;
+  const st = schemaState(env);
+  if (st.transfer) return;
   await env.DB.prepare(TRANSFER_TABLE_SQL).run();
   await env.DB.prepare(
     "CREATE INDEX IF NOT EXISTS idx_transfer_tickets_player ON transfer_tickets(player_id, created_at)"
   ).run();
   /* v27: Chromebook発行フラグと連携モード（既存DBには後から足す） */
-  try { await env.DB.prepare("ALTER TABLE transfer_tickets ADD COLUMN issued_chromebook INTEGER NOT NULL DEFAULT 0").run(); } catch { /* 既にある */ }
-  try { await env.DB.prepare("ALTER TABLE transfer_tickets ADD COLUMN mode TEXT NOT NULL DEFAULT ''").run(); } catch { /* 既にある */ }
-  transferSchemaReady = true;
+  await tryExec(env, "ALTER TABLE transfer_tickets ADD COLUMN issued_chromebook INTEGER NOT NULL DEFAULT 0");
+  await tryExec(env, "ALTER TABLE transfer_tickets ADD COLUMN mode TEXT NOT NULL DEFAULT ''");
+  // 0006: プロフィールトークンの引き継ぎと、期限切れ掃除用の索引
+  await tryExec(env, "ALTER TABLE transfer_tickets ADD COLUMN profile_token TEXT");
+  st.transferProfileToken = await hasColumn(env, "transfer_tickets", "profile_token");
+  await tryExec(env, "CREATE INDEX IF NOT EXISTS idx_transfer_tickets_expires ON transfer_tickets(expires_at)");
+  st.transfer = true;
 }
 
 function normalizeTicketCode(input) {
@@ -470,15 +675,32 @@ async function handleTransferIssue(env, request) {
     .bind(now - 24 * 60 * 60 * 1000)
     .run();
   const issuedChromebook = body.chromebook === true ? 1 : 0;
+  // 保存済みプロフィールのトークンがあればチケットに載せて受け取り先へ渡す
+  let ticketProfileToken = null;
+  try {
+    await ensureProfileSchema(env);
+    const profRow = await getProfileRow(env, playerId);
+    if (profRow && profRow.profile_token) ticketProfileToken = profRow.profile_token;
+  } catch { /* トークン無しでも発行は続ける */ }
+  const withTokenCol = !!schemaState(env).transferProfileToken;
   for (let attempt = 0; attempt < 8; attempt++) {
     const code = "BB-" + randomString(4) + "-" + randomString(4);
     try {
-      await env.DB.prepare(
-        "INSERT INTO transfer_tickets (code, player_id, token, data, created_at, expires_at, consumed, issued_chromebook, mode) " +
-          "VALUES (?, ?, ?, ?, ?, ?, 0, ?, '')"
-      )
-        .bind(code, playerId, token, serialized, now, expiresAt, issuedChromebook)
-        .run();
+      if (withTokenCol) {
+        await env.DB.prepare(
+          "INSERT INTO transfer_tickets (code, player_id, token, data, created_at, expires_at, consumed, issued_chromebook, mode, profile_token) " +
+            "VALUES (?, ?, ?, ?, ?, ?, 0, ?, '', ?)"
+        )
+          .bind(code, playerId, token, serialized, now, expiresAt, issuedChromebook, ticketProfileToken)
+          .run();
+      } else {
+        await env.DB.prepare(
+          "INSERT INTO transfer_tickets (code, player_id, token, data, created_at, expires_at, consumed, issued_chromebook, mode) " +
+            "VALUES (?, ?, ?, ?, ?, ?, 0, ?, '')"
+        )
+          .bind(code, playerId, token, serialized, now, expiresAt, issuedChromebook)
+          .run();
+      }
       return jsonResponse({ ok: true, code, token, expiresAt, ttlMs: TRANSFER_TTL_MS });
     } catch (e) {
       // code衝突なら別コードで再試行
@@ -528,17 +750,61 @@ const SHEET_TABLES = [
   // v21: レビューは1日3回まで。日付ごとの送信回数を持つ
   "CREATE TABLE IF NOT EXISTS review_logs (player_id TEXT NOT NULL, date TEXT NOT NULL, count INTEGER NOT NULL DEFAULT 0, " +
     "PRIMARY KEY (player_id, date))",
+  // 0006: 名前の所有権（name_lower が主キー。重複禁止を原子的に強制する）
+  "CREATE TABLE IF NOT EXISTS name_claims (name_lower TEXT PRIMARY KEY, player_id TEXT NOT NULL, " +
+    "claimed_at INTEGER NOT NULL DEFAULT 0)",
 ];
-let sheetTablesReady = false;
 async function ensureSheetTables(env) {
-  if (sheetTablesReady) return;
+  const st = schemaState(env);
+  if (st.sheet) return;
   for (const sql of SHEET_TABLES) await env.DB.prepare(sql).run();
   // v21: 7日間ランキング用の列（既存DBには後から足す）
-  try { await env.DB.prepare("ALTER TABLE rankings ADD COLUMN weekly_best INTEGER NOT NULL DEFAULT 0").run(); } catch { /* 既にある */ }
-  await env.DB.prepare("CREATE INDEX IF NOT EXISTS idx_rankings_best ON rankings(best_score DESC)").run();
-  await env.DB.prepare("CREATE INDEX IF NOT EXISTS idx_rankings_daily ON rankings(daily_date, daily_best DESC)").run();
-  try { await env.DB.prepare("CREATE INDEX IF NOT EXISTS idx_rankings_weekly ON rankings(weekly_best DESC)").run(); } catch { /* noop */ }
-  await env.DB.prepare("CREATE INDEX IF NOT EXISTS idx_redeem_logs_code ON redeem_logs(code, player_id)").run();
+  await tryExec(env, "ALTER TABLE rankings ADD COLUMN weekly_best INTEGER NOT NULL DEFAULT 0");
+  // 0006: name_lower / レートシーズン列（migration 未適用でもここで足す）
+  await tryExec(env, "ALTER TABLE rankings ADD COLUMN name_lower TEXT NOT NULL DEFAULT ''");
+  await tryExec(env, "ALTER TABLE rankings ADD COLUMN season_id TEXT NOT NULL DEFAULT ''");
+  await tryExec(env, "ALTER TABLE rankings ADD COLUMN season_rating INTEGER NOT NULL DEFAULT 1000");
+  await tryExec(env, "ALTER TABLE rankings ADD COLUMN season_base_rating INTEGER NOT NULL DEFAULT 1000");
+  st.rankingsNameLower = await hasColumn(env, "rankings", "name_lower");
+  st.rankingsSeason = await hasColumn(env, "rankings", "season_id");
+  await tryExec(env, "CREATE INDEX IF NOT EXISTS idx_rankings_best ON rankings(best_score DESC)");
+  await tryExec(env, "CREATE INDEX IF NOT EXISTS idx_rankings_daily ON rankings(daily_date, daily_best DESC)");
+  await tryExec(env, "CREATE INDEX IF NOT EXISTS idx_rankings_weekly ON rankings(weekly_best DESC)");
+  await tryExec(env, "CREATE INDEX IF NOT EXISTS idx_redeem_logs_code ON redeem_logs(code, player_id)");
+  await tryExec(env, "CREATE INDEX IF NOT EXISTS idx_redeem_codes_upper ON redeem_codes(upper(code))");
+  await tryExec(env, "CREATE INDEX IF NOT EXISTS idx_review_logs_date ON review_logs(date)");
+  if (st.rankingsNameLower) {
+    await tryExec(env, "CREATE INDEX IF NOT EXISTS idx_rankings_name_lower ON rankings(name_lower)");
+    // 旧コードで保存され name_lower が空のままの行を埋め直す
+    await tryExec(env, "UPDATE rankings SET name_lower = lower(trim(name)) WHERE name_lower = ''");
+  }
+  if (st.rankingsSeason) {
+    await tryExec(env, "CREATE INDEX IF NOT EXISTS idx_rankings_season ON rankings(season_id, season_rating DESC)");
+  }
+  // 名前クレームの初期移行: クレームが空のときだけ既存名から取り込む
+  // （重複名は更新が古いほう＝先に使っていたほうが勝つ）
+  try {
+    const claimCount = await env.DB.prepare("SELECT COUNT(*) AS n FROM name_claims").first();
+    if (!claimCount || Number(claimCount.n) === 0) {
+      if (st.rankingsNameLower) {
+        await tryExec(
+          env,
+          "INSERT OR IGNORE INTO name_claims (name_lower, player_id, claimed_at) " +
+            "SELECT name_lower, player_id, updated_at FROM rankings " +
+            "WHERE name_lower <> '' AND name_lower <> 'プレイヤー' ORDER BY updated_at ASC"
+        );
+      }
+      await ensureProfileSchema(env);
+      if (st.profileNameLower) {
+        await tryExec(
+          env,
+          "INSERT OR IGNORE INTO name_claims (name_lower, player_id, claimed_at) " +
+            "SELECT name_lower, player_id, updated_at FROM profiles " +
+            "WHERE name_lower <> '' AND name_lower <> 'プレイヤー' ORDER BY updated_at ASC"
+        );
+      }
+    }
+  } catch { /* クレーム移行の失敗で本体を止めない */ }
   // 最初の1件だけサンプルの引換コードを入れておく（GAS版のシートと同じ中身）
   const any = await env.DB.prepare("SELECT code FROM redeem_codes LIMIT 1").first();
   if (!any) {
@@ -549,18 +815,53 @@ async function ensureSheetTables(env) {
       .bind("GOBLOCK", "coin:2000;gem:20;item:item_revive_feather:1", "はじめての引換コード（サンプル）")
       .run();
   }
-  sheetTablesReady = true;
+  st.sheet = true;
+}
+
+// 名前の所有権を原子的に取る。既定名・空名はクレーム対象外。
+// 戻り値: { claimed } 自分が所有 / { takenByOther } 他人が所有
+async function claimName(env, playerId, nameLower, now) {
+  if (!nameLower || nameLower === normalizeName(DEFAULT_NAME) || nameLower.length > 64) {
+    return { claimed: false, takenByOther: false };
+  }
+  try {
+    const row = await env.DB.prepare(
+      "INSERT INTO name_claims (name_lower, player_id, claimed_at) VALUES (?, ?, ?) " +
+        "ON CONFLICT(name_lower) DO UPDATE SET claimed_at = excluded.claimed_at " +
+        "WHERE name_claims.player_id = excluded.player_id RETURNING player_id"
+    )
+      .bind(nameLower, playerId, now)
+      .first();
+    if (row) return { claimed: true, takenByOther: false };
+    return { claimed: false, takenByOther: true };
+  } catch {
+    // クレーム表が使えない環境では名前チェック側の索引検索に任せる
+    return { claimed: false, takenByOther: false };
+  }
+}
+
+// 自分の古い名前のクレームを手放す（改名・既定名に戻したとき）
+async function releaseOtherNameClaims(env, playerId, keepNameLower) {
+  try {
+    await env.DB.prepare("DELETE FROM name_claims WHERE player_id = ? AND name_lower <> ?")
+      .bind(playerId, keepNameLower || "")
+      .run();
+  } catch { /* noop */ }
 }
 
 function jstDateStr(ms) {
   return new Date((ms == null ? Date.now() : ms) + 9 * 3600 * 1000).toISOString().slice(0, 10);
 }
-function rankingFieldsFrom(dataText) {
+function rankingFieldsFrom(data) {
   let d = {};
-  try {
-    d = JSON.parse(dataText) || {};
-  } catch {
-    d = {};
+  if (isPlainObject(data)) {
+    d = data;
+  } else {
+    try {
+      d = JSON.parse(data) || {};
+    } catch {
+      d = {};
+    }
   }
   const stats = isPlainObject(d.stats) ? d.stats : {};
   const best = Math.max(Number(d.bestScore) || 0, Number(stats.maxScore) || 0, 0);
@@ -580,25 +881,66 @@ function rankingFieldsFrom(dataText) {
     }
   }
   if (!weeklyBest) weeklyBest = Math.max(dailyBest, 0);
+  const name = String(d.name || DEFAULT_NAME).slice(0, 24);
+  const seasonId = seasonIdOf(nowMs);
+  // クライアントがシーズンレートを持っていればそれを正とし、無ければ
+  // サーバー側で「シーズン開始時点の通算レートとの差」から導出する
+  const clientSeasonRating =
+    String(d.seasonId || "") === seasonId && Number.isFinite(Number(d.seasonRating))
+      ? clampInt(d.seasonRating, 0, 99999, 1000)
+      : null;
   return {
-    name: String(d.name || "プレイヤー").slice(0, 24),
-    bestScore: Math.floor(best),
+    name,
+    nameLower: normalizeName(name),
+    bestScore: Math.min(999999999, Math.floor(best)),
     rating: clampInt(d.rating, 0, 99999, 1000),
     level: clampInt(d.level, 1, 9999, 1),
     dailyDate: daily,
-    dailyBest: Math.floor(dailyBest),
-    weeklyBest: Math.floor(weeklyBest),
+    dailyBest: Math.min(999999999, Math.floor(dailyBest)),
+    weeklyBest: Math.min(999999999, Math.floor(weeklyBest)),
+    seasonId,
+    clientSeasonRating,
   };
 }
-async function updateRankingRow(env, playerId, dataText, now) {
+async function updateRankingRow(env, playerId, data, now) {
   try {
     await ensureSheetTables(env);
-    const f = rankingFieldsFrom(dataText);
+    const f = rankingFieldsFrom(data);
+    const st = schemaState(env);
+    if (st.rankingsNameLower && st.rankingsSeason) {
+      // シーズンレート: 月が変わったら 1000 から再スタートし、その時点の通算レートを
+      // 基準として差分を足す。通算レート (rating) 自体は従来どおり保持する。
+      await env.DB.prepare(
+        "INSERT INTO rankings (player_id, name, name_lower, best_score, rating, level, daily_date, daily_best, weekly_best, season_id, season_rating, season_base_rating, updated_at) " +
+          "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) " +
+          "ON CONFLICT(player_id) DO UPDATE SET name = excluded.name, name_lower = excluded.name_lower, " +
+          "best_score = excluded.best_score, rating = excluded.rating, level = excluded.level, " +
+          /* v27: 今日枠の保護。古い端末からの保存(dailyBest=0)で同じ日の今日ベストを消さない */
+          "daily_date = CASE WHEN excluded.daily_best > 0 THEN excluded.daily_date WHEN rankings.daily_date = excluded.daily_date THEN rankings.daily_date ELSE excluded.daily_date END, " +
+          "daily_best = CASE WHEN excluded.daily_best <= 0 THEN (CASE WHEN rankings.daily_date = excluded.daily_date THEN COALESCE(rankings.daily_best,0) ELSE 0 END) " +
+            "WHEN rankings.daily_date = excluded.daily_date THEN MAX(COALESCE(rankings.daily_best,0), excluded.daily_best) ELSE excluded.daily_best END, " +
+          "weekly_best = CASE WHEN excluded.weekly_best > 0 THEN excluded.weekly_best ELSE COALESCE(rankings.weekly_best,0) END, " +
+          "season_rating = CASE WHEN ? >= 0 THEN ? " +
+            "WHEN rankings.season_id = excluded.season_id THEN MAX(0, 1000 + (excluded.rating - COALESCE(rankings.season_base_rating, excluded.rating))) " +
+            "ELSE 1000 END, " +
+          "season_base_rating = CASE WHEN rankings.season_id = excluded.season_id THEN COALESCE(rankings.season_base_rating, excluded.rating) ELSE excluded.rating END, " +
+          "season_id = excluded.season_id, updated_at = excluded.updated_at"
+      )
+        .bind(
+          playerId, f.name, f.nameLower, f.bestScore, f.rating, f.level,
+          f.dailyDate, f.dailyBest, f.weeklyBest, f.seasonId,
+          f.clientSeasonRating == null ? 1000 : f.clientSeasonRating,
+          f.rating, now,
+          f.clientSeasonRating == null ? -1 : f.clientSeasonRating,
+          f.clientSeasonRating == null ? 0 : f.clientSeasonRating
+        )
+        .run();
+      return;
+    }
     await env.DB.prepare(
       "INSERT INTO rankings (player_id, name, best_score, rating, level, daily_date, daily_best, weekly_best, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) " +
         "ON CONFLICT(player_id) DO UPDATE SET name = excluded.name, best_score = excluded.best_score, rating = excluded.rating, " +
         "level = excluded.level, " +
-        /* v27: 今日枠の保護。古い端末からの保存(dailyBest=0)で同じ日の今日ベストを消さない */
         "daily_date = CASE WHEN excluded.daily_best > 0 THEN excluded.daily_date WHEN rankings.daily_date = excluded.daily_date THEN rankings.daily_date ELSE excluded.daily_date END, " +
         "daily_best = CASE WHEN excluded.daily_best <= 0 THEN (CASE WHEN rankings.daily_date = excluded.daily_date THEN COALESCE(rankings.daily_best,0) ELSE 0 END) " +
           "WHEN rankings.daily_date = excluded.daily_date THEN MAX(COALESCE(rankings.daily_best,0), excluded.daily_best) ELSE excluded.daily_best END, " +
@@ -611,37 +953,64 @@ async function updateRankingRow(env, playerId, dataText, now) {
   }
 }
 
+// 既定名「プレイヤー」の行をランキングから除く条件（name_lower があれば索引に乗る形）
+function notDefaultNameClause(env) {
+  return schemaState(env).rankingsNameLower
+    ? "COALESCE(name_lower, '') NOT IN ('', 'プレイヤー')"
+    : "TRIM(COALESCE(name, '')) <> 'プレイヤー'";
+}
+
 async function handleRankings(env, url) {
   await ensureSheetTables(env);
   const limit = clampInt(url.searchParams.get("limit"), 1, 50, 10);
   const today = jstDateStr();
-  /* v27: 名前が「プレイヤー」（空白含む）のレコードはランキングから除外 */
-  const NOT_DEFAULT_NAME = "TRIM(COALESCE(name, '')) <> 'プレイヤー'";
-  const weekRes = await env.DB.prepare(
-    "SELECT player_id, name, best_score, weekly_best, rating, level FROM rankings WHERE COALESCE(weekly_best,0) > 0 AND " + NOT_DEFAULT_NAME + " ORDER BY weekly_best DESC, updated_at ASC, player_id ASC LIMIT ?"
-  )
-    .bind(limit)
-    .all();
-  const dailyRes = await env.DB.prepare(
-    "SELECT player_id, name, best_score, weekly_best, rating, level, daily_best FROM rankings WHERE daily_date = ? AND daily_best > 0 AND " + NOT_DEFAULT_NAME + " ORDER BY daily_best DESC, updated_at ASC, player_id ASC LIMIT ?"
-  )
-    .bind(today, limit)
-    .all();
+  const seasonId = seasonIdOf();
+  const meId = validPlayerId(url.searchParams.get("playerId")) ? url.searchParams.get("playerId") : "";
+  const st = schemaState(env);
+  const NOT_DEFAULT = notDefaultNameClause(env);
+  // playerId は応答に含めない（知られるとプロフィール上書きに使えるため）。
+  // 自分の行かどうかは isMe フラグで返す（?playerId= を付けたときだけ true になり得る）。
+  const seasonCols = st.rankingsSeason ? ", season_rating" : "";
+  const stmts = [
+    env.DB.prepare(
+      "SELECT name, best_score, weekly_best, rating, level" + seasonCols + ", (player_id = ?) AS is_me FROM rankings " +
+        "WHERE COALESCE(weekly_best,0) > 0 AND " + NOT_DEFAULT +
+        " ORDER BY weekly_best DESC, updated_at ASC, player_id ASC LIMIT ?"
+    ).bind(meId, limit),
+    env.DB.prepare(
+      "SELECT name, best_score, weekly_best, rating, level, daily_best" + seasonCols + ", (player_id = ?) AS is_me FROM rankings " +
+        "WHERE daily_date = ? AND daily_best > 0 AND " + NOT_DEFAULT +
+        " ORDER BY daily_best DESC, updated_at ASC, player_id ASC LIMIT ?"
+    ).bind(meId, today, limit),
+  ];
+  if (st.rankingsSeason) {
+    stmts.push(
+      env.DB.prepare(
+        "SELECT name, best_score, weekly_best, rating, level, season_rating, (player_id = ?) AS is_me FROM rankings " +
+          "WHERE season_id = ? AND " + NOT_DEFAULT +
+          " ORDER BY season_rating DESC, rating DESC, updated_at ASC, player_id ASC LIMIT ?"
+      ).bind(meId, seasonId, limit)
+    );
+  }
+  const [weeklyRows, dailyRows, seasonRows] = await dbBatchAll(env, stmts);
   const toRow = (r, scoreKey) => ({
-    playerId: r.player_id,
-    name: r.name || "プレイヤー",
-    score: Number(scoreKey === "daily" ? r.daily_best : (scoreKey === "weekly" ? r.weekly_best : r.best_score)) || 0,
+    name: r.name || DEFAULT_NAME,
+    score: Number(scoreKey === "daily" ? r.daily_best : scoreKey === "season" ? r.season_rating : r.weekly_best) || 0,
     bestScore: Number(r.best_score) || 0,
     weeklyBest: Number(r.weekly_best) || 0,
     rating: Number(r.rating) || 1000,
+    seasonRating: r.season_rating == null ? null : Number(r.season_rating) || 0,
     level: Number(r.level) || 1,
+    isMe: !!Number(r.is_me),
   });
   return jsonResponse({
     ok: true,
     date: today,
+    seasonId,
     latestVersion: APP_VERSION,
-    weekly: (weekRes.results || []).map((r) => toRow(r, "weekly")),
-    daily: (dailyRes.results || []).map((r) => toRow(r, "daily")),
+    weekly: (weeklyRows || []).map((r) => toRow(r, "weekly")),
+    daily: (dailyRows || []).map((r) => toRow(r, "daily")),
+    season: (seasonRows || []).map((r) => toRow(r, "season")),
   });
 }
 
@@ -657,28 +1026,41 @@ function rankRewardForRank(rank) {
   return null;
 }
 
+// 自分の順位だけを数える（全件取得して JS ソートしない）。
+// 並び順はランキング表示と同じ: スコア降順 → 更新が古い順 → player_id 順。
+async function rankOfPlayer(env, playerId, scoreColumn, extraWhere, extraBinds, myRow) {
+  const myScore = Number(myRow[scoreColumn]) || 0;
+  if (myScore <= 0) return 0;
+  const NOT_DEFAULT = notDefaultNameClause(env);
+  const row = await env.DB.prepare(
+    "SELECT COUNT(*) AS ahead FROM rankings WHERE " + extraWhere +
+      " AND COALESCE(" + scoreColumn + ",0) > 0 AND " + NOT_DEFAULT +
+      " AND (COALESCE(" + scoreColumn + ",0) > ?" +
+      " OR (COALESCE(" + scoreColumn + ",0) = ? AND updated_at < ?)" +
+      " OR (COALESCE(" + scoreColumn + ",0) = ? AND updated_at = ? AND player_id < ?))"
+  )
+    .bind(...extraBinds, myScore, myScore, myRow.updated_at || 0, myScore, myRow.updated_at || 0, playerId)
+    .first();
+  return (Number(row && row.ahead) || 0) + 1;
+}
+
 async function computeRankRewardInfo(env, playerId) {
   await ensureSheetTables(env);
   const today = jstDateStr();
-  const res = await env.DB.prepare(
-    "SELECT player_id, name, best_score, weekly_best, daily_date, daily_best, updated_at FROM rankings"
-  ).all();
-  /* v27: 名前が「プレイヤー」のレコードは集計からも除外 */
-  const rows = (res.results || []).filter((r) => String(r.name == null ? "" : r.name).trim() !== "プレイヤー");
-  const cmp = (scoreKey) => (a, b) => {
-    const d = (Number(b[scoreKey]) || 0) - (Number(a[scoreKey]) || 0);
-    if (d) return d;
-    const dt = (Number(a.updated_at) || 0) - (Number(b.updated_at) || 0);
-    if (dt) return dt;
-    const ap = String(a.player_id), bp = String(b.player_id);
-    return ap < bp ? -1 : ap > bp ? 1 : 0;
-  };
-  const weekList = rows.filter((r) => (Number(r.weekly_best) || 0) > 0).sort(cmp("weekly_best"));
-  const dailyList = rows
-    .filter((r) => String(r.daily_date || "") === today && (Number(r.daily_best) || 0) > 0)
-    .sort(cmp("daily_best"));
-  const weekIdx = weekList.findIndex((r) => r.player_id === playerId);
-  const dailyIdx = dailyList.findIndex((r) => r.player_id === playerId);
+  const myRow = await env.DB.prepare(
+    "SELECT player_id, name, weekly_best, daily_date, daily_best, updated_at FROM rankings WHERE player_id = ?"
+  )
+    .bind(playerId)
+    .first();
+  const isDefault = !myRow || String(myRow.name == null ? "" : myRow.name).trim() === DEFAULT_NAME;
+  let weeklyRank = 0;
+  let dailyRank = 0;
+  if (!isDefault) {
+    weeklyRank = await rankOfPlayer(env, playerId, "weekly_best", "1 = 1", [], myRow);
+    if (String(myRow.daily_date || "") === today) {
+      dailyRank = await rankOfPlayer(env, playerId, "daily_best", "daily_date = ?", [today], myRow);
+    }
+  }
   const claimRes = await env.DB.prepare(
     "SELECT category FROM rank_rewards WHERE player_id = ? AND date = ?"
   )
@@ -686,8 +1068,7 @@ async function computeRankRewardInfo(env, playerId) {
     .all();
   const claimed = {};
   for (const c of claimRes.results || []) claimed[c.category] = true;
-  const make = (category, idx) => {
-    const rank = idx >= 0 ? idx + 1 : 0;
+  const make = (category, rank) => {
     const reward = rankRewardForRank(rank);
     return {
       category,
@@ -698,7 +1079,7 @@ async function computeRankRewardInfo(env, playerId) {
       claimable: !!reward && !claimed[category],
     };
   };
-  return { date: today, weekly: make("weekly", weekIdx), daily: make("daily", dailyIdx) };
+  return { date: today, weekly: make("weekly", weeklyRank), daily: make("daily", dailyRank) };
 }
 
 async function handleRankRewardStatus(env, url) {
@@ -735,17 +1116,22 @@ async function handleRankRewardClaim(env, request) {
     }
     // サーバー側の保存プロフィールにも加算しておく（クライアントが閉じても消えないように）
     try {
-      const row = await getProfileRow(env, playerId);
-      if (row) {
+      await ensureProfileSchema(env);
+      for (let attempt = 0; attempt < 3; attempt++) {
+        const row = await getProfileRow(env, playerId);
+        if (!row) break;
         const prof = JSON.parse(row.data);
-        if (isPlainObject(prof)) {
-          prof.gems = Math.max(0, Math.floor(Number(prof.gems) || 0)) + addGem;
-          prof.coins = Math.max(0, Math.floor(Number(prof.coins) || 0)) + addCoin;
-          prof.updatedAt = now;
-          await env.DB.prepare("UPDATE profiles SET data = ?, updated_at = ? WHERE player_id = ?")
-            .bind(JSON.stringify(prof), now, playerId)
-            .run();
-        }
+        if (!isPlainObject(prof)) break;
+        prof.gems = Math.max(0, Math.floor(Number(prof.gems) || 0)) + addGem;
+        prof.coins = Math.max(0, Math.floor(Number(prof.coins) || 0)) + addCoin;
+        prof.updatedAt = now;
+        // 読み直しとの競合で通常保存を上書きしないよう、data 一致を条件にする
+        const upd = await env.DB.prepare(
+          "UPDATE profiles SET data = ?, updated_at = ? WHERE player_id = ? AND data = ?"
+        )
+          .bind(JSON.stringify(prof), now, playerId, row.data)
+          .run();
+        if (changesOf(upd) >= 1) break;
       }
     } catch {
       /* 受取記録は残っているので、クライアント側の save() で反映される */
@@ -848,7 +1234,6 @@ async function handleRedeem(env, request) {
   const playerId = requirePlayerId(body);
   const code = String(body.code == null ? "" : body.code).trim().toUpperCase();
   if (!code || code.length > 64) return errorResponse(400, "コードを入力してね");
-
   /* v34: スプレッドシート管理のコードを優先して判定（GASへ問い合わせ）。
      d1Only は GAS からのフォールバック呼び出し（ループ防止のため D1 だけを見る）。 */
   if (body.d1Only !== true) {
@@ -858,7 +1243,6 @@ async function handleRedeem(env, request) {
       return jsonResponse(sheet.body, sheet.status);
     }
   }
-
   const row = await env.DB.prepare(
     "SELECT code, enabled, rewards, start_at, end_at, max_uses, per_player_limit, allowed_ids, note FROM redeem_codes WHERE UPPER(code) = ?"
   )
@@ -875,18 +1259,27 @@ async function handleRedeem(env, request) {
     .filter(Boolean);
   if (allowed.length && allowed.indexOf(playerId) < 0) return errorResponse(403, "このコードは対象のプレイヤーだけが使えるよ");
   const maxUses = Number(row.max_uses) || 0;
-  if (maxUses > 0) {
-    const used = await env.DB.prepare("SELECT COUNT(*) AS n FROM redeem_logs WHERE UPPER(code) = ?").bind(code).first();
-    if (Number(used && used.n) >= maxUses) return errorResponse(409, "先着人数に達したよ");
-  }
   const perLimit = Number(row.per_player_limit);
   const limitN = Number.isFinite(perLimit) && perLimit >= 0 ? perLimit : 1;
-  if (limitN > 0) {
-    const mine = await env.DB.prepare("SELECT COUNT(*) AS n FROM redeem_logs WHERE UPPER(code) = ? AND player_id = ?").bind(code, playerId).first();
-    if (Number(mine && mine.n) >= limitN) return errorResponse(409, "このコードはもう使ったよ");
+  // 件数チェックと記録を1つの文で行う。同時リクエストでも上限を超えられない。
+  // （0 は無制限。コードは大文字で記録されるので完全一致で索引が使える）
+  const ins = await env.DB.prepare(
+    "INSERT INTO redeem_logs (code, player_id, used_at) SELECT ?, ?, ? WHERE " +
+      "(? <= 0 OR (SELECT COUNT(*) FROM redeem_logs WHERE code = ?) < ?) AND " +
+      "(? <= 0 OR (SELECT COUNT(*) FROM redeem_logs WHERE code = ? AND player_id = ?) < ?)"
+  )
+    .bind(code, playerId, now, maxUses, code, maxUses, limitN, code, playerId, limitN)
+    .run();
+  if (changesOf(ins) < 1) {
+    // どちらに当たったかだけ調べ直して理由を返す
+    if (limitN > 0) {
+      const mine = await env.DB.prepare("SELECT COUNT(*) AS n FROM redeem_logs WHERE code = ? AND player_id = ?")
+        .bind(code, playerId).first();
+      if (Number(mine && mine.n) >= limitN) return errorResponse(409, "このコードはもう使ったよ");
+    }
+    return errorResponse(409, "先着人数に達したよ");
   }
-  await env.DB.prepare("INSERT INTO redeem_logs (code, player_id, used_at) VALUES (?, ?, ?)").bind(code, playerId, now).run();
-  return jsonResponse({ ok: true, code, rewards: parseRewards(row.rewards), note: row.note || "", source: "d1" });
+  return jsonResponse({ ok: true, code, rewards: parseRewards(row.rewards), note: row.note || "" });
 }
 
 async function handleReview(env, request) {
@@ -903,37 +1296,35 @@ async function handleReview(env, request) {
   const today = jstDateStr(now);
   const REVIEW_DAILY_LIMIT = 3;
   const REVIEW_COIN = 500;
-  const row = await env.DB.prepare("SELECT count FROM review_logs WHERE player_id = ? AND date = ?")
-    .bind(playerId, today)
+  // 回数を原子的に増やす。同時リクエストでも1日3回を超えられない。
+  const counted = await env.DB.prepare(
+    "INSERT INTO review_logs (player_id, date, count) VALUES (?, ?, 1) " +
+      "ON CONFLICT(player_id, date) DO UPDATE SET count = review_logs.count + 1 " +
+      "WHERE review_logs.count < ? RETURNING count"
+  )
+    .bind(playerId, today, REVIEW_DAILY_LIMIT)
     .first();
-  const count = row ? Number(row.count) || 0 : 0;
-  if (count >= REVIEW_DAILY_LIMIT) {
+  if (!counted) {
+    const row = await env.DB.prepare("SELECT count FROM review_logs WHERE player_id = ? AND date = ?")
+      .bind(playerId, today)
+      .first();
     return jsonResponse({
       ok: true,
       coinAwarded: 0,
-      count,
+      count: row ? Number(row.count) || REVIEW_DAILY_LIMIT : REVIEW_DAILY_LIMIT,
       remaining: 0,
       message: "今日はもう3回送ったよ。また明日ね",
     });
   }
-  const nextCount = count + 1;
-  await env.DB.prepare(
-    "INSERT INTO review_logs (player_id, date, count) VALUES (?, ?, ?) " +
-      "ON CONFLICT(player_id, date) DO UPDATE SET count = excluded.count"
-  )
-    .bind(playerId, today, nextCount)
-    .run();
+  const nextCount = Number(counted.count) || 1;
   // レビュー本文は最新1件を残す（見返せるように）
-  const existing = await env.DB.prepare("SELECT player_id FROM reviews WHERE player_id = ?").bind(playerId).first();
-  if (existing) {
-    await env.DB.prepare("UPDATE reviews SET name = ?, stars = ?, reason = ?, coin_awarded = coin_awarded + ?, updated_at = ? WHERE player_id = ?")
-      .bind(name, starN, reason, REVIEW_COIN, now, playerId)
-      .run();
-  } else {
-    await env.DB.prepare("INSERT INTO reviews (player_id, name, stars, reason, coin_awarded, gem_awarded, updated_at) VALUES (?, ?, ?, ?, ?, 0, ?)")
-      .bind(playerId, name, starN, reason, REVIEW_COIN, now)
-      .run();
-  }
+  await env.DB.prepare(
+    "INSERT INTO reviews (player_id, name, stars, reason, coin_awarded, gem_awarded, updated_at) VALUES (?, ?, ?, ?, ?, 0, ?) " +
+      "ON CONFLICT(player_id) DO UPDATE SET name = excluded.name, stars = excluded.stars, reason = excluded.reason, " +
+      "coin_awarded = reviews.coin_awarded + excluded.coin_awarded, updated_at = excluded.updated_at"
+  )
+    .bind(playerId, name, starN, reason, REVIEW_COIN, now)
+    .run();
   return jsonResponse({
     ok: true,
     coinAwarded: REVIEW_COIN,
@@ -948,31 +1339,47 @@ async function handleReview(env, request) {
    すでにほかの人が使っている名前は使えないようにする。 */
 async function handleNameCheck(env, url) {
   await ensureSheetTables(env);
+  await ensureProfileSchema(env);
   const raw = url.searchParams.get("name") || "";
   const playerId = url.searchParams.get("playerId") || "";
   const name = String(raw).trim();
   if (!name) return jsonResponse({ ok: true, available: false, reason: "名前を入力してね" });
   if (name.length > 12) return jsonResponse({ ok: true, available: false, reason: "12文字までだよ" });
-  if (name === "プレイヤー") return jsonResponse({ ok: true, available: false, reason: "「プレイヤー」以外の名前にしてね" });
-  const lower = name.toLowerCase();
+  if (name === DEFAULT_NAME) return jsonResponse({ ok: true, available: false, reason: "「プレイヤー」以外の名前にしてね" });
+  const lower = normalizeName(name);
+  const st = schemaState(env);
   let taken = false;
-  try {
-    const rows = await env.DB.prepare("SELECT player_id, name FROM rankings").all();
-    for (const r of rows.results || []) {
-      if (String(r.player_id) === String(playerId)) continue;
-      if (String(r.name || "").trim().toLowerCase() === lower) { taken = true; break; }
-    }
-  } catch { /* ランキングが無くても続ける */ }
-  if (!taken) {
+  if (st.rankingsNameLower && st.profileNameLower) {
+    // name_lower 索引で引く（全件スキャンなし。501人目以降の漏れも無い）
+    const [claims, rankingRows, profileRows] = await dbBatchAll(env, [
+      env.DB.prepare("SELECT player_id FROM name_claims WHERE name_lower = ? AND player_id <> ? LIMIT 1")
+        .bind(lower, playerId),
+      env.DB.prepare("SELECT player_id FROM rankings WHERE name_lower = ? AND player_id <> ? LIMIT 1")
+        .bind(lower, playerId),
+      env.DB.prepare("SELECT player_id FROM profiles WHERE name_lower = ? AND player_id <> ? LIMIT 1")
+        .bind(lower, playerId),
+    ]);
+    taken = claims.length > 0 || rankingRows.length > 0 || profileRows.length > 0;
+  } else {
+    // name_lower 列を足せなかった環境向けのフォールバック（上限なしで全件見る）
     try {
-      const res = await env.DB.prepare("SELECT player_id, data FROM profiles LIMIT 500").all();
-      for (const r of res.results || []) {
+      const rows = await env.DB.prepare("SELECT player_id, name FROM rankings").all();
+      for (const r of rows.results || []) {
         if (String(r.player_id) === String(playerId)) continue;
-        let nm = "";
-        try { nm = String((JSON.parse(r.data) || {}).name || ""); } catch { nm = ""; }
-        if (nm.trim().toLowerCase() === lower && nm.trim() !== "") { taken = true; break; }
+        if (normalizeName(r.name) === lower) { taken = true; break; }
       }
-    } catch { /* profiles未作成でも続ける */ }
+    } catch { /* ランキングが無くても続ける */ }
+    if (!taken) {
+      try {
+        const res = await env.DB.prepare("SELECT player_id, data FROM profiles").all();
+        for (const r of res.results || []) {
+          if (String(r.player_id) === String(playerId)) continue;
+          let nm = "";
+          try { nm = String((JSON.parse(r.data) || {}).name || ""); } catch { nm = ""; }
+          if (nm.trim() !== "" && normalizeName(nm) === lower) { taken = true; break; }
+        }
+      } catch { /* profiles未作成でも続ける */ }
+    }
   }
   return jsonResponse({ ok: true, available: !taken, reason: taken ? "その名前はほかの人が使っているよ。別の名前にしてね" : "" });
 }
@@ -991,6 +1398,10 @@ function makePlayer(playerId, name, stats, now, card) {
     junkCut: stats.junkCut,
     ready: false,
     lastSeq: 0,
+    appliedSeqs: [],
+    lastUpdateSeq: 0,
+    sessionId: null,
+    lastActionAt: 0,
     connectedAt: now,
     lastSeen: now,
     lastMoveAt: now,
@@ -1009,7 +1420,53 @@ function makeRoomState(roomId, code, mode, host, now) {
     version: 1,
     updatedAt: now,
     players: { host, guest: null },
+    spectators: [],
   };
+}
+
+async function ensureRooms(env) {
+  const st = schemaState(env);
+  if (st.rooms) return;
+  await env.DB.prepare(
+    "CREATE TABLE IF NOT EXISTS rooms (room_id TEXT PRIMARY KEY, code TEXT UNIQUE, mode TEXT NOT NULL, " +
+      "kind TEXT NOT NULL, status TEXT NOT NULL, state TEXT NOT NULL, updated_at INTEGER NOT NULL)"
+  ).run();
+  await tryExec(env, "CREATE INDEX IF NOT EXISTS idx_rooms_match ON rooms(mode, kind, status, updated_at)");
+  // 0006: TTL掃除用（updated_at 単独）
+  await tryExec(env, "CREATE INDEX IF NOT EXISTS idx_rooms_updated ON rooms(updated_at)");
+  st.rooms = true;
+}
+
+// 応答用にルーム状態を整える。playerId は含めない（相手・観戦者に知られると
+// プロフィール上書きに使えるため）。id は役割名に置き換え、surrenderedBy も
+// 役割名にするので、クライアントの surrenderedBy === opp.id 判定はそのまま動く。
+function publicState(state) {
+  if (!state || typeof state !== "object") return state;
+  let out;
+  try {
+    out = JSON.parse(JSON.stringify(state));
+  } catch {
+    return state;
+  }
+  const idToRole = {};
+  for (const role of ["host", "guest"]) {
+    const p = out.players && out.players[role];
+    if (!p) continue;
+    if (p.id) idToRole[p.id] = role;
+    p.id = role;
+    p.role = role;
+    delete p.sessionId;
+    delete p.appliedSeqs;
+  }
+  if (out.surrenderedBy) out.surrenderedBy = idToRole[out.surrenderedBy] || null;
+  if (Array.isArray(out.spectators)) {
+    out.spectators = out.spectators.map((s) => ({ name: s.name || DEFAULT_NAME, joinedAt: s.joinedAt || 0 }));
+    out.spectatorCount = out.spectators.length;
+  } else {
+    out.spectators = [];
+    out.spectatorCount = 0;
+  }
+  return out;
 }
 
 async function insertRoom(env, state, kind, now) {
@@ -1057,7 +1514,8 @@ function changesOf(result) {
 
 // ルーム状態の楽観ロック更新。
 // mutator(state, row) は次のいずれかを返す:
-//   { kind: "apply", value }  … state を書き換えたので保存する
+//   { kind: "apply", value }  … state を書き換えたので保存する（version が上がる）
+//   { kind: "touch", value }  … lastSeen 等だけ保存する（version は上げない）
 //   { kind: "noop",  value }  … 保存せず現在stateを返す
 //   { kind: "delete", value } … ルーム行を削除する
 //   { kind: "error", status, error }
@@ -1082,7 +1540,7 @@ async function mutateRoom(env, roomId, mutator) {
     if (result.kind === "error" || result.kind === "noop") {
       return { ...result, state };
     }
-    state.version = (state.version || 0) + 1;
+    if (result.kind !== "touch") state.version = (state.version || 0) + 1;
     state.updatedAt = now;
     if (result.kind === "delete") {
       const del = await env.DB.prepare(
@@ -1108,6 +1566,24 @@ function roleOf(state, playerId) {
   if (state.players.host && state.players.host.id === playerId) return "host";
   if (state.players.guest && state.players.guest.id === playerId) return "guest";
   return null;
+}
+
+function spectatorOf(state, playerId) {
+  if (!Array.isArray(state.spectators)) return null;
+  return state.spectators.find((s) => s && s.id === playerId) || null;
+}
+
+// 無通信の観戦者を落とす。落としたら true。
+function pruneSpectators(state, now, keepPlayerId) {
+  if (!Array.isArray(state.spectators)) {
+    state.spectators = [];
+    return false;
+  }
+  const before = state.spectators.length;
+  state.spectators = state.spectators.filter(
+    (s) => s && (s.id === keepPlayerId || now - (Number(s.lastSeen) || 0) <= SPECTATOR_STALE_MS)
+  );
+  return state.spectators.length !== before;
 }
 
 // 降参・切断・放置で終了した試合か（勝った側に報酬を出さない判定に使う）
@@ -1172,6 +1648,7 @@ function checkForfeit(state, now, viewerRole) {
 }
 
 async function handleRoomCreate(env, request) {
+  await ensureRooms(env);
   const body = await readJsonBody(request);
   const playerId = requirePlayerId(body);
   const name = validName(body.name);
@@ -1219,6 +1696,9 @@ async function joinRoomAsGuest(env, roomId, playerId, name, body) {
       return { kind: "error", status: 409, error: "このルームは満員か終了しています" };
     }
     const stats = playerStats(state.mode, body);
+    if (Array.isArray(state.spectators)) {
+      state.spectators = state.spectators.filter((s) => !s || s.id !== playerId);
+    }
     state.players.guest = makePlayer(playerId, name, stats, now, sanitizeCard(body.card));
     state.status = "playing";
     // 両者が同じサーバー時刻でスタートできるよう、開始予定時刻を確定する
@@ -1235,6 +1715,7 @@ async function joinRoomAsGuest(env, roomId, playerId, name, body) {
 }
 
 async function handleRoomJoin(env, request) {
+  await ensureRooms(env);
   const body = await readJsonBody(request);
   const playerId = requirePlayerId(body);
   const name = validName(body.name);
@@ -1251,6 +1732,10 @@ async function handleRoomJoin(env, request) {
     .bind(code)
     .first();
   if (!row) return errorResponse(404, "ルームが見つかりません");
+  // 観戦として入る（フレンドコードは対戦参加と観戦の両方に使える）
+  if (body.spectate === true) {
+    return joinRoomAsSpectator(env, row.room_id, code, playerId, name);
+  }
   const result = await joinRoomAsGuest(env, row.room_id, playerId, name, body);
   if (result.kind === "error") return errorResponse(result.status, result.error);
   return roomResponse({
@@ -1262,7 +1747,89 @@ async function handleRoomJoin(env, request) {
   });
 }
 
+// 観戦者として入る。対戦者本人ならその役割をそのまま返す。
+async function joinRoomAsSpectator(env, roomId, code, playerId, name) {
+  const result = await mutateRoom(env, roomId, (state, row, now) => {
+    const role = roleOf(state, playerId);
+    if (role) return { kind: "noop", value: { role } };
+    pruneSpectators(state, now, playerId);
+    const existing = spectatorOf(state, playerId);
+    if (existing) {
+      existing.name = name;
+      existing.lastSeen = now;
+      return { kind: "touch", value: { role: "spectator" } };
+    }
+    if ((state.spectators || []).length >= SPECTATOR_MAX) {
+      return { kind: "error", status: 409, error: "観戦者がいっぱいだよ" };
+    }
+    state.spectators.push({ id: playerId, name, joinedAt: now, lastSeen: now });
+    return { kind: "apply", value: { role: "spectator" } };
+  });
+  if (result.kind === "error") return errorResponse(result.status, result.error);
+  return roomResponse({
+    ok: true,
+    roomId,
+    code: code || null,
+    role: result.value.role,
+    spectatorCount: (result.state.spectators || []).length,
+    state: result.state,
+  });
+}
+
+async function handleRoomSpectate(env, request) {
+  await ensureRooms(env);
+  const body = await readJsonBody(request);
+  const playerId = requirePlayerId(body);
+  const name = validName(body.name);
+  if (typeof body.code === "string" && body.code.trim()) {
+    const code = body.code.trim().toUpperCase();
+    if (!/^[A-Z0-9]{6}$/.test(code)) return errorResponse(400, "codeが不正です");
+    const row = await env.DB.prepare("SELECT room_id FROM rooms WHERE code = ?").bind(code).first();
+    if (!row) return errorResponse(404, "ルームが見つかりません");
+    return joinRoomAsSpectator(env, row.room_id, code, playerId, name);
+  }
+  const roomId = requireRoomId(body);
+  return joinRoomAsSpectator(env, roomId, null, playerId, name);
+}
+
+// フレンドコードの部屋を覗く（参加・観戦の前に相手と状態を確認するため）。
+// playerId や roomId は返さない。
+async function handleRoomByCode(env, url) {
+  await ensureRooms(env);
+  const code = String(url.searchParams.get("code") || "").trim().toUpperCase();
+  if (!/^[A-Z0-9]{6}$/.test(code)) return errorResponse(400, "codeが不正です");
+  const row = await env.DB.prepare(
+    "SELECT room_id, code, mode, status, state, updated_at FROM rooms WHERE code = ?"
+  )
+    .bind(code)
+    .first();
+  if (!row) return errorResponse(404, "ルームが見つかりません");
+  const now = Date.now();
+  if (isExpired(row, now)) {
+    await deleteRoom(env, row.room_id);
+    return errorResponse(404, "ルームが見つかりません");
+  }
+  let state = null;
+  try { state = JSON.parse(row.state); } catch { state = null; }
+  if (!state) return errorResponse(500, "ルームデータが壊れています");
+  const spectators = Array.isArray(state.spectators) ? state.spectators : [];
+  return roomResponse({
+    ok: true,
+    exists: true,
+    code,
+    mode: state.mode || row.mode,
+    status: state.status || row.status,
+    round: state.round || 1,
+    hostName: state.players && state.players.host ? state.players.host.name : null,
+    guestName: state.players && state.players.guest ? state.players.guest.name : null,
+    spectatorCount: spectators.filter((s) => s && now - (Number(s.lastSeen) || 0) <= SPECTATOR_STALE_MS).length,
+    joinable: state.status === "waiting" && !(state.players && state.players.guest),
+    spectatable: spectators.length < SPECTATOR_MAX,
+  });
+}
+
 async function handleRoomRandom(env, request) {
+  await ensureRooms(env);
   const body = await readJsonBody(request);
   const playerId = requirePlayerId(body);
   const name = validName(body.name);
@@ -1340,24 +1907,89 @@ function requireRoomId(body) {
   return body.roomId;
 }
 
+// seq 追跡フィールドの初期化（旧形式の state には無いので補う）。
+// appliedSeqs が無い旧 state では lastSeq 以下は適用済みとみなす。
+function ensureSeqFields(player) {
+  if (!Array.isArray(player.appliedSeqs)) {
+    const last = Number(player.lastSeq) || 0;
+    player.appliedSeqs = [];
+    for (let s = Math.max(1, last - SEQ_WINDOW + 1); s <= last; s++) player.appliedSeqs.push(s);
+  }
+  if (typeof player.lastUpdateSeq !== "number") player.lastUpdateSeq = Number(player.lastSeq) || 0;
+  if (typeof player.lastActionAt !== "number") player.lastActionAt = 0;
+  if (player.sessionId === undefined) player.sessionId = null;
+}
+
+function resetSeqTracking(player) {
+  player.lastSeq = 0;
+  player.appliedSeqs = [];
+  player.lastUpdateSeq = 0;
+}
+
+function validSessionId(v) {
+  return typeof v === "string" && v.length >= 8 && v.length <= 128 && /^[A-Za-z0-9._-]+$/.test(v)
+    ? v
+    : null;
+}
+
 async function handleRoomPoll(env, request) {
+  await ensureRooms(env);
   const body = await readJsonBody(request);
   const playerId = requirePlayerId(body);
   const roomId = requireRoomId(body);
+  // 変化なし判定用。sinceVersion（別名 since）に前回受け取った state.version を送ると、
+  // 変化が無ければ state 本体を返さない。送らない旧クライアントには常にフル state。
+  const sinceRaw = body.sinceVersion !== undefined ? body.sinceVersion : body.since;
+  const sinceVersion = Number.isInteger(sinceRaw) && sinceRaw >= 0 ? sinceRaw : null;
+  const sessionId = validSessionId(body.sessionId);
   // ポーリング自体を「生きている証拠」として lastSeen を更新し、
   // 相手の途絶（切断）や無操作（放置）をここで自動降参として終了させる。
+  // lastSeen だけの更新は version を上げず、書き込みも間引く。
   const result = await mutateRoom(env, roomId, (state, row, now) => {
     const role = roleOf(state, playerId);
-    if (!role) {
+    const spectator = role ? null : spectatorOf(state, playerId);
+    if (!role && !spectator) {
       return { kind: "error", status: 403, error: "このルームの参加者ではありません" };
     }
+    const pruned = pruneSpectators(state, now, playerId);
+    if (spectator) {
+      const touchNeeded = now - (Number(spectator.lastSeen) || 0) >= POLL_TOUCH_MS;
+      if (touchNeeded) spectator.lastSeen = now;
+      const value = { role: "spectator", yourLastSeq: null };
+      if (pruned) return { kind: "apply", value };
+      return { kind: touchNeeded ? "touch" : "noop", value };
+    }
     const me = state.players[role];
-    if (me) me.lastSeen = now;
+    ensureSeqFields(me);
+    let sessionChanged = false;
+    if (sessionId && me.sessionId !== sessionId) {
+      // 新しいセッション（再読み込み・復帰）: seq を振り直せるよう追跡をリセット
+      resetSeqTracking(me);
+      me.sessionId = sessionId;
+      sessionChanged = true;
+    }
+    const beforeSig = state.status + "|" + (state.closedBy || "") + "|" + (state.winner || "");
     checkForfeit(state, now, role);
-    return { kind: "apply", value: { role } };
+    const afterSig = state.status + "|" + (state.closedBy || "") + "|" + (state.winner || "");
+    const meaningful = beforeSig !== afterSig || pruned;
+    const touchNeeded = sessionChanged || now - (Number(me.lastSeen) || 0) >= POLL_TOUCH_MS;
+    if (meaningful || touchNeeded) me.lastSeen = now;
+    const value = { role, yourLastSeq: Number(me.lastSeq) || 0 };
+    if (meaningful) return { kind: "apply", value };
+    return { kind: touchNeeded ? "touch" : "noop", value };
   });
   if (result.kind === "error") return errorResponse(result.status, result.error);
-  return roomResponse({ ok: true, state: result.state });
+  const version = Number(result.state.version) || 0;
+  const base = {
+    ok: true,
+    version,
+    role: result.value.role,
+    yourLastSeq: result.value.yourLastSeq,
+  };
+  if (sinceVersion !== null && sinceVersion === version && result.kind !== "apply") {
+    return roomResponse({ ...base, unchanged: true });
+  }
+  return roomResponse({ ...base, unchanged: false, state: result.state });
 }
 
 // ----------------------------------------------------------- room actions
@@ -1410,6 +2042,7 @@ function resetPlayerForRound(player) {
 }
 
 async function handleRoomAction(env, request) {
+  await ensureRooms(env);
   const body = await readJsonBody(request);
   const playerId = requirePlayerId(body);
   const roomId = requireRoomId(body);
@@ -1422,47 +2055,98 @@ async function handleRoomAction(env, request) {
   const seq = body.seq;
   const type = body.type;
   const payload = validateActionPayload(type, body.payload);
+  const sessionId = validSessionId(body.sessionId);
 
   const result = await mutateRoom(env, roomId, (state, row, now) => {
     const role = roleOf(state, playerId);
     if (!role) {
-      return { kind: "error", status: 403, error: "このルームの参加者ではありません" };
+      const spectator = spectatorOf(state, playerId);
+      if (!spectator) {
+        return { kind: "error", status: 403, error: "このルームの参加者ではありません" };
+      }
+      // 観戦者は読み取り専用。退出だけ許可する。
+      if (type === "leave") {
+        state.spectators = (state.spectators || []).filter((s) => !s || s.id !== playerId);
+        return { kind: "apply", value: { applied: true, role: "spectator", yourLastSeq: null } };
+      }
+      return {
+        kind: "error",
+        status: 403,
+        error: "観戦者は操作できないよ",
+        code: "spectator_readonly",
+      };
     }
     const me = state.players[role];
     const opponentRole = role === "host" ? "guest" : "host";
     const opponent = state.players[opponentRole];
+    ensureSeqFields(me);
+    pruneSpectators(state, now, playerId);
 
-    // 重複・再送は適用しない
-    if (seq <= me.lastSeq) return { kind: "noop", value: { applied: false } };
+    if (sessionId && me.sessionId !== sessionId) {
+      // 新しいセッション（再読み込み・復帰）: seq を振り直せるよう追跡をリセット。
+      // これが無いと復帰直後のアクションが全部「適用済み」扱いで消えていた。
+      resetSeqTracking(me);
+      me.sessionId = sessionId;
+    } else if (
+      !sessionId &&
+      seq === 1 &&
+      (Number(me.lastSeq) || 0) > 1 &&
+      now - (Number(me.lastActionAt) || 0) >= 4000
+    ) {
+      // sessionId を送らない旧クライアント向けの復帰判定。
+      // 再送は数百ms間隔で来るので、4秒以上空いた seq=1 は振り直しとみなす。
+      resetSeqTracking(me);
+    }
+
+    // 重複・再送は適用しない（順序が逆転して遅れて届いた未適用 seq は適用する）
+    if (me.appliedSeqs.indexOf(seq) >= 0) {
+      return { kind: "noop", value: { applied: false, duplicate: true, role, yourLastSeq: me.lastSeq } };
+    }
+    if (seq <= (Number(me.lastSeq) || 0) - SEQ_WINDOW) {
+      return { kind: "noop", value: { applied: false, stale: true, role, yourLastSeq: me.lastSeq } };
+    }
 
     const consumeSeq = () => {
-      me.lastSeq = seq;
+      me.lastSeq = Math.max(Number(me.lastSeq) || 0, seq);
+      if (me.appliedSeqs.indexOf(seq) < 0) me.appliedSeqs.push(seq);
+      me.appliedSeqs = me.appliedSeqs
+        .filter((s) => s > me.lastSeq - SEQ_WINDOW)
+        .slice(-(SEQ_WINDOW * 2));
       me.connectedAt = now;
       me.lastSeen = now;
+      me.lastActionAt = now;
     };
     const countMove = () => { me.lastMoveAt = now; };
+    const appliedValue = (extra) => ({ applied: true, role, yourLastSeq: me.lastSeq, ...(extra || {}) });
+    const noopValue = (extra) => ({ applied: false, role, yourLastSeq: me.lastSeq, ...(extra || {}) });
 
     // 相手が切断・放置していたら、この操作の前に試合を終わらせる
     if (checkForfeit(state, now, role)) {
       consumeSeq();
-      return { kind: "apply", value: { applied: true, forfeit: true } };
+      return { kind: "apply", value: appliedValue({ forfeit: true }) };
     }
 
     switch (type) {
       case "update": {
         if (state.status === "finished") {
-          return { kind: "noop", value: { applied: false } };
+          return { kind: "noop", value: noopValue() };
         }
+        if (seq <= (Number(me.lastUpdateSeq) || 0)) {
+          // 古い盤面で新しい盤面を上書きしない（seq だけ消費して記録する）
+          consumeSeq();
+          return { kind: "touch", value: noopValue({ stale: true }) };
+        }
+        me.lastUpdateSeq = seq;
         me.board = payload.board.slice();
-        if (payload.score !== undefined) me.score = Math.round(payload.score);
-        if (payload.combo !== undefined) me.combo = Math.round(payload.combo);
+        if (payload.score !== undefined) me.score = clampInt(payload.score, 0, 9999999, 0);
+        if (payload.combo !== undefined) me.combo = clampInt(payload.combo, 0, 9999, 0);
         consumeSeq();
         countMove();
-        return { kind: "apply", value: { applied: true } };
+        return { kind: "apply", value: appliedValue() };
       }
       case "attack": {
         if (state.status !== "playing" || !opponent) {
-          return { kind: "noop", value: { applied: false } };
+          return { kind: "noop", value: noopValue() };
         }
         // HP制は廃止。送るのはおじゃまブロックだけ（相手の盤面をふさぐ）。
         const junk = clampInt(payload.junk, 0, 64, 0);
@@ -1470,20 +2154,20 @@ async function handleRoomAction(env, request) {
         opponent.pendingJunk = (opponent.pendingJunk || 0) + effectiveJunk;
         consumeSeq();
         countMove();
-        return { kind: "apply", value: { applied: true } };
+        return { kind: "apply", value: appliedValue() };
       }
       case "jam": {
         if (state.status !== "playing") {
-          return { kind: "noop", value: { applied: false } };
+          return { kind: "noop", value: noopValue() };
         }
         consumeSeq();
         countMove();
-        return { kind: "apply", value: { applied: true } };
+        return { kind: "apply", value: appliedValue() };
       }
       case "ko": {
         // 盤面にブロックを置けなくなった側の負け（サバイバルルール）
         if (state.status !== "playing" || !opponent) {
-          return { kind: "noop", value: { applied: false } };
+          return { kind: "noop", value: noopValue() };
         }
         state.status = "finished";
         state.finishedAt = now;
@@ -1491,34 +2175,34 @@ async function handleRoomAction(env, request) {
         state.endReason = "stuck";
         state.surrenderedBy = null;
         consumeSeq();
-        return { kind: "apply", value: { applied: true } };
+        return { kind: "apply", value: appliedValue() };
       }
       case "consumeJunk": {
         if (state.status === "finished") {
-          return { kind: "noop", value: { applied: false } };
+          return { kind: "noop", value: noopValue() };
         }
         const count = clampInt(payload.count, 0, 64, 0);
         me.pendingJunk = Math.max(0, (me.pendingJunk || 0) - count);
         consumeSeq();
-        return { kind: "apply", value: { applied: true } };
+        return { kind: "apply", value: appliedValue() };
       }
       case "surrender": {
         if (state.status === "waiting") {
           state.status = "finished";
           state.winner = null;
           consumeSeq();
-          return { kind: "delete", value: { applied: true } };
+          return { kind: "delete", value: appliedValue() };
         }
         if (state.status !== "playing") {
-          return { kind: "noop", value: { applied: false } };
+          return { kind: "noop", value: noopValue() };
         }
         finishByForfeit(state, opponentRole, role, "surrender");
         consumeSeq();
-        return { kind: "apply", value: { applied: true } };
+        return { kind: "apply", value: appliedValue() };
       }
       case "rematch": {
         if (state.status !== "finished" || !opponent) {
-          return { kind: "noop", value: { applied: false } };
+          return { kind: "noop", value: noopValue() };
         }
         me.ready = true;
         consumeSeq();
@@ -1530,42 +2214,115 @@ async function handleRoomAction(env, request) {
           state.winner = null;
           state.endReason = null;
           state.surrenderedBy = null;
+          state.closedBy = null;
+          state.closedReason = null;
+          state.closedAt = null;
           state.startAt = now + MATCH_START_DELAY_MS;
           state.players.host.lastSeen = now;
           state.players.host.lastMoveAt = now;
           state.players.guest.lastSeen = now;
           state.players.guest.lastMoveAt = now;
+          // 観戦者は次のラウンドもそのまま観戦できる
+          pruneSpectators(state, now, playerId);
         }
-        return { kind: "apply", value: { applied: true } };
+        return { kind: "apply", value: appliedValue() };
       }
       case "leave": {
         if (state.status === "waiting") {
           state.status = "finished";
           state.winner = null;
           consumeSeq();
-          return { kind: "delete", value: { applied: true } };
+          return { kind: "delete", value: appliedValue() };
         }
         if (state.status === "playing") {
           finishByForfeit(state, opponentRole, role, "leave");
           consumeSeq();
-          return { kind: "apply", value: { applied: true } };
+          return { kind: "apply", value: appliedValue() };
         }
         // finished 中の leave は再戦待ちを解除し、相手に「退出した」ことを伝える
         me.ready = false;
         markClosed(state, role, "leave", now);
         consumeSeq();
-        return { kind: "apply", value: { applied: true } };
+        return { kind: "apply", value: appliedValue() };
       }
       default:
         return { kind: "error", status: 400, error: "typeが不正です" };
     }
   });
 
-  if (result.kind === "error") return errorResponse(result.status, result.error);
-  return jsonResponse({
+  if (result.kind === "error") {
+    if (result.code) {
+      return jsonResponse({ ok: false, error: result.error, code: result.code }, result.status);
+    }
+    return errorResponse(result.status, result.error);
+  }
+  return roomResponse({
     ok: true,
     state: result.state,
+    version: Number(result.state.version) || 0,
     applied: !!(result.value && result.value.applied),
+    duplicate: !!(result.value && result.value.duplicate),
+    stale: !!(result.value && result.value.stale),
+    role: result.value ? result.value.role : null,
+    yourLastSeq: result.value ? result.value.yourLastSeq : null,
+  });
+}
+
+// ------------------------------------------------------------ TTL cleanup
+// 期限切れの掃除。索引（rooms.updated_at / transfer_tickets.expires_at /
+// review_logs.date）を使って消す。cron トリガー（scheduled）から定期実行し、
+// cron が未設定でも API アクセスついでに間引いて実行する。
+// ルーム失効は最終更新から30分（ROOM_TTL_MS）。poll の lastSeen 更新で延びるので、
+// 対戦・待機・観戦中は消えず、両者が離れて30分経つと消える。
+// （GAS版の CacheService 600秒で部屋が消える挙動とは別物で、こちらは30分で統一）
+async function cleanupExpired(env, now = Date.now()) {
+  const counts = { rooms: 0, transferTickets: 0, reviewLogs: 0 };
+  const runDelete = async (sql, bindValue) => {
+    try {
+      const res = await env.DB.prepare(sql).bind(bindValue).run();
+      return changesOf(res);
+    } catch {
+      return 0;
+    }
+  };
+  await ensureRooms(env);
+  counts.rooms = await runDelete("DELETE FROM rooms WHERE updated_at < ?", now - ROOM_TTL_MS);
+  await ensureTransferTable(env);
+  // 消費済みチケットは status 確認用に期限後24時間残す
+  counts.transferTickets = await runDelete(
+    "DELETE FROM transfer_tickets WHERE expires_at < ?",
+    now - 24 * 60 * 60 * 1000
+  );
+  await ensureSheetTables(env);
+  counts.reviewLogs = await runDelete(
+    "DELETE FROM review_logs WHERE date < ?",
+    jstDateStr(now - 7 * 24 * 3600 * 1000)
+  );
+  return counts;
+}
+
+let lastCleanupAt = 0;
+function maybeCleanup(env, ctx) {
+  const now = Date.now();
+  if (now - lastCleanupAt < CLEANUP_INTERVAL_MS) return;
+  lastCleanupAt = now;
+  const job = cleanupExpired(env, now).catch(() => { /* 掃除の失敗で本体を止めない */ });
+  if (ctx && typeof ctx.waitUntil === "function") ctx.waitUntil(job);
+}
+
+// ------------------------------------------------------------- daily board
+// 「今日の盤面」は全員同じ配牌にするための決定的シード。サーバーは JST の日付と
+// シードだけ返し、盤面生成はクライアントが mulberry(seed) 等で行う。
+// 日付が端末のタイムゾーンに依存しないよう、JST の今日をサーバーで決める。
+function handleDailyBoard(url) {
+  const param = url.searchParams.get("date") || "";
+  const date = /^\d{4}-\d{2}-\d{2}$/.test(param) ? param : jstDateStr();
+  return jsonResponse({
+    ok: true,
+    date,
+    seasonId: date.slice(0, 7),
+    seedText: "daily-board-" + date,
+    seed: dailyBoardSeed(date),
   });
 }
 
@@ -1576,7 +2333,7 @@ async function handleApi(request, env, url) {
   const method = request.method;
 
   if (path === "/api/profile") {
-    if (method === "GET") return handleGetProfile(env, url);
+    if (method === "GET") return handleGetProfile(env, request, url);
     if (method === "POST") return handleSaveProfile(env, request);
     return errorResponse(405, "メソッドが許可されていません");
   }
@@ -1590,6 +2347,14 @@ async function handleApi(request, env, url) {
   }
   if (path === "/api/name-check") {
     if (method === "GET") return handleNameCheck(env, url);
+    return errorResponse(405, "メソッドが許可されていません");
+  }
+  if (path === "/api/daily-board") {
+    if (method === "GET") return handleDailyBoard(url);
+    return errorResponse(405, "メソッドが許可されていません");
+  }
+  if (path === "/api/room/by-code") {
+    if (method === "GET") return handleRoomByCode(env, url);
     return errorResponse(405, "メソッドが許可されていません");
   }
   if (path === "/api/rank-reward") {
@@ -1608,6 +2373,7 @@ async function handleApi(request, env, url) {
     "/api/room/join": handleRoomJoin,
     "/api/room/random": handleRoomRandom,
     "/api/room/poll": handleRoomPoll,
+    "/api/room/spectate": handleRoomSpectate,
     "/api/room/action": handleRoomAction,
   };
   const handler = postRoutes[path];
@@ -1618,9 +2384,10 @@ async function handleApi(request, env, url) {
   return errorResponse(404, "APIが見つかりません");
 }
 
-export async function fetchHandler(request, env) {
+export async function fetchHandler(request, env, ctx) {
   const url = new URL(request.url);
   if (url.pathname === "/api" || url.pathname.startsWith("/api/")) {
+    maybeCleanup(env, ctx);
     try {
       return await handleApi(request, env, url);
     } catch (e) {
@@ -1635,6 +2402,16 @@ export async function fetchHandler(request, env) {
   return new Response("Not Found", { status: 404 });
 }
 
+// cron トリガー用（wrangler.toml に [triggers] crons を足すと定期実行される）
+export async function scheduledHandler(event, env, ctx) {
+  const job = cleanupExpired(env).catch((e) => console.error(e));
+  if (ctx && typeof ctx.waitUntil === "function") ctx.waitUntil(job);
+  return job;
+}
+
+export { cleanupExpired, dailyBoardSeed, normalizeName, seasonIdOf, publicState };
+
 export default {
   fetch: fetchHandler,
+  scheduled: scheduledHandler,
 };

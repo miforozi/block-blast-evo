@@ -19,7 +19,7 @@ function inviteCodeFromURL() {
 }
 var inviteCode = inviteCodeFromURL();
 /* v28: アプリのバージョン（サーバーの latestVersion と不一致なら強制更新） */
-var APP_VERSION = 'v34';
+var APP_VERSION = 'v35';
 function isChromebookDevice() {
  try { return /CrOS/i.test(String(navigator.userAgent || '')); } catch (e) { return false; }
 }
@@ -120,19 +120,45 @@ var KIND_ALIAS = {
  boardframe: 'boardframe', boardframes: 'boardframe', '盤面フレーム': 'boardframe'
 };
 function catItems(key) { var c = CAT_BY_KEY[key]; return c ? arr(D[c.data]) : []; }
+/* アイテム索引: 起動時に Map を作り、ショップ描画・購入の線形探索をなくす。
+   カタログは静的（季節切替でも差し替わらない）。boot で D が差し替わった場合だけ作り直す。 */
+var ITEM_MAP = {};      /* cat -> Map(id文字列 -> item) */
+var ANY_ITEM_MAP = null; /* id文字列 -> {cat, item}（先勝ち=旧線形探索と同じ順序） */
+function buildItemMaps() {
+ ITEM_MAP = {};
+ ANY_ITEM_MAP = (typeof Map !== 'undefined') ? new Map() : null;
+ CATS.forEach(function (c) {
+  var m = (typeof Map !== 'undefined') ? new Map() : null;
+  catItems(c.key).forEach(function (it) {
+   if (m) m.set(String(it.id), it);
+   if (ANY_ITEM_MAP && !ANY_ITEM_MAP.has(String(it.id))) ANY_ITEM_MAP.set(String(it.id), { cat: c.key, item: it });
+  });
+  ITEM_MAP[c.key] = m;
+ });
+ var im = (typeof Map !== 'undefined') ? new Map() : null;
+ arr(D.ITEMS).forEach(function (it) {
+  if (im) im.set(String(it.id), it);
+  if (ANY_ITEM_MAP && !ANY_ITEM_MAP.has(String(it.id))) ANY_ITEM_MAP.set(String(it.id), { cat: 'item', item: it });
+ });
+ ITEM_MAP.item = im;
+}
+buildItemMaps();
 function itemById(key, id) {
- var list = catItems(key);
+ var m = ITEM_MAP[key];
+ if (m) return m.get(String(id)) || null;
+ var list = key === 'item' ? arr(D.ITEMS) : catItems(key);
  for (var i = 0; i < list.length; i++) if (String(list[i].id) === String(id)) return list[i];
  return null;
 }
+function consumableById(id) { return itemById('item', id); }
 function findAnyItem(id) { /* id からカテゴリ横断検索（ガチャpickup・セット用） */
+ if (ANY_ITEM_MAP) return ANY_ITEM_MAP.get(String(id)) || null;
  for (var i = 0; i < CATS.length; i++) {
   var it = itemById(CATS[i].key, id);
   if (it) return { cat: CATS[i].key, item: it };
  }
- var items = arr(D.ITEMS);
- for (var j = 0; j < items.length; j++) if (String(items[j].id) === String(id)) return { cat: 'item', item: items[j] };
- return null;
+ var it2 = consumableById(id);
+ return it2 ? { cat: 'item', item: it2 } : null;
 }
 function rarityOf(item) { var r = String((item && item.rarity) || 'N').toUpperCase(); return ['N', 'R', 'SR', 'SSR', 'UR'].indexOf(r) >= 0 ? r : 'N'; }
 function rarityBadge(item) { var r = rarityOf(item); return '<span class="rarity '+ r + '">'+ r + '</span>'; }
@@ -169,6 +195,7 @@ function lackMessage(price) {
 function spend(price) {
  if (!canAfford(price)) return false;
  P.coins -= price.coin || 0; P.gems -= price.gem || 0;
+ updateCurrencyUI();
  return true;
 }
 
@@ -176,6 +203,15 @@ function spend(price) {
 var playerId = null;
 var P = null;
 var transferCode = null;
+var profileToken = null;
+try { profileToken = localStorage.getItem('bbe_profile_token') || null; } catch (e) { /* noop */ }
+function noteProfileToken(res) {
+ if (res && res.profileToken) {
+  profileToken = res.profileToken;
+  try { localStorage.setItem('bbe_profile_token', profileToken); } catch (e) { /* noop */ }
+ }
+}
+var onlineSessionId = 's-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 12);
 
 function defaultProfile() {
  var owned = {}, equipped = {};
@@ -264,7 +300,18 @@ function mergeProfile(raw) {
  if (!base.review || typeof base.review !== 'object') base.review = { lastAskAt: 0, stars: 0, gemDone: false };
  return base;
 }
-function isOwned(cat, id) { return arr(P.owned[cat]).map(String).indexOf(String(id)) >= 0; }
+/* 所持判定: 配列の同一性＋長さで Set をキャッシュ（push で長さが変われば作り直す） */
+var ownedSetCache = {};
+function isOwned(cat, id) {
+ var list = arr(P.owned[cat]);
+ var cache = ownedSetCache[cat];
+ if (!cache || cache.list !== list || cache.len !== list.length) {
+  var set = (typeof Set !== 'undefined') ? new Set(list.map(String)) : null;
+  cache = ownedSetCache[cat] = { list: list, len: list.length, set: set };
+ }
+ if (cache.set) return cache.set.has(String(id));
+ return list.map(String).indexOf(String(id)) >= 0;
+}
 function equippedItem(cat) { return itemById(cat, P.equipped[cat]); }
 function expForLevel(lv) { return 100 + (lv - 1) * 60; }
 function rankOf(rating) {
@@ -273,21 +320,59 @@ function rankOf(rating) {
  return 'ルーキー';
 }
 
-/* ---- 保存・同期 ---- */
-var saveTimer = null;
+/* ---- 保存・同期 ----
+   ローカル書込はここ1か所（writeProfileLocal）に集約し、400msデバウンスする。
+   配置ごとの二重save・連続saveでも stringify+setItem は最後の1回だけ。
+   タブ非表示・pagehide・beforeunload で必ずフラッシュする（下のリスナー参照）。
+   容量超過は握り潰さず、1回だけトースト＋console で知らせる。 */
+var saveTimer = null;        /* サーバー同期（2秒デバウンス） */
+var saveLocalTimer = null;   /* ローカル書込（400msデバウンス） */
+var saveLocalPending = false;
+var saveQuotaWarned = false;
+function writeProfileLocal() {
+ saveLocalPending = false;
+ if (saveLocalTimer) { clearTimeout(saveLocalTimer); saveLocalTimer = null; }
+ if (!P) return;
+ try {
+  localStorage.setItem('bbe_profile', JSON.stringify(P));
+ } catch (e) {
+  try { console.error('[Goblockogle] セーブを保存できなかった（容量超過の可能性）', e); } catch (e2) { /* noop */ }
+  if (!saveQuotaWarned) {
+   saveQuotaWarned = true;
+   try { toast('保存できなかったよ。端末の空き容量を確認してね', 4200); } catch (e3) { /* 起動直後はトースト不可 */ }
+  }
+ }
+}
+function scheduleSaveLocal() {
+ saveLocalPending = true;
+ if (saveLocalTimer) clearTimeout(saveLocalTimer);
+ saveLocalTimer = setTimeout(writeProfileLocal, 400);
+}
+/* 保留中のローカル書込を今すぐ書く（画面遷移・終了・引き継ぎの直前用） */
+function flushSaveLocal() { if (saveLocalPending) writeProfileLocal(); }
 function saveLocal() {
  P.updatedAt = Date.now();
- try { localStorage.setItem('bbe_profile', JSON.stringify(P)); } catch (e) { /* 容量超過等は無視 */ }
+ scheduleSaveLocal();
 }
-/* v27: サーバーから取り込んだときは更新時刻を変えずに保存だけする */
-function saveLocalNoTouch() { try { localStorage.setItem('bbe_profile', JSON.stringify(P)); } catch (e) { /* noop */ } }
+/* v27: サーバーから取り込んだときは更新時刻を変えずに保存だけする。
+   取り込み直後は保留中タイマーに上書きされないよう即時書込する。 */
+function saveLocalNoTouch() { writeProfileLocal(); }
+function scheduleSyncProfile() {
+ if (saveTimer) clearTimeout(saveTimer);
+ saveTimer = setTimeout(syncProfile, 2000);
+}
+/* 更新時刻を進めずに保存＋同期予約（ミッション日替わり等の事務処理用。
+   起動時のローカル先行描画で updatedAt が進むと、他端末の新しいセーブを取り込めなくなるため） */
+function saveNoTouch() {
+ scheduleSaveLocal();
+ scheduleSyncProfile();
+}
 function save() {
  if (G && G.mode === 'dungeon' && !G.over && !G.finished && G.dungeon && G.dungeon.floor && G.dungeon.phase !== 'cleared') {
   try { var dsnap = dungeonSnapshot(); if (dsnap) P.dungeonSave = dsnap; } catch (e) { /* noop */ }
  }
  saveLocal();
- if (saveTimer) clearTimeout(saveTimer);
- saveTimer = setTimeout(syncProfile, 2000);
+ scheduleSyncProfile();
 }
 function api(path, body) {
  if (location.protocol === 'file:') return Promise.reject(new Error('offline'));
@@ -296,7 +381,7 @@ function api(path, body) {
  var timer = ctrl ? setTimeout(function () { ctrl.abort(); }, 8000) : null;
  return fetch(path, {
   method: body === undefined ? 'GET': 'POST',
-  headers: { 'Content-Type': 'application/json'},
+  headers: profileToken ? { 'Content-Type': 'application/json', 'x-profile-token': profileToken } : { 'Content-Type': 'application/json'},
   body: body === undefined ? undefined : JSON.stringify(body),
   signal: ctrl ? ctrl.signal : undefined
  }).then(function (res) {
@@ -313,15 +398,21 @@ function api(path, body) {
  }, function (e) { if (timer) clearTimeout(timer); throw e; });
 }
 function syncProfile() {
- api('/api/profile', { playerId: playerId, data: P, chromebook: isChromebookDevice() }).then(function (res) {
+ api('/api/profile', { playerId: playerId, data: P, chromebook: isChromebookDevice(), profileToken: profileToken || null }).then(function (res) {
+  noteProfileToken(res);
+  if (res.nameTaken) { try { toast('その名前はほかの人が使ってるみたい。名前を変えてね', 4200); } catch (e) { /* noop */ } }
   if (res.transferCode) transferCode = res.transferCode;
   /* v27: ほかの端末のほうが新しいセーブなら、上書きせずそちらに合わせる（同期モード） */
   if (res && res.conflict && res.profile && Number(res.profile.updatedAt || 0) > Number(P.updatedAt || 0)) {
    adoptServerProfile(res.profile, { toastMsg: 'ほかの端末の最新データに合わせたよ' });
   }
- }).catch(function () { /* オフラインでもローカルで続行 */ });
+  }).catch(function (err) {
+  if (err && err.status === 409) { try { toast('その名前はほかの人が使ってるみたい。名前を変えてね', 4200); } catch (e) { /* noop */ } }
+  /* オフラインでもローカルで続行 */
+ });
 }
-function loadProfile() {
+/* ローカルのセーブを同期的に読み込む（起動時のローカル先行描画用） */
+function loadLocalProfile() {
  try { playerId = localStorage.getItem('bbe_player_id'); } catch (e) { /* noop */ }
  if (!playerId) {
   playerId = (window.crypto && crypto.randomUUID) ? crypto.randomUUID()
@@ -331,7 +422,13 @@ function loadProfile() {
  var local = null;
  try { local = JSON.parse(localStorage.getItem('bbe_profile') || 'null'); } catch (e) { local = null; }
  P = mergeProfile(local);
+ return P;
+}
+/* サーバー側プロフィールとの照合（バックグラウンド）。ローカル描画の後で呼ぶ。 */
+function loadProfile() {
+ if (!P) loadLocalProfile();
  return api('/api/profile?id='+ encodeURIComponent(playerId)).then(function (res) {
+  noteProfileToken(res);
   if (res.transferCode) transferCode = res.transferCode;
   var server = res.profile;
   if (server && Number(server.updatedAt || 0) >Number(P.updatedAt || 0)) {
@@ -410,7 +507,9 @@ function audioCall(name) {
 }
 function initAudio() {
  if (!audioReady) {
-  audioCall('init');
+  var actx = null;
+  try { actx = (typeof A.init === 'function') ? A.init() : null; } catch (e) { actx = null; }
+  if (!actx) return; /* 解錠失敗: 次の操作で再試行（リスナーは残る） */
   applyAudioSettings();
   audioReady = true;
  }
@@ -478,9 +577,24 @@ function releaseBgmHold() {
  bgmPauseHold = false;
  if (audioReady && currentBgmScene) audioCall('playBgm', currentBgmScene);
 }
-/* 最初の操作（クリック・タップ・キー入力）で音を解錠してBGMを開始する */
-['pointerdown', 'touchstart', 'keydown', 'click'].forEach(function (evt) {
- document.addEventListener(evt, function () { initAudio(); }, { passive: true });
+/* 最初の操作（クリック・タップ・キー入力）で音を解錠してBGMを開始する。
+   解錠に成功したらリスナーを全部外す（全タップで initAudio を呼び続けない）。
+   失敗（AudioContext生成不可）したときだけ次の操作で再試行できるよう残す。
+   以後の resume は各操作ハンドラ側の initAudio() 呼び出しと visibilitychange が担う。 */
+var audioUnlockEvents = ['pointerdown', 'touchstart', 'keydown', 'click'];
+function audioUnlockOnce() {
+ initAudio();
+ if (!audioReady) return;
+ audioUnlockEvents.forEach(function (evt) {
+  document.removeEventListener(evt, audioUnlockOnce, { passive: true });
+ });
+}
+audioUnlockEvents.forEach(function (evt) {
+ document.addEventListener(evt, audioUnlockOnce, { passive: true });
+});
+/* タブに戻ったとき、suspended になっていたら resume してBGMを鳴らし直す */
+document.addEventListener('visibilitychange', function () {
+ if (!document.hidden && audioReady) initAudio();
 });
 
 /* ================= トースト・モーダル ================= */
@@ -960,7 +1074,7 @@ function grant(reward, opts) {
  if (coin) { P.coins += coin; track('coinsEarned', coin); }
  if (gem) { P.gems += gem; track('gemsEarned', gem); }
  if (reward.exp) gainExp(reward.exp, opts.fair);
- if (coin || gem) { flashCurrency(); if (!opts.silent) audioCall('coinGain'); }
+ if (coin || gem) { updateCurrencyUI(); flashCurrency(); if (!opts.silent) audioCall('coinGain'); }
  if (!opts.silent && (coin || gem)) {
   toast([coin ? 'コイン+'+ fmt(coin) : '', gem ? 'ジェム+'+ fmt(gem) : ''].filter(Boolean).join('　'));
  }
@@ -1129,7 +1243,7 @@ function ensureMissions() {
   var wIds = reconcileMissionIds(P.missions.weeklyIds, pools.weekly, 15, 'weekly-'+ wk);
   if (!sameMissionIds(wIds, P.missions.weeklyIds)) { P.missions.weeklyIds = wIds; changed = true; }
  }
- if (changed) save();
+ if (changed) saveNoTouch();
  return pools;
 }
 function currentMissions(kind) {
@@ -1183,11 +1297,6 @@ function claimableAchievementCount() {
  return n;
 }
 function missionBadgeCount() { return featureUnlocked('missions') ? (claimableCount() + claimableAchievementCount()) : 0; }
-function totalBadgeCount() {
- var n = missionBadgeCount();
- try { if (gachaFreeAvailable()) n += 1; } catch (e) { /* ガチャ定義前は数えない */ }
- return n;
-}
 function claimAllMissions(kinds) {
  var total = { coin: 0, gem: 0, exp: 0 }, count = 0;
  if (!featureUnlocked('missions')) return 0;
@@ -1240,7 +1349,7 @@ function ensureDailySet() {
  if (P.dailySet.date !== today) {
   var s = setForDate(new Date());
   P.dailySet = { date: today, setId: s ? s.id : null, bought: false, rerolls: 0 };
-  save();
+  saveNoTouch();
  }
  var sets = arr(D.SETS);
  for (var i = 0; i < sets.length; i++) if (String(sets[i].id) === String(P.dailySet.setId)) return sets[i];
@@ -1273,7 +1382,7 @@ function contentInfo(c) {
  if (/gem|ジェム/i.test(kindRaw)) return { type: 'gem', amount: amount || Number(c.id) || 0, label: 'ジェム ×'+ fmt(amount || Number(c.id) || 0) };
  if (/item|アイテム/i.test(kindRaw)) {
   var it = null;
-  arr(D.ITEMS).forEach(function (x) { if (String(x.id) === String(c.id)) it = x; });
+  it = consumableById(c.id);
   return { type: 'item', id: c.id, item: it, amount: amount || 1, label: (it ? it.name : 'アイテム') + '×'+ (amount || 1) };
  }
  var cat = KIND_ALIAS[kindRaw] || KIND_ALIAS[kindRaw.toLowerCase()];
@@ -1838,6 +1947,94 @@ function currencyChips() {
   '<button class="chip currency-chip" type="button">'+ gemIco(22) + '<span class="amt-gem">'+ fmt(P.gems) + '</span></button>'+
   '</div>';
 }
+/* ---- 部分描画ヘルパー ----
+   購入・受取・両替などで画面全体を innerHTML 差し替えせず、
+   通貨表示と該当カードだけを更新する。 */
+function updateCurrencyUI() {
+ if (!P) return;
+ $$('.amt-coin').forEach(function (el) { el.textContent = fmt(P.coins); });
+ $$('.amt-gem').forEach(function (el) { el.textContent = fmt(P.gems); });
+}
+function updateNavBadges() {
+ var n = 0;
+ try { n = missionBadgeCount(); } catch (e) { n = 0; }
+ $$('.nav-item[data-arg="missions"]').forEach(function (btn) {
+  var badge = btn.querySelector('.badge');
+  if (n > 0) {
+   if (!badge) {
+    badge = document.createElement('span');
+    badge.className = 'badge';
+    btn.appendChild(badge);
+   }
+   badge.textContent = n;
+  } else if (badge) badge.remove();
+ });
+}
+function updateCollectionCounts(catKey) {
+ var items = catItems(catKey);
+ var owned = items.filter(function (it) { return isOwned(catKey, it.id); }).length;
+ var head = $('.coll-owned-count');
+ if (head && shopTab === catKey) head.textContent = '所持 ' + owned + '/ ' + items.length;
+ $$('.coll-tab[data-arg="' + catKey + '"] .ct-count').forEach(function (el) {
+  el.textContent = owned + '/' + items.length;
+ });
+}
+function refreshCollectionCard(catKey, id) {
+ var item = itemById(catKey, id);
+ var card = document.querySelector('[data-item-card="' + catKey + ':' + id + '"]');
+ if (card && item) card.outerHTML = collectionCardHTML(catKey, item);
+ updateCollectionCounts(catKey);
+ updateCurrencyUI();
+}
+function refreshShopItemCard(id) {
+ var item = consumableById(id);
+ var card = document.querySelector('[data-shop-item="' + id + '"]');
+ if (card && item) card.outerHTML = itemShopCardHTML(item);
+ updateCurrencyUI();
+ updateExchangeButtons();
+}
+function updateExchangeButtons() {
+ var exchanges = renderShopBuy._exchanges || [];
+ $$('.exchange-btn').forEach(function (btn) {
+  var ex = exchanges[Number(btn.dataset.arg)];
+  if (ex) btn.disabled = !canAfford({ coin: ex.from.coin || 0, gem: ex.from.gem || 0 });
+ });
+}
+function refreshDailySetCard() {
+ var set = ensureDailySet();
+ var card = $('.set-card');
+ if (card && set) card.outerHTML = dailySetCardHTML(set);
+ var reroll = $('.set-reroll-bar');
+ if (reroll && P.dailySet.bought) reroll.remove();
+ updateCurrencyUI();
+}
+function markMissionClaimedUI(btn) {
+ if (!btn) return;
+ btn.disabled = true;
+ btn.textContent = '受取済';
+ btn.classList.remove('ready', 'green');
+ btn.classList.add('claim-btn');
+ var item = (btn.closest) ? btn.closest('.mission-item,.mission-mini-item') : null;
+ if (item) item.classList.add('claimed');
+}
+function updateClaimAllUI() {
+ var n = 0, homeN = 0;
+ try { n = claimableCount() + claimableAchievementCount(); homeN = claimableCount(); } catch (e) { /* noop */ }
+ var band = $('.claim-all-band');
+ if (band) {
+  if (!n) band.remove();
+  else {
+   var b = band.querySelector('.claim-all-btn b');
+   if (b) b.textContent = n + '件';
+  }
+ }
+ $$('[data-act="claim-all-home"]').forEach(function (btn) {
+  if (!homeN) btn.remove();
+  else btn.textContent = '一括受け取り！（' + homeN + '件）';
+ });
+ updateNavBadges();
+ updateCurrencyUI();
+}
 /* ホームと統計/ランキングで同じ見た目の「ステータスカード」。
    中身は 最高スコア・最高コンボ・オンラインランク（レート）・対戦勝率・オンライン連勝。 */
 function statusCardHTML(opts) {
@@ -1886,58 +2083,6 @@ function statusCardHTML(opts) {
 }
 /* VS演出の相手カード。自分のカード（statusCardHTML）とまったく同じ形に
    相手のデータを入れて作る（CPUもオンライン相手もこの1種類）。 */
-function versusOppCardHTML(o) {
- o = o || {};
- var extraCls = o.cls ? ' ' + o.cls : '';
- var stats = (o.stats || []).slice(0, 5).map(function (st) {
-  return '<span class="sc-stat' + (st.cls ? ' ' + st.cls : '') + '"><i>' + ico(st.icon || 'swords', 17) + '</i>' +
-   '<b>' + esc(String(st.value)) + '</b><small>' + esc(String(st.label)) + '</small></span>';
- }).join('');
- return '<div class="status-card vs-opp-card' + extraCls + '">' +
-  '<div class="sc-ava">' + ico(o.icon || 'robot', 50) + '</div>' +
-  '<div class="sc-main">' +
-   '<div class="sc-head">' +
-    '<span class="sc-name">' + esc(o.name || '対戦相手') + '</span>' +
-    (o.title ? '<span class="sc-title">' + esc(o.title) + '</span>' : '') +
-    (o.lv ? '<span class="lv-badge">Lv.' + esc(String(o.lv)) + '</span>' : '') +
-   '</div>' +
-   '<div class="sc-exp"><div class="progress"><i style="width:' + clamp(Number(o.barPct) || 0, 0, 100) + '%"></i></div>' +
-    '<span>' + esc(o.barText || '') + '</span></div>' +
-   '<div class="sc-stats">' + stats + '</div>' +
-  '</div></div>';
-}
-function playerCardHTML(compact) {
- var icon = equippedItem('icon');
- var frame = equippedItem('frame');
- var plate = equippedItem('nameplate');
- var title = equippedItem('title');
- var frameStyle = '';
- if (frame && frame.gradient) frameStyle = 'background:'+ frame.gradient;
- /* 装備中のネームプレート（明るい色なら文字を紺色に・模様クラスも付ける） */
- var plateLk = plateLook(plate);
- var plateStyle = 'background:'+ plateLk.bg;
- var plateTxt = { color: plateLk.color, shadow: plateLk.shadow };
- var plateCls = ' np-' + plateLk.design;
- var need = expForLevel(P.level);
- return '<div class="player-card" data-tour="player">'+
-  '<div class="avatar" style="'+ esc(frameStyle) + '">'+ ico(icon ? (icon.icon || 'cube_classic') : 'cube_classic', 52) + '</div>'+
-  '<div class="player-main">'+
-   '<div class="player-name-row"><span class="player-name'+ plateCls +'" style="'+ esc(plateStyle + ';color:'+ plateTxt.color + ';text-shadow:'+ plateTxt.shadow) + '">'+ esc(P.name) + '</span>'+
-   (title ? '<span class="player-title">'+ esc(title.name) + '</span>': '') + '</div>'+
-   '<div class="level-row"><span class="lv-badge">Lv.'+ P.level + '</span>'+
-   '<div class="progress"><i style="width:'+ clamp(P.exp / need * 100, 0, 100) + '%"></i></div>'+
-   '<span>'+ fmt(P.exp) + '/'+ fmt(need) + '</span></div>'+
-   (compact ? '':
-    '<div class="player-stats">'+
-    '<span class="ps">'+ ico('crown', 21) + fmt(P.bestScore) + '</span>'+
-    '<span class="ps">'+ ico('flame', 20) + fmt(P.bestCombo || (P.stats && P.stats.bestCombo) || 0) + 'コンボ</span>'+
-    '<span class="ps rank">'+ esc(rankOf(P.rating)) + ' '+ fmt(P.rating) + '</span></div>'+
-    '<div class="player-currencies">'+
-    '<button class="chip currency-chip" type="button" data-tour="currency">'+ coinIco(22) + '<span class="amt-coin">'+ fmt(P.coins) + '</span><span class="plus">+</span></button>'+
-    '<button class="chip currency-chip" type="button">'+ gemIco(22) + '<span class="amt-gem">'+ fmt(P.gems) + '</span><span class="plus">+</span></button>'+
-    '</div>') +
-  '</div></div>';
-}
 /* ドロワー */
 function openDrawer() {
  var badge = missionBadgeCount();
@@ -2047,7 +2192,7 @@ function previewHTML(cat, item, big) {
  if (cat === 'font') {
   loadGoogleFont(item);
   var fam = fontFamilyOf(item) || 'sans-serif';
-  return '<div class="'+ cls + '" style="background:'+ grad + ';font-family:\''+ esc(fam) + '\',sans-serif;font-size:'+ (big ? 40 : 27) + 'px;font-weight:900;color:#fff;text-shadow:0 2px 5px rgba(0,0,0,.45)">あA<br><span style="font-size:.52em">ブロックブラスト 12345</span></div>';
+  return '<div class="'+ cls + '" style="background:'+ grad + ';font-family:\''+ esc(fam) + '\',sans-serif;font-size:'+ (big ? 40 : 27) + 'px;font-weight:800;color:#fff;text-shadow:0 2px 5px rgba(0,0,0,.45)">あA<br><span style="font-size:.52em">ブロックブラスト 12345</span></div>';
  }
  if (cat === 'icon') {
   return '<div class="'+ cls + '" style="background:'+ grad + '">'+ ico(item.icon || 'cube_classic', big ? 64 : 46) + '</div>';
@@ -3229,21 +3374,6 @@ function pushJunkRow(side) {
 }
 
 /* ================= VS演出・勝敗演出・リザルトのカウントアップ ================= */
-function playerCardBits() {
- var icon = equippedItem('icon') || {};
- var title = equippedItem('title');
- var frame = equippedItem('frame');
- var plate = equippedItem('nameplate');
- return {
-  name: P.name,
-  icon: icon.icon || 'cube_classic',
-  title: title ? title.name : '',
-  frame: (frame && (frame.gradient || frame.color)) || '',
-  plate: (plate && (plate.gradient || plate.color)) || '',
-  rank: rankOf(P.rating) + ' ' + fmt(P.rating),
-  sub: 'Lv.' + P.level
- };
-}
 /* 対戦開始の「VS」演出。演出OFF・低エフェクトでも盤面は普通に始まる */
 function showVersusIntro() {
  if (!G || !isVersus()) return;
@@ -3370,7 +3500,6 @@ function startResultAnims() {
 
 /* ================= CPUトーナメント（ランキング前後5位から8人） ================= */
 var TN = null;
-function leagueRating(c) { return 965 + Number(c.no || 1) * 4; }
 var TOURNEY_DIFFS = {
  easy:   { key: 'easy', label: 'かんたん', icon: 'leaf', color: '#7ac74f', ratingOffset: -70, gain: [4, 6, 10], prizeCoin: 400, prizeGem: 2, desc: 'やさしい相手が多め。はじめてのトーナメントにぴったり。' },
  normal: { key: 'normal', label: 'ふつう', icon: 'sword', color: '#2f9be8', ratingOffset: 0, gain: [6, 10, 20], prizeCoin: 700, prizeGem: 4, desc: '実力が近い相手とガチンコ勝負！' },
@@ -3585,10 +3714,6 @@ var CHAOS_CSS = ['dark','spotlight','fog','blink','shake','tilt','flipH','flipV'
 function chaosOps() {
  return (G && G.chaos && G.chaos.active && G.chaos.until > Date.now()) ? (G.chaos.active.ops || {}) : {};
 }
-function chaosLabel() {
- var ops = chaosOps();
- return ops;
-}
 function clearChaosCss() {
  try { CHAOS_CSS.forEach(function (c) { document.body.classList.remove('chaos-' + c); }); } catch (e) { /* noop */ }
 }
@@ -3719,10 +3844,13 @@ function chaosInstant(eff) {
 function updateChaosHud() {
  var el = $('#chaosHud');
  if (!el || !G || G.mode !== 'chaos') return;
- var ops = chaosOps();
  var active = G.chaos && G.chaos.active && G.chaos.until > Date.now() ? G.chaos.active : null;
  var sec = Math.max(0, Math.ceil(G.chaos ? G.chaos.next : 0));
  var left = active ? Math.max(0, (G.chaos.until - Date.now()) / 1000) : 0;
+ /* 表示される秒・効果が変わったときだけ再構築する（250msループ対策） */
+ var hudKey = (active ? active.id + '|' + active.name + '|' + active.desc + '|' + active.kind + '|' + (active.dur > 0 ? Math.round(left) : '') : 'wait') + '|' + sec;
+ if (el._chaosHudKey === hudKey) return;
+ el._chaosHudKey = hudKey;
  el.className = 'chaos-hud' + (active ? ' active kind-' + active.kind : '');
  el.innerHTML = '<div class="ch-top"><span class="ch-now">' +
   (active ? ico('sparkle', 17) + '<b>' + esc(active.name) + '</b><small>' + esc(active.desc) + '</small>' +
@@ -3752,12 +3880,13 @@ function chaosGameOver() {
  audioCall('dryFire');
  vibrate([100, 60, 140]);
  setBgmScene('home');
- var chaosBody = '<h2 class="rv-h">カオスモード終了</h2>' +
-  '<div class="rv-row">発動したカオス ' + (G.chaos ? G.chaos.count : 0) + '回・最大コンボ ' + G.bestComboRun + '・ライン ' + G.linesTotal + '</div>' +
-  '<div class="result-score">' + fmt(G.me.score) + '</div>' +
-  rewardAnimHTML(reward) +
-  '<div class="actions"><button class="btn big" data-act="play-chaos">もう一回カオス</button>' +
-  '<button class="btn blue" data-act="nav" data-arg="home">ホーム</button></div>';
+ var chaosBody = resultModalHTML({
+  title: 'カオスモード終了',
+  rowsBefore: '<div class="rv-row">発動したカオス ' + (G.chaos ? G.chaos.count : 0) + '回・最大コンボ ' + G.bestComboRun + '・ライン ' + G.linesTotal + '</div>',
+  score: G.me.score, reward: reward,
+  actions: '<button class="btn big" data-act="play-chaos">もう一回カオス</button>' +
+   '<button class="btn blue" data-act="nav" data-arg="home">ホーム</button>'
+ });
  showVerdict('finish', { label: 'GAME OVER', sub: 'カオス終了！', detail: 'カオス' + (G.chaos ? G.chaos.count : 0) + '回発動', onDone: function () {
   openModal(chaosBody, { sticky: true });
   startResultAnims();
@@ -3854,15 +3983,17 @@ function oneBlockGameOver(cleared) {
  if (cleared) { audioCall('allClear'); confetti(100); vibrate([40, 50, 120]); }
  else { audioCall('dryFire'); vibrate([100, 60, 140]); }
  setBgmScene('home');
- var body = '<h2 class="rv-h">' + (cleared ? '目標達成！' : 'ワンブロック終了') + '</h2>' +
-  (cleared ? '<div class="rv-stamp">GOAL ' + fmt(ONE_BLOCK_GOAL) + ' CLEAR!</div>' : '') +
-  '<div class="rv-row">今回のブロック：<b>' + esc(shapeName) + '</b></div>' +
-  '<div class="result-score">' + fmt(G.me.score) + '</div>' +
-  '<div class="rv-row">最大コンボ ' + G.bestComboRun + '・ライン ' + G.linesTotal + '</div>' +
-  '<div class="rv-row">このブロックのベスト ' + fmt(best) + '</div>' +
-  rewardAnimHTML(reward) +
-  '<div class="actions"><button class="btn big" data-act="play-oneblock">もう一回（ルーレット）</button>' +
-  '<button class="btn blue" data-act="nav" data-arg="home">ホーム</button></div>';
+ var body = resultModalHTML({
+  title: cleared ? '目標達成！' : 'ワンブロック終了',
+  stamp: cleared ? '<div class="rv-stamp">GOAL ' + fmt(ONE_BLOCK_GOAL) + ' CLEAR!</div>' : '',
+  rowsBefore: '<div class="rv-row">今回のブロック：<b>' + esc(shapeName) + '</b></div>',
+  score: G.me.score,
+  rowsAfter: '<div class="rv-row">最大コンボ ' + G.bestComboRun + '・ライン ' + G.linesTotal + '</div>' +
+   '<div class="rv-row">このブロックのベスト ' + fmt(best) + '</div>',
+  reward: reward,
+  actions: '<button class="btn big" data-act="play-oneblock">もう一回（ルーレット）</button>' +
+   '<button class="btn blue" data-act="nav" data-arg="home">ホーム</button>'
+ });
  showVerdict(cleared ? 'clear' : 'finish', {
   label: cleared ? 'GOAL!!' : 'GAME OVER',
   sub: cleared ? fmt(ONE_BLOCK_GOAL) + 'スコア達成！' : 'ワンブロック終了',
@@ -4026,17 +4157,19 @@ function dailyClear() {
  confetti(90);
  audioCall('allClear');
  setBgmScene('home');
- var dailyBody = '<h2 class="rv-h">デイリーチャレンジ クリア！</h2>' +
-  '<div class="daily-stamp-big">' + ico('check', 34) + '<span>' + todayStr() + '<br>クリア</span></div>' +
-  '<div class="rv-row">' + esc(dailyChallengeFor().condition) + ' 達成！</div>' +
-  '<div class="result-score">' + fmt(G.me.score) + '</div>' +
-  '<div class="rv-row">のこり手数 ' + (G.movesLeft != null ? G.movesLeft : 0) + '</div>' +
-  rewardAnimHTML(reward) +
-  '<div class="rv-row rv-extra">' + ico('flame', 18) + ' 連続クリア ' + rec.streak + '日・通算 ' + rec.total + '回</div>' +
-  (first ? '' : '<div class="rv-row">今日はもうクリア済みだから報酬はないよ</div>') +
-  '<div class="actions"><button class="btn big" data-act="daily-retry">もう一回</button>' +
-  '<button class="btn blue" data-act="nav" data-arg="home">ホーム</button>' +
-  '<button class="btn ghost" data-act="nav" data-arg="daily">チャレンジ画面へ</button></div>';
+ var dailyBody = resultModalHTML({
+  title: 'デイリーチャレンジ クリア！',
+  stamp: '<div class="daily-stamp-big">' + ico('check', 34) + '<span>' + todayStr() + '<br>クリア</span></div>',
+  rowsBefore: '<div class="rv-row">' + esc(dailyChallengeFor().condition) + ' 達成！</div>',
+  score: G.me.score,
+  rowsAfter: '<div class="rv-row">のこり手数 ' + (G.movesLeft != null ? G.movesLeft : 0) + '</div>',
+  reward: reward,
+  extra: '<div class="rv-row rv-extra">' + ico('flame', 18) + ' 連続クリア ' + rec.streak + '日・通算 ' + rec.total + '回</div>' +
+   (first ? '' : '<div class="rv-row">今日はもうクリア済みだから報酬はないよ</div>'),
+  actions: '<button class="btn big" data-act="daily-retry">もう一回</button>' +
+   '<button class="btn blue" data-act="nav" data-arg="home">ホーム</button>' +
+   '<button class="btn ghost" data-act="nav" data-arg="daily">チャレンジ画面へ</button>'
+ });
  showVerdict('clear', { sub: 'デイリークリア！', detail: dailyChallengeFor().condition, onDone: function () {
   openModal(dailyBody, { sticky: true });
   startResultAnims();
@@ -4579,24 +4712,9 @@ function dungeonAddItem(id, n) {
  d.items[id] = Math.max(0, Math.floor(Number(d.items[id] || 0) + Number(n || 0)));
  return d.items[id];
 }
-function dungeonGrantItems(n) {
- var d = G && G.dungeon;
- if (!d) return 0;
- var pool = DUNGEON_CHEST_ITEMS.map(function (c) { return c.id; });
- var got = 0;
- for (var i = 0; i < n; i++) {
-  var it = itemByIdIn(pool[Math.floor(Math.random() * pool.length)]);
-  if (!it) break;
-  dungeonAddItem(it.id, 1);
-  d_pushReward(itemDisplayName(it) + '×1');
-  got++;
- }
- updateItemBarUI();
- return got;
-}
 function itemByIdIn(ids) {
  var out = null;
- arr(D.ITEMS).forEach(function (x) { if (String(x.id) === String(ids)) out = x; });
+ out = consumableById(ids);
  return out;
 }
 function d_pushReward(t) { if (G && G.dungeon) G.dungeon.rewards.push(t); }
@@ -5466,7 +5584,6 @@ function hpRowHTML(side, label, colorClass, extraCls) {
   '<div class="hp-bar ' + (colorClass === 'red' ? 'red' : 'green') + dangerCls + '"><i style="width:'+ pct + '%"></i></div>'+
   (pending > 0 ? '<div class="junk-warn">'+ ico('bomb', 13) + 'おじゃま接近 +'+ pending + '</div>' : '') + '</div>';
 }
-function hpCardHTML(side, id, label) { return hpRowHTML(side, label, 'green'); }
 
 function renderPlayScreen() {
  if (!G) return renderHome();
@@ -5689,6 +5806,9 @@ function ensureScoreNum(el) {
 }
 function setScoreDigits(el, value, prev) {
  var span = ensureScoreNum(el);
+ if (prev == null && span._scoreVal === value) return;
+ if (prev != null && prev === value && span._scoreVal === value) return;
+ span._scoreVal = value;
  var digits = fmt(value).split('');
  var prevDigits = prev == null ? null : fmt(prev).split('');
  span.innerHTML = digits.map(function (ch, i) {
@@ -5720,6 +5840,7 @@ function animateScore(el, from, to, points) {
  }
  if (from !== to) requestAnimationFrame(step); else setScoreDigits(el, to, null);
 }
+function setHTMLIfChanged(el, html) { if (el && el._lastHTML !== html) { el._lastHTML = html; el.innerHTML = html; } }
 function updateHudUI() {
  if (!G) return;
  var side = activeSide();
@@ -5734,19 +5855,19 @@ function updateHudUI() {
  }
  var bestEl = $('#bestLine');
  if (bestEl) {
-  if (G.mode === 'stage'&& G.stage) bestEl.innerHTML = ico('target', 21) + esc(stageGoalText(G.stage));
-  else if (G.mode === 'time') bestEl.innerHTML = ico('crown', 23) + fmt(Math.max(P.stats.timeBest || 0, side.score));
-  else bestEl.innerHTML = ico('crown', 23) + fmt(Math.max(P.bestScore, side.score));
+  if (G.mode === 'stage'&& G.stage) setHTMLIfChanged(bestEl, ico('target', 21) + esc(stageGoalText(G.stage)));
+  else if (G.mode === 'time') setHTMLIfChanged(bestEl, ico('crown', 23) + fmt(Math.max(P.stats.timeBest || 0, side.score)));
+  else setHTMLIfChanged(bestEl, ico('crown', 23) + fmt(Math.max(P.bestScore, side.score)));
  }
  var mvEl = $('#movesLine');
  if (mvEl) {
   if (G.mode === 'stage' && G.movesLeft != null) {
-   mvEl.innerHTML = ico('clock', 18) + 'のこり手数 <b class="' + (G.movesLeft <= 3 ? 'low' : '') + '">' + G.movesLeft + '</b>' +
-    (G.timeLimit > 0 && G.stageLeft != null ? '<span class="stage-time' + (G.stageLeft <= 10 ? ' low' : '') + '">' + ico('hourglass', 17) + Math.max(0, Math.ceil(G.stageLeft)) + '秒</span>' : '');
-  } else mvEl.innerHTML = '';
+   setHTMLIfChanged(mvEl, ico('clock', 18) + 'のこり手数 <b class="' + (G.movesLeft <= 3 ? 'low' : '') + '">' + G.movesLeft + '</b>' +
+    (G.timeLimit > 0 && G.stageLeft != null ? '<span class="stage-time' + (G.stageLeft <= 10 ? ' low' : '') + '">' + ico('hourglass', 17) + Math.max(0, Math.ceil(G.stageLeft)) + '秒</span>' : ''));
+  } else setHTMLIfChanged(mvEl, '');
  }
  var cbEl = $('#comboBest');
- if (cbEl) cbEl.innerHTML = ico('flame', 22) + fmt(Math.max(P.bestCombo || 0, G.bestComboRun || 0));
+ if (cbEl) setHTMLIfChanged(cbEl, ico('flame', 22) + fmt(Math.max(P.bestCombo || 0, G.bestComboRun || 0)));
  if (G.mode === 'oneblock') {
   var obBar = $('#obBar');
   if (obBar) obBar.style.width = clamp(side.score / ONE_BLOCK_GOAL * 100, 0, 100) + '%';
@@ -5856,6 +5977,8 @@ function updateTimerUI() {
  var el = $('#timerBig');
  if (!el || !G) return;
  var t = Math.max(0, Math.ceil(G.timeLeft));
+ if (el._timerSec === t) return;
+ el._timerSec = t;
  el.textContent = Math.floor(t / 60) + ':'+ pad2(t % 60);
  el.classList.toggle('warn', t <= 30);
 }
@@ -6053,7 +6176,7 @@ function onPieceDown(ev, el) {
    if (el && el.setPointerCapture && ev.pointerId != null) { el.setPointerCapture(ev.pointerId); captured = true; }
   } catch (e) { captured = false; }
   drag = {
-   pointerId: ev.pointerId, idx: idx, piece: piece, clone: clone, srcEl: el,
+   pointerId: ev.pointerId, idx: idx, piece: piece, clone: clone, srcEl: el, ghostKey: null,
    cell: cell, baseCell: cell, gx: null, gy: null, valid: false, hoverValid: false, moved: false,
    trayRef: side.tray,
    captureEl: captured ? el : null
@@ -6117,6 +6240,12 @@ function renderGhost(gx, gy, valid) {
  var layer = $('#ghostLayer');
  if (!layer || !drag) return;
  var side = activeSide();
+ /* ゴースト差分スキップ: セル・可否・盤面（おじゃま落下等）・ピースが同じなら
+    simulatePlace と innerHTML 再構築を丸ごと省く（pointermove の引っかかり対策） */
+ var ghostKey = gx + ',' + gy + ',' + (valid ? 1 : 0) + ',' + drag.idx + ',' +
+  drag.piece.color + ',' + side.board.join(',');
+ if (drag.ghostKey === ghostKey && layer.innerHTML) return;
+ drag.ghostKey = ghostKey;
  var palette = skinPalette();
  var html = '';
  if (valid) {
@@ -6694,8 +6823,8 @@ function doPlace(idx, gx, gy) {
  updateSideUI();
  updateVersusBgm();
  /* モード別フック */
- if (G.mode === 'solo') saveSolo();
- if (G.mode === 'stage') saveStage();
+ if (G.mode === 'solo') saveSolo(true);
+ if (G.mode === 'stage') saveStage(true);
  if (G.mode === 'online') onlineSendUpdate();
  if (G.mode === 'stage'&& G.movesLeft != null) G.movesLeft = Math.max(0, G.movesLeft - 1);
  if (G.mode === 'stage'&& checkStageGoal()) return;
@@ -6753,30 +6882,38 @@ function updateVersusBgm() {
   setBgmScene('game');
  }
 }
-function saveSolo() {
- if (!G || G.mode !== 'solo'|| G.over) return;
- P.soloSave = {
+/* 途中保存スナップショットの共通形（ソロ・ステージ・パニック復帰で共用） */
+function sideSnapshot() {
+ return {
   board: G.me.board.slice(),
-  tray: G.me.tray.map(function (p) { return p ? { shapeId: p.shapeId, cells: p.cells, color: p.color } : null; }),
+  tray: G.me.tray.map(pieceSnap),
   score: G.me.score, combo: G.me.combo, grace: G.me.grace,
-  randomTurnsLeft: G.me.randomTurnsLeft || 0,
-  linesTotal: G.linesTotal, placements: G.placements, bestComboRun: G.bestComboRun
+  randomTurnsLeft: G.me.randomTurnsLeft || 0
  };
- save();
+}
+function playSnapshot() {
+ var snap = sideSnapshot();
+ snap.linesTotal = G.linesTotal;
+ snap.placements = G.placements;
+ snap.bestComboRun = G.bestComboRun;
+ return snap;
+}
+/* deferSave=true のときはスナップショットだけ作り、保存は呼び出し側の save() に任せる
+   （配置ごとの二重save解消。doPlace の末尾 save() が必ず走る経路でのみ使う） */
+function saveSolo(deferSave) {
+ if (!G || G.mode !== 'solo'|| G.over) return;
+ P.soloSave = playSnapshot();
+ if (!deferSave) save();
 }
 /* --- ステージの途中保存（盤面・トレイ・スコア・進捗を P.stageResume に残す） --- */
-function saveStage() {
+function saveStage(deferSave) {
  if (!G || G.mode !== 'stage' || !G.stage || G.over || G.daily) return;
- P.stageResume = {
-  stageId: G.stage.id,
-  board: G.me.board.slice(),
-  tray: G.me.tray.map(function (p) { return p ? { shapeId: p.shapeId, cells: p.cells, color: p.color } : null; }),
-  score: G.me.score, combo: G.me.combo, grace: G.me.grace,
-  randomTurnsLeft: G.me.randomTurnsLeft || 0,
-  linesTotal: G.linesTotal, placements: G.placements, bestComboRun: G.bestComboRun,
-  movesLeft: G.movesLeft, savedAt: Date.now()
- };
- save();
+ var snap = playSnapshot();
+ snap.stageId = G.stage.id;
+ snap.movesLeft = G.movesLeft;
+ snap.savedAt = Date.now();
+ P.stageResume = snap;
+ if (!deferSave) save();
 }
 /* --- パニックボタン用の自動保存と自動復帰 ---------------------------------
    ソロ・ステージ（デイリー含む）・カオス・ワンブロック・タイムアタックの
@@ -6794,12 +6931,7 @@ function panicSnapshot() {
  if (!panicResumableMode()) return null;
  var snap = {
   v: 1, mode: G.mode, savedAt: Date.now(),
-  me: {
-   board: G.me.board.slice(),
-   tray: G.me.tray.map(pieceSnap),
-   score: G.me.score, combo: G.me.combo, grace: G.me.grace,
-   randomTurnsLeft: G.me.randomTurnsLeft || 0
-  },
+  me: sideSnapshot(),
   linesTotal: G.linesTotal || 0, placements: G.placements || 0,
   bestComboRun: G.bestComboRun || 0, clearsTotal: G.clearsTotal || 0,
   usedRevive: !!G.usedRevive, scoreBoost: G.scoreBoost || 1,
@@ -6987,11 +7119,6 @@ function stuckLose(side) {
  return true;
 }
 /* 旧・18ダメージ＆手札リセット。互換のため残すが中身はサバイバル判定 */
-function versusJam(side, label) {
- if (!G || G.over || G.finished) return true;
- if (G.mode === 'online' && side === G.me) { onlineSendKo(); return true; }
- return stuckLose(side);
-}
 /* 盤面せり上がり（対戦モードのみ・6個置くごとに1段）。戻り値: せり上がったら true */
 var VS_RISE_EVERY = 6;
 function vsRiseTick(side) {
@@ -7027,7 +7154,7 @@ function handleJam() {
   audioCall('allClear');
   toast('スキン効果で復活したよ！');
   updateBoardUI(); updateTrayUI(); updateHudUI(); updateSideUI();
-  if (G.mode === 'solo') saveSolo();
+  if (G.mode === 'solo') saveSolo(true);
   save();
   return;
  }
@@ -7108,15 +7235,6 @@ function reviveCountdown(feather) {
   }
  }, 90);
 }
-function askRevive(feather) {
- if (!G || G.over || screen !== 'play') return;
- audioCall('reviveAsk');
- openModal('<h2>復活の羽を使う？</h2>'+
-   '<p class="center" style="font-weight:800;line-height:1.8">置ける場所がなくなっちゃった…<br>「'+ esc(feather.name) + '」を使うと盤面がすっきりして続けられるよ！（残り'+ P.items[feather.id] + '個）</p>'+
-   '<div class="actions"><button class="btn green" data-act="revive-yes">使う</button>'+
-   '<button class="btn ghost" data-act="revive-no">使わない</button></div>', { sticky: true });
- G._feather = feather;
-}
 
 function gameOverJam() {
  jamFx();
@@ -7168,7 +7286,7 @@ function useRevive() {
  toast('復活したよ！');
  updateBoardUI(); updateTrayUI(); updateHudUI(); updateSideUI(); updateItemBarUI();
  if (G.mode === 'dungeon') { updateDungeonHud(); dungeonCheckGimmick(); }
- if (G.mode === 'solo') saveSolo();
+ if (G.mode === 'solo') saveSolo(true);
  save();
 }
 
@@ -7212,7 +7330,7 @@ function useItem(id) {
  if (!G || G.over || G.paused) return;
  if (!itemsUnlocked()) { audioCall('error'); toast('アイテムはLv.' + featureLevel('items') + 'で解放されるよ'); return; }
  var item = null;
- arr(D.ITEMS).forEach(function (x) { if (String(x.id) === String(id)) item = x; });
+ item = consumableById(id);
  if (!item) { audioCall('error'); return; }
  /* ダンジョン中はダンジョン専用在庫だけ。0個のときは購入させず、宝箱を案内する */
  var inDungeon = (G.mode === 'dungeon');
@@ -7403,6 +7521,18 @@ function updateBest() {
   bigPop('NEW RECORD!');
  }
 }
+/* 結果モーダルの定型（タイトル→スタンプ→行→スコア→行→報酬→ボタン）を共通化。
+   title/rows/actions はHTML文字列（呼び出し側で esc 済みのもの）。 */
+function resultModalHTML(o) {
+ return '<h2 class="rv-h">' + o.title + '</h2>' +
+  (o.stamp || '') +
+  (o.rowsBefore || '') +
+  (o.score != null ? '<div class="result-score">' + fmt(o.score) + '</div>' : '') +
+  (o.rowsAfter || '') +
+  (o.reward ? rewardAnimHTML(o.reward) : '') +
+  (o.extra || '') +
+  '<div class="actions">' + o.actions + '</div>';
+}
 function resultButtons(extra) {
  return '<div class="actions">'+ (extra || '') +
   '<button class="btn blue" data-act="nav" data-arg="home">ホーム</button></div>';
@@ -7424,13 +7554,15 @@ function soloGameOver() {
  audioCall('dryFire');
  vibrate([100, 60, 100, 60, 160]);
  setBgmScene('home');
- var soloBody = '<h2 class="rv-h">ゲームオーバー</h2>'+
-  (isBest ? '<div class="rv-stamp">NEW RECORD!!</div>': '') +
-  '<div class="result-score">'+ fmt(G.me.score) + '</div>'+
-  '<div class="rv-row">最大コンボ '+ G.bestComboRun + '　ライン '+ G.linesTotal + '</div>'+
-  rewardAnimHTML(reward) +
-  '<div class="actions"><button class="btn big" data-act="solo-restart">同じ条件でもう一回</button>'+
-  '<button class="btn blue" data-act="nav" data-arg="home">ホームへ戻る</button></div>';
+ var soloBody = resultModalHTML({
+  title: 'ゲームオーバー',
+  stamp: isBest ? '<div class="rv-stamp">NEW RECORD!!</div>' : '',
+  score: G.me.score,
+  rowsAfter: '<div class="rv-row">最大コンボ '+ G.bestComboRun + '　ライン '+ G.linesTotal + '</div>',
+  reward: reward,
+  actions: '<button class="btn big" data-act="solo-restart">同じ条件でもう一回</button>' +
+   '<button class="btn blue" data-act="nav" data-arg="home">ホームへ戻る</button>'
+ });
  showVerdict('finish', { label: 'GAME OVER', sub: 'おつかれさま！', detail: 'スコア ' + fmt(G.me.score), onDone: function () {
   openModal(soloBody, { sticky: true });
   startResultAnims();
@@ -7456,12 +7588,15 @@ function startTimeLoop() {
 /* ステージの制限時間（ギミック「制限時間」付きステージ） */
 function startStageTimer() {
  var last = Date.now();
+ var lastShownSec = null;
  var timer = setInterval(function () {
   if (!G || G.mode !== 'stage' || G.over) { clearInterval(timer); return; }
   var now = Date.now();
   if (!G.paused && !$('#modalRoot').innerHTML) {
    G.stageLeft = Math.max(0, G.stageLeft - (now - last) / 1000);
-   updateHudUI();
+   /* HUD全体の再構築は表示秒が変わったときだけ（時間切れ判定は250msのまま） */
+   var shownSec = Math.ceil(G.stageLeft);
+   if (shownSec !== lastShownSec) { lastShownSec = shownSec; updateHudUI(); }
    if (G.stageLeft <= 0) { clearInterval(timer); stageFail('時間切れ'); }
   }
   last = now;
@@ -7483,12 +7618,15 @@ function finishTimeAttack() {
  audioCall('allClear');
  confetti(70);
  setBgmScene('home');
- var timeBody = '<h2 class="rv-h">タイムアップ！</h2>'+
-  (isBest ? '<div class="rv-stamp">NEW RECORD!!</div>': '') +
-  '<div class="result-score">'+ fmt(G.me.score) + '</div>'+
-  '<div class="rv-row">最大コンボ '+ G.bestComboRun + '　ライン '+ G.linesTotal + '</div>'+
-  rewardAnimHTML(reward) +
-  resultButtons('<button class="btn" data-act="play-time">同じ条件でもう一回</button>');
+ var timeBody = resultModalHTML({
+  title: 'タイムアップ！',
+  stamp: isBest ? '<div class="rv-stamp">NEW RECORD!!</div>' : '',
+  score: G.me.score,
+  rowsAfter: '<div class="rv-row">最大コンボ '+ G.bestComboRun + '　ライン '+ G.linesTotal + '</div>',
+  reward: reward,
+  actions: '<button class="btn" data-act="play-time">同じ条件でもう一回</button>' +
+   '<button class="btn blue" data-act="nav" data-arg="home">ホーム</button>'
+ });
  showVerdict('finish', { label: 'TIME UP', sub: 'タイムアタック終了', detail: 'スコア ' + fmt(G.me.score), onDone: function () {
   openModal(timeBody, { sticky: true });
   startResultAnims();
@@ -7543,14 +7681,6 @@ function stageGimmicks(stage) {
   var g = GIMMICKS[k] || { label: k, short: k, icon: 'gear', desc: '' };
   return { id: k, label: g.label, short: g.short, icon: g.icon, desc: g.desc };
  });
-}
-function gimmickChipsHTML(stage, cls) {
- var list = stageGimmicks(stage);
- if (!list.length) return '';
- return '<div class="gim-row' + (cls ? ' ' + cls : '') + '">' + list.map(function (g) {
-  return '<span class="gim-chip gim-' + g.id + '" title="' + esc(g.label + '：' + g.desc) + '">' +
-   ico(g.icon, 14) + esc(g.short) + '</span>';
- }).join('') + '</div>';
 }
 /* ステージにギミックの条件を適用（目標・制限時間・爆弾の手数） */
 function applyStageGimmickRules(st) {
@@ -7677,15 +7807,16 @@ function stageClear() {
  var stages = allStages();
  var next = null;
  stages.forEach(function (s) { if (s.id === stage.id + 1) next = s; });
- var clearBody = '<h2 class="rv-h">ステージ '+ stage.id + 'クリア！</h2>'+
-  '<div class="rv-stamp">STAGE CLEAR!</div>'+
-  '<div class="result-score">'+ fmt(G.me.score) + '</div>'+
-  '<div class="rv-row">'+ esc(stageGoalText(stage)) + '達成！' + (first ? '': '（再クリア報酬）') + '</div>'+
-  rewardAnimHTML(reward) +
-  '<div class="actions">'+
-  (next ? '<button class="btn big" data-act="stage-next" data-arg="'+ next.id + '">つぎのステージへ</button>': '<span style="font-weight:900">全ステージ制覇！</span>') +
-  '<button class="btn blue" data-act="nav" data-arg="stages">ステージ選択</button>'+
-  '<button class="btn ghost" data-act="nav" data-arg="home">ホーム</button></div>';
+ var clearBody = resultModalHTML({
+  title: 'ステージ ' + stage.id + 'クリア！',
+  stamp: '<div class="rv-stamp">STAGE CLEAR!</div>',
+  score: G.me.score,
+  rowsAfter: '<div class="rv-row">' + esc(stageGoalText(stage)) + '達成！' + (first ? '' : '（再クリア報酬）') + '</div>',
+  reward: reward,
+  actions: (next ? '<button class="btn big" data-act="stage-next" data-arg="' + next.id + '">つぎのステージへ</button>' : '<span style="font-weight:800">全ステージ制覇！</span>') +
+   '<button class="btn blue" data-act="nav" data-arg="stages">ステージ選択</button>' +
+   '<button class="btn ghost" data-act="nav" data-arg="home">ホーム</button>'
+ });
  showVerdict('clear', { sub: 'ステージ' + stage.id + 'クリア！', detail: stageGoalText(stage) + '達成', onDone: function () {
   openModal(clearBody, { sticky: true });
   startResultAnims();
@@ -8253,6 +8384,69 @@ function onlineBaseBody(mode) {
   card: myCardData()
  };
 }
+/* ---- オンラインpoll基盤 ----
+   setInterval ではなく再帰 setTimeout: 前の応答が返ってから次を予約するので
+   多重発行（最大6本同時飛行・古い応答の上書き）が起きない。
+   失敗時は指数バックオフ（上限約10秒＋ジッタ）、成功でリセット。
+   リクエストには since（最後に見た state.version）を付け、サーバーが
+   {unchanged:true} を返したら現在の状態のまま次を予約する（旧サーバーは
+   since を無視してフルstateを返すので後方互換）。 */
+function roomVersionOf(state) {
+ var v = state ? Number(state.version) : NaN;
+ return isFinite(v) ? v : null;
+}
+function noteRoomState(state) {
+ if (!ON || !state) return false;
+ var v = roomVersionOf(state);
+ if (v == null) return false;
+ if (ON.lastVersion != null && v < ON.lastVersion) return true; /* 古い応答 */
+ ON.lastVersion = v;
+ return false;
+}
+function pollRequestBody() {
+ var since = (ON && ON.lastVersion != null) ? ON.lastVersion : 0;
+ return { playerId: playerId, roomId: ON.roomId, since: since, sinceVersion: since, sessionId: onlineSessionId };
+}
+function startPollLoop(cfg) {
+ var stopped = false;
+ var timer = null;
+ var inFlight = false;
+ var requestSeq = 0;
+ var fails = 0;
+ function schedule(delay) {
+  if (stopped) return;
+  if (timer) clearTimeout(timer);
+  timer = setTimeout(tick, delay);
+ }
+ function stop() {
+  stopped = true;
+  requestSeq++; /* 飛行中の応答を無効化 */
+  if (timer) { clearTimeout(timer); timer = null; }
+ }
+ function tick() {
+  timer = null;
+  if (stopped || inFlight) return;
+  if (cfg.shouldContinue && !cfg.shouldContinue()) { stop(); return; }
+  inFlight = true;
+  var mySeq = ++requestSeq;
+  api(cfg.path, cfg.body()).then(function (res) {
+   if (stopped || mySeq !== requestSeq) return; /* 古い応答は捨てる */
+   inFlight = false;
+   fails = 0;
+   if (cfg.onOk(res) === false) { stop(); return; }
+   schedule(cfg.interval);
+  }, function (err) {
+   if (stopped || mySeq !== requestSeq) return;
+   inFlight = false;
+   fails++;
+   if (cfg.onErr && cfg.onErr(err, fails) === false) { stop(); return; }
+   var backoff = Math.min(10000, cfg.interval * Math.pow(2, Math.min(fails, 4)));
+   schedule(backoff + Math.floor(Math.random() * 250));
+  });
+ }
+ schedule(cfg.interval);
+ return stop;
+}
 function onlineStart(kind) {
  initAudio();
  var mode = (kind === 'gachi' || kind === 'create-gachi') ? 'gachi' : 'normal';
@@ -8271,7 +8465,8 @@ function onlineStart(kind) {
    roomId: res.roomId, role: res.role, seq: 0, mode: (res.state && res.state.mode) || mode,
    code: (kind === 'create' || kind === 'create-gachi') ? res.code : null, /* ランダムマッチではコードを絶対に表示しない */
    showCode: kind === 'create' || kind === 'create-gachi',
-   state: res.state, junkBaseline: 0, finishedRound: 0, rematchSent: false
+   state: res.state, lastVersion: roomVersionOf(res.state),
+   junkBaseline: 0, finishedRound: 0, rematchSent: false
   };
   saveOnlineSession();
   if (res.state && res.state.status === 'playing') {
@@ -8288,7 +8483,7 @@ function onlineStart(kind) {
 function renderOnlineWait() {
  if (!ON) return renderVersusMenu();
  var html = topbar(ico('globe', 26) + 'オンライン対戦');
- html += '<div class="card center"><h2 style="font-size:22px;font-weight:900">対戦相手を待ってるよ…</h2><div class="spinner"></div>';
+ html += '<div class="card center"><h2 style="font-size:22px;font-weight:800">対戦相手を待ってるよ…</h2><div class="spinner"></div>';
  if (ON.showCode && ON.code) {
   html += '<p style="font-weight:800">このコードを友達に教えてね</p><div class="room-code">'+ esc(ON.code) + '</div>'+
    '<div class="row wrap" style="justify-content:center;gap:8px">'+
@@ -8303,32 +8498,46 @@ function renderOnlineWait() {
  return html;
 }
 function startWaitPoll() {
- var timer = setInterval(function () {
-  if (!ON || screen !== 'onlineWait') { clearInterval(timer); return; }
-  api('/api/room/poll', { playerId: playerId, roomId: ON.roomId }).then(function (res) {
+ var stop = startPollLoop({
+  path: '/api/room/poll',
+  interval: 1000,
+  body: pollRequestBody,
+  shouldContinue: function () { return !!ON && screen === 'onlineWait'; },
+  onOk: function (res) {
+   if (!ON) return false;
+   if (res && res.unchanged) return true; /* 変化なし: 現在の状態のまま待つ */
+   if (!res || !res.state) return true;
+   if (noteRoomState(res.state)) return true; /* 古い応答は捨てる */
    ON.state = res.state;
    if (res.state.status === 'playing') {
-    clearInterval(timer);
     beginOnlineMatch(res.state);
+    return false;
    }
-  }).catch(function (err) {
+   return true;
+  },
+  onErr: function (err) {
    /* 部屋が消えている（30分TTL・ホスト退出）→ 永久に待ち続けない */
    if (err && (err.status === 404 || err.status === 410)) {
-    clearInterval(timer);
     ON = null;
     audioCall('error');
     toast('部屋が見つからなかったよ。相手が退出したかもしれない…');
     show('versus', { anchor: 'versus-online' });
+    return false;
    }
-  });
- }, 1000);
- onCleanup(function () { clearInterval(timer); });
+   return true;
+  }
+ });
+ onCleanup(stop);
 }
-function myServerPlayer(state) { return state.players[ON.role]; }
-function oppServerPlayer(state) { return state.players[ON.role === 'host'? 'guest': 'host']; }
+function myServerPlayer(state) { return (state && state.players && ON) ? state.players[ON.role] : null; }
+function oppServerPlayer(state) { return (state && state.players && ON) ? state.players[ON.role === 'host'? 'guest': 'host'] : null; }
 function beginOnlineMatch(state, resume) {
  if (state && state.mode) ON.mode = state.mode;
+ noteRoomState(state);
  var me = myServerPlayer(state);
+ /* 復帰時: サーバーが覚えている自分の lastSeq から採番を続ける
+    （0に戻すと追いつくまで自分のアクションが全部noopになる） */
+ if (me && Number(me.lastSeq) > (ON.seq || 0)) ON.seq = Number(me.lastSeq);
  var opp = oppServerPlayer(state);
  ON.junkBaseline = me ? (me.pendingJunk || 0) : 0;
  ON.finishedRound = 0;
@@ -8422,7 +8631,7 @@ function onlineAction(type, payload, attempt) {
  if (!ON) return Promise.resolve(null);
  attempt = attempt || 0;
  var seq = ++ON.seq;
- var body = { playerId: playerId, roomId: ON.roomId, seq: seq, type: type, payload: payload || {} };
+ var body = { playerId: playerId, roomId: ON.roomId, seq: seq, type: type, payload: payload || {}, sessionId: onlineSessionId };
  function send() {
   return api('/api/room/action', body).then(function (res) {
    if (res.state) applyOnlineState(res.state);
@@ -8496,7 +8705,8 @@ function resumeOnlineFromStorage() {
   if (st.status === 'playing') {
    ON = {
     roomId: info.roomId, role: info.role, seq: 0, mode: st.mode || info.mode,
-    code: null, showCode: false, state: st, junkBaseline: 0, finishedRound: 0,
+    code: null, showCode: false, state: st, lastVersion: roomVersionOf(st),
+    junkBaseline: 0, finishedRound: 0,
     rematchSent: false, resumed: true
    };
    show('play');
@@ -8514,37 +8724,46 @@ function resumeOnlineFromStorage() {
 
 function startOnlinePoll() {
  startOnlineIdleWatch();
- var fails = 0;
- var timer = setInterval(function () {
-  if (!ON || !G || G.mode !== 'online') { clearInterval(timer); return; }
-  api('/api/room/poll', { playerId: playerId, roomId: ON.roomId }).then(function (res) {
-   fails = 0;
+ var lastSessionSaveAt = Date.now();
+ var stop = startPollLoop({
+  path: '/api/room/poll',
+  interval: 1200,
+  body: pollRequestBody,
+  shouldContinue: function () { return !!ON && !!G && G.mode === 'online'; },
+  onOk: function (res) {
    var st = $('#onlineStatus');
    if (st) st.textContent = '接続中';
-   saveOnlineSession();
-   applyOnlineState(res.state);
-  }).catch(function (err) {
+   /* セッション保存はpoll毎ではなく5分に1回だけ（復帰期限の更新用） */
+   if (Date.now() - lastSessionSaveAt > 5 * 60 * 1000) {
+    lastSessionSaveAt = Date.now();
+    saveOnlineSession();
+   }
+   if (res && res.unchanged) return true; /* 変化なし: 現在の状態を保つ */
+   if (res && res.state) applyOnlineState(res.state);
+   return true;
+  },
+  onErr: function (err) {
    var st = $('#onlineStatus');
    if (st) st.textContent = '再接続中…（相手が残っていれば待つよ）';
-   fails++;
-   /* v21: 通信エラーでは降参・終了しない。相手が残っている限り待ち続ける。 */
+   /* v21: 通信エラーでは降参・終了しない。相手が残っている限り待ち続ける。
+      失敗が続くほど startPollLoop 側で間隔が伸びる（上限約10秒）。 */
    if (err && err.status === 403) {
-    clearInterval(timer);
     clearOnlineSession();
     if (ON) { ON = null; show('versus', { anchor: 'versus-online' }); toast('この対戦の参加者として見つからなかったよ', 3200); }
-    return;
+    return false;
    }
    if (err && (err.status === 404 || err.status === 410)) {
     /* 部屋が消えた＝両者が長くいなかったか、サーバー側で畳まれた */
-    clearInterval(timer);
     clearOnlineSession();
     if (ON && ON.state && ON.state.closedBy) onlineOpponentLeft('相手が退出したため、対戦を終了しました');
     else if (G && G.finished) { if (ON) ON = null; show('versus', { anchor: 'versus-online' }); }
     else { if (ON) ON = null; show('versus', { anchor: 'versus-online' }); toast('部屋が見つからなくなったよ（長く戻らなかったかも）', 4000); }
+    return false;
    }
-  });
- }, fails > 5 ? 2500 : 1200);
- onCleanup(function () { clearInterval(timer); });
+   return true;
+  }
+ });
+ onCleanup(stop);
 }
 /* オンラインの終了内容（勝敗・報酬の有無・レート変動・結果文）を1か所で決める。
    相手が降参（手動・タブを閉じた切断・30秒放置）して終わった試合は
@@ -8576,6 +8795,7 @@ function onlineResultInfo(state, role, mode) {
 }
 function applyOnlineState(state) {
  if (!ON || !state) return;
+ if (noteRoomState(state)) return; /* 古い応答で新しい状態を上書きしない */
  ON.state = state;
  /* 相手が退出した（leave）・通信が切れた（disconnect）: 待機をやめてメニューへ戻る */
  if (state.closedBy && state.closedBy !== ON.role) {
@@ -8587,6 +8807,7 @@ function applyOnlineState(state) {
  if (!G || G.mode !== 'online') return;
  var me = myServerPlayer(state);
  var opp = oppServerPlayer(state);
+ if (me && Number(me.lastSeq) > (ON.seq || 0)) ON.seq = Number(me.lastSeq);
  /* 再戦で新しいラウンドが始まった */
  if (state.status === 'playing'&& G.finished && state.round >(ON.finishedRound || 0)) {
   closeModal(true);
@@ -8930,7 +9151,7 @@ function gachaHunt(catKey, id) {
  var labels = sources.map(function (b) { return bannerState(b).label; }).join('／');
  openModal('<h2>ガチャ限定アイテム</h2>' +
   previewHTML(catKey, item, true) +
-  '<div class="center" style="font-weight:900;font-size:19px;margin-top:8px">'+ esc(item.name) + '　'+ rarityBadge(item) + '</div>' +
+  '<div class="center" style="font-weight:800;font-size:19px;margin-top:8px">'+ esc(item.name) + '　'+ rarityBadge(item) + '</div>' +
   (item.desc ? '<p class="center muted" style="margin-top:7px;line-height:1.6">'+ esc(item.desc) + '</p>' : '') +
   '<div class="gacha-src-box"><div class="gsb-title">入手できるガチャ</div>'+
   (names ? '<p class="gsb-line">'+ esc(names) + 'で手に入るアイテムだよ</p>'
@@ -9889,7 +10110,7 @@ function previewIconOnly(cat, item) {
   });
   return '<span class="gacha-skin-prev'+ skinEffectClass(item) +'" data-fx="'+ fxd.fam +'">'+ s0 + '</span>';
  }
- if (cat === 'font') { loadGoogleFont(item); return '<span style="font-family:\''+ esc(fontFamilyOf(item) || 'sans-serif') + '\',sans-serif;font-size:30px;font-weight:900">あA</span>'; }
+ if (cat === 'font') { loadGoogleFont(item); return '<span style="font-family:\''+ esc(fontFamilyOf(item) || 'sans-serif') + '\',sans-serif;font-size:30px;font-weight:800">あA</span>'; }
  if (item.icon && ICO_NAMES.indexOf(item.icon) >= 0) return ico(item.icon, 46);
  return ico(CAT_BY_KEY[cat] ? CAT_BY_KEY[cat].ico : 'gift', 46);
 }
@@ -10062,10 +10283,43 @@ function setDiscountPct(set) {
  if (value >cost && cost >0) return Math.round((1 - cost / value) * 100);
  return 0;
 }
-function setDiscountText(set) {
- var pct = setDiscountPct(set);
- if (pct >= 5) return '<span class="discount-badge">'+ pct + '%お得！</span>';
- return '<span class="discount-badge">お得なセット！</span>';
+function dailySetCardHTML(set) {
+ var price = priceOf(set);
+ var grad = setGradient(set);
+ return '<div class="set-card" style="background:'+ esc(grad) + '">'+
+'<div class="set-top"><div class="set-ico">'+ ico('heart', 46) + '</div>'+
+'<div style="flex:1;min-width:0"><div class="set-name">'+ esc(set.name) + '</div>'+
+(set.desc ? '<div class="set-desc">'+ esc(set.desc) + '</div>' : '') +
+'</div><div class="set-price">'+ priceHTML(price) + '</div></div>'+
+'<div class="set-contents">'+ setContents(set).map(function (c) {
+ var info = contentInfo(c);
+ return '<span class="set-content-chip">'+ esc(info.label) +
+  (info.type === 'equip' && info.owned ? '（所持済み→コイン'+ RARITY_COIN[rarityOf(info.item)] + 'に変換）' : '') + '</span>';
+}).join('') + '</div>'+
+(P.dailySet.bought
+ ? '<button class="btn set-buy-btn" disabled>今日は購入済み（明日また来てね）</button>'
+ : '<button class="btn set-buy-btn" data-act="set-buy">買う！</button>') +
+'</div>';
+}
+function itemShopCardHTML(item) {
+var price = priceOf(item);
+var count = Number(P.items[item.id] || 0);
+var priceLabel = price && price.coin && !price.gem ? 'コイン'+ fmt(price.coin) + 'で買う'
+ : price && price.gem && !price.coin ? 'ジェム'+ fmt(price.gem) + 'で買う' : null;
+return '<div class="shop-card item-shop-card" data-shop-item="'+ esc(item.id) + '"><span class="rarity-pos">'+ rarityBadge(item) + '</span>'+
+ '<div class="preview" style="background:'+ RARITY_GRAD[rarityOf(item)] + '">'+ itemIcon(item, 46) + '</div>'+
+ '<div class="sc-name">'+ esc(itemDisplayName(item)) + '</div>'+
+ '<div class="owned-count">所持 ×'+ count + '</div>'+
+ (item.desc ? '<div class="sc-desc">'+ esc(item.desc) + '</div>' : '') +
+ '<div class="sc-actions item-actions">'+
+ (price
+  ? '<button class="buy-btn" data-act="item-buy" data-arg="'+ esc(item.id) + ':1">'+
+    (priceLabel ? esc(priceLabel) : priceHTML(price) + 'で買う') + '</button>'+
+    '<button class="buy-btn bundle" data-act="item-buy" data-arg="'+ esc(item.id) + ':5">×5まとめ買い</button>'
+  : '<button class="gacha-only-btn two-line" data-act="gacha-hunt" data-arg="item:'+ esc(item.id) + '">'+
+    '<span class="go-main">ガチャ限定</span><span class="go-sub">入手先を見る</span></button>') +
+ '</div></div>';
+
 }
 function renderShopBuy() {
  var set = ensureDailySet();
@@ -10080,20 +10334,7 @@ function renderShopBuy() {
   html += '<div class="set-head">'+ ico('gift', 28) + '今日のセット <span class="set-date">'+
    (now.getMonth() + 1) + '/'+ now.getDate() + '（'+ dow + '）</span></div>'+
    '<div class="set-note">1日1個だけ！購入は1日1回まで・ジェム5個で入れ替えOK</div>';
-  html += '<div class="set-card" style="background:'+ esc(grad) + '">'+
-   '<div class="set-top"><div class="set-ico">'+ ico('heart', 46) + '</div>'+
-   '<div style="flex:1;min-width:0"><div class="set-name">'+ esc(set.name) + '</div>'+
-   (set.desc ? '<div class="set-desc">'+ esc(set.desc) + '</div>' : '') +
-   '</div><div class="set-price">'+ priceHTML(price) + '</div></div>'+
-   '<div class="set-contents">'+ setContents(set).map(function (c) {
-    var info = contentInfo(c);
-    return '<span class="set-content-chip">'+ esc(info.label) +
-     (info.type === 'equip' && info.owned ? '（所持済み→コイン'+ RARITY_COIN[rarityOf(info.item)] + 'に変換）' : '') + '</span>';
-   }).join('') + '</div>'+
-   (P.dailySet.bought
-    ? '<button class="btn set-buy-btn" disabled>今日は購入済み（明日また来てね）</button>'
-    : '<button class="btn set-buy-btn" data-act="set-buy">買う！</button>') +
-   '</div>';
+  html += dailySetCardHTML(set);
   if (!P.dailySet.bought) {
    html += '<button class="set-reroll-bar" data-act="set-reroll">'+ ico('shuffle', 21) +
     '気に入らない？ジェム5個で別のセットに入れ替え！</button>';
@@ -10103,25 +10344,7 @@ function renderShopBuy() {
   arr(D.ITEMS).slice().sort(function (a, b) {
    var ia = ITEM_ORDER.indexOf(a.id), ib = ITEM_ORDER.indexOf(b.id);
    return (ia < 0 ? 99 : ia) - (ib < 0 ? 99 : ib);
-  }).map(function (item) {
-   var price = priceOf(item);
-   var count = Number(P.items[item.id] || 0);
-   var priceLabel = price && price.coin && !price.gem ? 'コイン'+ fmt(price.coin) + 'で買う'
-    : price && price.gem && !price.coin ? 'ジェム'+ fmt(price.gem) + 'で買う' : null;
-   return '<div class="shop-card item-shop-card"><span class="rarity-pos">'+ rarityBadge(item) + '</span>'+
-    '<div class="preview" style="background:'+ RARITY_GRAD[rarityOf(item)] + '">'+ itemIcon(item, 46) + '</div>'+
-    '<div class="sc-name">'+ esc(itemDisplayName(item)) + '</div>'+
-    '<div class="owned-count">所持 ×'+ count + '</div>'+
-    (item.desc ? '<div class="sc-desc">'+ esc(item.desc) + '</div>' : '') +
-    '<div class="sc-actions item-actions">'+
-    (price
-     ? '<button class="buy-btn" data-act="item-buy" data-arg="'+ esc(item.id) + ':1">'+
-       (priceLabel ? esc(priceLabel) : priceHTML(price) + 'で買う') + '</button>'+
-       '<button class="buy-btn bundle" data-act="item-buy" data-arg="'+ esc(item.id) + ':5">×5まとめ買い</button>'
-     : '<button class="gacha-only-btn two-line" data-act="gacha-hunt" data-arg="item:'+ esc(item.id) + '">'+
-       '<span class="go-main">ガチャ限定</span><span class="go-sub">入手先を見る</span></button>') +
-    '</div></div>';
-  }).join('') + '</div>';
+  }).map(function (item) { return itemShopCardHTML(item); }).join('') + '</div>';
  var exchanges = [
   { from: { coin: 1500 }, to: { gem: 1 } },
   { from: { coin: 14000 }, to: { gem: 10 }, note: 'お得' },
@@ -10177,13 +10400,6 @@ function effectValueText(ef) {
  if (ef.key === 'junk_cut') return '-' + ef.value + '個';
  if (ef.key === 'revive') return ef.value + '回';
  return '+' + ef.value;
-}
-function effectBadgeHTML(item) {
- var ef = item && item.effect;
- if (!ef || !ef.key) return '<span class="fx-badge none">' + ico('lock', 13) + '特殊効果なし</span>';
- var meta = EFFECT_META[ef.key] || EFFECT_META.score_up;
- return '<span class="fx-badge key-' + esc(ef.key) + '" style="--fxc:' + meta.color + '">' +
-  ico(meta.icon, 15) + '<b>' + esc(meta.label) + ' ' + esc(effectValueText(ef)) + '</b></span>';
 }
 
 /* ---- v24: コレクションの特殊効果を「大きく・高コントラスト」で見せる ---- */
@@ -10289,11 +10505,6 @@ function upgradeEffectTextAt(cat, item, lv) {
  return label + ' +' + Math.round(v * mul);
 }
 function upgradeEffectText(cat, item) { return upgradeEffectTextAt(cat, item, upgradeLevel(cat, item.id)); }
-function upgradeBadgeHTML(cat, item) {
- if (!canUpgradeItem(cat, item)) return '';
- var lv = upgradeLevel(cat, item.id);
- return lv > 1 ? '<span class="up-lv-chip">Lv.' + lv + '</span>' : '';
-}
 function upgradeModal(cat, id) {
  var item = itemById(cat, id);
  if (!item) return;
@@ -10309,13 +10520,13 @@ function upgradeModal(cat, id) {
  for (var i = 1; i <= UPGRADE_MAX; i++) dots += '<i class="up-dot' + (i <= lv ? ' on' : '') + '"></i>';
  openModal('<h2>強化する</h2>' +
   '<div class="up-card">' + previewHTML(cat, item, true) + effectGalleryHTML(cat, item, true) +
-  '<div class="center" style="font-weight:900;font-size:19px;margin-top:6px">' + esc(item.name) + '　' + rarityBadge(item) + '</div>' +
+  '<div class="center" style="font-weight:800;font-size:19px;margin-top:6px">' + esc(item.name) + '　' + rarityBadge(item) + '</div>' +
   (item.desc ? '<p class="center muted" style="margin-top:5px;line-height:1.55">' + esc(item.desc) + '</p>' : '') + '</div>' +
   '<div class="up-lv-row"><b>Lv.' + lv + ' / ' + UPGRADE_MAX + '</b><span class="up-dots">' + dots + '</span></div>' +
   '<div class="up-effect-row"><span>いま</span><b>' + esc(upgradeEffectText(cat, item)) + '</b></div>' +
   (cost ? '<div class="up-effect-row next"><span>つぎ</span><b>' + esc(nextTxt) + '</b></div>' +
    '<p class="center" style="margin-top:10px;font-weight:800">強化コスト：' + priceHTML(cost) + '</p>'
-   : '<p class="center" style="margin-top:10px;font-weight:900;color:#ffd83d">最大まで強化済み！</p>') +
+   : '<p class="center" style="margin-top:10px;font-weight:800;color:#ffd83d">最大まで強化済み！</p>') +
   '<div class="actions">' +
   (cost ? '<button class="btn green" data-act="do-upgrade" data-arg="' + cat + ':' + esc(item.id) + '">' + ico('up', 19) + '強化する（コイン' + fmt(cost.coin) + '）</button>' : '') +
   '<button class="btn ghost" data-act="modal-close">閉じる</button></div>');
@@ -10371,7 +10582,7 @@ function gadgetInfoHTML(cat, item) {
 /* ================= v21: アイテムの説明・プレイ中の購入 ================= */
 function itemPriceFor(id, count) {
  var item = null;
- arr(D.ITEMS).forEach(function (x) { if (String(x.id) === String(id)) item = x; });
+ item = consumableById(id);
  if (!item) return null;
  var base = priceOf(item);
  if (!base) return null;
@@ -10412,21 +10623,21 @@ function openItemHelp() {
 function openItemBuy(id, opts) {
  opts = opts || {};
  var item = null;
- arr(D.ITEMS).forEach(function (x) { if (String(x.id) === String(id)) item = x; });
+ item = consumableById(id);
  if (!item) return;
  /* ダンジョン中は購入させない（宝箱で拾った分だけ使う仕様） */
  if (G && G.mode === 'dungeon') { toast('ダンジョン中はアイテムを買えないよ。宝箱で拾おう！', 2000); return; }
  var pr = itemPriceFor(item.id, 1);
  var first = itemFirstBonusPending(item.id);
  var note = opts.need
-  ? '<p class="center" style="font-weight:900;line-height:1.65">' + esc(opts.need) + '</p>'
+  ? '<p class="center" style="font-weight:800;line-height:1.65">' + esc(opts.need) + '</p>'
   : '';
  openModal('<h2>' + esc(itemDisplayName(item)) + ' を買う？</h2>' +
   '<div class="buy-item-row"><span class="bi-ico">' + itemIcon(item, 46) + '</span>' +
   '<div class="bi-body"><b>' + esc(itemDisplayName(item)) + '</b><span>' + esc(item.desc || '') + '</span>' +
   '<span class="bi-count">所持 ' + Number(P.items[item.id] || 0) + '個</span></div></div>' + note +
   (first ? '<div class="first-bonus">' + ico('gift', 19) + '初回サービス +4個！</div>' : '') +
-  '<p class="center" style="margin-top:10px;font-size:18px;font-weight:900">' + (pr ? priceHTML(pr) : '購入できません') + '</p>' +
+  '<p class="center" style="margin-top:10px;font-size:18px;font-weight:800">' + (pr ? priceHTML(pr) : '購入できません') + '</p>' +
   '<p class="center muted" style="font-weight:700">1個 + ' + (first ? '4個' : '0個') + ' を所持に追加するよ</p>' +
   '<div class="actions">' +
   (pr ? '<button class="btn green" data-act="buy-item-play" data-arg="' + esc(item.id) + '">' + ico('coin', 19) + '買って使う</button>' : '') +
@@ -10434,7 +10645,7 @@ function openItemBuy(id, opts) {
 }
 function buyItemInPlay(id) {
  var item = null;
- arr(D.ITEMS).forEach(function (x) { if (String(x.id) === String(id)) item = x; });
+ item = consumableById(id);
  if (!item) return;
  if (G && G.mode === 'dungeon') { closeModal(true); if (G) G.paused = false; toast('ダンジョン中はアイテムを買えないよ。宝箱で拾おう！', 2000); return; }
  var pr = itemPriceFor(item.id, 1);
@@ -10494,7 +10705,7 @@ function renderCollection(catKey) {
  var items = collectionSortList(baseItems, catKey);
  var ownedCount = baseItems.filter(function (it) { return isOwned(catKey, it.id); }).length;
  var html = '<div class="spread" style="margin-bottom:9px"><b style="font-size:18px">'+ esc(cat.label) + '</b>'+
-  '<span class="muted" style="font-weight:900">所持 '+ ownedCount + '/ '+ baseItems.length + '</span></div>';
+  '<span class="muted coll-owned-count" style="font-weight:800">所持 '+ ownedCount + '/ '+ baseItems.length + '</span></div>';
  if (!baseItems.length) return html + '<div class="card">まだ何もないよ</div>';
  html += '<div class="coll-sortbar" role="group" aria-label="並び替え">' + ico('shuffle', 16) +
   COLL_SORTS.map(function (sp) {
@@ -10507,50 +10718,54 @@ function renderCollection(catKey) {
  var listCats = ['title', 'font', 'bgm', 'icon', 'frame', 'nameplate', 'effect', 'boardframe']; /* v21: 効果音はスキン連動に統合 */
  var gridClass = collColsMode() === '1' ? 'collection-list' : 'shop-grid collection-grid';
  html += '<div class="'+ gridClass + '">'+ items.map(function (item) {
-  var owned = isOwned(catKey, item.id);
-  var equipped = String(P.equipped[catKey]) === String(item.id);
-  var price = priceOf(item);
-  var desc = item.desc || '';
-  var canUp = canUpgradeItem(catKey, item);
-  var ulv = canUp ? upgradeLevel(catKey, item.id) : 1;
-  if (ulv > 1) desc += '［強化Lv.' + ulv + '：' + upgradeEffectText(catKey, item) + '］';
-  var actions = '';
-  if (catKey === 'bgm') {
-   actions += '<button class="preview-btn" data-act="audio-preview" data-arg="'+ catKey + ':'+ esc(item.id) + '">'+ ico('play', 17) + '試聴</button>';
-  } else if (catKey === 'skin') {
-   actions += '<button class="preview-btn" data-act="skin-try" data-arg="'+ esc(item.id) + '">試着プレビュー</button>';
-  } else if (['icon', 'frame', 'nameplate', 'effect', 'boardframe'].indexOf(catKey) >= 0) {
-   actions += '<button class="preview-btn" data-act="shop-preview" data-arg="'+ catKey + ':'+ esc(item.id) + '">プレビュー</button>';
-  }
-  if (owned && canUp) {
-   actions += '<button class="up-btn" data-act="upgrade-item" data-arg="'+ catKey + ':'+ esc(item.id) + '">'+ ico('sparkle', 15) + '強化 Lv.' + ulv + '</button>';
-  }
-  if (owned) {
-   actions += equipped
-    ? '<button class="using-btn" disabled>'+ equippedButtonLabel(catKey) + '</button>'
-    : '<button class="equip-btn" data-act="equip" data-arg="'+ catKey + ':'+ esc(item.id) + '">'+ equipButtonLabel(catKey) + '</button>';
-  } else if (price) {
-   var buyLabel = price.coin && !price.gem ? 'コイン'+ fmt(price.coin) + 'で買う'
-    : price.gem && !price.coin ? 'ジェム'+ fmt(price.gem) + 'で買う' : null;
-   actions += '<button class="buy-btn" data-act="shop-buy" data-arg="'+ catKey + ':'+ esc(item.id) + '">'+
-    (buyLabel ? esc(buyLabel) : priceHTML(price) + 'で買う') + '</button>';
-  } else {
-   actions += '<button class="gacha-only-btn" data-act="gacha-hunt" data-arg="'+ catKey + ':'+ esc(item.id) + '">'+ ico('dice', 15) + '入手先を見る</button>';
-  }
-  return '<div class="shop-card collection-card cat-'+ catKey + (equipped ? ' equipped' : '') + '" data-act="shop-card" data-arg="'+ catKey + ':'+ esc(item.id) + '">'+
-   '<span class="rarity-pos">'+ rarityBadge(item) + '</span>'+
-   (equipped ? '<span class="using-badge">'+ equippedButtonLabel(catKey) + '</span>'
-    : owned ? '' : '<span class="unowned-badge">'+ ico('lock', 15) + '未所持</span>') +
-   previewHTML(catKey, item, false) +
-   '<div class="collection-main"><div class="sc-name">'+ esc(item.name) + '</div>'+
-   (desc ? '<div class="sc-desc">'+ esc(desc) + '</div>' : '') +
-   (['skin', 'icon', 'frame'].indexOf(catKey) >= 0 ? effectGalleryHTML(catKey, item, false) : '') +
-   (price ? '' : '<div class="sc-desc gacha-src-line">'+ esc(gachaSourceLabel(item)) + '</div>') +
-   '</div><div class="sc-actions">'+ actions + '</div>'+
-   (owned ? '' : '<div class="veil"></div>') +
-   '</div>';
+  return collectionCardHTML(catKey, item);
  }).join('') + '</div>';
  return html;
+}
+function collectionCardHTML(catKey, item) {
+ var owned = isOwned(catKey, item.id);
+ var equipped = String(P.equipped[catKey]) === String(item.id);
+ var price = priceOf(item);
+ var desc = item.desc || '';
+ var canUp = canUpgradeItem(catKey, item);
+ var ulv = canUp ? upgradeLevel(catKey, item.id) : 1;
+ if (ulv > 1) desc += '［強化Lv.' + ulv + '：' + upgradeEffectText(catKey, item) + '］';
+ var actions = '';
+ if (catKey === 'bgm') {
+  actions += '<button class="preview-btn" data-act="audio-preview" data-arg="'+ catKey + ':'+ esc(item.id) + '">'+ ico('play', 17) + '試聴</button>';
+ } else if (catKey === 'skin') {
+  actions += '<button class="preview-btn" data-act="skin-try" data-arg="'+ esc(item.id) + '">試着プレビュー</button>';
+ } else if (['icon', 'frame', 'nameplate', 'effect', 'boardframe'].indexOf(catKey) >= 0) {
+  actions += '<button class="preview-btn" data-act="shop-preview" data-arg="'+ catKey + ':'+ esc(item.id) + '">プレビュー</button>';
+ }
+ if (owned && canUp) {
+  actions += '<button class="up-btn" data-act="upgrade-item" data-arg="'+ catKey + ':'+ esc(item.id) + '">'+ ico('sparkle', 15) + '強化 Lv.' + ulv + '</button>';
+ }
+ if (owned) {
+  actions += equipped
+   ? '<button class="using-btn" disabled>'+ equippedButtonLabel(catKey) + '</button>'
+   : '<button class="equip-btn" data-act="equip" data-arg="'+ catKey + ':'+ esc(item.id) + '">'+ equipButtonLabel(catKey) + '</button>';
+ } else if (price) {
+  var buyLabel = price.coin && !price.gem ? 'コイン'+ fmt(price.coin) + 'で買う'
+   : price.gem && !price.coin ? 'ジェム'+ fmt(price.gem) + 'で買う' : null;
+  actions += '<button class="buy-btn" data-act="shop-buy" data-arg="'+ catKey + ':'+ esc(item.id) + '">'+
+   (buyLabel ? esc(buyLabel) : priceHTML(price) + 'で買う') + '</button>';
+ } else {
+  actions += '<button class="gacha-only-btn" data-act="gacha-hunt" data-arg="'+ catKey + ':'+ esc(item.id) + '">'+ ico('dice', 15) + '入手先を見る</button>';
+ }
+ return '<div class="shop-card collection-card cat-'+ catKey + (equipped ? ' equipped' : '') + '" data-act="shop-card" data-item-card="'+ catKey + ':'+ esc(item.id) + '" data-arg="'+ catKey + ':'+ esc(item.id) + '">'+
+  '<span class="rarity-pos">'+ rarityBadge(item) + '</span>'+
+  (equipped ? '<span class="using-badge">'+ equippedButtonLabel(catKey) + '</span>'
+   : owned ? '' : '<span class="unowned-badge">'+ ico('lock', 15) + '未所持</span>') +
+  previewHTML(catKey, item, false) +
+  '<div class="collection-main"><div class="sc-name">'+ esc(item.name) + '</div>'+
+  (desc ? '<div class="sc-desc">'+ esc(desc) + '</div>' : '') +
+  (['skin', 'icon', 'frame'].indexOf(catKey) >= 0 ? effectGalleryHTML(catKey, item, false) : '') +
+  (price ? '' : '<div class="sc-desc gacha-src-line">'+ esc(gachaSourceLabel(item)) + '</div>') +
+  '</div><div class="sc-actions">'+ actions + '</div>'+
+  (owned ? '' : '<div class="veil"></div>') +
+  '</div>';
+
 }
 
 function shopCardTap(catKey, id) {
@@ -10584,7 +10799,7 @@ function skinTryOn(id) {
  var owned = isOwned('skin', id);
  var equipped = String(P.equipped.skin) === String(id);
  openModal('<h2>試着プレビュー</h2>'+
-  '<p class="center" style="font-weight:900;font-size:19px;margin-bottom:10px">'+ esc(item.name) + '　'+ rarityBadge(item) + '</p>'+
+  '<p class="center" style="font-weight:800;font-size:19px;margin-bottom:10px">'+ esc(item.name) + '　'+ rarityBadge(item) + '</p>'+
   '<div class="try-board skin-effect-anim'+ skinEffectClass(item) +'" data-fx="'+ fxd.fam +'" style="--skin-glow:'+ esc(fxd.glow) +'">'+
    cols.map(function (c, i) {
     var svg = (E && typeof E.blockHTML === 'function') ? E.blockHTML(i, null, cols, item.id) : '';
@@ -10603,7 +10818,7 @@ function shopPreview(catKey, id) {
  var item = itemById(catKey, id);
  if (!item) return;
  openModal('<h2>プレビュー</h2>'+ previewHTML(catKey, item, true) +
-  '<div class="center" style="font-weight:900;font-size:19px">'+ esc(item.name) + '　'+ rarityBadge(item) + '</div>' +
+  '<div class="center" style="font-weight:800;font-size:19px">'+ esc(item.name) + '　'+ rarityBadge(item) + '</div>' +
   (item.desc ? '<p class="center muted" style="margin-top:7px;line-height:1.6">'+ esc(item.desc) + '</p>' : '') +
   effectGalleryHTML(catKey, item, true) +
   gadgetInfoHTML(catKey, item) +
@@ -10619,7 +10834,7 @@ function buyEquipable(catKey, id) {
  if (!price) { toast('ガチャでのみ入手可能です'); audioCall('error'); return; }
  if (!canAfford(price)) { toast(lackMessage(price)); audioCall('error'); return; }
  openModal('<h2>購入する？</h2>'+ previewHTML(catKey, item, true) +
-  '<div class="center" style="font-weight:900;font-size:19px">'+ esc(item.name) + '　'+ rarityBadge(item) + '</div>'+
+  '<div class="center" style="font-weight:800;font-size:19px">'+ esc(item.name) + '　'+ rarityBadge(item) + '</div>'+
   (item.desc ? '<p class="center muted" style="margin-top:7px;line-height:1.6">'+ esc(item.desc) + '</p>': '') +
   '<p class="center" style="margin-top:11px;font-size:18px">'+ priceHTML(price) + '</p>'+
   '<div class="actions"><button class="btn ghost" data-act="modal-close">やめる</button>'+
@@ -10629,18 +10844,23 @@ function confirmBuyEquipable(catKey, id) {
  var item = itemById(catKey, id);
  var price = priceOf(item);
  if (!item || !spend(price)) { toast(lackMessage(price)); return; }
+ var prevEquipped = P.equipped[catKey];
  P.owned[catKey].push(item.id);
  track('purchases', 1);
  audioCall('buy');
  confetti(40);
  save();
  closeModal(true);
- queueEquipAsk([{ cat: catKey, item: item }], function () { if (screen === 'shop') show('shop'); });
- if (screen === 'shop') show('shop');
+ /* 部分描画: 該当カードと通貨だけ更新（画面全体は描き直さない） */
+ refreshCollectionCard(catKey, item.id);
+ queueEquipAsk([{ cat: catKey, item: item }], function () {
+  refreshCollectionCard(catKey, item.id);
+  if (prevEquipped != null && String(prevEquipped) !== String(item.id)) refreshCollectionCard(catKey, prevEquipped);
+ });
 }
 function buyItem(id, count) {
  var item = null;
- arr(D.ITEMS).forEach(function (x) { if (String(x.id) === String(id)) item = x; });
+ item = consumableById(id);
  if (!item) return;
  var base = priceOf(item);
  if (!base) { toast('「'+ itemDisplayName(item) + '」はガチャでのみ入手できるよ'); audioCall('error'); return; }
@@ -10656,7 +10876,7 @@ function buyItem(id, count) {
  audioCall('buy');
  toast(itemDisplayName(item) + '×'+ count + '買ったよ！');
  save();
- show('shop');
+ refreshShopItemCard(item.id);
 }
 function buyDailySet() {
  var set = ensureDailySet();
@@ -10676,8 +10896,8 @@ function buyDailySet() {
    confetti(70);
    toast('セットを買ったよ！');
    save();
-   show('shop');
-   queueEquipAsk(newEquips, function () { if (screen === 'shop') show('shop'); });
+   refreshDailySetCard();
+   queueEquipAsk(newEquips, function () { refreshDailySetCard(); });
   });
 }
 function rerollDailySet() {
@@ -10694,7 +10914,7 @@ function rerollDailySet() {
  audioCall('newTray');
  toast('セットを入れ替えたよ！');
  save();
- show('shop');
+ refreshDailySetCard();
 }
 
 /* ================= ミッション画面 ================= */
@@ -10798,7 +11018,7 @@ function winRing(label, wins, total, color) {
   '<circle cx="52" cy="52" r="42" fill="none" stroke="rgba(255,255,255,.20)" stroke-width="12"/>'+
   '<circle cx="52" cy="52" r="42" fill="none" stroke="'+ color + '" stroke-width="12" stroke-linecap="round" '+
   'stroke-dasharray="'+ (circumference * rate / 100) + ' '+ circumference + '" transform="rotate(-90 52 52)"/>'+
-  '<text x="52" y="58" text-anchor="middle" font-size="24" font-weight="900" fill="#fff">'+ rate + '%</text></svg>'+
+  '<text x="52" y="58" text-anchor="middle" font-size="24" font-weight="800" fill="#fff">'+ rate + '%</text></svg>'+
   '<div class="wr-label">'+ label + '</div><div class="wr-sub">'+ wins + '勝/'+ total + '戦</div></div>';
 }
 var _chartHist = [];
@@ -11138,6 +11358,12 @@ function loadTransferTicket() {
  try { transferTicket = JSON.parse(localStorage.getItem(TRANSFER_STORE_KEY) || 'null'); } catch (e) { transferTicket = null; }
  if (transferTicket && (!transferTicket.code || !transferTicket.token)) transferTicket = null;
 }
+/* 引き継ぎチケットの後片付け（4か所で重複していた定型を集約） */
+function clearTransferTicket() {
+ transferTicket = null;
+ saveTransferTicket();
+ if (transferWatchTimer) { clearInterval(transferWatchTimer); transferWatchTimer = null; }
+}
 function saveTransferTicket() {
  try {
   if (transferTicket) localStorage.setItem(TRANSFER_STORE_KEY, JSON.stringify(transferTicket));
@@ -11210,8 +11436,7 @@ function checkTransferTicket() {
    var cmode = res.mode || '';
    if (cmode === 'sync') {
     /* 同期モード: 元の端末も同じプレイヤーIDのまま同期をONにする（初期化しない） */
-    transferTicket = null; saveTransferTicket();
-    if (transferWatchTimer) { clearInterval(transferWatchTimer); transferWatchTimer = null; }
+    clearTransferTicket();
     if (!P.settings) P.settings = {};
     P.settings.sharedSync = true;
     try { localStorage.setItem('bbe_shared_sync', '1'); } catch (eS1) { /* noop */ }
@@ -11222,8 +11447,7 @@ function checkTransferTicket() {
    }
    if (cmode === 'copy') {
     /* コピー: 元の端末のデータはそのまま残す */
-    transferTicket = null; saveTransferTicket();
-    if (transferWatchTimer) { clearInterval(transferWatchTimer); transferWatchTimer = null; }
+    clearTransferTicket();
     paintTransferBox();
     toast('別の端末にデータがコピーされたよ（この端末のデータはそのまま）', 3200);
     return;
@@ -11254,9 +11478,7 @@ function cancelTransfer() {
  if (!transferTicket) { paintTransferBox(); return; }
  var code = transferTicket.code, token = transferTicket.token;
  api('/api/transfer/cancel', { code: code, token: token }).then(function () {
-  transferTicket = null;
-  saveTransferTicket();
-  if (transferWatchTimer) { clearInterval(transferWatchTimer); transferWatchTimer = null; }
+  clearTransferTicket();
   paintTransferBox();
   toast('引き継ぎコードをキャンセルしたよ。このコードはもう使えないよ');
  }).catch(function (err) {
@@ -11267,9 +11489,7 @@ function cancelTransfer() {
 
 /* 引き継がれた側の端末: 二重所持を防ぐため、この端末のデータを消して初期化する */
 function resetTransferredDevice() {
- transferTicket = null;
- saveTransferTicket();
- if (transferWatchTimer) { clearInterval(transferWatchTimer); transferWatchTimer = null; }
+ clearTransferTicket();
  if ($('#modalRoot')) closeModal(true);
  try { localStorage.clear(); } catch (e) { /* noop */ }
  playerId = (window.crypto && crypto.randomUUID) ? crypto.randomUUID()
@@ -11313,6 +11533,7 @@ function firePanic() {
  var saved = false;
  try { saved = savePanicResume(); } catch (e0) { saved = false; }
  if (saved) { try { audioCall('panicSave'); } catch (e1) { /* noop */ } }
+ flushSaveLocal();
  try { location.href = panicUrlValue(); } catch (e) { /* noop */ }
 }
 function panicPos() {
@@ -11585,7 +11806,7 @@ function renderSettings() {
     return '<button class="segment season-seg'+ (on ? ' active' : '') + '" data-act="season-preview" data-arg="'+ o[0] + '">'+ o[1] + '</button>';
    }).join('') + '</div></div>'+
   '</div>';
- html += '<div class="card" style="margin-top:13px"><h3 style="font-size:18px;font-weight:900;margin-bottom:9px">パニックボタン</h3>'+
+ html += '<div class="card" style="margin-top:13px"><h3 style="font-size:18px;font-weight:800;margin-bottom:9px">パニックボタン</h3>'+
   '<p class="muted" style="font-weight:700;line-height:1.7">とっさに画面を隠したいときに、設定したキーを押すか、右下の小さなボタンを押すと、飛び先URLがすぐ開くよ。</p>'+
   '<div class="setting-row"><div><div class="lbl">発動キー</div><div class="sub" id="panicKeyLabel">'+ esc(keyLabel(st.panicKey)) +'</div>'+
    '<div class="sub">このキーを押すと飛び先URLを開くよ（入力欄では反応しないよ）</div></div>'+
@@ -11595,7 +11816,7 @@ function renderSettings() {
   '<div class="setting-row"><div><div class="lbl">右下のボタンを表示</div><div class="sub">ドラッグで位置を変えられるよ。タップで飛び先URLを開くよ</div></div>'+
    switchHTML('toggle-setting', 'panicShow', st.panicShow !== false, '右下のボタンを表示') +'</div>'+
   '</div>';
- html += '<div class="card" style="margin-top:13px"><h3 style="font-size:18px;font-weight:900;margin-bottom:9px">引き継ぎ／同期コード（5分だけ有効）</h3>'+
+ html += '<div class="card" style="margin-top:13px"><h3 style="font-size:18px;font-weight:800;margin-bottom:9px">引き継ぎ／同期コード（5分だけ有効）</h3>'+
   '<p class="muted" style="font-weight:700;line-height:1.7">別の端末で続きを遊ぶときに使うよ。「発行する」を押したときだけコードができて、5分で自動的に消えるよ。受け取る側で「コピー（別端末として遊ぶ）」か「同期（同じIDを共有して自動同期）」を選べるよ。</p>'+
   transferWhatHTML()+
   '<div id="transferBox" style="margin:12px 0">'+ renderTransferBoxHTML() +'</div>'+
@@ -11625,6 +11846,7 @@ function checkLatestVersion(lv) {
  return false;
 }
 function reloadLatestApp() {
+ flushSaveLocal();
  try { if (window.top && window.top !== window) { window.top.location.reload(); return; } } catch (e) { /* iframe cross-origin */ }
  try { window.location.reload(); } catch (e2) { try { location.href = location.href; } catch (e3) { /* noop */ } }
 }
@@ -12178,6 +12400,7 @@ function applyLinkMode(mode) {
   linkState.busy = false;
   var prof = res.profile || {};
   playerId = res.playerId || playerId;
+  noteProfileToken(res);
   try { localStorage.setItem('bbe_player_id', playerId); } catch (e) { /* noop */ }
   P = mergeProfile(prof);
   if (!P.settings) P.settings = {};
@@ -12480,17 +12703,27 @@ document.addEventListener('click', function (ev) {
   case 'season-preview': setSeasonOverride(arg || ''); break;
   case 'claim-all-home':
    closeModal(true);
-   if (claimAllMissions(['daily', 'weekly'])) show(screen);
+   if (claimAllMissions(['daily', 'weekly'])) {
+    $$('[data-act="claim-mission"]').forEach(markMissionClaimedUI);
+    updateClaimAllUI();
+   }
    break;
   case 'claim-all-missions':
-   if (claimAllMissions(['daily', 'weekly', 'ach'])) show(screen);
+   if (claimAllMissions(['daily', 'weekly', 'ach'])) {
+    $$('[data-act="claim-mission"]').forEach(markMissionClaimedUI);
+    updateClaimAllUI();
+   }
    break;
   case 'claim-mission': {
    var parts = arg.split(':');
    var kind = parts[0], mid = parts.slice(1).join(':');
    var mission = null;
    currentMissions(kind).forEach(function (m) { if (String(m.id) === mid) mission = m; });
-   if (mission && claimMission(mission, kind)) { save(); show(screen); }
+   if (mission && claimMission(mission, kind)) {
+    save();
+    markMissionClaimedUI(el);
+    updateClaimAllUI();
+   }
    break;
   }
   case 'event-gift': {
@@ -12705,6 +12938,7 @@ document.addEventListener('click', function (ev) {
    ev.stopPropagation();
    var ep = arg.split(':');
    var eqId = ep.slice(1).join(':');
+   var prevEqId = P.equipped[ep[0]];
    equipItem(ep[0], eqId);
    audioCall('buy');
    toast(CAT_BY_KEY[ep[0]].label + 'を変更したよ');
@@ -12717,17 +12951,20 @@ document.addEventListener('click', function (ev) {
     var st2 = audioCall('playBgm', eqId);
     currentBgmScene = eqId;
    }
-   show('shop');
+   refreshCollectionCard(ep[0], eqId);
+   if (prevEqId != null && String(prevEqId) !== String(eqId)) refreshCollectionCard(ep[0], prevEqId);
    break;
   }
   case 'shop-preview': { var pp = arg.split(':'); shopPreview(pp[0], pp.slice(1).join(':')); break; }
   case 'skin-try': skinTryOn(arg); break;
   case 'skin-try-equip': {
+   var prevSkinId = P.equipped.skin;
    equipItem('skin', arg);
    audioCall('buy');
    closeModal(true);
    toast('スキンを装備したよ');
-   show('shop');
+   refreshCollectionCard('skin', arg);
+   if (prevSkinId != null && String(prevSkinId) !== String(arg)) refreshCollectionCard('skin', prevSkinId);
    break;
   }
   case 'audio-preview': {
@@ -12770,15 +13007,20 @@ document.addEventListener('click', function (ev) {
    audioCall('buy');
    toast('両替したよ！');
    save();
-   show('shop');
+   updateCurrencyUI();
+   updateExchangeButtons();
    break;
   }
   case 'equip-ask-yes': {
    var entry = equipQueue.shift();
+   var prevAskId = entry ? P.equipped[entry.cat] : null;
    if (entry) equipItem(entry.cat, entry.item.id);
    toast('今すぐ使うよ！');
    nextEquipAsk();
-   if (screen === 'shop') show('shop');
+   if (entry) {
+    refreshCollectionCard(entry.cat, entry.item.id);
+    if (prevAskId != null && String(prevAskId) !== String(entry.item.id)) refreshCollectionCard(entry.cat, prevAskId);
+   }
    break;
   }
   case 'equip-ask-later': equipQueue.shift(); toast('あとでコレクションでいつでも変えられるよ'); nextEquipAsk(); break;
@@ -12946,12 +13188,13 @@ document.addEventListener('visibilitychange', function () {
  if (document.hidden && P) {
   if (G && G.mode === 'solo' && !G.over) saveSolo();
   if (G && G.mode === 'stage' && !G.over) saveStage();
-  saveLocal(); syncProfile();
+  saveLocal(); flushSaveLocal(); syncProfile();
  } else if (!document.hidden && P) {
   checkTransferTicket();
  }
 });
-window.addEventListener('beforeunload', function () { if (P) saveLocal(); });
+window.addEventListener('beforeunload', function () { if (P) { saveLocal(); flushSaveLocal(); } });
+window.addEventListener('pagehide', function () { if (P) flushSaveLocal(); });
 var _resizeTimer = null;
 window.addEventListener('resize', function () {
  if (_resizeTimer) clearTimeout(_resizeTimer);
@@ -13221,7 +13464,7 @@ function rkHue(name) {
  return h;
 }
 function rankingPodiumHTML(r, i) {
- var me = String(r.playerId) === String(playerId);
+ var me = r.isMe === true || (r.playerId != null && String(r.playerId) === String(playerId));
  var lv = Number(r.level) || 0;
  var tier = i === 0 ? 'gold' : (i === 1 ? 'silver' : 'bronze');
  var cube = i === 0 ? 'cube_crown' : (i === 1 ? 'cube_gem' : 'cube_crystal');
@@ -13237,7 +13480,7 @@ function rankingPodiumHTML(r, i) {
   '</div>';
 }
 function rankingRowHTML(r, i) {
- var me = String(r.playerId) === String(playerId);
+ var me = r.isMe === true || (r.playerId != null && String(r.playerId) === String(playerId));
  var lv = Number(r.level) || 0;
  return '<div class="rk-row rk-rank-row' + (me ? ' me' : '') + '" data-rank="' + (i + 1) + '">' +
   '<span class="rk-pos">' + (i + 1) + '</span>' +
@@ -13294,7 +13537,7 @@ function refreshRankings(force) {
  if (!force && Date.now() - rankingState.fetchedAt < 20000) return;
  rankingState.loading = true;
  paintRanking();
- api('/api/rankings').then(function (res) {
+ api('/api/rankings?playerId=' + encodeURIComponent(playerId || '')).then(function (res) {
   rankingState.weekly = arr(res.weekly || res.total);
   rankingState.daily = arr(res.daily);
   rankingState.fetchedAt = Date.now();
@@ -13377,7 +13620,7 @@ function applyRedeemRewards(rewards, code) {
    if (amount > 0) { gainExp(amount, true); got.push({ label: '経験値 +' + fmt(amount), icon: 'chart' }); }
   } else if (kind === 'item') {
    var it = null;
-   arr(D.ITEMS).forEach(function (x) { if (String(x.id) === String(r.id)) it = x; });
+   it = consumableById(r.id);
    if (it) {
     var n = amount || 1;
     P.items[it.id] = Number(P.items[it.id] || 0) + n;
@@ -13386,7 +13629,7 @@ function applyRedeemRewards(rewards, code) {
   } else {
    var cat = redeemKindToCat(kind);
    var found = null;
-   if (cat === 'item') { arr(D.ITEMS).forEach(function (x) { if (String(x.id) === String(r.id)) found = { cat: 'item', item: x }; }); }
+   if (cat === 'item') { var ci = consumableById(r.id); if (ci) found = { cat: 'item', item: ci }; }
    else if (cat) found = { cat: cat, item: itemById(cat, r.id) };
    if (!found) found = findAnyItem(r.id);
    if (found && found.item) {
@@ -13676,8 +13919,8 @@ function useGadget() {
  flashScreen();
  if (msg) toast(msg, 2300);
  updateBoardUI(); updateTrayUI(); updateHudUI(); updateSideUI(); updateGadgetUI();
- if (G.mode === 'solo') saveSolo();
- if (G.mode === 'stage') saveStage();
+ if (G.mode === 'solo') saveSolo(true);
+ if (G.mode === 'stage') saveStage(true);
  if (G.mode === 'online') onlineSendUpdate();
  save();
  if (isVersus()) {
@@ -13973,6 +14216,37 @@ function showDataError() {
  var btn = document.getElementById('dataReloadBtn');
  if (btn) btn.addEventListener('click', function () { try { location.reload(); } catch (e) { /* noop */ } });
 }
+/* ================= features.js 連携フック（window.BB_APP） =================
+   追加機能モジュール（public/js/features.js）向けの最小限の窓口。
+   - getProfile(): 現在のプロフィール（ライブ参照。書き換えたら save() を呼ぶこと）
+   - save(): 保存（ローカル即時書込＋サーバー同期予約）
+   - toast(msg, ms): プレーン文字列のトースト（HTMLはエスケープされる）
+   - navigate(screen, params): 画面遷移（show と同じ引数）
+   - addCurrency({coin, gem, itemId, itemCount}): 通貨・アイテム付与＋保存＋通貨UI更新
+   - getScreen(): 現在の画面名 */
+window.BB_APP = {
+ getProfile: function () { return P; },
+ save: function () { save(); flushSaveLocal(); },
+ toast: function (msg, ms) { toast(esc(msg), ms); },
+ navigate: function (name, params) { show(name, params || {}); },
+ addCurrency: function (reward) {
+  if (!P || !reward) return false;
+  var coin = Math.max(0, Math.floor(Number(reward.coin) || 0));
+  var gem = Math.max(0, Math.floor(Number(reward.gem) || 0));
+  if (coin) { P.coins += coin; track('coinsEarned', coin); }
+  if (gem) { P.gems += gem; track('gemsEarned', gem); }
+  if (reward.itemId) {
+   if (!P.items || typeof P.items !== 'object') P.items = {};
+   var n = Math.max(1, Math.floor(Number(reward.itemCount) || 1));
+   P.items[reward.itemId] = Number(P.items[reward.itemId] || 0) + n;
+  }
+  updateCurrencyUI();
+  if (coin || gem) flashCurrency();
+  save();
+  return true;
+ },
+ getScreen: function () { return screen; }
+};
 function boot() {
  document.title = 'Goblockogle';
  try { registerPwa(); v29RemeasureViewport(); installViewportGuard(); installSharedSyncListeners(); } catch (ePwa) { /* noop */ }
@@ -13980,7 +14254,7 @@ function boot() {
     フォントが欠ける、といった原因の分かりにくい壊れ方をする。
     別スクリプトとして後から来たデータはここで拾い直し、それでも
     欠けているときは、はっきり分かる画面を出す。 */
- if (window.BB_DATA && D !== window.BB_DATA) D = window.BB_DATA;
+ if (window.BB_DATA && D !== window.BB_DATA) { D = window.BB_DATA; buildItemMaps(); }
  if (!D.SHAPES || !arr(D.GACHA_BANNERS).length) {
   try { console.error('[Goblockogle] データ未読込', { shapes: !!D.SHAPES, banners: arr(D.GACHA_BANNERS).length, keys: Object.keys(D || {}).length }); } catch (e) { /* noop */ }
   showDataError();
@@ -13989,8 +14263,30 @@ function boot() {
  loadTransferTicket();
  startTransferTick();
  installUiSounds();
- if (!seasonOverride && P && P.settings && P.settings.seasonPreview) seasonOverride = P.settings.seasonPreview;
+ /* ローカル先行描画: localStorage のセーブで即ホームを出し、
+    サーバー照合はバックグラウンドで進める（遅い回線でも読み込み中で止まらない） */
+ loadLocalProfile();
+ if (!seasonOverride && P.settings && P.settings.seasonPreview && SEASON_LABELS[P.settings.seasonPreview]) {
+  seasonOverride = P.settings.seasonPreview;
+ }
  applySeasonData();
+ ensureMissions();
+ ensureDailySet();
+ applyEquipped();
+ applyVisualSettings();
+ setPanicButton();
+ var resumedByPanicLocal = false;
+ try { resumedByPanicLocal = resumePanic(); } catch (eP) { resumedByPanicLocal = false; }
+ if (!resumedByPanicLocal) show('home');
+ /* 名前未設定ならサーバー応答を待たずに名前モーダルを出す（必須フローは維持）。
+    サーバー側に名前があった場合は、入力が空のときだけ自動で閉じる。 */
+ var bootNameModal = false;
+ if (nameNeedsSetup()) {
+  bootNameModal = true;
+  setTimeout(function () {
+   if (nameNeedsSetup() && !$('#modalRoot').innerHTML) openNameModal(true);
+  }, 320);
+ }
  loadProfile().then(function () {
   if (!seasonOverride && P.settings && P.settings.seasonPreview && SEASON_LABELS[P.settings.seasonPreview]) {
    seasonOverride = P.settings.seasonPreview;
@@ -14003,21 +14299,32 @@ function boot() {
   setPanicButton();
   if (transferTicket) startTransferWatch();
   checkTransferTicket();
-  /* パニックボタンで抜けた続きがあれば、ホームより先にプレイ画面を再開する */
-  var resumedByPanic = false;
-  try { resumedByPanic = resumePanic(); } catch (e0) { resumedByPanic = false; }
-  if (!resumedByPanic) show('home');
-  if (inviteCode) {
+  /* サーバー側に名前があったら、先行表示した名前モーダルを閉じる（入力中は閉じない） */
+  if (bootNameModal && !nameNeedsSetup()) {
+   var nameInp = document.getElementById('forceNameInput');
+   if (nameInp && !String(nameInp.value || '').trim()) closeModal(true);
+   bootNameModal = false;
+  }
+  var modalOpen = !!$('#modalRoot').innerHTML;
+  if (screen === 'home' && !modalOpen) {
+   /* ホームに留まっている場合だけ、サーバープロフィールで描き直す。
+      すでに遊び始めている・別画面にいる場合は引き戻さない。 */
+   show('home');
+  } else {
+   updateCurrencyUI();
+  }
+  if (inviteCode && screen === 'home' && !$('#modalRoot').innerHTML) {
    setTimeout(function () {
+    if (screen !== 'home') return;
     toast('招待コード「'+ esc(inviteCode) + '」を入力したよ。参加を押してね', 3200);
     show('versus', { anchor: 'versus-online' });
    }, 400);
   }
-  /* v21: 画面ツアーは廃止。名前が未設定なら、名前を決めるまで先へ進めない */
   if (nameNeedsSetup()) {
-   setTimeout(function () { openNameModal(true); }, 320);
-  } else {
-   /* リロード・回線切れから戻ったときは、進行中のオンライン対戦に自動で戻る */
+   if (!bootNameModal) setTimeout(function () { if (!$('#modalRoot').innerHTML) openNameModal(true); }, 320);
+  } else if (screen === 'home' && !$('#modalRoot').innerHTML) {
+   /* リロード・回線切れから戻ったときは、進行中のオンライン対戦に自動で戻る。
+      すでに別画面で遊び始めている場合は割り込まない（次回起動時に復帰する）。 */
    resumeOnlineFromStorage();
    checkDailyBonus();
   }
@@ -14025,7 +14332,7 @@ function boot() {
   if (!P) P = mergeProfile(null);
   applyEquipped();
   setPanicButton();
-  show('home');
+  if (screen === 'home' && !$('#modalRoot').innerHTML) show('home');
  });
 }
 if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot);

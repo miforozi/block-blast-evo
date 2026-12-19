@@ -22,3 +22,7 @@ binding = "ASSETS"
 binding = "DB"
 database_name = "block-blast-evo-db"
 database_id = "54cef5ad-c482-4abc-a110-c1bd9d90776d"
+
+# 期限切れルーム等の定期掃除（scheduledハンドラ）
+[triggers]
+crons = ["*/30 * * * *"]
