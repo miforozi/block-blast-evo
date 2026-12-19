@@ -19,7 +19,7 @@ function inviteCodeFromURL() {
 }
 var inviteCode = inviteCodeFromURL();
 /* v28: アプリのバージョン（サーバーの latestVersion と不一致なら強制更新） */
-var APP_VERSION = 'v32';
+var APP_VERSION = 'v33';
 function isChromebookDevice() {
  try { return /CrOS/i.test(String(navigator.userAgent || '')); } catch (e) { return false; }
 }
@@ -1560,6 +1560,8 @@ function show(next, params) {
   appLock.classList.remove('screen-in', 'screen-in-pop');
   void appLock.offsetWidth;
   appLock.classList.add('screen-in');
+  v33ApplyMobileShell(appLock, 0);
+  v33ForceTop = false;
   syncMobileTabbar();
   return;
  }
@@ -1576,6 +1578,10 @@ function show(next, params) {
   var bl = document.querySelector('#app .banner-list');
   if (bl) prevInnerScroll = bl.scrollTop;
  }
+ /* v33: スマホ固定シェルの真ん中スクロール位置（同じ画面の描き直しで保つ） */
+ var v33PrevScroll = 0;
+ var v33OldScroll = document.getElementById('mScroll');
+ if (v33OldScroll) v33PrevScroll = v33OldScroll.scrollTop || 0;
  app.innerHTML = (renderers[next] || renderHome)();
  /* 同じ画面の描き直し（ミッション受取・ガチャのバナー切替・ショップ購入など）では
     画面遷移アニメーションを再発火させず、スクロール位置も保つ。
@@ -1596,6 +1602,10 @@ function show(next, params) {
    if (bl2) bl2.scrollTop = prevInnerScroll;
   }
  }
+ /* v33: スマホ非プレイ画面は「ヘッダー固定＋ボトムタブ固定＋真ん中だけスクロール」のシェルへ。
+    画面を切り替えたとき・ボトムタブで切り替えたときは真ん中のスクロール位置を先頭（0）に戻す。 */
+ v33ApplyMobileShell(app, (next === prevScreen && !v33ForceTop) ? v33PrevScroll : 0);
+ v33ForceTop = false;
  if (screenParams.anchor) {
   setTimeout(function () {
    var target = document.getElementById(screenParams.anchor);
@@ -1685,7 +1695,69 @@ function syncMobileTabbar() {
   }
   el.innerHTML = mobileTabbarHTML();
   document.body.classList.toggle('in-play', screen === 'play');
+  v33SyncTabbarHeight();
  } catch (e) { /* noop */ }
+}
+
+/* ================= v33: スマホ固定シェル（ヘッダー完全固定・ボトムタブ完全固定・真ん中だけスクロール） =================
+   ・スマホ非プレイ画面では #app を 100dvh 固定の flex シェル（#app.m-shell）にし、
+     トップバー（.m-topbar）の後ろの中身をすべて #mScroll（.m-scroll）へ移す。
+   → ヘッダーはシェルの上端（flex:0 0 auto）に置かれ、ボトムタブは position:fixed のまま画面下端。
+     スクロールするのは #mScroll だけなので、スクロールしてもバウンスしてもバーは1pxも動かない。
+   ・html/body には v33-shell クラスを付けて文書スクロールを止める（プレイ画面・PCでは外す）。
+   ・プレイ画面（screen === 'play'）とPC横画面（isMobileUI() === false）では何もしない（v32までと同じ）。 */
+function v33ApplyMobileShell(app, keepTop) {
+ try {
+  var isShell = isMobileUI() && screen !== 'play';
+  var de = document.documentElement;
+  if (!app) return;
+  app.classList.remove('m-shell');
+  if (!isShell) {
+   de.classList.remove('v33-shell');
+   document.body.classList.remove('v33-shell');
+   return;
+  }
+  var top = null;
+  var kids = app.children;
+  for (var i = 0; i < kids.length; i++) {
+   if (kids[i].classList && kids[i].classList.contains('m-topbar')) { top = kids[i]; break; }
+  }
+  if (!top) {
+   de.classList.remove('v33-shell');
+   document.body.classList.remove('v33-shell');
+   return;
+  }
+  var sc = document.createElement('div');
+  sc.className = 'm-scroll';
+  sc.id = 'mScroll';
+  var n = top.nextSibling;
+  while (n) { var nx = n.nextSibling; sc.appendChild(n); n = nx; }
+  app.appendChild(sc);
+  app.classList.add('m-shell');
+  de.classList.add('v33-shell');
+  document.body.classList.add('v33-shell');
+  if (keepTop > 0) sc.scrollTop = keepTop;
+  v33SyncTabbarHeight();
+ } catch (e) { /* noop */ }
+}
+/* ボトムタブバーの実測高さを --mtab-h に反映（.m-scroll の下パディングに使う） */
+function v33SyncTabbarHeight() {
+ try {
+  var el = document.getElementById('mobileTabbar');
+  if (!el) return;
+  var h = el.getBoundingClientRect().height;
+  if (h > 10) document.documentElement.style.setProperty('--mtab-h', Math.ceil(h) + 'px');
+ } catch (e) { /* noop */ }
+}
+/* 真ん中スクロール領域（無ければ文書）を先頭へ戻す */
+var v33ForceTop = false;
+function v33ScrollTopSmooth() {
+ var sc = document.getElementById('mScroll');
+ if (sc) {
+  try { sc.scrollTo({ top: 0, behavior: 'smooth' }); } catch (e1) { sc.scrollTop = 0; }
+  return;
+ }
+ try { window.scrollTo({ top: 0, behavior: 'smooth' }); } catch (eT) { window.scrollTo(0, 0); }
 }
 function mobilePlayerChipHTML() {
  var icon = equippedItem('icon');
@@ -11654,11 +11726,15 @@ function v29RemeasureViewport() {
   if (!app || !de) return false;
   var y = 0;
   try { y = window.scrollY || 0; } catch (e0) { y = 0; }
+  var v33ms0 = document.getElementById('mScroll');
+  var v33my = v33ms0 ? (v33ms0.scrollTop || 0) : 0;
   app.style.display = 'none';
   void de.offsetWidth; /* 同期リフロー（描画は挟まない） */
   app.style.display = '';
   void de.offsetWidth;
   try { window.scrollTo(0, y); } catch (e1) { /* noop */ }
+  var v33ms1 = document.getElementById('mScroll');
+  if (v33ms1 && v33my) { try { v33ms1.scrollTop = v33my; } catch (e3) { /* noop */ } }
   /* v31: 同期リフローで戻らないときだけ、viewport-fit=cover を保ったまま once だけメタを貼り直す */
   try { v31ViewportMetaNudge(); } catch (e2) { /* noop */ }
   return true;
@@ -11729,15 +11805,16 @@ function v31ApplySafeAreaFallback() {
   } else if (de.style.getPropertyValue('--sab')) {
    de.style.removeProperty('--sab'); changed = true;
   }
+  if (changed) { try { v33SyncTabbarHeight(); } catch (eV33) { /* noop */ } }
   return changed;
  } catch (e) { return false; }
 }
 function installViewportGuard() {
  try {
-  window.addEventListener('pageshow', function () { v31ApplySafeAreaFallback(); v29RemeasureViewport(); });
-  window.addEventListener('orientationchange', function () { v31ApplySafeAreaFallback(); v29RemeasureViewport(); });
+  window.addEventListener('pageshow', function () { v31ApplySafeAreaFallback(); v29RemeasureViewport(); v33SyncTabbarHeight(); });
+  window.addEventListener('orientationchange', function () { v31ApplySafeAreaFallback(); v29RemeasureViewport(); v33SyncTabbarHeight(); });
   document.addEventListener('visibilitychange', function () {
-   if (document.visibilityState === 'visible') { v31ApplySafeAreaFallback(); v29RemeasureViewport(); }
+   if (document.visibilityState === 'visible') { v31ApplySafeAreaFallback(); v29RemeasureViewport(); v33SyncTabbarHeight(); }
   });
   v31ApplySafeAreaFallback();
  } catch (e) { /* noop */ }
@@ -12292,31 +12369,35 @@ document.addEventListener('click', function (ev) {
   case 'mtab': {
    /* v30: スマホのボトムタブ */
    var mtab = String(arg || 'home');
-   var scrollTopSmooth = function () { try { window.scrollTo({ top: 0, behavior: 'smooth' }); } catch (eT) { window.scrollTo(0, 0); } };
+   var scrollTopSmooth = function () { v33ScrollTopSmooth(); };
    if (mtab === 'home') {
     if (screen === 'home') { scrollTopSmooth(); break; }
     closeModal(true); if (G && !G.over) G.paused = false;
+    v33ForceTop = true;
     show('home'); break;
    }
    if (mtab === 'shop') {
     closeModal(true); if (G && !G.over) G.paused = false;
     if (screen === 'shop' && shopTab === 'buy') { scrollTopSmooth(); break; }
-    shopTab = 'buy'; show('shop'); break;
+    shopTab = 'buy'; v33ForceTop = true; show('shop'); break;
    }
    if (mtab === 'collection') {
     closeModal(true); if (G && !G.over) G.paused = false;
     if (screen === 'shop' && shopTab !== 'buy' && CAT_BY_KEY[shopTab]) { scrollTopSmooth(); break; }
     if (shopTab === 'buy' || !CAT_BY_KEY[shopTab]) shopTab = 'skin';
+    v33ForceTop = true;
     show('shop'); break;
    }
    if (mtab === 'stats') {
     if (screen === 'stats') { scrollTopSmooth(); break; }
     closeModal(true); if (G && !G.over) G.paused = false;
+    v33ForceTop = true;
     show('stats'); break;
    }
    if (mtab === 'settings') {
     if (screen === 'settings') { scrollTopSmooth(); break; }
     closeModal(true); if (G && !G.over) G.paused = false;
+    v33ForceTop = true;
     show('settings'); break;
    }
    break;
@@ -12367,7 +12448,11 @@ document.addEventListener('click', function (ev) {
    P.settings.collCols = (arg === '1') ? '1' : '2';
    save();
    var keepY = window.scrollY || 0;
+   var v33KeepSc = document.getElementById('mScroll');
+   if (v33KeepSc) keepY = v33KeepSc.scrollTop || 0;
    show('shop');
+   var v33KeepSc2 = document.getElementById('mScroll');
+   if (v33KeepSc2) { try { v33KeepSc2.scrollTop = keepY; } catch (eScr2) { /* noop */ } }
    try { window.scrollTo(0, keepY); } catch (eScr) { /* noop */ }
    break;
   }
@@ -12874,6 +12959,7 @@ window.addEventListener('resize', function () {
   if (screen === 'play') { layoutPlay(); if (G && !drag) updateTrayUI(); }
   if (screen === 'home') fitHomeStats();
   if (screen === 'home' || screen === 'stats') fitRankStats();
+  v33SyncTabbarHeight();
   var pb = document.getElementById('panicBtn');
   if (pb) applyPanicPos(pb);
  }, 120);

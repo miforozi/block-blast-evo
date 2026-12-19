@@ -6310,3 +6310,51 @@ button,[data-act],a,input,select,textarea{touch-action:manipulation}
   .m-cur-chip{padding:6px 8px;gap:3px;font-size:18px}
   .m-cur-chip svg{width:22px;height:22px;flex:0 0 22px}
 }
+
+
+/* ============================================================
+   2026-12-19 v33
+   スマホ版: ヘッダー完全固定・ボトムタブ完全固定・真ん中だけスクロール
+   ・html/body は縦スクロールさせず（html.v33-shell / body.v33-shell）、
+     #app を 100dvh 固定の flex シェル（#app.m-shell）にする
+   ・上端 = .m-topbar（stickyをやめてシェルの flex 上端に固定。スクロールで動かない）
+   ・中央 = #mScroll（.m-scroll）だけが overflow-y:auto でスクロール
+   ・下端 = .mtab-bar（position:fixed のまま画面下端に固定。動かない）
+     高さはJSが実測して --mtab-h に入れる（.m-scroll の下パディングに使用）
+   ・プレイ画面（body.in-play）とPC横画面（媒体外）には適用しない（PC版は完全維持）
+   ============================================================ */
+@media (orientation:portrait), (max-width:759px){
+  /* 1) 文書スクロールを止める（シェル表示中だけ html/body に付くクラス） */
+  html.v33-shell{height:100%;overflow:hidden;overscroll-behavior:none}
+  body.v33-shell{height:100%;min-height:0;overflow:hidden;overscroll-behavior:none}
+
+  /* 2) #app を画面いっぱいの固定シェルに（ヘッダーは flex 上端、中身は中央スクロール） */
+  #app.m-shell{position:fixed;top:0;left:0;right:0;width:100%;max-width:none;height:100vh;height:100dvh;
+    margin:0;padding:0!important;display:flex;flex-direction:column;overflow:hidden;z-index:1;
+    background:transparent}
+  /* 3) ヘッダー: シェルの上端に固定（横いっぱい・負マージン撤去・sticky解除） */
+  #app.m-shell > .m-topbar{position:relative;top:auto;flex:0 0 auto;z-index:50;
+    margin:0;border-radius:0 0 24px 24px}
+  /* 4) 真ん中だけスクロール: 上下に固定バー分の余白を確保し、最初と最後の要素が隠れない */
+  #app.m-shell > .m-scroll{position:relative;z-index:1;flex:1 1 auto;min-height:0;min-width:0;width:100%;
+    overflow-y:auto;overflow-x:clip;-webkit-overflow-scrolling:touch;
+    overscroll-behavior-y:contain;overscroll-behavior-x:none;
+    padding:12px max(12px,var(--sar)) calc(var(--mtab-h, calc(84px + var(--sab))) + 16px) max(12px,var(--sal));
+    scrollbar-width:none;-ms-overflow-style:none}
+  #app.m-shell > .m-scroll::-webkit-scrollbar{display:none;width:0;height:0}
+
+  /* 5) 画面切替時の中身ポップ（.m-scroll の中でも順番にポンと出す） */
+  #app.m-shell.screen-in > .m-scroll > .stagger-in,
+  #app.m-shell.screen-in-pop > .m-scroll > .stagger-in{
+    animation:cardPopIn .27s cubic-bezier(.2,1.16,.36,1) both;
+    animation-delay:calc(var(--i,0) * 26ms);
+  }
+  @media (prefers-reduced-motion:reduce){
+    #app.m-shell.screen-in > .m-scroll > .stagger-in,
+    #app.m-shell.screen-in-pop > .m-scroll > .stagger-in{animation-duration:.01s!important;animation-delay:0ms!important}
+  }
+  /* 6) iOS スタンドアロンPWA: 100dvh がステータスバー分短くなる既知不具合を 100lvh で回避（v29/v31と同じ対策） */
+  @media (display-mode: standalone){
+    #app.m-shell{height:100lvh}
+  }
+}

@@ -1,7 +1,7 @@
-/* Goblockogle Service Worker (v32)
+/* Goblockogle Service Worker (v33)
    方針: 同じオリジンの GET はネットワーク優先（更新が届きやすい／強制更新と相性が良い）。
    オフライン時だけキャッシュを使う。キャッシュ名にバージョンを持ち、古いものは activate で削除する。 */
-var SW_VERSION = 'v32';
+var SW_VERSION = 'v33';
 var CACHE_NAME = 'goblockogle-' + SW_VERSION;
 var CORE_ASSETS = [
   './',
