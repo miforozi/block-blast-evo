@@ -5803,3 +5803,250 @@ button,[data-act],a,input,select,textarea{touch-action:manipulation}
   .play.dungeon-play .tray{padding:5px 6px}
   .play.dungeon-play .tray-slot{min-height:82px;height:82px}
 }
+
+
+/* ============================================================
+   2026-12-19 v31
+   ・iOS PWA の約50%縮小を根絶:
+     ホームのクイックチップ帯（.mchips）の横スクロール幅（375幅で747px）が
+     iOS WebKit の shrink-to-fit に文書幅として数えられ、レイアウト幅747px・
+     約50%縮小（safe-area 44px も約22ptに縮むので時計・電池に被る）になっていた。
+     → チップ帯を position:relative + overflow-x:clip のラッパーで包み、
+       チップ帯自身にも contain:paint を入れ、他の横スクロール帯も同様に封じ込める。
+     → #app も overflow-x:clip で文書幅へ漏らさない（防御）。
+   ・スマホ縦画面UIをソシャゲ（パズドラ・モンスト風）基準の特大サイズへ:
+     厚みと枠線のあるトップバー／存在感のある特大ヒーローバナー／
+     枠・グラデ・影付きの大型モードパネル／押しごたえのある大型ボトムタブバー。
+   ・ホームは flex でボトムタブ直上まで隙間なく埋める（モードグリッドは flex:1 で伸縮）。
+   PC横画面（(orientation:portrait), (max-width:759px) に一致しない画面）には適用しない
+   ============================================================ */
+@media (orientation:portrait), (max-width:759px){
+  /* ---------- 文書幅をビューポート外へ漏らさない（iOS縮小の根本対策） ---------- */
+  #app{position:relative;overflow-x:clip}
+  .mchips-wrap{position:relative;overflow-x:clip;overflow-y:visible;max-width:100%;min-width:0;margin:0 -12px}
+  .mchips{position:relative;contain:paint;width:100%;max-width:100%;margin:0}
+  .m-cat-rail,.coll-sortbar,.world-tabs,.cpu-filters,.play .item-bar,.coll-rail,.dg-route{position:relative;contain:paint;max-width:100%}
+
+  /* ---------- 全体: ホームをボトムタブ直上まで伸ばす ---------- */
+  #app{padding:0 max(12px,var(--sar)) calc(79px + var(--sab)) max(12px,var(--sal))!important}
+  #app:has(.mhome){display:flex;flex-direction:column;min-height:100vh;min-height:100lvh}
+  .mhome{display:flex;flex-direction:column;flex:1 1 auto;min-height:0;gap:6px}
+
+  /* ---------- トップバー: 厚み・枠線・立体感のあるステータスバー ---------- */
+  .m-topbar{gap:10px;margin:0 calc(-1 * max(12px,var(--sar))) 8px calc(-1 * max(12px,var(--sal)));
+    padding:calc(6px + var(--sat)) calc(12px + var(--sar)) 8px calc(12px + var(--sal));
+    background:linear-gradient(180deg,#1d4fa0 0%,#123b82 55%,#0b2a63 100%);
+    border-bottom:3px solid #061c4a;border-radius:0 0 22px 22px;
+    box-shadow:0 5px 0 rgba(4,16,44,.5),0 12px 22px rgba(0,10,40,.45),inset 0 2px 0 rgba(255,255,255,.18)}
+  .m-player{gap:11px}
+  .m-ava{width:52px;height:52px;flex:0 0 52px;border-radius:16px;border:2.5px solid rgba(255,255,255,.55);
+    box-shadow:0 3px 0 rgba(0,10,40,.45),inset 0 2px 4px rgba(255,255,255,.35),inset 0 -3px 6px rgba(0,0,0,.25)}
+  .m-ava svg{width:33px;height:33px}
+  .m-pl-name{font-size:18px;letter-spacing:.2px}
+  .m-pl-row{gap:7px;margin-top:5px}
+  .m-pl-row .lv-badge{font-size:12.5px;font-weight:900;padding:2px 9px;border-radius:8px;line-height:1.25;
+    border:2px solid rgba(255,255,255,.55);box-shadow:0 2px 0 rgba(0,10,40,.45),inset 0 1px 0 rgba(255,255,255,.35)}
+  .m-pl-row .progress{height:11px;border:2px solid rgba(4,20,52,.85);
+    box-shadow:inset 0 2px 3px rgba(0,0,0,.35),0 1px 0 rgba(255,255,255,.12)}
+  .m-pl-row .progress>i{box-shadow:inset 0 2px 0 rgba(255,255,255,.5)}
+  .m-cur{gap:6px}
+  .m-cur-chip{min-height:44px;padding:6px 11px;gap:4px;font-size:16.5px;font-weight:900;border-width:2.5px;
+    background:linear-gradient(180deg,#0d2c63,#071b44);border-color:rgba(255,255,255,.32);
+    box-shadow:0 3px 0 rgba(0,10,40,.5),inset 0 1px 0 rgba(255,255,255,.22)}
+  .m-cur-chip svg{width:21px;height:21px}
+  .m-topbar-title{font-size:21px;gap:8px}
+  .m-topbar-title svg{width:24px;height:24px;flex:0 0 24px}
+  .m-topbar.has-back .m-topbar-title{font-size:19.5px}
+  .m-back{width:44px;height:44px;flex:0 0 44px;border-radius:14px;border:2px solid rgba(255,255,255,.28);
+    box-shadow:0 3px 0 rgba(0,10,40,.45),inset 0 1px 0 rgba(255,255,255,.2)}
+  .m-back svg{width:24px;height:24px}
+
+  /* ---------- クイックチップ特大化（1列スクロールはクリップ内に封じ込め） ---------- */
+  .mchips{gap:8px;padding:3px 12px 4px}
+  .mchip{min-height:46px;padding:8px 15px;gap:6px;font-size:15px;border-width:2px;border-radius:999px;
+    box-shadow:0 3px 0 rgba(0,10,40,.45),inset 0 1px 0 rgba(255,255,255,.18)}
+  .mchip svg{width:20px;height:20px}
+  .mchip small{font-size:12px}
+  .mchip .badge{min-width:22px;height:22px;font-size:12.5px;padding:0 6px}
+
+  /* ---------- ヒーロー「ソロであそぶ」: どっしりしたメインバナー ---------- */
+  .m-hero-box{gap:4px}
+  .m-hero{min-height:116px;padding:14px 16px;gap:14px;border-radius:28px;
+    border:3px solid rgba(255,255,255,.42);
+    background:linear-gradient(180deg,#62e66d 0%,#2ab84b 48%,#0f8b45 100%);
+    box-shadow:0 7px 0 #0a5f2f,0 14px 24px rgba(0,20,60,.45),inset 0 3px 0 rgba(255,255,255,.42),inset 0 -5px 10px rgba(0,60,20,.35)}
+  .m-hero.resume{background:linear-gradient(180deg,#48dfb8 0%,#169c8a 50%,#0d7a86 100%);
+    box-shadow:0 7px 0 #085560,0 14px 24px rgba(0,20,60,.45),inset 0 3px 0 rgba(255,255,255,.42),inset 0 -5px 10px rgba(0,60,40,.3)}
+  .m-hero:active{transform:translateY(3px);box-shadow:0 4px 0 #0a5f2f,0 8px 14px rgba(0,20,60,.4)}
+  .m-hero-ico{width:62px;height:62px;flex:0 0 62px;border-radius:19px;border:2px solid rgba(255,255,255,.5);
+    background:linear-gradient(180deg,rgba(255,255,255,.34),rgba(255,255,255,.13));
+    box-shadow:inset 0 2px 0 rgba(255,255,255,.42),0 3px 0 rgba(0,50,20,.35)}
+  .m-hero-ico svg{width:36px;height:36px}
+  .m-hero-kicker{font-size:13px}
+  .m-hero-title{font-size:27px;text-shadow:0 2px 0 rgba(0,50,20,.55),0 4px 8px rgba(0,0,0,.3)}
+  .m-hero-sub{font-size:13px;margin-top:4px}
+  .m-hero-go{width:48px;height:48px;flex:0 0 48px;border:2px solid rgba(255,255,255,.45);
+    box-shadow:inset 0 2px 0 rgba(255,255,255,.35),0 3px 0 rgba(0,50,20,.35)}
+  .m-hero-go svg{width:26px;height:26px}
+  .m-hero-alt,.m-resume-alt{font-size:13.5px;padding:4px 12px}
+
+  /* ---------- ほかのモード（2×4）: 枠・グラデ・影付きの大型パネルで余白を埋める ---------- */
+  .mhome-sec{font-size:14.5px;gap:7px;margin:0 2px}
+  .mhome-sec::before{width:5px;height:17px;border-radius:2.5px}
+  .play-buttons.mode-grid.mhome-modes{flex:1 0 auto;grid-auto-rows:minmax(66px,1fr)!important;gap:8px!important}
+  .play-buttons.mode-grid.mhome-modes .play-btn{min-height:66px!important;height:auto!important;padding:9px 9px!important;gap:7px!important;border-radius:19px!important;
+    border:2.5px solid rgba(255,255,255,.34)!important;
+    box-shadow:0 5px 0 rgba(0,18,55,.42),0 9px 16px rgba(0,18,55,.3),inset 0 2px 0 rgba(255,255,255,.22)!important}
+  .play-buttons.mode-grid.mhome-modes .play-btn .ico{width:24px!important;height:24px!important;flex:0 0 24px!important}
+  .play-buttons.mode-grid.mhome-modes .play-btn .ico svg{width:24px!important;height:24px!important}
+  .play-buttons.mode-grid.mhome-modes .play-btn .mtxt b{font-size:16px!important;line-height:1.18;text-shadow:0 1px 2px rgba(0,20,50,.45)}
+  .play-buttons.mode-grid.mhome-modes .play-btn .sub{font-size:12px!important;line-height:1.25}
+  .play-buttons.mode-grid.mhome-modes .play-btn .badge{top:-6px;right:6px;min-width:22px;height:22px;font-size:12.5px}
+
+  /* ---------- つづきバナー・イベント／お知らせ帯 ---------- */
+  .mstrips{gap:8px}
+  .m-resume{padding:13px 14px;gap:12px;border-radius:20px;border:2.5px solid rgba(255,255,255,.32);
+    box-shadow:0 5px 0 rgba(8,70,60,.45),0 9px 16px rgba(0,20,60,.3),inset 0 2px 0 rgba(255,255,255,.25)}
+  .m-resume-ico{width:46px;height:46px;flex:0 0 46px;border-radius:14px}
+  .m-resume-txt b{font-size:17px}
+  .m-resume-txt small{font-size:13px}
+  .minfo{min-height:62px;padding:8px 12px;gap:11px;border-radius:18px;border-width:2.5px;
+    box-shadow:0 4px 0 rgba(0,18,55,.4),inset 0 1px 0 rgba(255,255,255,.16)}
+  .minfo .mis-ico{width:44px;height:44px;flex:0 0 44px;border-radius:13px;border:1.5px solid rgba(255,255,255,.22);
+    background:linear-gradient(180deg,rgba(255,255,255,.22),rgba(255,255,255,.07))}
+  .minfo .mis-ico svg{width:26px;height:26px}
+  .minfo .mis-txt b{font-size:15px;line-height:1.3}
+  .minfo .mis-txt small{font-size:12.5px;line-height:1.25}
+  .minfo .mis-go svg{width:22px;height:22px}
+
+  /* ---------- ボトムタブバー: 高さ・アイコン・文字が大きく押しごたえのあるナビ ---------- */
+  .mtab-bar{padding:6px max(6px,var(--sar)) calc(5px + var(--sab)) max(6px,var(--sal));gap:3px;
+    border-top:3px solid #061a44;
+    background:linear-gradient(180deg,#18448c 0%,#0c2a63 55%,#081f4e 100%);
+    box-shadow:0 -8px 20px rgba(0,10,40,.5),inset 0 2px 0 rgba(255,255,255,.14)}
+  .mtab-item{gap:3px;padding:6px 2px 5px;font-size:13.5px;font-weight:900;border-radius:16px;border:2px solid transparent}
+  .mtab-item[data-arg="collection"]{flex:1.3 1 0}
+  .mtab-item .mtab-ico{height:30px}
+  .mtab-item svg{width:28px;height:28px}
+  .mtab-item.active{color:#ffe066;background:linear-gradient(180deg,rgba(255,216,61,.28),rgba(255,216,61,.07));
+    border-color:rgba(255,216,61,.65);box-shadow:inset 0 1px 0 rgba(255,255,255,.25),0 2px 0 rgba(0,10,40,.35)}
+  .mtab-item.active::before{width:38px;height:4px;border-radius:0 0 6px 6px;box-shadow:0 1px 6px rgba(255,216,61,.6)}
+  .mtab-badge{top:4px;min-width:21px;height:21px;font-size:12px}
+
+  /* ---------- プレイ画面: 拡大して画面下まで使う ---------- */
+  body.in-play #app{padding:0 max(8px,var(--sar)) calc(4px + var(--sab)) max(8px,var(--sal))!important}
+  .play{gap:7px}
+  .play .hud-all{gap:6px}
+  .play .hud-top{gap:8px}
+  .play .pause-btn{width:52px;height:52px;flex:0 0 52px;border-radius:17px;border:2px solid rgba(255,255,255,.25);
+    box-shadow:0 4px 0 rgba(0,15,45,.5),inset 0 1px 0 rgba(255,255,255,.2)}
+  .play .pause-btn svg{width:24px;height:24px}
+  .play .hud-mode{font-size:17.5px}
+  .play .score-big{font-size:54px}
+  .play .best-box,.play .combo-best{font-size:15.5px;min-width:80px}
+  .play .best-box svg,.play .combo-best svg{width:20px;height:20px}
+  .play .board-wrap{border-radius:22px}
+  .play .tray{gap:8px;padding:8px 7px;border-radius:20px}
+  .play .tray-slot{min-height:clamp(100px,27vw,120px);border-radius:16px}
+  .play .play-rail{gap:6px}
+  .play .item-bar{gap:8px;padding:3px 2px 5px}
+  .play .item-bar .item-btn{width:76px;min-height:64px;padding:5px 3px;gap:2px;font-size:12px;border-radius:15px;
+    border:2px solid rgba(255,255,255,.16)}
+  .play .item-btn .ico svg{width:24px;height:24px}
+  .play .item-btn .item-label{font-size:11.5px;line-height:1.12}
+  .play .item-btn .cnt{min-width:22px;height:22px;font-size:13px}
+  .play .item-bar .item-help-btn{width:82px;min-height:64px;font-size:11px}
+  .play .item-bar .item-help-btn svg{width:22px;height:22px}
+  .play.versus-play .item-bar .item-btn{width:72px}
+
+  /* ---------- プレイ画面: 追加HUDのあるモードを1画面に収める（v31） ---------- */
+  .play .chaos-hud{margin-top:0;padding:2px 8px;border-radius:12px}
+  .play .oneblock-hud{margin-top:0;margin-bottom:0;gap:6px;font-size:12px;line-height:1.2}
+  .play .ob-bar{height:11px}
+  .play .ob-bar>span{font-size:9.5px}
+  .play .timer-big{font-size:22px;line-height:1.05}
+  .play .moves-line{font-size:13px;line-height:1.15}
+  .play.versus-play .hp-panel{padding:4px 7px;gap:4px;border-radius:14px}
+  .play.versus-play .hp-panel .mini-board{width:68px;flex:0 0 68px;padding:3px;border-radius:11px;border-width:2px}
+  .play.versus-play .hp-main{gap:2px}
+  .play.versus-play .hp-rowline{padding:1px 4px}
+  .play.versus-play .hp-row-head{font-size:11px;line-height:1.15;gap:5px}
+  .play.versus-play .hp-bar{height:8px;margin-top:1px}
+  .play.versus-play .turn-line{margin-top:0;padding:0;gap:6px}
+  .play.versus-play .turn-chip{font-size:13px;padding:3px 12px}
+  .play.versus-play .turn-sub{font-size:11px}
+  .play .dg-hud{padding:2px 7px;gap:2px}
+  .play .dg-floor{font-size:11.5px}
+  .play .dg-floor b{font-size:14px}
+  .play .dg-mini{width:36px!important;height:36px!important}
+  .play .dg-foe,.play .dg-me{padding:3px 4px;border-radius:9px}
+  .play .dg-foe-name,.play .dg-me-top{font-size:10.5px;line-height:1.15}
+  .play .dg-meter{height:10px}
+  .play .dg-goal{font-size:9px;padding:1px 5px;min-height:14px}
+
+  /* ---------- 共通部品・モーダル・ドロワー ---------- */
+  .page-title{font-size:22px}
+  .btn{min-height:52px;font-size:17.5px;padding:13px 20px}
+  .btn.small{min-height:48px;font-size:16px;padding:11px 16px}
+  .btn.big{min-height:60px;font-size:21px;padding:16px 26px}
+  .card{padding:17px;border-radius:21px}
+  .section-title{font-size:21px}
+  .toast{font-size:16.5px;padding:13px 18px}
+  .modal h2{font-size:23px}
+  .modal .actions .btn{min-width:140px}
+  .drawer-name{font-size:30px}
+
+  /* ---------- ショップ・コレクション ---------- */
+  .m-gacha-hero{padding:16px;gap:13px;border-radius:24px;border:3px solid rgba(255,255,255,.35);
+    box-shadow:0 6px 0 rgba(70,15,110,.5),0 12px 20px rgba(0,20,60,.35),inset 0 2px 0 rgba(255,255,255,.3)}
+  .m-gacha-hero .mgh-ico{width:56px;height:56px;flex:0 0 56px;border-radius:17px;border:2px solid rgba(255,255,255,.4)}
+  .m-gacha-hero .mgh-ico svg{width:32px;height:32px}
+  .m-gacha-hero .mgh-txt b{font-size:23px}
+  .m-gacha-hero .mgh-txt small{font-size:13.5px}
+  .m-gacha-hero .mgh-go svg{width:26px;height:26px}
+  .m-shop-wrap .section-title{font-size:19.5px}
+  .m-cat-rail{gap:8px;padding:2px 12px 5px}
+  .m-cat{min-height:46px;padding:9px 15px;font-size:15px;gap:6px}
+  .m-cat .m-cat-ico svg{width:21px;height:21px}
+  .m-coll-tools{gap:8px}
+  .m-tool-btn{min-height:42px;padding:8px 13px;font-size:14px}
+  .coll-sortbar{gap:7px}
+  .coll-sort{min-height:40px;font-size:13.5px;padding:7px 13px}
+  .collection-grid{gap:11px!important}
+  .shop-grid{gap:11px}
+  .shop-card{padding:14px 11px;border-radius:18px}
+  .shop-card .sc-name{font-size:16.5px}
+  .shop-card .sc-desc{font-size:13.5px}
+  .shop-card .sc-actions button,.preview-btn,.equip-btn,.buy-btn,.gacha-only-btn,.using-btn{min-height:48px;font-size:15px}
+  .collection-list .collection-card{grid-template-columns:104px minmax(0,1fr);padding:13px 12px}
+  .collection-list .preview{height:94px}
+
+  /* ---------- 記録 ---------- */
+  .rk-tab{min-height:48px;font-size:16.5px}
+  .rk-list{gap:7px}
+  .rk-row{min-height:52px;padding:11px 13px;font-size:16.5px}
+  .rk-pos{flex:0 0 32px;height:32px;font-size:15.5px}
+  .rk-score{font-size:18.5px}
+  .hs-tile b{font-size:22px}
+  .hs-tile small{font-size:13px}
+  .stats-chips span{font-size:15.5px;padding:9px 14px}
+  .stat-tile b{font-size:21px}
+
+  /* ---------- 設定 ---------- */
+  .m-set-actions{gap:9px}
+  .m-set-tile{min-height:90px;font-size:14px;border-radius:20px;border:2.5px solid rgba(255,255,255,.3)}
+  .m-set-tile small{font-size:11px}
+  .m-set-card{padding:15px;border-radius:21px}
+  .m-set-h{font-size:17px}
+  .m-set-note{font-size:12.5px}
+  .m-acc{border-radius:21px}
+  .m-acc>summary{min-height:60px;padding:16px 15px;font-size:17.5px;gap:10px}
+  .m-acc>summary>svg:first-of-type{width:22px;height:22px}
+  .m-acc-body{padding:2px 15px 15px}
+  .m-acc-body .setting-row{padding:13px 0}
+  .setting-row .lbl{font-size:18px}
+  .setting-row .sub{font-size:14px}
+  .switch{width:64px;height:36px;flex:0 0 64px}
+  .m-set-name-row input{font-size:19px;min-height:54px}
+  .m-set-name-row .btn{min-height:52px;font-size:17px}
+}

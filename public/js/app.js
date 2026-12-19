@@ -19,7 +19,7 @@ function inviteCodeFromURL() {
 }
 var inviteCode = inviteCodeFromURL();
 /* v28: アプリのバージョン（サーバーの latestVersion と不一致なら強制更新） */
-var APP_VERSION = 'v30';
+var APP_VERSION = 'v31';
 function isChromebookDevice() {
  try { return /CrOS/i.test(String(navigator.userAgent || '')); } catch (e) { return false; }
 }
@@ -2377,8 +2377,8 @@ function renderMobileHome() {
  var html = mobileTopBarHTML('', {});
  html += '<div class="mhome">';
 
- /* クイックチップ */
- html += '<div class="mchips">';
+ /* クイックチップ（v31: クリップ用ラッパーで包み、横スクロール幅を文書幅へ漏らさない） */
+ html += '<div class="mchips-wrap"><div class="mchips">';
  html += missionsLocked
   ? '<button type="button" class="mchip locked" data-act="locked-feature" data-arg="missions">' + ico('lock', 18) + 'ミッション <small>Lv.' + featureLevel('missions') + '</small></button>'
   : '<button type="button" class="mchip' + (missionBadge > 0 ? ' alert' : '') + '" data-act="nav" data-arg="missions">' + ico('flag', 18) + 'ミッション' + (missionBadge > 0 ? '<span class="badge">' + missionBadge + '</span>' : '') + '</button>';
@@ -2395,7 +2395,7 @@ function renderMobileHome() {
  if (set && !P.dailySet.bought) {
   html += '<button type="button" class="mchip set" data-act="nav-shop-set">' + ico('heart', 18) + '今日のセット</button>';
  }
- html += '</div>';
+ html += '</div></div>';
 
  /* つづきバナー（ダンジョン・ステージ） */
  html += mobileResumeCardsHTML();
@@ -2414,7 +2414,7 @@ function renderMobileHome() {
    '<button type="button" class="m-hero" data-act="play-solo">' +
     '<span class="m-hero-ico">' + ico('play', 34) + '</span>' +
     '<span class="m-hero-txt"><span class="m-hero-kicker">メインモード</span><span class="m-hero-title">ソロであそぶ</span>' +
-     '<span class="m-hero-sub">ベスト ' + fmt(P.bestScore || 0) + '・いつものパズル</span></span>' +
+     '<span class="m-hero-sub">ベスト ' + fmt(P.bestScore || 0) + '</span></span>' +
     '<span class="m-hero-go">' + ico('play', 24) + '</span></button></div>';
  }
 
@@ -11657,16 +11657,87 @@ function v29RemeasureViewport() {
   app.style.display = '';
   void de.offsetWidth;
   try { window.scrollTo(0, y); } catch (e1) { /* noop */ }
+  /* v31: 同期リフローで戻らないときだけ、viewport-fit=cover を保ったまま once だけメタを貼り直す */
+  try { v31ViewportMetaNudge(); } catch (e2) { /* noop */ }
   return true;
+ } catch (e) { return false; }
+}
+/* ================= v31: iOS スタンドアロンPWAの縮小・時計被り対策 =================
+   原因: ホームの横スクロールのクイックチップ帯（.mchips）の scrollWidth（747px）が
+   iOS WebKit の shrink-to-fit に文書幅として数えられ、レイアウト幅 747px・約 50% 縮小で
+   描画されていた（env(safe-area-inset-top)=44px も縮小され約22pt相当になり時計に被る）。
+   → CSS 側で横スクロール帯をクリップ内に封じ込め（v31 CSS）＋shrink-to-fit=no を戻す。
+   JS 側では以下を保険として置く（ループ・連打なし。正常な環境では何もしない）:
+   1) v31ViewportMetaNudge: 縮小状態を検知したとき、viewport-fit=cover と shrink-to-fit=no を
+      保ったまま viewport メタを1回だけ貼り直す（ステータスバーの色は変わらない）。4秒に1回まで。
+   2) v31ApplySafeAreaFallback: standalone+iOS で env(safe-area-inset-top/bottom) が 0 に
+      落ちている（viewport-fit が落ちる既知不具合）ときだけ、--sat/--sab に最小セーフエリアを入れる。 */
+var V31_VIEWPORT_META = 'width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover, shrink-to-fit=no';
+var v31ViewportNudge = { lastAt: 0 };
+function v31ViewportMetaNudge() {
+ try {
+  if (!v29IsIosStandalone()) return false;
+  if (!v29ViewportLooksShrunk()) return false;
+  var now = Date.now();
+  if (now - v31ViewportNudge.lastAt < 4000) return false;
+  var vp = document.querySelector('meta[name="viewport"]');
+  if (!vp) return false;
+  v31ViewportNudge.lastAt = now;
+  vp.setAttribute('content', 'width=device-width, initial-scale=1.0, viewport-fit=cover, shrink-to-fit=no');
+  try { void document.documentElement.offsetWidth; } catch (e0) { /* noop */ }
+  setTimeout(function () {
+   try {
+    vp.setAttribute('content', V31_VIEWPORT_META);
+    void document.documentElement.offsetWidth;
+   } catch (e1) { /* noop */ }
+  }, 60);
+  return true;
+ } catch (e) { return false; }
+}
+function v31EnvInsetPx(prop) {
+ try {
+  var probe = document.createElement('div');
+  probe.setAttribute('aria-hidden', 'true');
+  probe.style.cssText = 'position:fixed;left:-9999px;top:0;width:0;height:0;visibility:hidden;pointer-events:none;padding-top:env(' + prop + ', 0px);';
+  document.body.appendChild(probe);
+  var v = parseFloat(getComputedStyle(probe).paddingTop) || 0;
+  document.body.removeChild(probe);
+  return v;
+ } catch (e) { return 0; }
+}
+function v31ApplySafeAreaFallback() {
+ try {
+  if (!v29IsIosStandalone()) return false;
+  var de = document.documentElement;
+  if (!de || !de.style) return false;
+  var sat = v31EnvInsetPx('safe-area-inset-top');
+  var sab = v31EnvInsetPx('safe-area-inset-bottom');
+  var scr = window.screen || {};
+  var sw = Math.min(Number(scr.width) || 0, Number(scr.height) || 0) || (Number(window.innerWidth) || 375);
+  var minTop = sw >= 375 ? 44 : 20;
+  var minBottom = sw >= 375 ? 34 : 0;
+  var changed = false;
+  if (sat < 16) {
+   if (de.style.getPropertyValue('--sat') !== minTop + 'px') { de.style.setProperty('--sat', minTop + 'px'); changed = true; }
+  } else if (de.style.getPropertyValue('--sat')) {
+   de.style.removeProperty('--sat'); changed = true;
+  }
+  if (sab < 8 && minBottom > 0) {
+   if (de.style.getPropertyValue('--sab') !== minBottom + 'px') { de.style.setProperty('--sab', minBottom + 'px'); changed = true; }
+  } else if (de.style.getPropertyValue('--sab')) {
+   de.style.removeProperty('--sab'); changed = true;
+  }
+  return changed;
  } catch (e) { return false; }
 }
 function installViewportGuard() {
  try {
-  window.addEventListener('pageshow', function () { v29RemeasureViewport(); });
-  window.addEventListener('orientationchange', function () { v29RemeasureViewport(); });
+  window.addEventListener('pageshow', function () { v31ApplySafeAreaFallback(); v29RemeasureViewport(); });
+  window.addEventListener('orientationchange', function () { v31ApplySafeAreaFallback(); v29RemeasureViewport(); });
   document.addEventListener('visibilitychange', function () {
-   if (document.visibilityState === 'visible') v29RemeasureViewport();
+   if (document.visibilityState === 'visible') { v31ApplySafeAreaFallback(); v29RemeasureViewport(); }
   });
+  v31ApplySafeAreaFallback();
  } catch (e) { /* noop */ }
 }
 
@@ -13661,6 +13732,9 @@ if (isDebugMode()) {
   window.__BB_DEBUG = {
    viewportGuard: function () { return { shrunk: v29ViewportLooksShrunk(), iosStandalone: v29IsIosStandalone() }; },
    remeasureViewport: function () { return v29RemeasureViewport(); },
+   safeAreaFallback: function () { return v31ApplySafeAreaFallback(); },
+   viewportNudge: function () { return v31ViewportMetaNudge(); },
+   v31Guard: function () { return { nudgedAt: v31ViewportNudge.lastAt }; },
    season: function () { return activeSeason(); },
    setSeason: function (s) { setSeasonOverride(s); return activeSeason(); },
    dragState: function () { return drag ? { pointerId: drag.pointerId, idx: drag.idx, moved: !!drag.moved } : null; },
