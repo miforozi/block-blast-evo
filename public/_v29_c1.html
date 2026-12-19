@@ -1,0 +1,2093 @@
+<!DOCTYPE html><html lang="ja"><head><meta charset="utf-8"><title>v29 Code.gs（78179 文字）</title><style>body{background:#141018;color:#fff;font-family:sans-serif;padding:16px}button{display:block;width:100%;margin:10px 0;padding:16px;font-size:18px;font-weight:900;background:#2f6fd0;color:#fff;border:0;border-radius:12px}textarea{position:fixed;left:-9999px;top:0;width:10px;height:10px;opacity:0}h2{font-size:16px}</style></head><body><h2>v29 Code.gs（78179 文字）</h2><button id="copy">このチャンクをコピー</button><textarea id="ta">/**
+ * ============================================================================
+ * Goblockogle — Google Apps Script (Web App) 版バックエンド
+ * ============================================================================
+ *
+ * `projects/block-blast-evo`（Cloudflare Workers + D1 版）の src/index.js と
+ * 同じ API を、スプレッドシート無し・コピペ即デプロイで動かすための移植版です。
+ *
+ * ファイル構成（この2つだけでデプロイできます）
+ *   Code.gs    … このファイル（API・保存・オンライン対戦ルーム・引き継ぎ）
+ *   index.html … 画面（style.css / icons.js / data.js / audio.js / engine.js /
+ *                app.js をすべてインライン化した単一HTML）
+ *
+ * データの置き場所
+ *   ・プロフィール／ランキング／引換コード定義＆使用履歴／レビュー
+ *       Googleスプレッドシート（SpreadsheetApp）。初回に自動作成し、IDを BB_SHEET_ID に保存する。
+ *       タブ: Players / Rankings / RedeemCodes / RedeemLogs / Reviews
+ *   ・オンライン対戦ルーム／5分引き継ぎチケット
+ *       CacheService.getScriptCache()（TTL 600秒）
+ *   ・同時更新の直列化
+ *       LockService.getScriptLock()（D1版の楽観ロック＋リトライの代わり）
+ *
+ * クライアントとの通信
+ *   ブラウザ側は fetch('/api/...') が使えないため、google.script.run で
+ *   このファイルの単一エントリ gasApi(reqJson) を呼び、
+ *   {"method":"GET|POST","path":"/api/...","body":{...}} を JSON 文字列で渡す。
+ *   返り値は {"status":200,"body":{...}} の JSON 文字列（D1版の Response 相当）。
+ *
+ * 対応API（src/index.js と同等の挙動）
+ *   GET  /api/profile
+ *   POST /api/profile
+ *   POST /api/transfer/issue
+ *   GET  /api/transfer/status
+ *   POST /api/transfer
+ *   POST /api/room/create
+ *   POST /api/room/join
+ *   POST /api/room/random
+ *   POST /api/room/poll
+ *   POST /api/room/action
+ *   GET  /api/appinfo      … GASの公開URL（招待リンクの組み立て用）
+ * ============================================================================
+ */
+
+var APP_VERSION_ = 'v29'; /* クライアントの APP_VERSION と一致させる（不一致なら強制更新） */
+var CFG = {
+  ROOM_TTL_MS: 30 * 60 * 1000,      // ルーム失効: 最終更新から30分
+  DISCONNECT_MS: 9000,              // 試合終了後に「相手が閉じた」と判断するまでの途絶
+  IDLE_MS: 30 * 60 * 1000,          // v21: 無操作では降参にしない（互換のため値だけ残す）
+  BOTH_GONE_MS: 10 * 60 * 1000,     // 両者が10分以上いなくなったときだけ部屋を畳む
+  MATCH_START_DELAY_MS: 2500,       // マッチ成立から同時開始までの猶予（両者の時計合わせ用）
+  TRANSFER_TTL_MS: 5 * 60 * 1000,   // 引き継ぎコード有効期限: 5分
+  PROFILE_MAX_BYTES: 200 * 1024,    // プロフィールJSON上限 200KB
+  SMALL_BODY_MAX_BYTES: 64 * 1024,
+  BODY_MAX_BYTES: 512 * 1024,
+  CACHE_TTL_ROOM: 600,              // ルームのキャッシュ保持（書き込み・ポーリングのたびに延長）
+  CACHE_TTL_CODE: 600,              // 合言葉→ルームID の索引
+  CACHE_TTL_TICKET: 600,            // 引き継ぎチケット
+  CACHE_TTL_INDEX: 600,             // ランダムマッチ待機ルームの索引
+  CACHE_INLINE_LIMIT: 80000,        // これ以下のデータはキャッシュに直接置く（100KB制限の手前）
+  PROP_CHUNK: 8000,                 // スクリプトプロパティ1値あたり（9KB制限の手前）
+  LOCK_WAIT_MS: 8000
+};
+
+// 紛らわしい文字（0/O/1/I/L）を除いた英数字
+var CODE_CHARS = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
+var ACTION_TYPES = {
+  update: 1, attack: 1, consumeJunk: 1, jam: 1, ko: 1, surrender: 1, rematch: 1, leave: 1
+};
+
+/* ==========================================================================
+ * エントリポイント
+ * ========================================================================== */
+
+/**
+ * Web アプリの入口。単一HTML（index.html）を GAS の iframe に返す。
+ */
+function doGet(e) {
+  return HtmlService.createHtmlOutputFromFile('index')
+    .setTitle('Goblockogle')
+    .addMetaTag('viewport', 'width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no')
+    .setXFrameOptionsMode(HtmlService.XFrameOptionsMode.ALLOWALL);
+}
+
+/**
+ * curl などで直接叩ける簡易入口（動作確認用）。
+ * 本文に {"method":"GET","path":"/api/...","body":{...}} を JSON で渡す。
+ */
+function doPost(e) {
+  var payload = (e &amp;&amp; e.postData &amp;&amp; e.postData.contents) ? e.postData.contents : '';
+  var out = gasApi(payload);
+  return ContentService.createTextOutput(out).setMimeType(ContentService.MimeType.JSON);
+}
+
+/**
+ * API の単一エントリ。google.script.run から呼ばれる。
+ * @param {string} reqJson {"method":"POST","path":"/api/room/poll","body":{...}}
+ * @return {string} {"status":200,"body":{ok:true,...}} の JSON 文字列
+ */
+function gasApi(reqJson) {
+  var req;
+  try {
+    req = parseRequest_(reqJson);
+  } catch (e) {
+    var badStatus = (e &amp;&amp; e.httpStatus) ? e.httpStatus : 400;
+    var badMessage = (e &amp;&amp; e.httpStatus) ? e.message : 'リクエストが不正です';
+    return JSON.stringify({ status: badStatus, body: { ok: false, error: badMessage } });
+  }
+  try {
+    return JSON.stringify(routeRequest_(req));
+  } catch (e) {
+    if (e &amp;&amp; e.httpStatus) {
+      return JSON.stringify({ status: e.httpStatus, body: { ok: false, error: e.message } });
+    }
+    try { console.error((e &amp;&amp; e.stack) ? e.stack : String(e)); } catch (ignore) {}
+    return JSON.stringify({ status: 500, body: { ok: false, error: 'サーバーエラーが発生しました' } });
+  }
+}
+
+function parseRequest_(reqJson) {
+  var req = {};
+  if (reqJson &amp;&amp; typeof reqJson === 'object') req = reqJson;
+  else if (reqJson) {
+    if (byteLength(String(reqJson)) &gt; CFG.BODY_MAX_BYTES) fail(413, 'リクエストが大きすぎます');
+    req = JSON.parse(String(reqJson));
+  }
+  if (!isPlainObject(req)) throw new Error('bad request');
+  var method = String(req.method || 'GET').toUpperCase();
+  var path = String(req.path || '');
+  var body = req.body;
+  if (typeof body === 'string' &amp;&amp; body) body = JSON.parse(body);
+  if (body === undefined || body === null) body = {};
+  if (body !== null &amp;&amp; typeof body !== 'object') throw new Error('bad body');
+  return { method: method, path: path, body: body };
+}
+
+function routeRequest_(req) {
+  var qi = req.path.indexOf('?');
+  var pathname = qi &gt;= 0 ? req.path.slice(0, qi) : req.path;
+  var query = qi &gt;= 0 ? parseQuery_(req.path.slice(qi + 1)) : {};
+  var method = req.method;
+  var body = req.body || {};
+
+  if (pathname === '/api' || pathname === '/api/') {
+    return okOut({ ok: true, service: 'Goblockogle', time: Date.now() });
+  }
+  if (pathname === '/api/appinfo') {
+    if (method !== 'GET') return errOut(405, 'メソッドは許可されていません');
+    return okOut({ ok: true, url: webAppUrl_(), sheetUrl: sheetUrl_() });
+  }
+  if (pathname === '/api/profile') {
+    if (method === 'GET') return handleGetProfile_(query);
+    if (method === 'POST') return handleSaveProfile_(body);
+    return errOut(405, 'メソッドが許可されていません');
+  }
+  if (pathname === '/api/transfer/status') {
+    if (method !== 'GET') return errOut(405, 'メソッドは許可されていません');
+    return handleTransferStatus_(query);
+  }
+  if (pathname === '/api/rankings') {
+    if (method !== 'GET') return errOut(405, 'メソッドは許可されていません');
+    return handleRankings_(query);
+  }
+  if (pathname === '/api/name-check') {
+    if (method !== 'GET') return errOut(405, 'メソッドは許可されていません');
+    return handleNameCheck_(query);
+  }
+  if (pathname === '/api/rank-reward') {
+    if (method === 'GET') return handleRankRewardStatus_(query);
+    if (method === 'POST') return handleRankRewardClaim_(body);
+    return errOut(405, 'メソッドは許可されていません');
+  }
+
+  var postRoutes = {
+    '/api/redeem': handleRedeem_,
+    '/api/review': handleReview_,
+    '/api/transfer': handleTransfer_,
+    '/api/transfer/peek': handleTransferPeek_,
+    '/api/transfer/issue': handleTransferIssue_,
+    '/api/transfer/cancel': handleTransferCancel_,
+    '/api/room/create': handleRoomCreate_,
+    '/api/room/join': handleRoomJoin_,
+    '/api/room/random': handleRoomRandom_,
+    '/api/room/poll': handleRoomPoll_,
+    '/api/room/action': handleRoomAction_
+  };
+  var handler = postRoutes[pathname];
+  if (handler) {
+    if (method !== 'POST') return errOut(405, 'メソッドが許可されていません');
+    var out = handler(body);
+    // オンライン対戦の時計合わせ用に、ルーム系の応答へサーバー時刻を添える
+    if (out &amp;&amp; out.body &amp;&amp; typeof out.body === 'object' &amp;&amp; out.body.serverNow === undefined) {
+      out.body.serverNow = Date.now();
+    }
+    return out;
+  }
+  return errOut(404, 'APIが見つかりません');
+}
+
+function webAppUrl_() {
+  try {
+    var url = ScriptApp.getService().getUrl();
+    return url || '';
+  } catch (e) {
+    return '';
+  }
+}
+
+/* ==========================================================================
+ * 応答・共通ユーティリティ
+ * ========================================================================== */
+
+function okOut(body) {
+  return { status: 200, body: body };
+}
+
+function errOut(status, error) {
+  return { status: status, body: { ok: false, error: error } };
+}
+
+function fail(status, message) {
+  throw { httpStatus: status, message: message };
+}
+
+function isPlainObject(v) {
+  return typeof v === 'object' &amp;&amp; v !== null &amp;&amp; !Array.isArray(v);
+}
+
+function byteLength(str) {
+  try {
+    return Utilities.newBlob(String(str)).getBytes().length;
+  } catch (e) {
+    return String(str).length;
+  }
+}
+
+function clampInt(value, min, max, fallback) {
+  var n = typeof value === 'number' ? value : Number(value);
+  if (!Number.isFinite(n)) return fallback;
+  return Math.min(max, Math.max(min, Math.round(n)));
+}
+
+/** 紛らわしい文字を除いたランダム文字列（Utilities.getUuid の16進を変換） */
+function randomString(length) {
+  var hex = Utilities.getUuid().replace(/-/g, '');
+  while (hex.length &lt; length * 2) hex += Utilities.getUuid().replace(/-/g, '');
+  var out = '';
+  for (var i = 0; i &lt; length; i++) {
+    out += CODE_CHARS.charAt(parseInt(hex.substr(i * 2, 2), 16) % CODE_CHARS.length);
+  }
+  return out;
+}
+
+function newRoomId() {
+  return Utilities.getUuid();
+}
+
+function parseQuery_(qs) {
+  var query = {};
+  var parts = String(qs || '').split('&amp;');
+  for (var i = 0; i &lt; parts.length; i++) {
+    if (!parts[i]) continue;
+    var eq = parts[i].indexOf('=');
+    var k = eq &gt;= 0 ? parts[i].slice(0, eq) : parts[i];
+    var v = eq &gt;= 0 ? parts[i].slice(eq + 1) : '';
+    try { k = decodeURIComponent(k.replace(/\+/g, ' ')); } catch (e) {}
+    try { v = decodeURIComponent(v.replace(/\+/g, ' ')); } catch (e) {}
+    query[k] = v;
+  }
+  return query;
+}
+
+/** スクリプト全体のロックで直列化する。コールバック内は lock 保持済み。 */
+function withLock(fn) {
+  var lock = LockService.getScriptLock();
+  var got = false;
+  try {
+    got = lock.tryLock(CFG.LOCK_WAIT_MS);
+  } catch (e) {
+    got = false;
+  }
+  if (!got) return errOut(409, '混雑しています。少し待ってからもう一度お試しください');
+  try {
+    return fn();
+  } finally {
+    try { lock.releaseLock(); } catch (ignore) {}
+  }
+}
+
+/* ==========================================================================
+ * 保存: スクリプトプロパティ（分割 + gzip）
+ * ========================================================================== */
+
+/* ==========================================================================
+ * Googleスプレッドシート保存（対戦ルーム・短命チケット以外のデータ）
+ *   Players      … プロフィール（playerId / name / transferCode / updatedAt / data）
+ *   Rankings     … ランキング（通算ベストスコア・今日のベストスコア）
+ *   RedeemCodes  … 引換コード定義（報酬・有効期間・先着人数・1人あたり回数・対象ID・有効フラグ）
+ *   RedeemLogs   … 引換コードの使用履歴
+ *   Reviews      … レビュー（星・理由・報酬付与済みフラグ）
+ * スプレッドシートは PropertiesService の BB_SHEET_ID に保存し、無ければ自動作成する。
+ * ========================================================================== */
+
+var SHEET_CHUNK = 40000; /* 1セルあたりの最大文字数（GASのセル上限50,000文字の手前） */
+var SHEET_PLAYER_PARTS = 8; /* data1..data8（合計 約320,000文字 = 200KBのプロフィールにも十分） */
+var SHEET_HEADERS = {
+  Players: ['playerId', 'name', 'transferCode', 'updatedAt', 'data', 'data2', 'data3', 'data4', 'data5', 'data6', 'data7', 'data8', 'chromebook'],
+  Rankings: ['playerId', 'name', 'bestScore', 'rating', 'level', 'dailyDate', 'dailyBest', 'updatedAt', 'weeklyBest'],
+  Config: ['key', 'value'],
+  ReviewLogs: ['playerId', 'date', 'count'],
+  RedeemCodes: ['code', 'enabled', 'rewards', 'startAt', 'endAt', 'maxUses', 'perPlayerLimit', 'allowedIds', 'note'],
+  RedeemLogs: ['usedAt', 'code', 'playerId'],
+  Reviews: ['playerId', 'name', 'stars', 'reason', 'coinAwarded', 'gemAwarded', 'updatedAt'],
+  RankRewards: ['playerId', 'date', 'category', 'rank', 'reward', 'claimedAt']
+};
+var SHEET_SAMPLE_CODE = ['GOBLOCK', true, 'coin:2000;gem:20;item:item_revive_feather:1', '', '', 0, 1, '', 'はじめての引換コード（サンプル）'];
+
+var _ssMemo = null;
+function book_() {
+  if (_ssMemo) return _ssMemo;
+  var p = props_();
+  var id = p.getProperty('BB_SHEET_ID');
+  var ss = null;
+  if (id) {
+    try { ss = SpreadsheetApp.openById(id); } catch (e) { ss = null; }
+  }
+  if (!ss) {
+    ss = SpreadsheetApp.create('Goblockogle データ');
+    p.setProperty('BB_SHEET_ID', ss.getId());
+    p.setProperty('BB_SHEET_URL', ss.getUrl());
+  }
+  _ssMemo = ss;
+  return ss;
+}
+
+function sheetUrl_() {
+  try {
+    var p = props_();
+    var url = p.getProperty('BB_SHEET_URL');
+    if (url) return url;
+    return book_().getUrl();
+  } catch (e) { return ''; }
+}
+
+function sheet_(name) {
+  var ss = book_();
+  var sh = ss.getSheetByName(name);
+  if (!sh) sh = ss.insertSheet(name);
+  var header = SHEET_HEADERS[name];
+  if (sh.getLastRow() &lt; 1) {
+    sh.getRange(1, 1, 1, header.length).setValues([header]);
+  } else {
+    /* 列が後から増えたときはヘッダー行だけ揃えておく（v27: weeklyBest / chromebook / Config） */
+    var headNow = sh.getRange(1, 1, 1, header.length).getValues()[0];
+    var headDiff = false;
+    for (var hi = 0; hi &lt; header.length; hi++) {
+      if (String(headNow[hi] == null ? '' : headNow[hi]) !== String(header[hi])) { headDiff = true; break; }
+    }
+    if (headDiff) sh.getRange(1, 1, 1, header.length).setValues([header]);
+  }
+  if (name === 'RedeemCodes' &amp;&amp; sh.getLastRow() &lt; 2) {
+    sh.appendRow(SHEET_SAMPLE_CODE);
+  }
+  return sh;
+}
+
+function sheetValues_(name) {
+  var sh = sheet_(name);
+  var values = sh.getDataRange().getValues();
+  return values &amp;&amp; values.length ? values : [SHEET_HEADERS[name]];
+}
+
+function findSheetRow_(name, keyVal) {
+  var values = sheetValues_(name);
+  for (var i = 1; i &lt; values.length; i++) {
+    if (String(values[i][0]) === String(keyVal)) return i + 1;
+  }
+  return -1;
+}
+
+function appendSheetRow_(name, row) {
+  sheet_(name).appendRow(row);
+}
+
+function updateSheetRow_(name, rowIndex, row) {
+  sheet_(name).getRange(rowIndex, 1, 1, row.length).setValues([row]);
+}
+
+function deleteSheetRow_(name, rowIndex) {
+  if (rowIndex &lt; 2) return;
+  try { sheet_(name).deleteRow(rowIndex); } catch (e) {
+    try { sheet_(name).getRange(rowIndex, 1, 1, SHEET_HEADERS[name].length).setValues([[ '', '', '', '', '', '', '', '', '', '', '', '']]); } catch (e2) {}
+  }
+}
+
+function jstDateStr_(ms) {
+  var t = (ms == null ? Date.now() : Number(ms));
+  return new Date(t + 9 * 3600 * 1000).toISOString().slice(0, 10);
+}
+function pad2_(n) { n = Number(n) || 0; return (n &lt; 10 ? '0' : '') + n; }
+/* v27: スプレッドシートが日付を自動でDate型/シリアル値に変換してしまうため、
+   「今日」比較は必ず YYYY-MM-DD の文字列へ直してから行う。 */
+function sheetDateStr_(v) {
+  if (v === null || v === undefined || v === '') return '';
+  if (Object.prototype.toString.call(v) === '[object Date]') {
+    return jstDateStr_(v.getTime());
+  }
+  if (typeof v === 'number' &amp;&amp; isFinite(v) &amp;&amp; v &gt; 20000 &amp;&amp; v &lt; 80000) {
+    var dt = new Date(Date.UTC(1899, 11, 30) + Math.round(v) * 86400000);
+    return dt.getUTCFullYear() + '-' + pad2_(dt.getUTCMonth() + 1) + '-' + pad2_(dt.getUTCDate());
+  }
+  var s = String(v).trim();
+  if (/^\d{4}-\d{2}-\d{2}/.test(s)) return s.slice(0, 10);
+  var m = /^(\d{4})\/(\d{1,2})\/(\d{1,2})/.exec(s);
+  if (m) return m[1] + '-' + pad2_(m[2]) + '-' + pad2_(m[3]);
+  return s;
+}
+/* v27: 最新バージョンは Config シートの latestVersion に置く（無ければ自動作成） */
+function latestVersion_() {
+  try {
+    var values = sheetValues_('Config');
+    for (var i = 1; i &lt; values.length; i++) {
+      if (String(values[i][0]) === 'latestVersion') {
+        var v = String(values[i][1] == null ? '' : values[i][1]).trim();
+        if (v) return v;
+        updateSheetRow_('Config', i + 1, ['latestVersion', APP_VERSION_]);
+        return APP_VERSION_;
+      }
+    }
+    appendSheetRow_('Config', ['latestVersion', APP_VERSION_]);
+    return APP_VERSION_;
+  } catch (e) { return APP_VERSION_; }
+}
+
+function rankingFieldsFrom_(data) {
+  var d = isPlainObject(data) ? data : {};
+  var stats = isPlainObject(d.stats) ? d.stats : {};
+  var best = Math.max(Number(d.bestScore) || 0, Number(stats.maxScore) || 0, 0);
+  var daily = jstDateStr_(Date.now());
+  var nowMs = Date.now();
+  var dailyBest = 0;
+  var weeklyBest = 0;
+  if (Array.isArray(stats.scoreHistory)) {
+    for (var i = 0; i &lt; stats.scoreHistory.length; i++) {
+      var h = stats.scoreHistory[i];
+      if (!h) continue;
+      var at = Number(h.at) || 0;
+      if (!at) continue;
+      var sc = Number(h.score) || 0;
+      if (jstDateStr_(at) === daily) dailyBest = Math.max(dailyBest, sc);
+      if (nowMs - at &lt;= 7 * 24 * 3600 * 1000) weeklyBest = Math.max(weeklyBest, sc);
+    }
+  }
+  if (!weeklyBest) weeklyBest = dailyBest;
+  return {
+    name: String(d.name || 'プレイヤー').slice(0, 24),
+    bestScore: Math.floor(best),
+    rating: clampInt(d.rating, 0, 99999, 1000),
+    level: clampInt(d.level, 1, 9999, 1),
+    dailyDate: daily,
+    dailyBest: Math.floor(dailyBest),
+    weeklyBest: Math.floor(weeklyBest)
+  };
+}
+
+function updateRanking_(playerId, data) {
+  try {
+    var f = rankingFieldsFrom_(data);
+    var values = sheetValues_('Rankings');
+    var idx = -1, prev = null;
+    for (var i = 1; i &lt; values.length; i++) {
+      if (String(values[i][0]) === String(playerId)) { idx = i + 1; prev = values[i]; break; }
+    }
+    /* v27: 今日枠を保護（古い端末の保存で同じ日の今日ベストが0に消されないように） */
+    if (prev) {
+      var prevDate = sheetDateStr_(prev[5]);
+      var prevBest = Number(prev[6]) || 0;
+      if (f.dailyBest &lt;= 0 &amp;&amp; prevDate === f.dailyDate) f.dailyBest = prevBest;
+      else if (prevDate === f.dailyDate) f.dailyBest = Math.max(prevBest, f.dailyBest);
+      var prevWeekly = Number(prev[8]) || 0;
+      if (f.weeklyBest &lt;= 0 &amp;&amp; prevWeekly &gt; 0) f.weeklyBest = prevWeekly;
+    }
+    var row = [playerId, f.name, f.bestScore, f.rating, f.level, f.dailyDate, f.dailyBest, Date.now(), f.weeklyBest];
+    if (idx &gt; 0) updateSheetRow_('Rankings', idx, row);
+    else appendSheetRow_('Rankings', row);
+  } catch (e) { /* ランキング更新に失敗しても保存は止めない */ }
+}
+
+function handleRankings_(query) {
+  var limit = clampInt(query.limit, 1, 50, 10);
+  var today = jstDateStr_(Date.now());
+  var values = sheetValues_('Rankings');
+  var weekly = [], daily = [];
+  for (var i = 1; i &lt; values.length; i++) {
+    var r = values[i];
+    var pid = String(r[0] || '');
+    if (!pid) continue;
+    var name = String(r[1] || 'プレイヤー');
+    /* v27: 名前が「プレイヤー」（空白含む）のレコードはランキングから除外 */
+    if (String(name).trim() === 'プレイヤー') continue;
+    var best = Number(r[2]) || 0;
+    var rating = Number(r[3]) || 1000;
+    var level = Number(r[4]) || 1;
+    var weeklyBest = Number(r[8]) || 0;
+    if (weeklyBest &gt; 0) weekly.push({ playerId: pid, name: name, score: weeklyBest, bestScore: best, weeklyBest: weeklyBest, rating: rating, level: level, _at: Number(r[7]) || 0 });
+    /* v27: 日付はDate型/シリアル値でも正しく比較（今日枠が動かない不具合の修正） */
+    if (sheetDateStr_(r[5]) === today &amp;&amp; (Number(r[6]) || 0) &gt; 0) {
+      daily.push({ playerId: pid, name: name, score: Number(r[6]) || 0, bestScore: best, weeklyBest: weeklyBest, rating: rating, level: level, _at: Number(r[7]) || 0 });
+    }
+  }
+  function sortRank(a, b) { return (b.score - a.score) || (a._at - b._at) || (a.playerId &lt; b.playerId ? -1 : a.playerId &gt; b.playerId ? 1 : 0); }
+  function clean(list) {
+    return list.sort(sortRank).slice(0, limit).map(function (x) {
+      return { playerId: x.playerId, name: x.name, score: x.score, bestScore: x.bestScore, weeklyBest: x.weeklyBest || 0, rating: x.rating, level: x.level };
+    });
+  }
+  return okOut({ ok: true, date: today, latestVersion: latestVersion_(), weekly: clean(weekly), daily: clean(daily) });
+}
+
+/* ==========================================================================
+ * ランキング順位報酬
+ *   通算ランキングと今日のランキングを別枠で判定し、1日1回（JSTの日付）だけ受け取れる。
+ *   1位: ジェム10 / 2位: ジェム5 / 3位: コイン1,000
+ *   受取履歴は「RankRewards」シート（playerId, date, category）で二重受取を防ぐ。
+ * ========================================================================== */
+
+function rankRewardForRank_(rank) {
+  if (rank === 1) return { gem: 10 };
+  if (rank === 2) return { gem: 5 };
+  if (rank === 3) return { coin: 1000 };
+  return null;
+}
+
+function rankRewardInfo_(playerId) {
+  var today = jstDateStr_(Date.now());
+  var values = sheetValues_('Rankings');
+  var totalList = [], dailyList = [];
+  for (var i = 1; i &lt; values.length; i++) {
+    var r = values[i];
+    var pid = String(r[0] || '');
+    if (!pid) continue;
+    if (String(r[1] || 'プレイヤー').trim() === 'プレイヤー') continue; /* v27: 既定名は集計から除外 */
+    var best = Number(r[8]) || 0;
+    var at = Number(r[7]) || 0;
+    if (best &gt; 0) totalList.push({ playerId: pid, score: best, at: at });
+    if (sheetDateStr_(r[5]) === today &amp;&amp; (Number(r[6]) || 0) &gt; 0) {
+      dailyList.push({ playerId: pid, score: Number(r[6]) || 0, at: at });
+    }
+  }
+  function sortRank(a, b) { return (b.score - a.score) || (a.at - b.at) || (a.playerId &lt; b.playerId ? -1 : a.playerId &gt; b.playerId ? 1 : 0); }
+  totalList.sort(sortRank);
+  dailyList.sort(sortRank);
+  function rankOfPlayer(list) {
+    for (var k = 0; k &lt; list.length; k++) if (String(list[k].playerId) === String(playerId)) return k + 1;
+    return 0;
+  }
+  var claimed = { weekly: false, daily: false };
+  var rv = sheetValues_('RankRewards');
+  for (var j = 1; j &lt; rv.length; j++) {
+    if (String(rv[j][0] || '') !== String(playerId)) continue;
+    if (sheetDateStr_(rv[j][1]) !== today) continue;
+    var cat = String(rv[j][2] || '');
+    if (cat === 'weekly' || cat === 'daily' || cat === 'total') claimed[cat === 'total' ? 'weekly' : cat] = true;
+  }
+  function make(category, rank) {
+    var reward = rankRewardForRank_(rank);
+    return {
+      category: category, rank: rank, reward: reward,
+      eligible: !!reward, claimed: !!claimed[category], claimable: !!reward &amp;&amp; !claimed[category]
+    };
+  }
+  return { date: today, weekly: make('weekly', rankOfPlayer(totalList)), daily: make('daily', rankOfPlayer(dailyList)) };
+}
+
+function handleRankRewardStatus_(query) {
+  var playerId = query.playerId;
+  if (!validPlayerId(playerId)) return errOut(400, 'playerIdが不正です');
+  var info = rankRewardInfo_(playerId);
+  return okOut({ ok: true, date: info.date, weekly: info.weekly, daily: info.daily });
+}
+
+function handleRankRewardClaim_(body) {
+  var playerId = requirePlayerId(body);
+  return withLock(function () {
+    var now = Date.now();
+    var info = rankRewardInfo_(playerId);
+    var granted = [];
+    ['weekly', 'daily'].forEach(function (cat) {
+      var it = info[cat];
+      if (!it || !it.claimable) return;
+      appendSheetRow_('RankRewards', [playerId, info.date, cat, it.rank, JSON.stringify(it.reward), now]);
+      granted.push({ category: cat, rank: it.rank, reward: it.reward });
+    });
+    if (granted.length) {
+      var addGem = 0, addCoin = 0;
+      granted.forEach(function (g) {
+        addGem += Number(g.reward.gem) || 0;
+        addCoin += Number(g.reward.coin) || 0;
+      });
+      /* サーバー側の保存プロフィールにも加算しておく（クライアントが閉じても消えないように） */
+      try {
+        var text = getProfileData_(playerId);
+        if (text) {
+          var prof = JSON.parse(text);
+          if (isPlainObject(prof)) {
+            prof.gems = Math.max(0, Math.floor(Number(prof.gems) || 0)) + addGem;
+            prof.coins = Math.max(0, Math.floor(Number(prof.coins) || 0)) + addCoin;
+            prof.updatedAt = now;
+            var meta = getProfileMeta_(playerId) || {};
+            storeProfileRow_(playerId, meta.name || prof.name || '', meta.code || null, JSON.stringify(prof), now);
+            if (meta.code) propSet_(codeOwnerKey_(meta.code), playerId);
+          }
+        }
+      } catch (e) { /* 受取記録は残っているので、クライアント側の save() で反映される */ }
+    }
+    var after = rankRewardInfo_(playerId);
+    return okOut({ ok: true, date: after.date, granted: granted, weekly: after.weekly, daily: after.daily });
+  });
+}
+
+/* ---- 引換コードの報酬文字列 → 配列 ---- */
+function parseRewards_(raw) {
+  var out = [];
+  function pushObj(o) {
+    if (!isPlainObject(o)) return;
+    var kind = String(o.kind || o.type || '').toLowerCase();
+    if (kind) {
+      var r = { kind: kind };
+      if (o.id != null) r.id = String(o.id);
+      if (o.amount != null) r.amount = clampInt(o.amount, 0, 100000000, 0);
+      out.push(r);
+      return;
+    }
+    if (o.coin != null) out.push({ kind: 'coin', amount: clampInt(o.coin, 0, 100000000, 0) });
+    if (o.gem != null) out.push({ kind: 'gem', amount: clampInt(o.gem, 0, 1000000, 0) });
+  }
+  var text = String(raw == null ? '' : raw).trim();
+  if (!text) return out;
+  if (text.charAt(0) === '[' || text.charAt(0) === '{') {
+    try {
+      var parsed = JSON.parse(text);
+      if (Array.isArray(parsed)) parsed.forEach(pushObj); else pushObj(parsed);
+      return out;
+    } catch (e) { /* 文字列形式へ */ }
+  }
+  var parts = text.split(/[;,\n]+/);
+  for (var i = 0; i &lt; parts.length; i++) {
+    var t = parts[i].trim();
+    if (!t) continue;
+    var seg = t.split(':');
+    for (var k = 0; k &lt; seg.length; k++) seg[k] = seg[k].trim();
+    var kind2 = (seg[0] || '').toLowerCase();
+    if (!kind2) continue;
+    if (kind2 === 'coin' || kind2 === 'gem') out.push({ kind: kind2, amount: clampInt(seg[1], 0, 100000000, 0) });
+    else {
+      var r2 = { kind: kind2, id: seg[1] || '' };
+      if (seg[2] != null &amp;&amp; seg[2] !== '') r2.amount = clampInt(seg[2], 0, 1000, 1);
+      out.push(r2);
+    }
+  }
+  return out;
+}
+
+function parseDateMs_(v) {
+  if (v == null || v === '') return 0;
+  if (typeof v === 'number') return v &gt; 0 &amp;&amp; v &lt; 1e12 ? v * 1000 : v;
+  if (v instanceof Date) return v.getTime();
+  var s = String(v).trim();
+  if (!s) return 0;
+  if (/^\d+$/.test(s)) { var n = Number(s); return n &gt; 0 &amp;&amp; n &lt; 1e12 ? n * 1000 : n; }
+  var t = Date.parse(s);
+  if (!isNaN(t)) return t;
+  t = Date.parse(s.replace(/\//g, '-'));
+  if (!isNaN(t)) return t;
+  t = Date.parse(s.replace(/\//g, '-').replace(' ', 'T'));
+  return isNaN(t) ? 0 : t;
+}
+
+function truthyFlag_(v, def) {
+  if (v === undefined || v === null || v === '') return def;
+  if (typeof v === 'boolean') return v;
+  var s = String(v).trim().toUpperCase();
+  if (s === 'FALSE' || s === '0' || s === 'NO' || s === 'OFF' || s === '無効' || s === '×' || s === 'X') return false;
+  if (s === 'TRUE' || s === '1' || s === 'YES' || s === 'ON' || s === '有効' || s === '○' || s === 'O') return true;
+  return def;
+}
+
+function handleRedeem_(body) {
+  var playerId = requirePlayerId(body);
+  var code = String(body.code == null ? '' : body.code).trim().toUpperCase();
+  if (!code || code.length &gt; 64) return errOut(400, 'コードを入力してね');
+  return withLock(function () {
+    var values = sheetValues_('RedeemCodes');
+    var row = null;
+    for (var i = 1; i &lt; values.length; i++) {
+      if (String(values[i][0] || '').trim().toUpperCase() === code) { row = values[i]; break; }
+    }
+    if (!row) return errOut(404, 'そのコードは見つかりません');
+    if (!truthyFlag_(row[1], true)) return errOut(403, 'このコードは今は使えないよ');
+    var now = Date.now();
+    var startAt = parseDateMs_(row[3]);
+    var endAt = parseDateMs_(row[4]);
+    if (startAt &gt; 0 &amp;&amp; now &lt; startAt) return errOut(400, 'このコードはまだ使えないよ');
+    if (endAt &gt; 0 &amp;&amp; now &gt; endAt) return errOut(400, 'このコードは期限切れだよ');
+    var allowed = String(row[7] == null ? '' : row[7]).split(/[\s,]+/).filter(function (x) { return x; });
+    if (allowed.length &amp;&amp; allowed.indexOf(playerId) &lt; 0) return errOut(403, 'このコードは対象のプレイヤーだけが使えるよ');
+    var maxUses = Number(row[5]) || 0;
+    var perLimitRaw = row[6];
+    var perLimit = (perLimitRaw === '' || perLimitRaw == null) ? 1 : Math.max(0, Math.floor(Number(perLimitRaw) || 0));
+    var logs = sheetValues_('RedeemLogs');
+    var usedTotal = 0, usedMine = 0;
+    for (var j = 1; j &lt; logs.length; j++) {
+      if (String(logs[j][1] || '').trim().toUpperCase() !== code) continue;
+      usedTotal++;
+      if (String(logs[j][2] || '') === String(playerId)) usedMine++;
+    }
+    if (maxUses &gt; 0 &amp;&amp; usedTotal &gt;= maxUses) return errOut(409, '先着人数に達したよ');
+    if (perLimit &gt; 0 &amp;&amp; usedMine &gt;= perLimit) return errOut(409, 'このコードはもう使ったよ');
+    appendSheetRow_('RedeemLogs', [now, code, playerId]);
+    return okOut({ ok: true, code: code, rewards: parseRewards_(row[2]), note: String(row[8] || '') });
+  });
+}
+
+function handleReview_(body) {
+  var playerId = requirePlayerId(body);
+  var name = typeof body.name === 'string' ? body.name.trim().slice(0, 24) : '';
+  var starN = Number(body.stars);
+  if (!isFinite(starN) || Math.floor(starN) !== starN || starN &lt; 1 || starN &gt; 5) return errOut(400, '星を1〜5から選んでね');
+  var reason = typeof body.reason === 'string' ? String(body.reason).trim().slice(0, 300) : '';
+  var REVIEW_DAILY_LIMIT = 3, REVIEW_COIN = 500;
+  return withLock(function () {
+    var now = Date.now();
+    var today = jstDateStr_(now);
+    var lv = sheetValues_('ReviewLogs');
+    var rowIndex = -1, count = 0;
+    for (var i = 1; i &lt; lv.length; i++) {
+      if (String(lv[i][0]) === String(playerId) &amp;&amp; String(lv[i][1]) === today) { rowIndex = i + 1; count = Number(lv[i][2]) || 0; break; }
+    }
+    if (count &gt;= REVIEW_DAILY_LIMIT) {
+      return okOut({ ok: true, coinAwarded: 0, count: count, remaining: 0, message: '今日はもう3回送ったよ。また明日ね' });
+    }
+    var nextCount = count + 1;
+    var logRow = [playerId, today, nextCount];
+    if (rowIndex &gt; 0) updateSheetRow_('ReviewLogs', rowIndex, logRow);
+    else appendSheetRow_('ReviewLogs', logRow);
+    /* レビュー本文は最新1件を残す（見返せるように） */
+    var values = sheetValues_('Reviews');
+    var rIndex = -1, row = null;
+    for (var k = 1; k &lt; values.length; k++) {
+      if (String(values[k][0]) === String(playerId)) { rIndex = k + 1; row = values[k]; break; }
+    }
+    var prevCoin = row ? (Number(row[4]) || 0) : 0;
+    var safeReason = reason;
+    if (safeReason &amp;&amp; /^[=+\-@]/.test(safeReason)) safeReason = "'" + safeReason;
+    var newRow = [playerId, name || (row ? String(row[1] || '') : ''), starN, safeReason, prevCoin + REVIEW_COIN, row ? (Number(row[5]) || 0) : 0, now];
+    if (rIndex &gt; 0) updateSheetRow_('Reviews', rIndex, newRow);
+    else appendSheetRow_('Reviews', newRow);
+    return okOut({ ok: true, coinAwarded: REVIEW_COIN, stars: starN, count: nextCount, remaining: Math.max(0, REVIEW_DAILY_LIMIT - nextCount) });
+  });
+}
+
+/* 名前の重複チェック（要件7）。Players と Rankings の両方の名前を見る。 */
+function handleNameCheck_(query) {
+  var name = String(query.name || '').trim();
+  var playerId = String(query.playerId || '');
+  if (!name) return okOut({ ok: true, available: false, reason: '名前を入力してね' });
+  if (name.length &gt; 12) return okOut({ ok: true, available: false, reason: '12文字までだよ' });
+  if (name === 'プレイヤー') return okOut({ ok: true, available: false, reason: '「プレイヤー」以外の名前にしてね' });
+  var lower = name.toLowerCase();
+  var taken = false;
+  try {
+    var pl = sheetValues_('Players');
+    for (var i = 1; i &lt; pl.length; i++) {
+      if (String(pl[i][0] || '') === playerId) continue;
+      if (String(pl[i][1] || '').trim().toLowerCase() === lower &amp;&amp; String(pl[i][1] || '').trim() !== '') { taken = true; break; }
+    }
+  } catch (e1) { /* noop */ }
+  if (!taken) {
+    try {
+      var rk = sheetValues_('Rankings');
+      for (var k = 1; k &lt; rk.length; k++) {
+        if (String(rk[k][0] || '') === playerId) continue;
+        if (String(rk[k][1] || '').trim().toLowerCase() === lower &amp;&amp; String(rk[k][1] || '').trim() !== '') { taken = true; break; }
+      }
+    } catch (e2) { /* noop */ }
+  }
+  return okOut({ ok: true, available: !taken, reason: taken ? 'その名前はほかの人が使っているよ。別の名前にしてね' : '' });
+}
+
+function props_() {
+  return PropertiesService.getScriptProperties();
+}
+
+function cache_() {
+  return CacheService.getScriptCache();
+}
+
+/* スクリプトプロパティは「1つの値 = 9KB」なので、必ずASCII（base64）にして
+   8000文字ずつ切る。gzip が使えれば小さくなるので優先する。 */
+function encodePayload_(text) {
+  var raw = String(text);
+  try {
+    var gz = Utilities.base64Encode(Utilities.gzip(Utilities.newBlob(raw, 'text/plain', 'data.txt')).getBytes());
+    if (gz.length &lt; raw.length) return 'gz:' + gz;
+  } catch (e) {
+    // gzip が使えない内容はそのまま base64 にする
+  }
+  return 'b64:' + Utilities.base64Encode(Utilities.newBlob(raw, 'text/plain', 'data.txt').getBytes());
+}
+
+function decodePayload_(payload) {
+  var s = String(payload || '');
+  if (s.indexOf('gz:') === 0) {
+    var bytes = Utilities.base64Decode(s.slice(3));
+    return Utilities.ungzip(Utilities.newBlob(bytes)).getDataAsString('UTF-8');
+  }
+  if (s.indexOf('b64:') === 0) {
+    return Utilities.newBlob(Utilities.base64Decode(s.slice(4))).getDataAsString('UTF-8');
+  }
+  if (s.indexOf('raw:') === 0) return s.slice(3);
+  return s;
+}
+
+/** prefix 以下に分割保存する（既存の分割は消してから書き直す） */
+function propStore_(prefix, text) {
+  propDelete_(prefix);
+  var payload = encodePayload_(text);
+  var chunks = Math.max(1, Math.ceil(payload.length / CFG.PROP_CHUNK));
+  var obj = {};
+  obj[prefix + ':n'] = String(chunks);
+  for (var i = 0; i &lt; chunks; i++) {
+    obj[prefix + ':' + i] = payload.substr(i * CFG.PROP_CHUNK, CFG.PROP_CHUNK);
+  }
+  props_().setProperties(obj);
+  return chunks;
+}
+
+function propLoad_(prefix) {
+  var p = props_();
+  var n = parseInt(p.getProperty(prefix + ':n') || '0', 10);
+  if (!n) return null;
+  var keys = [];
+  for (var i = 0; i &lt; n; i++) keys.push(prefix + ':' + i);
+  var vals = {}; for (var k = 0; k &lt; n; k++) vals[prefix + ':' + k] = p.getProperty(prefix + ':' + k) || '';
+  var payload = '';
+  for (var j = 0; j &lt; n; j++) payload += (vals[prefix + ':' + j] || '');
+  if (!payload) return null;
+  try {
+    return decodePayload_(payload);
+  } catch (e) {
+    return null;
+  }
+}
+
+function propDelete_(prefix) {
+  var p = props_();
+  var n = parseInt(p.getProperty(prefix + ':n') || '0', 10);
+  var keys = [prefix + ':n'];
+  for (var i = 0; i &lt; n; i++) keys.push(prefix + ':' + i);
+  try { p.deleteProperties(keys); } catch (e) {}
+}
+
+function propGet_(key) {
+  return props_().getProperty(key);
+}
+
+function propSet_(key, value) {
+  props_().setProperty(key, String(value));
+}
+
+function propRemove_(key) {
+  try { props_().deleteProperty(key); } catch (e) {}
+}
+
+/* ==========================================================================
+ * 検証（src/index.js と同じ条件・同じメッセージ）
+ * ========================================================================== */
+
+function validPlayerId(v) {
+  return typeof v === 'string' &amp;&amp; /^[A-Za-z0-9._-]{1,128}$/.test(v);
+}
+
+function requirePlayerId(body) {
+  if (!validPlayerId(body.playerId)) fail(400, 'playerIdが不正です');
+  return body.playerId;
+}
+
+function validName(v) {
+  if (v === undefined || v === null || v === '') return 'プレイヤー';
+  if (typeof v !== 'string') fail(400, 'nameが不正です');
+  var name = v.trim();
+  if (name.length === 0) return 'プレイヤー';
+  if (name.length &gt; 32) fail(400, 'nameが長すぎます');
+  return name;
+}
+
+function validMode(v) {
+  if (v === undefined || v === null) return 'normal';
+  if (v !== 'normal' &amp;&amp; v !== 'gachi') fail(400, 'modeが不正です');
+  return v;
+}
+
+// ガチマッチはサーバー側で強制、normal はクランプする
+function playerStats(mode, body) {
+  if (mode === 'gachi') return { maxHp: 100, guard: 0, junkCut: 0 };
+  return {
+    maxHp: clampInt(body.maxHp, 100, 160, 100),
+    guard: clampInt(body.guard, 0, 50, 0),
+    junkCut: clampInt(body.junkCut, 0, 5, 0)
+  };
+}
+
+function requireRoomId(body) {
+  if (typeof body.roomId !== 'string' || !/^[A-Za-z0-9._-]{1,128}$/.test(body.roomId)) {
+    fail(400, 'roomIdが不正です');
+  }
+  return body.roomId;
+}
+
+/* ==========================================================================
+ * プロフィール（PropertiesService）
+ * ========================================================================== */
+
+function profileDataKey_(playerId) {
+  return 'P:' + playerId;
+}
+
+function profileMetaKey_(playerId) {
+  return 'PM:' + playerId;
+}
+
+function codeOwnerKey_(code) {
+  return 'TC:' + code;
+}
+
+/* プロフィールはスプレッドシートの「Players」タブに保存する。
+   文字列は gzip+base64（encodePayload_）にして data 列へ。45,000文字を超える分は data2..data8 に分割。 */
+function getProfileRowIndex_(playerId) {
+  return findSheetRow_('Players', playerId);
+}
+
+function getProfileMeta_(playerId) {
+  var values = sheetValues_('Players');
+  for (var i = 1; i &lt; values.length; i++) {
+    if (String(values[i][0]) === String(playerId)) {
+      var cb = values[i][12];
+      var chromebook = cb === true || cb === 1 || String(cb) === '1' || String(cb).toLowerCase() === 'true';
+      return { code: values[i][2] ? String(values[i][2]) : null, updatedAt: Number(values[i][3]) || 0, name: String(values[i][1] || ''), chromebook: chromebook };
+    }
+  }
+  return null;
+}
+
+function getProfileData_(playerId) {
+  var values = sheetValues_('Players');
+  for (var i = 1; i &lt; values.length; i++) {
+    if (String(values[i][0]) === String(playerId)) {
+      var payload = '';
+      for (var c = 0; c &lt; SHEET_PLAYER_PARTS; c++) {
+        var v = values[i][4 + c];
+        if (v !== undefined &amp;&amp; v !== null &amp;&amp; v !== '') payload += String(v);
+      }
+      if (!payload) return null;
+      try { return decodePayload_(payload); } catch (e) { return null; }
+    }
+  }
+  return null;
+}
+
+function storeProfileRow_(playerId, name, code, serialized, now, chromebook) {
+  var payload = encodePayload_(serialized);
+  var cells = [playerId, String(name || 'プレイヤー').slice(0, 32), code || '', now];
+  for (var c = 0; c &lt; SHEET_PLAYER_PARTS; c++) {
+    cells.push(payload.substr(c * SHEET_CHUNK, SHEET_CHUNK));
+  }
+  cells.push(chromebook ? 1 : 0);
+  var idx = getProfileRowIndex_(playerId);
+  if (idx &gt; 0) updateSheetRow_('Players', idx, cells);
+  else appendSheetRow_('Players', cells);
+}
+
+function deleteProfileRow_(playerId) {
+  var idx = getProfileRowIndex_(playerId);
+  if (idx &gt; 0) deleteSheetRow_('Players', idx);
+}
+
+/** 未使用の引き継ぎコード（BB-XXXX-XXXX）を作る */
+function allocateTransferCode_(playerId) {
+  for (var i = 0; i &lt; 12; i++) {
+    var code = 'BB-' + randomString(4) + '-' + randomString(4);
+    var owner = propGet_(codeOwnerKey_(code));
+    if (!owner || owner === playerId) return code;
+  }
+  return null;
+}
+
+function handleGetProfile_(query) {
+  var id = query.id;
+  if (!validPlayerId(id)) return errOut(400, 'idが不正です');
+  var meta = getProfileMeta_(id);
+  if (!meta) return okOut({ ok: true, profile: null, transferCode: null });
+  var profile = null;
+  var text = getProfileData_(id);
+  if (text) {
+    try { profile = JSON.parse(text); } catch (e) { profile = null; }
+  }
+  return okOut({ ok: true, profile: profile, transferCode: meta.code || null });
+}
+
+function handleSaveProfile_(body) {
+  var playerId = requirePlayerId(body);
+  if (!isPlainObject(body.data)) return errOut(400, 'dataが不正です');
+  var serialized = JSON.stringify(body.data);
+  if (byteLength(serialized) &gt; CFG.PROFILE_MAX_BYTES) return errOut(413, 'プロフィールが大きすぎます');
+
+  return withLock(function () {
+    var now = Date.now();
+    var meta = getProfileMeta_(playerId);
+    var code = meta ? (meta.code || null) : null;
+    if (!code) {
+      code = allocateTransferCode_(playerId);
+      if (!code) return errOut(409, '保存に失敗しました。もう一度お試しください');
+    }
+    /* v27: ほかの端末のほうが新しいセーブなら上書きせず、そちらを返す（同期モード） */
+    var incomingUpdated = Number(body.data.updatedAt) || 0;
+    if (meta &amp;&amp; incomingUpdated &gt; 0) {
+      var prevText = getProfileData_(playerId);
+      var prevProfile = null;
+      if (prevText) { try { prevProfile = JSON.parse(prevText); } catch (ePrev) { prevProfile = null; } }
+      var prevUpdated = prevProfile ? (Number(prevProfile.updatedAt) || 0) : 0;
+      if (prevUpdated &gt; incomingUpdated) {
+        if (typeof body.chromebook === 'boolean') {
+          try { storeProfileRow_(playerId, prevProfile.name || meta.name || '', code, JSON.stringify(prevProfile), meta.updatedAt || now, body.chromebook); } catch (eSt) { /* noop */ }
+        }
+        return okOut({ ok: true, transferCode: code, conflict: true, profile: prevProfile });
+      }
+    }
+    storeProfileRow_(playerId, body.data.name || '', code, serialized, now, body.chromebook === true);
+    propSet_(codeOwnerKey_(code), playerId);
+    /* ランキング（通算・今日）もここで更新する */
+    try { updateRanking_(playerId, body.data); } catch (ignoreRank) {}
+    return okOut({ ok: true, transferCode: code });
+  });
+}
+
+/* ==========================================================================
+ * 引き継ぎチケット（CacheService、TTL 600秒 / 有効期限 5分）
+ * ========================================================================== */
+
+function normalizeTicketCode(input) {
+  var code = String(input || '').trim().toUpperCase().replace(/\s+/g, '');
+  if (/^[A-Z0-9]{8}$/.test(code)) code = 'BB-' + code.slice(0, 4) + '-' + code.slice(4);
+  if (!/^BB-[A-Z0-9]{4}-[A-Z0-9]{4}$/.test(code)) return null;
+  return code;
+}
+
+function validToken(v) {
+  return typeof v === 'string' &amp;&amp; v.length &gt;= 8 &amp;&amp; v.length &lt;= 128 &amp;&amp; /^[A-Za-z0-9._-]+$/.test(v);
+}
+
+function ticketMetaKey_(code) {
+  return 'tt:' + code;
+}
+
+function ticketDataCacheKey_(code) {
+  return 'ttd:' + code;
+}
+
+function ticketDataPropKey_(code) {
+  return 'TD:' + code;
+}
+
+function ticketPointerKey_(playerId) {
+  return 'TP:' + playerId;
+}
+
+function readTicketMeta_(code) {
+  var raw = cache_().get(ticketMetaKey_(code));
+  if (!raw) return null;
+  try {
+    var meta = JSON.parse(raw);
+    if (!isPlainObject(meta)) return null;
+    return meta;
+  } catch (e) {
+    return null;
+  }
+}
+
+function writeTicketMeta_(code, meta) {
+  cache_().put(ticketMetaKey_(code), JSON.stringify(meta), CFG.CACHE_TTL_TICKET);
+}
+
+/** チケットのスナップショットを保存する（大きい時はプロパティへ分割保存） */
+function storeTicketData_(code, serialized) {
+  var cacheKey = ticketDataCacheKey_(code);
+  if (byteLength(serialized) &lt;= CFG.CACHE_INLINE_LIMIT) {
+    try {
+      cache_().put(cacheKey, serialized, CFG.CACHE_TTL_TICKET);
+      propDelete_(ticketDataPropKey_(code));
+      return 'cache';
+    } catch (e) {
+      // サイズ超過などはプロパティへ
+    }
+  }
+  propStore_(ticketDataPropKey_(code), serialized);
+  try { cache_().remove(cacheKey); } catch (e) {}
+  return 'props';
+}
+
+function loadTicketData_(code, meta) {
+  var text = null;
+  if (!meta || meta.dataStore !== 'props') {
+    text = cache_().get(ticketDataCacheKey_(code));
+  }
+  if (!text) text = propLoad_(ticketDataPropKey_(code));
+  return text;
+}
+
+function dropTicketData_(code) {
+  try { cache_().remove(ticketDataCacheKey_(code)); } catch (e) {}
+  propDelete_(ticketDataPropKey_(code));
+}
+
+function dropTicket_(code) {
+  dropTicketData_(code);
+  try { cache_().remove(ticketMetaKey_(code)); } catch (e) {}
+}
+
+function handleTransferIssue_(body) {
+  var playerId = requirePlayerId(body);
+  var now = Date.now();
+
+  var serialized = null;
+  if (isPlainObject(body.data)) {
+    serialized = JSON.stringify(body.data);
+    if (byteLength(serialized) &gt; CFG.PROFILE_MAX_BYTES) return errOut(413, 'プロフィールが大きすぎます');
+  } else {
+    var meta = getProfileMeta_(playerId);
+    if (!meta) {
+      return errOut(400, 'まだサーバーにデータが保存されていません。少し待ってからもう一度お試しください');
+    }
+    serialized = getProfileData_(playerId);
+    if (!serialized) {
+      return errOut(400, 'まだサーバーにデータが保存されていません。少し待ってからもう一度お試しください');
+    }
+  }
+
+  return withLock(function () {
+    var code = null;
+    for (var attempt = 0; attempt &lt; 12; attempt++) {
+      var candidate = 'BB-' + randomString(4) + '-' + randomString(4);
+      if (!readTicketMeta_(candidate)) { code = candidate; break; }
+    }
+    if (!code) return errOut(409, 'コードを発行できませんでした。もう一度お試しください');
+
+    // 同じ端末が前に発行したチケットは無効化して、保存領域を空ける
+    var previous = propGet_(ticketPointerKey_(playerId));
+    if (previous &amp;&amp; previous !== code) dropTicket_(previous);
+
+    var expiresAt = now + CFG.TRANSFER_TTL_MS;
+    var token = randomString(28);
+    var dataStore = storeTicketData_(code, serialized);
+    var ticket = {
+      playerId: playerId,
+      token: token,
+      createdAt: now,
+      expiresAt: expiresAt,
+      consumed: 0,
+      issuedChromebook: body.chromebook === true,
+      mode: '',
+      dataStore: dataStore
+    };
+    writeTicketMeta_(code, ticket);
+    propSet_(ticketPointerKey_(playerId), code);
+    return okOut({ ok: true, code: code, token: token, expiresAt: expiresAt, ttlMs: CFG.TRANSFER_TTL_MS });
+  });
+}
+
+function handleTransferStatus_(query) {
+  var code = normalizeTicketCode(query.code || '');
+  var token = String(query.token || '');
+  if (!code) return errOut(400, 'codeが不正です');
+  var meta = readTicketMeta_(code);
+  if (!meta || !validToken(token) || meta.token !== token) {
+    return okOut({ ok: true, state: 'invalid' });
+  }
+  if (meta.consumed) {
+    return okOut({ ok: true, state: 'consumed', mode: meta.mode || '', expiresAt: meta.expiresAt });
+  }
+  if (meta.expiresAt &lt;= Date.now()) {
+    return okOut({ ok: true, state: 'expired', expiresAt: meta.expiresAt });
+  }
+  return okOut({ ok: true, state: 'active', expiresAt: meta.expiresAt });
+}
+
+/* 発行した本人（コード＋トークン一致）だけが、未使用のコードを即座に無効化できる */
+function handleTransferCancel_(body) {
+  var code = normalizeTicketCode(typeof body.code === 'string' ? body.code : '');
+  var token = typeof body.token === 'string' ? body.token : '';
+  if (!code) return errOut(400, 'codeが不正です');
+
+  return withLock(function () {
+    var meta = readTicketMeta_(code);
+    if (!meta || !validToken(token) || meta.token !== token) {
+      return errOut(404, 'コードが見つかりません（期限切れかも）');
+    }
+    if (meta.consumed) return errOut(409, 'このコードはもう使われています');
+    dropTicket_(code);
+    var pointer = propGet_(ticketPointerKey_(meta.playerId));
+    if (pointer === code) propSet_(ticketPointerKey_(meta.playerId), '');
+    return okOut({ ok: true, cancelled: true, code: code });
+  });
+}
+
+var TRANSFER_CHROME_ERROR_ = 'Chromebook同士では連携できないよ。スマホや別のPCのコードを使ってね';
+function transferChromeBlocked_(issuedChromebook, receiverChromebook) {
+  return !!(issuedChromebook &amp;&amp; receiverChromebook);
+}
+/* v27: コードの中身を確認だけする（消費しない）。Chromebook同士は拒否 */
+function handleTransferPeek_(body) {
+  var code = normalizeTicketCode(typeof body.code === 'string' ? body.code : '');
+  if (!code) return errOut(400, 'codeが不正です');
+  var now = Date.now();
+  var meta = readTicketMeta_(code);
+  if (!meta) return errOut(404, 'コードが見つかりません（期限切れかも）');
+  if (meta.consumed) return errOut(409, 'このコードはもう使われています');
+  if (meta.expiresAt &lt;= now) {
+    dropTicket_(code);
+    return errOut(410, 'コードの有効期限が切れました');
+  }
+  if (transferChromeBlocked_(!!meta.issuedChromebook, body.chromebook === true)) {
+    return errOut(403, TRANSFER_CHROME_ERROR_);
+  }
+  var text = loadTicketData_(code, meta);
+  var profile = null;
+  if (text) {
+    try { profile = JSON.parse(text); } catch (e) { profile = null; }
+  }
+  if (!profile || !isPlainObject(profile)) return errOut(404, '元のデータが見つかりませんでした');
+  var stats = isPlainObject(profile.stats) ? profile.stats : {};
+  return okOut({
+    ok: true,
+    code: code,
+    playerId: meta.playerId,
+    name: String(profile.name || 'プレイヤー').slice(0, 24),
+    level: clampInt(profile.level, 1, 9999, 1),
+    coins: Math.floor(Number(profile.coins) || 0),
+    gems: Math.floor(Number(profile.gems) || 0),
+    bestScore: Math.floor(Math.max(Number(profile.bestScore) || 0, Number(stats.maxScore) || 0, 0)),
+    updatedAt: Number(profile.updatedAt) || 0,
+    issuerChromebook: !!meta.issuedChromebook,
+    expiresAt: meta.expiresAt
+  });
+}
+
+function handleTransfer_(body) {
+  var code = normalizeTicketCode(typeof body.code === 'string' ? body.code : '');
+  if (!code) return errOut(400, 'codeが不正です');
+  var now = Date.now();
+
+  return withLock(function () {
+    var meta = readTicketMeta_(code);
+    if (!meta) return errOut(404, 'コードが見つかりません（期限切れかも）');
+    if (meta.consumed) return errOut(409, 'このコードはもう使われています');
+    if (meta.expiresAt &lt;= now) {
+      dropTicket_(code);
+      return errOut(410, 'コードの有効期限が切れました');
+    }
+    /* v27: 発行元も受け取り先もChromebookなら連携（コピー・同期とも）を拒否 */
+    if (transferChromeBlocked_(!!meta.issuedChromebook, body.chromebook === true)) {
+      return errOut(403, TRANSFER_CHROME_ERROR_);
+    }
+    var mode = body.mode === 'sync' ? 'sync' : (body.mode === 'copy' ? 'copy' : 'move');
+    // まず消費済みにしてから中身を読む（同時に使われても二重に渡さない）
+    meta.consumed = 1;
+    meta.consumedAt = now;
+    meta.mode = mode;
+    writeTicketMeta_(code, meta);
+
+    var text = loadTicketData_(code, meta);
+    var profile = null;
+    if (text) {
+      try { profile = JSON.parse(text); } catch (e) { profile = null; }
+    }
+    // 元端末が consumed を検知できるよう、メタは残してスナップショットだけ消す
+    dropTicketData_(code);
+    if (mode === 'copy') {
+      /* copy: 別プレイヤーIDを新しく振ってコピー（元の端末はそのまま） */
+      return okOut({ ok: true, mode: mode, playerId: Utilities.getUuid(), sourcePlayerId: meta.playerId, profile: profile, transferCode: code });
+    }
+    return okOut({ ok: true, mode: mode, playerId: meta.playerId, profile: profile, transferCode: code });
+  });
+}
+
+/* ==========================================================================
+ * オンライン対戦ルーム（CacheService）
+ * ========================================================================== */
+
+function roomCacheKey_(roomId) {
+  return 'r:' + roomId;
+}
+
+function roomCodeKey_(code) {
+  return 'rc:' + code;
+}
+
+function roomIndexKey_(mode) {
+  return 'ri:' + mode;
+}
+
+/* 対戦相手カード（アイコン・フレーム・ネームプレート・称号・エフェクト等）を安全に切り出す */
+function sanitizeCard_(card) {
+  if (!isPlainObject(card)) return null;
+  var out = {};
+  var keys = ['icon', 'iconId', 'frame', 'frameId', 'nameplate', 'nameplateId', 'title', 'titleId', 'effect', 'effectId', 'skinId'];
+  for (var i = 0; i &lt; keys.length; i++) {
+    var k = keys[i];
+    if (typeof card[k] === 'string' &amp;&amp; card[k].length &gt; 0 &amp;&amp; card[k].length &lt;= 80) out[k] = card[k];
+  }
+  if (card.level !== undefined) out.level = clampInt(card.level, 1, 9999, 1);
+  if (card.rating !== undefined) out.rating = clampInt(card.rating, 0, 99999, 1000);
+  for (var kk in out) if (Object.prototype.hasOwnProperty.call(out, kk)) return out;
+  return null;
+}
+
+function makePlayer(playerId, name, stats, now, card) {
+  return {
+    id: playerId,
+    name: name,
+    card: card || null,
+    board: new Array(64).fill(0),
+    score: 0,
+    combo: 0,
+    pendingJunk: 0,
+    junkCut: stats.junkCut,
+    ready: false,
+    lastSeq: 0,
+    connectedAt: now,
+    lastSeen: now,
+    lastMoveAt: now
+  };
+}
+
+function makeRoomState(roomId, code, mode, host, now) {
+  return {
+    roomId: roomId,
+    code: code,
+    mode: mode,
+    status: 'waiting',
+    round: 1,
+    winner: null,
+    startAt: null,
+    version: 1,
+    updatedAt: now,
+    players: { host: host, guest: null }
+  };
+}
+
+function readRoom_(roomId) {
+  var raw = cache_().get(roomCacheKey_(roomId));
+  if (!raw) return null;
+  var rec;
+  try { rec = JSON.parse(raw); } catch (e) { return null; }
+  if (!isPlainObject(rec) || !isPlainObject(rec.state)) return null;
+  return rec;
+}
+
+function writeRoom_(rec) {
+  cache_().put(roomCacheKey_(rec.state.roomId), JSON.stringify(rec), CFG.CACHE_TTL_ROOM);
+  if (rec.state.code) cache_().put(roomCodeKey_(rec.state.code), rec.state.roomId, CFG.CACHE_TTL_CODE);
+}
+
+function isRoomExpired_(state, now) {
+  return (now - Number(state.updatedAt || 0)) &gt; CFG.ROOM_TTL_MS;
+}
+
+function removeRoom_(rec) {
+  if (!rec || !rec.state) return;
+  try { cache_().remove(roomCacheKey_(rec.state.roomId)); } catch (e) {}
+  if (rec.state.code) {
+    try { cache_().remove(roomCodeKey_(rec.state.code)); } catch (e) {}
+  }
+  if (rec.kind === 'random') removeFromIndex_(rec.state.mode, rec.state.roomId);
+}
+
+/* --- ランダムマッチ待機ルームの索引（キャッシュは一覧を取れないため自前で持つ） --- */
+
+function loadIndex_(mode) {
+  var raw = cache_().get(roomIndexKey_(mode));
+  if (!raw) return [];
+  try {
+    var list = JSON.parse(raw);
+    return Array.isArray(list) ? list : [];
+  } catch (e) {
+    return [];
+  }
+}
+
+function saveIndex_(mode, ids) {
+  var key = roomIndexKey_(mode);
+  var list = ids.slice(0, 60);
+  if (!list.length) {
+    try { cache_().remove(key); } catch (e) {}
+    return;
+  }
+  cache_().put(key, JSON.stringify(list), CFG.CACHE_TTL_INDEX);
+}
+
+function addToIndex_(mode, roomId) {
+  var ids = loadIndex_(mode);
+  if (ids.indexOf(roomId) &lt; 0) ids.push(roomId);
+  saveIndex_(mode, ids);
+}
+
+function removeFromIndex_(mode, roomId) {
+  var ids = loadIndex_(mode);
+  var next = ids.filter(function (id) { return id !== roomId; });
+  if (next.length !== ids.length) saveIndex_(mode, next);
+}
+
+/**
+ * ルーム状態の読み直し → 変更 → 書き戻し。
+ * スクリプトロック保持中に呼ぶこと（D1版の楽観ロック＋リトライの代わり）。
+ */
+function mutateRoom_(roomId, mutator) {
+  var rec = readRoom_(roomId);
+  if (!rec) return { kind: 'error', status: 404, error: 'ルームが見つかりません' };
+  var now = Date.now();
+  if (isRoomExpired_(rec.state, now)) {
+    removeRoom_(rec);
+    return { kind: 'error', status: 404, error: 'ルームの期限が切れました' };
+  }
+  var state = rec.state;
+  var result = mutator(state, rec, now);
+  if (result.kind === 'error') {
+    return { kind: 'error', status: result.status, error: result.error, state: state };
+  }
+  if (result.kind === 'noop') {
+    return { kind: 'noop', value: result.value, state: state };
+  }
+  state.version = (state.version || 0) + 1;
+  state.updatedAt = now;
+  if (result.kind === 'delete') {
+    removeRoom_(rec);
+    return { kind: 'delete', value: result.value, state: state };
+  }
+  writeRoom_({ kind: rec.kind, state: state });
+  return { kind: 'apply', value: result.value, state: state };
+}
+
+function roleOf(state, playerId) {
+  if (state.players &amp;&amp; state.players.host &amp;&amp; state.players.host.id === playerId) return 'host';
+  if (state.players &amp;&amp; state.players.guest &amp;&amp; state.players.guest.id === playerId) return 'guest';
+  return null;
+}
+
+/* 降参・切断・放置で終了した試合か（勝った側に報酬を出さない判定に使う） */
+function endedByForfeit(state) {
+  return !!(state &amp;&amp; state.surrenderedBy);
+}
+
+/* 試合を降参で終了させる（winnerRole が勝ち、loserRole が降参した側） */
+function finishByForfeit(state, winnerRole, loserRole, reason) {
+  state.status = 'finished';
+  state.finishedAt = Date.now();
+  state.winner = winnerRole;
+  state.endReason = reason;
+  state.surrenderedBy = state.players[loserRole] ? state.players[loserRole].id : null;
+  if (state.players[loserRole]) state.players[loserRole].ready = false;
+}
+
+/* 試合後の「相手が退出した」印を付ける（再戦待ちで固まらないため） */
+function markClosed_(state, role, reason, now) {
+  if (!state || state.closedBy) return false;
+  state.closedBy = role;
+  state.closedReason = reason;
+  state.closedAt = now;
+  return true;
+}
+
+/* 切断・放置の自動終了チェック（v21）。
+   自分が回線切れ・リロードしても、相手が残っている限り試合は消さない。
+   終了するのは「降参/退出が明示されたとき」と「両者が長くいなくなったとき」だけ。 */
+function checkForfeit(state, now, viewerRole) {
+  var opponentRole0 = viewerRole === 'host' ? 'guest' : 'host';
+  var oppForCheck = state.players ? state.players[opponentRole0] : null;
+  // 試合が終わったあと（リザルト・再戦待ち）に相手が閉じた／切れた場合
+  if (state.status === 'finished') {
+    if (!state.closedBy &amp;&amp; oppForCheck) {
+      var meForCheck = state.players[viewerRole];
+      var oppSeenFin = Number(oppForCheck.lastSeen || oppForCheck.connectedAt || 0);
+      var finishedAt = Number(state.finishedAt || 0) || now;
+      var waitingRematch = !!(meForCheck &amp;&amp; meForCheck.ready);
+      if (oppSeenFin &amp;&amp; now - oppSeenFin &gt;= CFG.DISCONNECT_MS &amp;&amp;
+          (waitingRematch || now - finishedAt &gt;= 15000)) {
+        markClosed_(state, opponentRole0, 'disconnect', now);
+      }
+    }
+    return false;
+  }
+  if (state.status !== 'playing') return false;
+  var me = state.players[viewerRole];
+  var opponent = state.players[opponentRole0];
+  if (!me || !opponent) return false;
+  var meSeen = Number(me.lastSeen || me.connectedAt || 0);
+  var oppSeen = Number(opponent.lastSeen || opponent.connectedAt || 0);
+  if (now - meSeen &gt;= CFG.BOTH_GONE_MS &amp;&amp; now - oppSeen &gt;= CFG.BOTH_GONE_MS) {
+    finishByForfeit(state, null, viewerRole, 'abandoned');
+    return true;
+  }
+  return false;
+}
+
+function handleRoomCreate_(body) {
+  var playerId = requirePlayerId(body);
+  var name = validName(body.name);
+  var mode = validMode(body.mode);
+  var stats = playerStats(mode, body);
+  var now = Date.now();
+
+  return withLock(function () {
+    for (var attempt = 0; attempt &lt; 12; attempt++) {
+      var code = randomString(6);
+      if (cache_().get(roomCodeKey_(code))) continue;
+      var roomId = newRoomId();
+      var state = makeRoomState(roomId, code, mode, makePlayer(playerId, name, stats, now, sanitizeCard_(body.card)), now);
+      writeRoom_({ kind: 'code', state: state });
+      return okOut({ ok: true, roomId: roomId, code: code, role: 'host', state: state });
+    }
+    return errOut(409, 'ルーム作成に失敗しました。もう一度お試しください');
+  });
+}
+
+// 待機中ルームに guest として入る（join / random 共通）
+function joinRoomAsGuest_(roomId, playerId, name, body) {
+  return mutateRoom_(roomId, function (state, rec, now) {
+    if (state.players.host &amp;&amp; state.players.host.id === playerId) {
+      return { kind: 'error', status: 409, error: '自分のルームには参加できません' };
+    }
+    if (state.players.guest &amp;&amp; state.players.guest.id === playerId) {
+      return { kind: 'noop', value: { role: 'guest' } }; // 再送は冪等に成功扱い
+    }
+    if (state.status !== 'waiting' || state.players.guest) {
+      return { kind: 'error', status: 409, error: 'このルームは満員か終了しています' };
+    }
+    var stats = playerStats(state.mode, body);
+    state.players.guest = makePlayer(playerId, name, stats, now, sanitizeCard_(body.card));
+    state.status = 'playing';
+    // 両者が同じサーバー時刻でスタートできるよう、開始予定時刻を確定する
+    state.startAt = now + CFG.MATCH_START_DELAY_MS;
+    // 試合開始時点を活動・操作の起点にする（開始直後に放置判定されないように）
+    if (state.players.host) {
+      state.players.host.lastSeen = now;
+      state.players.host.lastMoveAt = now;
+    }
+    state.players.guest.lastSeen = now;
+    state.players.guest.lastMoveAt = now;
+    return { kind: 'apply', value: { role: 'guest' } };
+  });
+}
+
+function handleRoomJoin_(body) {
+  var playerId = requirePlayerId(body);
+  var name = validName(body.name);
+  if (typeof body.code !== 'string') return errOut(400, 'codeが不正です');
+  var code = body.code.trim().toUpperCase();
+  if (!/^[A-Z0-9]{6}$/.test(code)) return errOut(400, 'codeが不正です');
+
+  return withLock(function () {
+    var roomId = cache_().get(roomCodeKey_(code));
+    if (!roomId) return errOut(404, 'ルームが見つかりません');
+    var result = joinRoomAsGuest_(roomId, playerId, name, body);
+    if (result.kind === 'error') return errOut(result.status, result.error);
+    return okOut({ ok: true, roomId: roomId, code: code, role: 'guest', state: result.state });
+  });
+}
+
+function handleRoomRandom_(body) {
+  var playerId = requirePlayerId(body);
+  var name = validName(body.name);
+  var mode = validMode(body.mode);
+  var now = Date.now();
+
+  return withLock(function () {
+    var ids = loadIndex_(mode);
+    var alive = [];
+    var candidates = [];
+    for (var i = 0; i &lt; ids.length; i++) {
+      var rec = readRoom_(ids[i]);
+      if (!rec) continue; // 期限切れでキャッシュから消えた
+      if (isRoomExpired_(rec.state, now)) { removeRoom_(rec); continue; }
+      alive.push(ids[i]);
+      if (rec.state.status === 'waiting' &amp;&amp; !rec.state.players.guest) candidates.push(rec);
+    }
+    if (alive.length !== ids.length) saveIndex_(mode, alive);
+
+    // 自分がホストの待機ルームがあればそれを返す（再送対策）
+    for (var a = 0; a &lt; candidates.length; a++) {
+      var host = candidates[a].state.players.host;
+      if (host &amp;&amp; host.id === playerId) {
+        return okOut({
+          ok: true,
+          roomId: candidates[a].state.roomId,
+          code: null,
+          role: 'host',
+          state: candidates[a].state
+        });
+      }
+    }
+
+    // 他人の待機ルームに参加を試みる
+    for (var b = 0; b &lt; candidates.length; b++) {
+      var joined = joinRoomAsGuest_(candidates[b].state.roomId, playerId, name, body);
+      if (joined.kind !== 'error' &amp;&amp; joined.state) {
+        return okOut({
+          ok: true,
+          roomId: joined.state.roomId,
+          code: null,
+          role: 'guest',
+          state: joined.state
+        });
+      }
+      // 満員・終了などは次の候補へ
+    }
+
+    // なければ待機ルームを作成（code は null のまま、返さない）
+    var stats = playerStats(mode, body);
+    var roomId = newRoomId();
+    var state = makeRoomState(roomId, null, mode, makePlayer(playerId, name, stats, now, sanitizeCard_(body.card)), now);
+    writeRoom_({ kind: 'random', state: state });
+    addToIndex_(mode, roomId);
+    return okOut({ ok: true, roomId: roomId, code: null, role: 'host', state: state });
+  });
+}
+
+function handleRoomPoll_(body) {
+  var playerId = requirePlayerId(body);
+  var roomId = requireRoomId(body);
+  // ポーリング自体を「生きている証拠」として lastSeen を更新し、
+  // 相手の途絶（切断）や無操作（放置）をここで自動降参として終了させる。
+  var result = withLock(function () {
+    return mutateRoom_(roomId, function (state, rec, now) {
+      var role = roleOf(state, playerId);
+      if (!role) return { kind: 'error', status: 403, error: 'このルームの参加者ではありません' };
+      var me = state.players[role];
+      if (me) me.lastSeen = now;
+      checkForfeit(state, now, role);
+      return { kind: 'apply', value: { role: role } };
+    });
+  });
+  // ロックが取れなかった場合は errOut の封筒がそのまま返る
+  if (!result || typeof result.kind !== 'string') return result;
+  if (result.kind === 'error') return errOut(result.status, result.error);
+  return okOut({ ok: true, state: result.state });
+}
+
+/** ロックが取れなくても続行するベストエフォート版（読み取り経路の掃除用） */
+function withLock0_(fn) {
+  var lock = LockService.getScriptLock();
+  var got = false;
+  try { got = lock.tryLock(3000); } catch (e) { got = false; }
+  if (!got) return null;
+  try {
+    return fn();
+  } finally {
+    try { lock.releaseLock(); } catch (ignore) {}
+  }
+}
+
+/* ==========================================================================
+ * ルームのアクション（src/index.js と同じ判定）
+ * ========================================================================== */
+
+function validateActionPayload(type, payload) {
+  if (payload === undefined || payload === null) payload = {};
+  if (!isPlainObject(payload)) fail(400, 'payloadが不正です');
+  if (type === 'update') {
+    var board = payload.board;
+    var score = payload.score;
+    var combo = payload.combo;
+    var boardOk = Array.isArray(board) &amp;&amp; board.length === 64;
+    if (boardOk) {
+      for (var i = 0; i &lt; board.length; i++) {
+        var c = board[i];
+        if (!Number.isInteger(c) || c &lt; 0 || c &gt; 10) { boardOk = false; break; }
+      }
+    }
+    if (!boardOk) fail(400, 'boardが不正です');
+    var nums = [score, combo];
+    for (var n = 0; n &lt; nums.length; n++) {
+      var v = nums[n];
+      if (v !== undefined &amp;&amp; (typeof v !== 'number' || !Number.isFinite(v) || v &lt; 0)) {
+        fail(400, 'score/comboが不正です');
+      }
+    }
+  } else if (type === 'attack') {
+    var keys = ['damage', 'junk', 'heal'];
+    for (var k = 0; k &lt; keys.length; k++) {
+      var av = payload[keys[k]];
+      if (av !== undefined &amp;&amp; (typeof av !== 'number' || !Number.isFinite(av) || av &lt; 0)) {
+        fail(400, keys[k] + 'が不正です');
+      }
+    }
+  } else if (type === 'jam') {
+    var dv = payload.damage;
+    if (dv !== undefined &amp;&amp; (typeof dv !== 'number' || !Number.isFinite(dv) || dv &lt; 0)) {
+      fail(400, 'damageが不正です');
+    }
+  } else if (type === 'consumeJunk') {
+    var cv = payload.count;
+    if (cv !== undefined &amp;&amp; (typeof cv !== 'number' || !Number.isFinite(cv) || cv &lt; 0)) {
+      fail(400, 'countが不正です');
+    }
+  }
+  return payload;
+}
+
+function resetPlayerForRound_(player) {
+  player.board = new Array(64).fill(0);
+  player.score = 0;
+  player.combo = 0;
+  player.pendingJunk = 0;
+  player.ready = false;
+  // lastSeq はラウンドをまたいでも保持（seq単調増加のため）
+}
+
+function handleRoomAction_(body) {
+  var playerId = requirePlayerId(body);
+  var roomId = requireRoomId(body);
+  if (!Number.isInteger(body.seq) || body.seq &lt; 0) return errOut(400, 'seqが不正です');
+  if (!ACTION_TYPES[body.type]) return errOut(400, 'typeが不正です');
+  var seq = body.seq;
+  var type = body.type;
+  var payload = validateActionPayload(type, body.payload);
+
+  return withLock(function () {
+    var result = mutateRoom_(roomId, function (state, rec, now) {
+      var role = roleOf(state, playerId);
+      if (!role) return { kind: 'error', status: 403, error: 'このルームの参加者ではありません' };
+      var me = state.players[role];
+      var opponentRole = role === 'host' ? 'guest' : 'host';
+      var opponent = state.players[opponentRole];
+
+      // 重複・再送は適用しない
+      if (seq &lt;= me.lastSeq) return { kind: 'noop', value: { applied: false } };
+
+      var consumeSeq = function () {
+        me.lastSeq = seq;
+        me.connectedAt = now;
+        me.lastSeen = now;
+      };
+      var countMove = function () { me.lastMoveAt = now; };
+
+      // 相手が切断・放置していたら、この操作の前に試合を終わらせる
+      if (checkForfeit(state, now, role)) {
+        consumeSeq();
+        return { kind: 'apply', value: { applied: true, forfeit: true } };
+      }
+
+      switch (type) {
+        case 'update': {
+          if (state.status === 'finished') return { kind: 'noop', value: { applied: false } };
+          me.board = payload.board.slice();
+          if (payload.score !== undefined) me.score = Math.round(payload.score);
+          if (payload.combo !== undefined) me.combo = Math.round(payload.combo);
+          consumeSeq();
+          countMove();
+          return { kind: 'apply', value: { applied: true } };
+        }
+        case 'attack': {
+          if (state.status !== 'playing' || !opponent) return { kind: 'noop', value: { applied: false } };
+          // HP制は廃止。送るのはおじゃまブロックだけ（相手の盤面をふさぐ）。
+          var junk = clampInt(payload.junk, 0, 64, 0);
+          var effectiveJunk = Math.max(0, junk - (opponent.junkCut || 0));
+          opponent.pendingJunk = (opponent.pendingJunk || 0) + effectiveJunk;
+          consumeSeq();
+          countMove();
+          return { kind: 'apply', value: { applied: true } };
+        }
+        case 'jam': {
+          if (state.status !== 'playing') return { kind: 'noop', value: { applied: false } };
+          consumeSeq();
+          countMove();
+          return { kind: 'apply', value: { applied: true } };
+        }
+        case 'ko': {
+          // 盤面にブロックを置けなくなった側の負け（サバイバルルール）
+          if (state.status !== 'playing' || !opponent) return { kind: 'noop', value: { applied: false } };
+          state.status = 'finished';
+          state.finishedAt = now;
+          state.winner = opponentRole;
+          state.endReason = 'stuck';
+          state.surrenderedBy = null;
+          consumeSeq();
+          return { kind: 'apply', value: { applied: true } };
+        }
+        case 'consumeJunk': {
+          if (state.status === 'finished') return { kind: 'noop', value: { applied: false } };
+          var count = clampInt(payload.count, 0, 64, 0);
+          me.pendingJunk = Math.max(0, (me.pendingJunk || 0) - count);
+          consumeSeq();
+          return { kind: 'apply', value: { applied: true } };
+        }
+        case 'surrender': {
+          if (state.status === 'waiting') {
+            state.status = 'finished';
+            state.winner = null;
+            consumeSeq();
+            return { kind: 'delete', value: { applied: true } };
+          }
+          if (state.status !== 'playing') return { kind: 'noop', value: { applied: false } };
+          finishByForfeit(state, opponentRole, role, 'surrender');
+          consumeSeq();
+          return { kind: 'apply', value: { applied: true } };
+        }
+        case 'rematch': {
+          if (state.status !== 'finished' || !opponent) return { kind: 'noop', value: { applied: false } };
+          me.ready = true;
+          consumeSeq();
+          if (state.players.host.ready &amp;&amp; state.players.guest.ready) {
+            state.round = (state.round || 1) + 1;
+            resetPlayerForRound_(state.players.host);
+            resetPlayerForRound_(state.players.guest);
+            state.status = 'playing';
+            state.winner = null;
+            state.endReason = null;
+            state.surrenderedBy = null;
+            state.startAt = now + CFG.MATCH_START_DELAY_MS;
+            state.players.host.lastSeen = now;
+            state.players.host.lastMoveAt = now;
+            state.players.guest.lastSeen = now;
+            state.players.guest.lastMoveAt = now;
+          }
+          return { kind: 'apply', value: { applied: true } };
+        }
+        case 'leave': {
+          if (state.status === 'waiting') {
+            state.status = 'finished';
+            state.winner = null;
+            consumeSeq();
+            return { kind: 'delete', value: { applied: true } };
+          }
+          if (state.status === 'playing') {
+            finishByForfeit(state, opponentRole, role, 'leave');
+            consumeSeq();
+            return { kind: 'apply', value: { applied: true } };
+          }
+          // finished 中の leave は再戦待ちを解除し、相手に「退出した」ことを伝える
+          me.ready = false;
+          markClosed_(state, role, 'leave', now);
+          consumeSeq();
+          return { kind: 'apply', value: { applied: true } };
+        }
+        default:
+          return { kind: 'error', status: 400, error: 'typeが不正です' };
+      }
+    });
+
+    if (result.kind === 'error') return errOut(result.status, result.error);
+    return okOut({
+      ok: true,
+      state: result.state,
+      applied: !!(result.value &amp;&amp; result.value.applied)
+    });
+  });
+}
+
+/* ==========================================================================
+ * 動作確認（エディタでこの関数を選んで実行）
+ * ========================================================================== */
+
+/**
+ * 貼り付け直後に1回実行すると、API一式がこのスクリプト内で通るか確認できます。
+ * 実行ログ（表示 &gt; ログ / 実行数）に PASS/FAIL が出ます。
+ * テスト用のデータは最後に削除します。
+ */
+function runSelfTest() {
+  var results = [];
+  function check(label, fn) {
+    try {
+      var msg = fn();
+      results.push('PASS ' + label + (msg ? '  (' + msg + ')' : ''));
+    } catch (e) {
+      results.push('FAIL ' + label + '  -&gt; ' + (e &amp;&amp; e.message ? e.message : e));
+    }
+  }
+  function call(method, path, body) {
+    var res = JSON.parse(gasApi(JSON.stringify({ method: method, path: path, body: body || {} })));
+    return res;
+  }
+
+  var pid = 'selftest-' + Date.now().toString(36);
+  var profileCode = null;
+  var ticketCode = null;
+  var token = null;
+
+  check('GET /api/appinfo', function () {
+    var res = call('GET', '/api/appinfo');
+    if (!res.body || res.body.ok !== true) throw new Error('appinfo が失敗');
+    return 'url=' + (res.body.url || '(未デプロイ)');
+  });
+
+  check('POST /api/profile（新規保存）', function () {
+    var res = call('POST', '/api/profile', { playerId: pid, data: { name: 'テスト', coins: 123, updatedAt: Date.now() } });
+    if (!res.body.transferCode) throw new Error('transferCode が返らない');
+    profileCode = res.body.transferCode;
+    return profileCode;
+  });
+
+  check('GET /api/profile（読み戻し）', function () {
+    var res = call('GET', '/api/profile?id=' + encodeURIComponent(pid));
+    if (!res.body.profile || res.body.profile.coins !== 123) throw new Error('保存したデータが読めない');
+    return 'coins=123';
+  });
+
+  check('POST /api/transfer/issue', function () {
+    var res = call('POST', '/api/transfer/issue', { playerId: pid, data: { name: 'テスト', coins: 123, updatedAt: Date.now() } });
+    if (!res.body.code || !res.body.token) throw new Error('コードが発行されない');
+    ticketCode = res.body.code;
+    token = res.body.token;
+    return ticketCode;
+  });
+
+  check('GET /api/transfer/status（active）', function () {
+    var res = call('GET', '/api/transfer/status?code=' + encodeURIComponent(ticketCode) + '&amp;token=' + encodeURIComponent(token));
+    if (res.body.state !== 'active') throw new Error('state=' + res.body.state);
+    return 'state=active';
+  });
+
+  check('POST /api/transfer（コード消費）', function () {
+    var res = call('POST', '/api/transfer', { code: ticketCode });
+    if (!res.body.ok || !res.body.playerId) throw new Error('引き継ぎできない');
+    if (!res.body.profile || res.body.profile.coins !== 123) throw new Error('中身が戻らない');
+    return 'playerId=' + res.body.playerId;
+  });
+
+  check('GET /api/transfer/status（consumed）', function () {
+    var res = call('GET', '/api/transfer/status?code=' + encodeURIComponent(ticketCode) + '&amp;token=' + encodeURIComponent(token));
+    if (res.body.state !== 'consumed') throw new Error('state=' + res.body.state);
+    return 'state=consumed';
+  });
+
+  /* ---- 引き継ぎコードのキャンセル ---- */
+  var cancelCode = null, cancelToken = null;
+  check('POST /api/transfer/issue（キャンセル用）', function () {
+    var res = call('POST', '/api/transfer/issue', { playerId: pid, data: { name: 'テスト', coins: 123, updatedAt: Date.now() } });
+    if (!res.body.code || !res.body.token) throw new Error('コードが発行されない');
+    cancelCode = res.body.code;
+    cancelToken = res.body.token;
+    return cancelCode;
+  });
+
+  check('POST /api/transfer/cancel（トークン違いは拒否）', function () {
+    var res = call('POST', '/api/transfer/cancel', { code: cancelCode, token: 'wrong-token-1234' });
+    if (res.status !== 404) throw new Error('status=' + res.status);
+    var st = call('GET', '/api/transfer/status?code=' + encodeURIComponent(cancelCode) + '&amp;token=' + encodeURIComponent(cancelToken));
+    if (st.body.state !== 'active') throw new Error('拒否されたのに無効化された（state=' + st.body.state + '）');
+    return 'status=404・コードは有効のまま';
+  });
+
+  check('POST /api/transfer/cancel（キャンセル成功）', function () {
+    var res = call('POST', '/api/transfer/cancel', { code: cancelCode, token: cancelToken });
+    if (res.status !== 200 || !res.body.cancelled) throw new Error('status=' + res.status);
+    var st = call('GET', '/api/transfer/status?code=' + encodeURIComponent(cancelCode) + '&amp;token=' + encodeURIComponent(cancelToken));
+    if (st.body.state !== 'invalid') throw new Error('状態が ' + st.body.state);
+    return 'cancelled・state=invalid';
+  });
+
+  check('POST /api/transfer（キャンセル後は使えない）', function () {
+    var res = call('POST', '/api/transfer', { code: cancelCode });
+    if (res.status !== 404) throw new Error('status=' + res.status + '（使えてしまった）');
+    return 'status=404';
+  });
+
+  check('POST /api/transfer/cancel（存在しないコード）', function () {
+    var res = call('POST', '/api/transfer/cancel', { code: cancelCode, token: cancelToken });
+    if (res.status !== 404) throw new Error('status=' + res.status);
+    return 'status=404';
+  });
+
+  var roomId = null;
+  check('POST /api/room/create', function () {
+    var res = call('POST', '/api/room/create', { playerId: pid, name: 'テスト', mode: 'normal', maxHp: 100 });
+    if (!res.body.roomId || !res.body.code) throw new Error('ルームが作れない');
+    roomId = res.body.roomId;
+    return 'code=' + res.body.code;
+  });
+
+  check('POST /api/room/action（update）', function () {
+    var board = [];
+    for (var i = 0; i &lt; 64; i++) board.push(0);
+    var res = call('POST', '/api/room/action', { playerId: pid, roomId: roomId, seq: 1, type: 'update', payload: { board: board, score: 10, combo: 1 } });
+    if (!res.body.ok) throw new Error('アクションが通らない');
+    return 'applied=' + res.body.applied;
+  });
+
+  check('GET /api/room/poll', function () {
+    var res = call('POST', '/api/room/poll', { playerId: pid, roomId: roomId });
+    if (!res.body.state) throw new Error('状態が返らない');
+    return 'status=' + res.body.state.status;
+  });
+
+  check('POST /api/room/action（leave）', function () {
+    var res = call('POST', '/api/room/action', { playerId: pid, roomId: roomId, seq: 2, type: 'leave', payload: {} });
+    if (!res.body.ok) throw new Error('退出が通らない');
+    return 'ok';
+  });
+
+  /* ---- スプレッドシート連携（引換コード・レビュー・ランキング） ---- */
+  check('GET /api/appinfo（シートURL）', function () {
+    var res = call('GET', '/api/appinfo');
+    if (!res.body.sheetUrl) throw new Error('シートURLが取得できない');
+    return 'sheetUrl=' + res.body.sheetUrl;
+  });
+  check('POST /api/redeem（サンプルGOBLOCK）', function () {
+    var res = call('POST', '/api/redeem', { playerId: pid, code: 'GOBLOCK' });
+    if (!res.body.ok || !res.body.rewards || !res.body.rewards.length) throw new Error('status=' + res.status + ' ' + (res.body.error || ''));
+    return 'rewards=' + res.body.rewards.length + '件';
+  });
+  check('POST /api/redeem（同じ人2回目は拒否）', function () {
+    var res = call('POST', '/api/redeem', { playerId: pid, code: 'GOBLOCK' });
+    if (res.status !== 409) throw new Error('status=' + res.status);
+    return 'status=409';
+  });
+  check('POST /api/review（星で500コイン固定）', function () {
+    var res = call('POST', '/api/review', { playerId: pid, name: 'テスト', stars: 5 });
+    if (res.body.coinAwarded !== 500) throw new Error('coinAwarded=' + res.body.coinAwarded);
+    return 'coin+500';
+  });
+  check('POST /api/review（1日3回まで・4回目は0）', function () {
+    call('POST', '/api/review', { playerId: pid, name: 'テスト', stars: 5, reason: 'とても楽しく遊べました！' });
+    var res3 = call('POST', '/api/review', { playerId: pid, name: 'テスト', stars: 4, reason: '3回目' });
+    if (res3.body.coinAwarded !== 500) throw new Error('3回目 coinAwarded=' + res3.body.coinAwarded);
+    var res4 = call('POST', '/api/review', { playerId: pid, name: 'テスト', stars: 4, reason: '4回目' });
+    if (res4.body.coinAwarded !== 0 || res4.body.remaining !== 0) throw new Error('4回目が付与された');
+    return '3回OK・4回目0';
+  });
+  check('GET /api/rankings（7日間＋今日）', function () {
+    var res = call('GET', '/api/rankings');
+    if (!Array.isArray(res.body.weekly) || !Array.isArray(res.body.daily)) throw new Error('形式が不正');
+    if (res.body.total !== undefined) throw new Error('全期間ランキングが残っている');
+    return 'weekly=' + res.body.weekly.length + '件 daily=' + res.body.daily.length + '件';
+  });
+  check('GET /api/name-check', function () {
+    var res = call('GET', '/api/name-check?name=' + encodeURIComponent('テスト') + '&amp;playerId=' + encodeURIComponent(pid));
+    if (res.body.ok !== true || typeof res.body.available !== 'boolean') throw new Error('形式が不正');
+    var res2 = call('GET', '/api/name-check?name=' + encodeURIComponent('プレイヤー') + '&amp;playerId=' + encodeURIComponent(pid));
+    if (res2.body.available !== false) throw new Error('プレイヤーが通ってしまう');
+    return 'available=' + res.body.available + ' / プレイヤーは不可';
+  });
+  check('GET /api/rank-reward（形式）', function () {
+    var res = call('GET', '/api/rank-reward?playerId=' + encodeURIComponent(pid));
+    if (!res.body.ok || !res.body.weekly || !res.body.daily) throw new Error('形式が不正 status=' + res.status);
+    if (typeof res.body.weekly.eligible !== 'boolean' || typeof res.body.weekly.claimed !== 'boolean') throw new Error('項目が足りない');
+    return 'date=' + res.body.date + ' weeklyRank=' + res.body.weekly.rank + ' dailyRank=' + res.body.daily.rank;
+  });
+  check('POST /api/rank-reward（圏外は0件・二重取り不可）', function () {
+    var res = call('POST', '/api/rank-reward', { playerId: pid });
+    if (!res.body.ok || !Array.isArray(res.body.granted)) throw new Error('形式が不正');
+    if (res.body.granted.length !== 0) throw new Error('圏外なのに付与された');
+    return 'granted=0';
+  });
+
+  // 後片付け
+  try {
+    deleteProfileRow_(pid);
+    var rIdx = findSheetRow_('Rankings', pid);
+    if (rIdx &gt; 0) deleteSheetRow_('Rankings', rIdx);
+    var vIdx = findSheetRow_('Reviews', pid);
+    if (vIdx &gt; 0) deleteSheetRow_('Reviews', vIdx);
+    var rlv = sheetValues_('ReviewLogs');
+    for (var rli = rlv.length - 1; rli &gt;= 1; rli--) {
+      if (String(rlv[rli][0] || '') === String(pid)) deleteSheetRow_('ReviewLogs', rli + 1);
+    }
+    var rwv = sheetValues_('RankRewards');
+    for (var rwi = rwv.length - 1; rwi &gt;= 1; rwi--) {
+      if (String(rwv[rwi][0] || '') === String(pid)) deleteSheetRow_('RankRewards', rwi + 1);
+    }
+    var lv = sheetValues_('RedeemLogs');
+    for (var li = lv.length - 1; li &gt;= 1; li--) {
+      if (String(lv[li][2] || '') === String(pid)) deleteSheetRow_('RedeemLogs', li + 1);
+    }
+    if (profileCode) propRemove_(codeOwnerKey_(profileCode));
+    var ptr = propGet_(ticketPointerKey_(pid));
+    if (ptr) dropTicket_(ptr);
+    propRemove_(ticketPointerKey_(pid));
+  } catch (e) {}
+
+  var out = results.join('\n');
+  Logger.log(out);
+  Logger.log(results.filter(function (r) { return r.indexOf('FAIL') === 0; }).length ? 'NG: 失敗あり' : 'OK: 全テスト成功');
+  return out;
+}
+</textarea><script>document.getElementById("copy").addEventListener("click",function(){var t=document.getElementById("ta");t.focus();t.select();t.setSelectionRange(0,t.value.length);var ok=false;try{ok=document.execCommand("copy");}catch(e){ok=false;}document.querySelector("h2").textContent="コピー"+(ok?"OK":"失敗")+"（Code.gs）";});</script></body></html>
