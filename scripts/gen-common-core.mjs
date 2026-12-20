@@ -21,7 +21,7 @@ const CORE_CONSTS = [
   'MATCH_START_DELAY_MS', 'CODE_CHARS', 'ACTION_TYPES',
 ];
 const CORE_FUNCTIONS = [
-  'clampInt', 'isPlainObject', 'normalizeName', 'seasonIdOf',
+  'clampInt', 'isPlainObject', 'normalizeName',
   'validPlayerId', 'playerStats', 'sanitizeCard', 'jstDateStr',
   'rankRewardForRank', 'parseRewards', 'makePlayer', 'makeRoomState',
   'roleOf',

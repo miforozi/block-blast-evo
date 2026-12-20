@@ -9,6 +9,249 @@ var E = window.BB_ENGINE || {};
 var A = window.BB_AUDIO || {};
 var $ = function (s, r) { return (r || document).querySelector(s); };
 var $$ = function (s, r) { return Array.prototype.slice.call((r || document).querySelectorAll(s)); };
+/* ================= v37: 同じ端末での複数タブ同時オープンを防ぐロック =================
+   ・localStorage のハートビート（約1秒ごと）＋ BroadcastChannel で別タブの生存を確認する。
+   ・tabId は sessionStorage に持つので、同じタブのリロード・強制更新では自己ロックしない。
+   ・pagehide / beforeunload で自分のロックを解放し、PING には即座に PONG を返す。
+   ・2つ目のタブはゲーム初期化・保存・API通信・ポーリングを止め、全画面オーバーレイを出す。
+   ・オーバーレイには「状態を再確認」と「前のタブを閉じてこちらを使う」を用意する。 */
+var TABLOCK_KEY = 'bb_tab_lock_v1';
+var TABLOCK_CH = 'bb_tab_lock_v1';
+var TABLOCK_STALE_MS = 5000;
+var BB_TAB_LOCK = (function () {
+ var id = '';
+ try {
+  id = sessionStorage.getItem('bb_tab_id') || '';
+  if (!id) { id = 'tab-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 10); sessionStorage.setItem('bb_tab_id', id); }
+ } catch (e0) { id = 'tab-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 10); }
+ var state = 'checking'; /* checking | active | blocked */
+ var waiters = [], blockedCbs = [], pongCbs = [];
+ var ch = null, hbTimer = null, releaseDone = false;
+ var epoch = 1, owner = '';
+ function now() { return Date.now(); }
+ function readLock() {
+  try { var raw = localStorage.getItem(TABLOCK_KEY); if (!raw) return null; var o = JSON.parse(raw); return (o && o.id) ? o : null; } catch (e) { return null; }
+ }
+ function writeLock(ep) {
+  try { localStorage.setItem(TABLOCK_KEY, JSON.stringify({ id: id, ts: now(), epoch: ep || 1 })); } catch (e) { /* noop */ }
+ }
+ function removeLock() {
+  try { var cur = readLock(); if (cur && cur.id === id) localStorage.removeItem(TABLOCK_KEY); } catch (e) { /* noop */ }
+ }
+ function post(m) { try { if (ch) ch.postMessage(m); } catch (e) { /* noop */ } }
+ function openChannel() {
+  if (ch || typeof BroadcastChannel === 'undefined') return;
+  try {
+   ch = new BroadcastChannel(TABLOCK_CH);
+   ch.onmessage = function (ev) {
+    var m = ev && ev.data; if (!m || !m.type || m.from === id) return;
+    if (m.type === 'PING') {
+     if (state === 'active') post({ type: 'PONG', from: id, ts: now() });
+    } else if (m.type === 'PONG') {
+     if (state === 'blocked') { owner = m.from || owner; }
+     var cbs = pongCbs.slice(); pongCbs = [];
+     for (var i = 0; i < cbs.length; i++) { try { cbs[i](m.from || ''); } catch (e) { /* noop */ } }
+    } else if (m.type === 'TAKEOVER') {
+     if (state === 'active') yieldToOther();
+    } else if (m.type === 'RELEASE') {
+     if (state === 'blocked' && owner === m.from) owner = '';
+    }
+   };
+  } catch (e1) { ch = null; }
+ }
+ function waitPong(ms, cb) {
+  var done = false;
+  function finish(from) {
+   if (done) return; done = true;
+   try { cb(from || ''); } catch (e) { /* noop */ }
+  }
+  pongCbs.push(finish);
+  post({ type: 'PING', from: id });
+  setTimeout(function () { finish(''); }, ms);
+ }
+ function stopHeartbeat() { if (hbTimer) { clearInterval(hbTimer); hbTimer = null; } }
+ function startHeartbeat() {
+  stopHeartbeat();
+  writeLock(epoch);
+  hbTimer = setInterval(function () {
+   if (state !== 'active') { stopHeartbeat(); return; }
+   var cur = readLock();
+   if (cur && cur.id !== id && Number(cur.epoch || 0) > epoch) { yieldToOther(); return; }
+   writeLock(epoch);
+   post({ type: 'BEAT', from: id, epoch: epoch });
+  }, 1000);
+ }
+ function notifyBlocked() {
+  for (var i = 0; i < blockedCbs.length; i++) { try { blockedCbs[i](); } catch (e) { /* noop */ } }
+  showOverlay('');
+ }
+ function activate(claim) {
+  state = 'active';
+  releaseDone = false;
+  openChannel();
+  if (claim) writeLock(epoch);
+  startHeartbeat();
+  var w = waiters.slice(); waiters = [];
+  for (var i = 0; i < w.length; i++) { try { w[i](true); } catch (e) { /* noop */ } }
+ }
+ function becomeBlocked(byId) {
+  if (state === 'blocked') return;
+  state = 'blocked';
+  stopHeartbeat();
+  openChannel();
+  owner = byId || '';
+  notifyBlocked();
+  var w = waiters.slice(); waiters = [];
+  for (var i = 0; i < w.length; i++) { try { w[i](false); } catch (e) { /* noop */ } }
+ }
+ function yieldToOther() {
+  if (state !== 'active') return;
+  state = 'blocked';
+  stopHeartbeat();
+  var cur = readLock();
+  owner = (cur && cur.id !== id) ? cur.id : '';
+  notifyBlocked();
+ }
+ function overlayHTML() {
+  return '<div class="bb-tablock-card" role="alertdialog" aria-modal="true" aria-labelledby="bbTabLockTitle">' +
+   '<div class="bb-tablock-ico" aria-hidden="true"><svg viewBox="0 0 64 64" width="60" height="60" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round">' +
+    '<rect x="6" y="11" width="33" height="25" rx="5"/><path d="M12 18h13M12 24h9"/>' +
+    '<rect x="25" y="25" width="33" height="27" rx="5" fill="rgba(6,30,70,.95)"/><path d="M32 34h13M32 41h10"/>' +
+    '<circle cx="51" cy="13" r="7" fill="rgba(255,216,61,.22)" stroke="#ffd83d"/><path d="M51 9.5v4.5M51 16.6v.4" stroke="#ffd83d" stroke-width="3.6"/></svg></div>' +
+   '<div class="bb-tablock-kicker">SINGLE TAB ONLY</div>' +
+   '<h2 id="bbTabLockTitle">すでに別のタブでGoblockogleが開かれています</h2>' +
+   '<p class="bb-tablock-lead">同じ端末で複数のタブを同時に開くと、セーブがぶつかって消えたり壊れたりすることがあります。<br>いま開いているタブでそのまま遊んでね。</p>' +
+   '<div class="bb-tablock-actions">' +
+    '<button type="button" class="bb-tablock-btn ghost" id="bbTabLockRecheck">状態を再確認</button>' +
+    '<button type="button" class="bb-tablock-btn primary" id="bbTabLockTakeover">前のタブを閉じてこちらを使う</button>' +
+   '</div>' +
+   '<div class="bb-tablock-note" id="bbTabLockNote"></div>' +
+   '</div>';
+ }
+ function ensureOverlay() {
+  var el = document.getElementById('bbTabLockOverlay');
+  if (el) return el;
+  el = document.createElement('div');
+  el.id = 'bbTabLockOverlay'; el.className = 'bb-tablock';
+  el.innerHTML = overlayHTML();
+  (document.body || document.documentElement).appendChild(el);
+  var rc = el.querySelector('#bbTabLockRecheck'), tk = el.querySelector('#bbTabLockTakeover');
+  if (rc) rc.addEventListener('click', function () { recheck(); });
+  if (tk) tk.addEventListener('click', function () { takeOver(); });
+  return el;
+ }
+ function showOverlay(reason) {
+  try {
+   var el = ensureOverlay();
+   el.classList.add('show');
+   document.documentElement.classList.add('bb-tab-locked');
+   var note = el.querySelector('#bbTabLockNote');
+   if (note) note.textContent = reason === 'takeover'
+     ? '別のタブに切り替わったので、このタブの操作は止めました。こちらを使いたいときは下のボタンを押してね。'
+     : '';
+   var btn = el.querySelector('#bbTabLockRecheck');
+   if (btn && btn.focus) { try { btn.focus({ preventScroll: true }); } catch (ef) { /* noop */ } }
+  } catch (e) { /* noop */ }
+ }
+ function recheck() {
+  var note = document.getElementById('bbTabLockNote');
+  if (note) note.textContent = '状態を確認しています…';
+  var cur = readLock();
+  if (!cur || cur.id === id) {
+   try { location.reload(); } catch (e0) { location.href = location.href; }
+   return;
+  }
+  openChannel();
+  waitPong(420, function (from) {
+   if (from) {
+    if (note) note.textContent = 'まだ別のタブで開かれています。そちらを閉じてから、もう一度「状態を再確認」を押してね。';
+    return;
+   }
+   var cur2 = readLock();
+   if (cur2 && cur2.id !== id && cur2.id === cur.id && (now() - Number(cur2.ts || 0)) < 1500) {
+    if (note) note.textContent = 'まだ別のタブが開いているみたい。少し待ってからもう一度確認してね。';
+    return;
+   }
+   if (note) note.textContent = '別のタブが閉じていたので、このタブを使えるようにするね…';
+   try { location.reload(); } catch (e1) { location.href = location.href; }
+  });
+ }
+ function takeOver() {
+  var note = document.getElementById('bbTabLockNote');
+  if (note) note.textContent = '前のタブを閉じて、こちらに切り替えています…';
+  var cur = readLock();
+  epoch = Math.max(Number(cur && cur.epoch) || 0, 0) + 1;
+  openChannel();
+  post({ type: 'TAKEOVER', from: id });
+  writeLock(epoch);
+  try { location.reload(); } catch (e) { location.href = location.href; }
+ }
+ function onPageHide() {
+  if (state === 'active' && !releaseDone) {
+   releaseDone = true;
+   removeLock();
+   post({ type: 'RELEASE', from: id });
+   stopHeartbeat();
+  }
+  try { if (ch) { ch.close(); ch = null; } } catch (e) { /* noop */ }
+ }
+ window.addEventListener('pagehide', onPageHide);
+ window.addEventListener('beforeunload', onPageHide);
+ window.addEventListener('pageshow', function (ev) {
+  if (!ev || !ev.persisted) return;
+  releaseDone = false;
+  openChannel();
+  if (state === 'active') {
+   var cur = readLock();
+   if (cur && cur.id !== id && Number(cur.epoch || 0) >= epoch) { yieldToOther(); return; }
+   epoch = Math.max(epoch, Number(cur && cur.epoch) || 0) + 1;
+   writeLock(epoch);
+   startHeartbeat();
+  }
+ });
+ window.addEventListener('storage', function (ev) {
+  if (ev.key !== TABLOCK_KEY || !ev.newValue) return;
+  try {
+   var o = JSON.parse(ev.newValue);
+   if (o && o.id && o.id !== id && state === 'active' && Number(o.epoch || 0) >= epoch) yieldToOther();
+  } catch (e) { /* noop */ }
+ });
+ function start() {
+  openChannel();
+  var cur = readLock();
+  if (cur && cur.id === id) { epoch = Number(cur.epoch) || 1; activate(false); return; }
+  waitPong(300, function (from) {
+   if (state !== 'checking') return;
+   if (from) { becomeBlocked(from); return; }
+   var cur2 = readLock();
+   if (cur2 && cur2.id === id) { epoch = Number(cur2.epoch) || 1; activate(false); return; }
+   if (!ch && cur2 && cur2.id !== id && (now() - Number(cur2.ts || 0)) < TABLOCK_STALE_MS) { becomeBlocked(cur2.id); return; }
+   epoch = Math.max(Number(cur2 && cur2.epoch) || 0, 0) + 1;
+   activate(true);
+  });
+ }
+ setTimeout(start, 0);
+ return {
+  whenReady: function (cb) {
+   if (state === 'active') { try { cb(true); } catch (e1) { /* noop */ } return; }
+   if (state === 'blocked') { try { cb(false); } catch (e2) { /* noop */ } return; }
+   waiters.push(cb);
+  },
+  blocked: function () { return state === 'blocked'; },
+  state: function () { return state; },
+  id: function () { return id; },
+  onBlocked: function (cb) { if (typeof cb === 'function') blockedCbs.push(cb); },
+  recheck: recheck,
+  takeOver: takeOver
+ };
+})();
+window.BB_TAB_LOCK = BB_TAB_LOCK;
+BB_TAB_LOCK.onBlocked(function () {
+ try { var mr = document.getElementById('modalRoot'); if (mr) mr.innerHTML = ''; } catch (e) { /* noop */ }
+ try { if (typeof stopDrag === 'function') stopDrag(); } catch (e2) { /* noop */ }
+ try { var tr = document.getElementById('toastRoot'); if (tr) tr.innerHTML = ''; } catch (e3) { /* noop */ }
+});
+function tabLockBlocked() { try { return !!(window.BB_TAB_LOCK && window.BB_TAB_LOCK.blocked && window.BB_TAB_LOCK.blocked()); } catch (e) { return false; } }
 function arr(x) { return Array.isArray(x) ? x : []; }
 /* 招待リンク（?code=XXXXXX）から来たときの参加コード */
 function inviteCodeFromURL() {
@@ -19,7 +262,7 @@ function inviteCodeFromURL() {
 }
 var inviteCode = inviteCodeFromURL();
 /* v28: アプリのバージョン（サーバーの latestVersion と不一致なら強制更新） */
-var APP_VERSION = 'v36';
+var APP_VERSION = 'v37';
 function isChromebookDevice() {
  try { return /CrOS/i.test(String(navigator.userAgent || '')); } catch (e) { return false; }
 }
@@ -243,7 +486,7 @@ function defaultProfile() {
    week: '', weeklyIds: [], weeklyCounters: {}, weeklyClaimed: [], achClaimed: []
   },
   stageProgress: { cleared: {}, best: {} },
-  gacha: { pity: 0, lastPull: {}, lastPullWeek: {}, totalPulls: 0 },
+  gacha: { pity: 0, lastPull: {}, lastPullWeek: {}, totalPulls: 0, goalSkin: '' },
   dailySet: { date: '', setId: null, bought: false, rerolls: 0 },
   dailyBonusDate: '', bonusStreak: 0, eventClaimed: {},
   daily: { lastDate: '', lastCleared: '', streak: 0, total: 0, bestScore: 0 },
@@ -253,7 +496,7 @@ function defaultProfile() {
    gachaSkip: false, gachaAutoTen: false,
    se: { game: true, ui: true, gacha: true },
    panicKey: '', panicUrl: 'https://www.google.com', panicShow: true },
-  rating: 1000, soloSave: null, stageResume: null, dungeonSave: null, tourDone: false, updatedAt: 0,
+  rating: 1000, soloSave: null, stageResume: null, dungeonSave: null, oneblockSave: null, chaosSave: null, timeSave: null, tourDone: false, updatedAt: 0,
   seenGimmicks: {}, review: { lastAskAt: 0, stars: 0, gemDone: false },
   /* v21: コレクション強化・アイテム初回サービス・レビュー回数（日付ごと） */
   upgrades: {}, itemFirstBonus: {}, reviewDays: { date: '', count: 0 },
@@ -333,6 +576,7 @@ function writeProfileLocal() {
  saveLocalPending = false;
  if (saveLocalTimer) { clearTimeout(saveLocalTimer); saveLocalTimer = null; }
  if (!P) return;
+ if (tabLockBlocked()) return;
  try {
   localStorage.setItem('bbe_profile', JSON.stringify(P));
  } catch (e) {
@@ -368,6 +612,7 @@ function saveNoTouch() {
  scheduleSyncProfile();
 }
 function save() {
+ if (tabLockBlocked()) return;
  if (G && G.mode === 'dungeon' && !G.over && !G.finished && G.dungeon && G.dungeon.floor && G.dungeon.phase !== 'cleared') {
   try { var dsnap = dungeonSnapshot(); if (dsnap) P.dungeonSave = dsnap; } catch (e) { /* noop */ }
  }
@@ -375,6 +620,7 @@ function save() {
  scheduleSyncProfile();
 }
 function api(path, body) {
+ if (typeof window !== 'undefined' && tabLockBlocked()) return Promise.reject(new Error('tab-blocked'));
  if (location.protocol === 'file:') return Promise.reject(new Error('offline'));
  var sentAt = Date.now();
  var ctrl = (typeof AbortController !== 'undefined') ? new AbortController() : null;
@@ -598,8 +844,30 @@ document.addEventListener('visibilitychange', function () {
 });
 
 /* ================= トースト・モーダル ================= */
+/* v37: トーストは画面上部のヘッダー（PCの上部ナビ＋ページタイトル／スマホの固定ヘッダー／プレイ画面のHUD上段）に
+   被らないよう、いちばん下にあるヘッダーの下端＋余白へ位置を合わせる。
+   CSSの既定値は calc(ヘッダー高さ + セーフエリア + 余白)。JSが実測できたときは --toast-top で上書きする。 */
+function syncToastPosition(root) {
+ root = root || document.getElementById('toastRoot');
+ if (!root) return;
+ try {
+  var maxB = 0;
+  var els = document.querySelectorAll('.m-topbar, .mobile-header, .topnav, .page-title, .play .hud-top');
+  for (var i = 0; i < els.length; i++) {
+   var el = els[i];
+   var cs = window.getComputedStyle ? window.getComputedStyle(el) : null;
+   if (cs && (cs.display === 'none' || cs.visibility === 'hidden' || Number(cs.opacity) === 0)) continue;
+   var r = el.getBoundingClientRect();
+   if (r.width > 0 && r.height > 0 && r.bottom > maxB) maxB = r.bottom;
+  }
+  var top = Math.max(12, Math.ceil(maxB + 10));
+  root.style.setProperty('--toast-top', top + 'px');
+ } catch (e) { /* noop */ }
+}
 function toast(msg, ms) {
  var root = $('#toastRoot');
+ if (!root) return;
+ syncToastPosition(root);
  var el = document.createElement('div');
  el.className = 'toast';
  el.innerHTML = msg;
@@ -1647,6 +1915,8 @@ function runCleanup() {
  if (typeof clearGachaAuto === 'function') clearGachaAuto();
  var rc = document.querySelector('.revive-count');
  if (rc && rc.remove) rc.remove();
+ var qi = document.getElementById('quirkIntro');
+ if (qi && qi.parentNode) qi.parentNode.removeChild(qi);
 }
 /* 画面を切り替えたとき、中身のカードを順番にポンポン出す */
 function staggerIn(root) {
@@ -2587,6 +2857,30 @@ function mobileResumeCardsHTML() {
     '<span class="m-resume-go">' + ico('play', 20) + '</span></button>' +
    '<button type="button" class="m-resume-alt" data-act="dungeon-fresh">最初から</button></div>';
  }
+ if (P.oneblockSave && featureUnlocked('oneblock')) {
+  html += '<div class="m-resume-box">' +
+   '<button type="button" class="m-resume" data-act="oneblock-resume">' +
+    '<span class="m-resume-ico">' + ico('brick', 23) + '</span>' +
+    '<span class="m-resume-txt"><b>ワンブロックのつづき</b><small>スコア ' + fmt(P.oneblockSave.score || 0) + '・コンボ ' + (P.oneblockSave.combo || 0) + '</small></span>' +
+    '<span class="m-resume-go">' + ico('play', 20) + '</span></button>' +
+   '<button type="button" class="m-resume-alt" data-act="play-oneblock">最初から</button></div>';
+ }
+ if (P.chaosSave && featureUnlocked('chaos')) {
+  html += '<div class="m-resume-box">' +
+   '<button type="button" class="m-resume" data-act="chaos-resume">' +
+    '<span class="m-resume-ico">' + ico('sparkle', 23) + '</span>' +
+    '<span class="m-resume-txt"><b>カオスのつづき</b><small>スコア ' + fmt(P.chaosSave.score || 0) + '</small></span>' +
+    '<span class="m-resume-go">' + ico('play', 20) + '</span></button>' +
+   '<button type="button" class="m-resume-alt" data-act="play-chaos">最初から</button></div>';
+ }
+ if (P.timeSave && featureUnlocked('time')) {
+  html += '<div class="m-resume-box">' +
+   '<button type="button" class="m-resume" data-act="time-resume">' +
+    '<span class="m-resume-ico">' + ico('clock', 23) + '</span>' +
+    '<span class="m-resume-txt"><b>タイムアタックのつづき</b><small>残り' + Math.ceil(Number(P.timeSave.timeLeft) || 0) + '秒・スコア ' + fmt(P.timeSave.score || 0) + '</small></span>' +
+    '<span class="m-resume-go">' + ico('play', 20) + '</span></button>' +
+   '<button type="button" class="m-resume-alt" data-act="play-time">最初から</button></div>';
+ }
  if (P.stageResume) {
   var srStageHome = null;
   try { allStages().forEach(function (s) { if (Number(s.id) === Number(P.stageResume.stageId)) srStageHome = s; }); } catch (e) { srStageHome = null; }
@@ -2601,6 +2895,47 @@ function mobileResumeCardsHTML() {
    '<button type="button" class="m-resume-alt" data-act="stage-fresh" data-arg="' + P.stageResume.stageId + '">最初から</button></div>';
  }
  return html;
+}
+/* v37: ホーム右カラム下部（PC）・ホーム最下部（スマホ）の空きスペースを埋める「つぎの目標」カード */
+function homeTipsCardHTML() {
+ var lv = Number(P.level || 1), need = expForLevel(lv), have = Number(P.exp || 0);
+ var lvPct = clamp(have / Math.max(1, need) * 100, 0, 100), lvRemain = Math.max(0, need - have);
+ var rating = Math.max(0, Number(P.rating || 0));
+ var tiers = [[0, 'ルーキー'], [950, 'ブロンズ'], [1100, 'シルバー'], [1250, 'ゴールド'], [1450, 'プラチナ'], [1700, 'ダイヤ'], [2000, 'マスター'], [2400, 'レジェンド']];
+ var curIdx = 0;
+ for (var ti = 0; ti < tiers.length; ti++) if (rating >= tiers[ti][0]) curIdx = ti;
+ var nextTier = tiers[curIdx + 1] || null;
+ var rankPct = nextTier ? clamp((rating - tiers[curIdx][0]) / Math.max(1, nextTier[0] - tiers[curIdx][0]) * 100, 0, 100) : 100;
+ var rankLine = nextTier ? (nextTier[1] + 'まで あと' + fmt(nextTier[0] - rating)) : '最高ランク達成中！';
+ var owned = 0, total = 0;
+ try {
+  CATS.forEach(function (c) {
+   var items = catItems(c.key) || [];
+   total += items.length;
+   items.forEach(function (it) { if (isOwned(c.key, it.id)) owned++; });
+  });
+ } catch (eColl) { owned = 0; total = 0; }
+ var collPct = total ? Math.floor(owned / total * 100) : 0;
+ var tips = [
+  '4マス以上のブロックを置くと、ライン消しでまとめて高得点を狙いやすいよ。',
+  'コンボは続けて消すと倍率アップ。消せるラインを先に計算して置こう。',
+  'おじゃまブロックはラインの一部。氷や爆弾もまとめて消すと一気に片付くよ。',
+  'ガチャの天井は全ガチャ共通。50連でSSR以上が確定するよ。',
+  'ガジェットは1ゲーム2回（SSR/URフレームなら3回）使えるよ。'
+ ];
+ var tip = tips[(new Date().getDate() + new Date().getMonth()) % tips.length];
+ return '<div class="tips-card home-goal-card">' +
+  '<div class="t-title">' + ico('target', 20) + 'つぎの目標</div>' +
+  '<div class="hg-list">' +
+   '<div class="hg-item"><div class="hg-row"><span class="hg-label">' + ico('chart', 15) + 'レベルアップ</span><b>Lv.' + lv + ' → あと' + fmt(lvRemain) + 'EXP</b></div>' +
+    '<div class="progress"><i style="width:' + lvPct.toFixed(1) + '%"></i></div></div>' +
+   '<div class="hg-item"><div class="hg-row"><span class="hg-label">' + ico('trophy', 15) + 'オンラインランク</span><b>' + esc(rankLine) + '</b></div>' +
+    '<div class="progress"><i style="width:' + rankPct.toFixed(1) + '%"></i></div></div>' +
+   '<div class="hg-item"><div class="hg-row"><span class="hg-label">' + ico('sparkle', 15) + 'コレクション完成</span><b>' + owned + ' / ' + total + '（' + collPct + '%）</b></div>' +
+    '<div class="progress"><i style="width:' + collPct + '%"></i></div></div>' +
+  '</div>' +
+  '<p class="hg-tip">' + ico('sparkle', 14) + ' ' + esc(tip) + '</p>' +
+ '</div>';
 }
 function renderMobileHome() {
  ensureMissions();
@@ -2671,7 +3006,7 @@ function renderMobileHome() {
  html += '<div class="play-buttons mode-grid mhome-modes" data-tour="play">' +
   modeButton('chaos', 'play-chaos', 'sparkle', 'カオス', '30秒ごとに異変') +
   modeButton('oneblock', 'play-oneblock', 'brick', 'ワンブロック', '目標 ' + fmt(ONE_BLOCK_GOAL)) +
-  modeButton('time', 'play-time', 'clock', 'タイムアタック', '120秒・消すと延長') +
+  modeButton('time', 'play-time', 'clock', 'タイムアタック', '30秒・消すと延長') +
   modeButton('stage', 'nav', 'map', 'ステージ', 'クリア' + Object.keys(P.stageProgress.cleared || {}).length, 'stages') +
   modeButton('cpu', 'nav', 'robot', 'CPU対戦', cpuChars().length + '人とバトル', 'cpuSelect') +
   modeButton('local', 'nav', 'people', 'ローカル対戦', '1台で2人', 'localSetup') +
@@ -2683,6 +3018,7 @@ function renderMobileHome() {
  html += '<div class="mstrips">';
  html += '<div class="minfo event"><span class="mis-ico">' + ico('calendar', 22) + '</span><span class="mis-txt"><b>今日のイベント：' + esc(ev.name) + '</b><small>' + esc(evSub) + '</small></span></div>';
  html += '</div>';
+ html += '<div class="mhome-goal">' + homeTipsCardHTML() + '</div>';
  html += '</div>'; /* mhome */
  return html;
 }
@@ -2731,6 +3067,27 @@ function renderHome() {
    '<div class="resume-actions"><button class="btn green" data-act="solo-resume">つづきからあそぶ</button>'+
    '<button class="btn ghost" data-act="play-solo">最初から</button></div></div>';
  }
+ if (P.oneblockSave && featureUnlocked('oneblock')) {
+  html += '<div class="banner-card resume"><div class="b-head"><div style="flex:1;min-width:0">'+
+   '<div class="b-title">ワンブロックのつづきがあるよ！</div>'+
+   '<div class="b-sub">スコア '+ fmt(P.oneblockSave.score || 0) +'・コンボ '+ (P.oneblockSave.combo || 0) +'から再開できるよ</div></div></div>'+
+   '<div class="resume-actions"><button class="btn green" data-act="oneblock-resume">つづきから</button>'+
+   '<button class="btn ghost" data-act="play-oneblock">最初から</button></div></div>';
+ }
+ if (P.chaosSave && featureUnlocked('chaos')) {
+  html += '<div class="banner-card resume"><div class="b-head"><div style="flex:1;min-width:0">'+
+   '<div class="b-title">カオスのつづきがあるよ！</div>'+
+   '<div class="b-sub">スコア '+ fmt(P.chaosSave.score || 0) +'・カオス'+ (P.chaosSave.chaos ? (P.chaosSave.chaos.count || 0) : 0) +'回発動から再開できるよ</div></div></div>'+
+   '<div class="resume-actions"><button class="btn green" data-act="chaos-resume">つづきから</button>'+
+   '<button class="btn ghost" data-act="play-chaos">最初から</button></div></div>';
+ }
+ if (P.timeSave && featureUnlocked('time')) {
+  html += '<div class="banner-card resume"><div class="b-head"><div style="flex:1;min-width:0">'+
+   '<div class="b-title">タイムアタックのつづきがあるよ！</div>'+
+   '<div class="b-sub">残り'+ Math.ceil(Number(P.timeSave.timeLeft) || 0) +'秒・スコア '+ fmt(P.timeSave.score || 0) +'から再開できるよ</div></div></div>'+
+   '<div class="resume-actions"><button class="btn green" data-act="time-resume">つづきから</button>'+
+   '<button class="btn ghost" data-act="play-time">最初から</button></div></div>';
+ }
  if (P.dungeonSave && P.dungeonSave.floor && featureUnlocked('dungeon')) {
   html += '<div class="banner-card resume dg-resume"><div class="b-head"><div style="flex:1;min-width:0">'+
    '<div class="b-title">ダンジョンのつづきがあるよ！</div>'+
@@ -2752,7 +3109,7 @@ function renderHome() {
   modeButton('solo', 'play-solo', 'play', 'ソロ', 'いつもの') +
   modeButton('chaos', 'play-chaos', 'sparkle', 'カオス', '30秒ごとに異変') +
   modeButton('oneblock', 'play-oneblock', 'brick', 'ワンブロック', '目標 ' + fmt(ONE_BLOCK_GOAL)) +
-  modeButton('time', 'play-time', 'clock', 'タイムアタック', '120秒・消すと延長') +
+  modeButton('time', 'play-time', 'clock', 'タイムアタック', '30秒・消すと延長') +
   modeButton('stage', 'nav', 'map', 'ステージ', 'クリア' + Object.keys(P.stageProgress.cleared || {}).length, 'stages') +
   modeButton('cpu', 'nav', 'robot', 'CPU対戦', cpuChars().length + '人とバトル', 'cpuSelect') +
   modeButton('local', 'nav', 'people', 'ローカル対戦', '1台で2人', 'localSetup') +
@@ -2808,10 +3165,11 @@ function renderHome() {
   if (claimable) html += '<button class="btn green" style="width:100%;margin-top:12px" data-act="claim-all-home">一括受け取り！（'+ claimable + '件）</button>';
   html += '</div>';
  }
+ if (!missionsLocked) html += homeTipsCardHTML();
  html += '</div></div>'; /* home-right / home-grid */
  return html;
 }
-/* デイリーボーナス */
+/* デイリーボーナス（v37: ログインカレンダーの「受け取り演出を見る」と同じ豪華演出パスに統一） */
 function checkDailyBonus(onDone) {
  var today = todayStr();
  if (P.dailyBonusDate === today) { if (onDone) onDone(); return; }
@@ -2823,14 +3181,18 @@ function checkDailyBonus(onDone) {
  P.coins += coin; P.gems += gem;
  track('coinsEarned', coin); track('gemsEarned', gem); track('dailyBonus', 1); track('loginDays', 1);
  save();
- audioCall('buy');
+ /* 画面の再描画はしない（show('home') を呼ぶと演出中にホームが描き直されてチラつく）。
+    演出はログインカレンダーの豪華な結果演出をそのまま使う。 */
+ if (typeof window.BB_CALENDAR_LOGIN_ANIM === 'function') {
+  window.BB_CALENDAR_LOGIN_ANIM({ streak: P.bonusStreak, reward: { coin: coin, gem: gem } }, onDone);
+  return;
+ }
+ /* フォールバック（機能パネルが無い環境） */
  openModal('<h2>デイリーボーナス</h2>'+
   '<p class="center" style="font-weight:800;line-height:1.8">'+ P.bonusStreak + '日連続ログイン！<br>'+
   '<span style="font-size:26px">コイン +'+ fmt(coin) + '　ジェム +'+ fmt(gem) + '</span></p>'+
   '<div class="actions"><button class="btn big" data-act="modal-close">受け取る</button></div>',
   { onClose: onDone });
- confetti(55);
- if (screen === 'home') show('home');
 }
 
 /* ================= 盤面エンジン層（BB_ENGINE 契約への適応） ================= */
@@ -3206,7 +3568,7 @@ function startGame(mode, opts) {
   me: newSide(P.name, (equippedItem('icon') || {}).icon || 'cube_classic', mods),
   opp: null, linesTotal: 0, placements: 0, bestComboRun: 0, clearsTotal: 0,
   startAt: Date.now(), usedRevive: false, scoreBoost: 1, comboProtect: false,
-  targeting: null, stage: opts.stage || null, timeLeft: mode === 'time'? 120 : null,
+  targeting: null, stage: opts.stage || null, timeLeft: mode === 'time'? 30 : null,
   cpu: opts.cpu || null, online: opts.online || null, onlineMode: opts.onlineMode || null, battleLog: [],
   local: null, turn: 0, placedThisTurn: 0, clearedThisTurn: false, lastInputAt: Date.now(),
   colorCleared: 0, bombTurns: {}, rainCount: 0, gimBreaks: 0, sentJunk: 0
@@ -3255,7 +3617,7 @@ function startGame(mode, opts) {
  if (mode === 'time') track('timeGames', 1);
  save();
  show('play');
- if (mode === 'cpu') { startCpuLoop(); if (G.cpu) cpuPersonaIntro(G.cpu); }
+ if (mode === 'cpu') { startCpuLoop(); /* v37: クセはVS全画面紹介（showVersusIntro）で案内する */ }
  if (mode === 'dungeon') dungeonOnEnterPlay();
  if (mode === 'time') startTimeLoop();
  if (mode === 'stage' && G.timeLimit > 0) startStageTimer();
@@ -3414,36 +3776,119 @@ function showVersusIntro() {
  var myCard = '', oppCard = '';
  try { myCard = battleCardHTML(battleCardInfoOfSelf(G.mode === 'local' ? { tag: '1P' } : {}), 'vs-me-card'); } catch (e1) { myCard = ''; }
  try { oppCard = battleCardHTML(opponentCardInfo(), 'vs-opp-card'); } catch (e2) { oppCard = ''; }
+ /* v37: CPU対戦では相手のクセ（個性）をVS画面のまま全画面＋効果音でしっかり紹介する */
+ var cpuQuirk = null;
+ try {
+  if (G.mode === 'cpu' && G.cpu) {
+   var psQ = cpuPersonaOf(G.cpu);
+   cpuQuirk = { key: psQ.key, name: psQ.name, desc: psQ.desc, icon: psQ.icon || 'sword' };
+  }
+ } catch (eQ) { cpuQuirk = null; }
  var root = document.createElement('div');
- root.className = 'vs-intro vs-forced vs-' + (G.mode || 'cpu');
+ root.className = 'vs-intro vs-forced vs-' + (G.mode || 'cpu') + (cpuQuirk ? ' has-quirk' : '');
  root.innerHTML =
   '<div class="vsi-bg"></div>' +
   '<div class="vsi-rays"></div>' +
   '<div class="vsi-cards">' + myCard +
    '<div class="vsi-vs"><span class="vsi-bolt"></span><b>VS</b></div>' +
    oppCard + '</div>' +
+  (cpuQuirk ? '<div class="vsi-quirk">' +
+    '<div class="vsi-quirk-wrap">' +
+     '<div class="vsq-medal" aria-hidden="true">' + ico(cpuQuirk.icon, 42) + '</div>' +
+     '<div class="vsq-body"><span class="vsq-kicker">' + ico('target', 14) + '相手のクセ</span>' +
+      '<b class="vsq-name">' + esc(cpuQuirk.name) + '</b>' +
+      '<p class="vsq-desc">' + esc(cpuQuirk.desc) + '</p></div>' +
+     '<div class="gt-player" id="vsQuirkPlayer"></div>' +
+    '</div>' +
+   '</div>' : '') +
   '<div class="vsi-foot">' + (G.mode === 'cpu' ? esc(G.cpu ? G.cpu.name + 'と対戦！' : 'CPU対戦') : G.mode === 'online' ? 'オンライン対戦スタート' : 'ローカル対戦スタート') + '</div>' +
   '<div class="vsi-skip vsi-forced-note">' + ico('lock', 14) + 'VS演出はスキップできないよ（まもなくスタート）</div>';
  document.body.appendChild(root);
  audioCall('vsClash');
+ /* v37: クセの擬似動画（ミニ盤面ループ）。動画の途中でも試合開始時刻が来たら止めて対戦へ進む */
+ var vsQuirkCtrl = null;
+ if (cpuQuirk) {
+  var vsQuirkHost = root.querySelector('#vsQuirkPlayer');
+  if (vsQuirkHost) {
+   vsQuirkCtrl = mountGimmickTutorial(vsQuirkHost, 'quirk_' + cpuQuirk.key, { mini: true, speed: 1200, loop: true });
+   if (vsQuirkCtrl) gtControllers.push(vsQuirkCtrl);
+  }
+  setTimeout(function () { audioCall('chaosOpen', 'SSR'); }, 780);
+  setTimeout(function () { audioCall('gachaImpact', 0.75); vibrate([30, 30, 60]); }, 1040);
+ }
  confetti(40);
  var closed = false;
  function close() {
   if (closed) return;
   closed = true;
+  if (vsQuirkCtrl) { try { vsQuirkCtrl.stop(); } catch (eQv) { /* noop */ } }
   try { root.classList.add('out'); } catch (e) { /* noop */ }
   setTimeout(function () { if (root.remove) root.remove(); }, 240);
   if (G) { G._intro = false; G.paused = false; }
   updateVersusBgm();
  }
- /* タップ・キーで閉じない（強制）。一定時間（2.8秒）で自動的に始まる */
- setTimeout(close, 2800);
- /* フェイルセーフ: 何があっても3.4秒後にはポーズを解除して対戦画面へ */
+ /* タップ・キーで閉じない（強制）。CPUのクセ紹介があるときは少し長めに自動で進む */
+ var holdMs = cpuQuirk ? 4500 : 2800;
+ var failMs = cpuQuirk ? 5200 : 3400;
+ setTimeout(close, holdMs);
+ /* フェイルセーフ: 何があっても必ずポーズを解除して対戦画面へ */
  setTimeout(function () {
   try { if (root.remove) root.remove(); } catch (eF) { /* noop */ }
   if (G && G._intro) { G._intro = false; G.paused = false; updateVersusBgm(); }
- }, 3400);
- onCleanup(function () { if (root.remove) root.remove(); if (G) { G._intro = false; G.paused = false; } });
+ }, failMs);
+ onCleanup(function () { if (vsQuirkCtrl) { try { vsQuirkCtrl.stop(); } catch (eQv) { /* noop */ } } if (root.remove) root.remove(); if (G) { G._intro = false; G.paused = false; } });
+}
+/* v37: 相手のクセ（個性）を全画面＋Web Audio効果音つきで紹介するオーバーレイ
+   ダンジョンの敵登場時など、VS画面以外の対戦開始演出にも使う。 */
+function showQuirkIntro(data, opts) {
+ opts = opts || {};
+ if (!data || !data.quirkName) return;
+ var prevPaused = G ? !!G.paused : false;
+ if (G) G.paused = true;
+ var root = document.createElement('div');
+ root.className = 'quirk-intro' + (opts.boss ? ' boss' : '');
+ root.id = 'quirkIntro';
+ var qiTutKey = data.personaKey ? ('quirk_' + data.personaKey) : '';
+ var qiHasTut = !!(qiTutKey && QUIRK_TUTORIALS[qiTutKey]);
+ root.innerHTML =
+  '<div class="qi-bg" aria-hidden="true"></div>' +
+  '<div class="qi-rays" aria-hidden="true"></div>' +
+  '<div class="qi-lines" aria-hidden="true"></div>' +
+  '<div class="qi-inner">' +
+  '<div class="qi-top"><span class="qi-kicker">OPPONENT QUIRK</span><span class="qi-mode">' + esc(opts.kicker || 'クセ紹介') + '</span></div>' +
+  '<div class="qi-opp">' +
+   '<div class="qi-ava">' + ico(data.icon || 'robot', 60) + '</div>' +
+   '<div class="qi-opp-txt"><span class="qi-opp-label">' + esc(opts.roleLabel || 'あいて') + '</span>' +
+    '<b class="qi-opp-name">' + esc(data.name || '対戦相手') + '</b>' +
+    (opts.sub ? '<span class="qi-opp-sub">' + esc(opts.sub) + '</span>' : '') + '</div>' +
+  '</div>' +
+  '<div class="qi-band">' +
+   '<div class="qi-band-ico" aria-hidden="true">' + ico(data.quirkIcon || 'target', 44) + '</div>' +
+   '<div class="qi-band-txt"><span class="qi-band-kicker">クセ</span><div class="qi-quirk-name">' + esc(data.quirkName) + '</div></div>' +
+  '</div>' +
+  (qiHasTut ? '<div class="qi-video"><div class="gt-player" id="qiPlayer"></div></div>' : '') +
+  '<p class="qi-desc">' + esc(data.quirkDesc || '') + '</p>' +
+  '<div class="qi-foot"><span class="qi-foot-bar"><i></i></span><span>' + esc(opts.foot || 'このクセをふまえて戦おう！') + '</span></div>' +
+  '</div>';
+ document.body.appendChild(root);
+ var qiCtrl = null;
+ if (qiHasTut) {
+  var qiHost = root.querySelector('#qiPlayer');
+  if (qiHost) { qiCtrl = mountGimmickTutorial(qiHost, qiTutKey, { mini: true, speed: 1200, loop: true }); if (qiCtrl) gtControllers.push(qiCtrl); }
+ }
+ audioCall('vsStart');
+ setTimeout(function () { audioCall('vsClash'); }, 130);
+ setTimeout(function () { audioCall('chaosOpen', 'SSR'); }, 520);
+ setTimeout(function () { audioCall('gachaImpact', 0.75); }, 780);
+ if (opts.boss) { try { vibrate([60, 40, 120]); } catch (eV) { /* noop */ } setTimeout(function () { try { flashScreen(); } catch (eF) { /* noop */ } }, 760); }
+ function closeQ() {
+  if (!root.parentNode) return;
+  if (qiCtrl) { try { qiCtrl.stop(); } catch (eQs) { /* noop */ } }
+  root.classList.add('out');
+  if (G) G.paused = prevPaused;
+  setTimeout(function () { if (root.parentNode) root.parentNode.removeChild(root); }, 240);
+ }
+ setTimeout(closeQ, opts.life || 3000);
 }
 /* 勝った時・負けた時の全画面演出（短く・軽く） */
 function matchResultFx(won) {
@@ -3753,11 +4198,15 @@ function applyChaosCss(ops) {
   CHAOS_CSS.forEach(function (c) { if (ops[c]) document.body.classList.add('chaos-' + c); });
  } catch (e) { /* noop */ }
 }
+var chaosSkipNextAuto = false;
 function chaosStart() {
  G.chaos = { next: CHAOS_INTERVAL, active: null, until: 0, history: [], count: 0 };
  clearChaosCss();
  startChaosLoop();
- setTimeout(function () { if (G && G.mode === 'chaos') chaosActivate(); }, 1200);
+ setTimeout(function () {
+  if (G && G.mode === 'chaos' && !chaosSkipNextAuto) chaosActivate();
+  chaosSkipNextAuto = false;
+ }, 1200);
 }
 function startChaosLoop() {
  var last = Date.now();
@@ -3897,6 +4346,7 @@ function chaosCutin(eff) {
  setTimeout(function () { if (el.remove) el.remove(); }, 2300);
 }
 function chaosGameOver() {
+ P.chaosSave = null;
  if (G.finished) return;
  G.over = true; G.finished = true;
  stopDrag();
@@ -4000,6 +4450,7 @@ function oneBlockRoulette(onDone) {
 function oneBlockGameOver(cleared) {
  if (G.finished) return;
  G.over = true; G.finished = true;
+ P.oneblockSave = null;
  stopDrag();
  updateBest();
  recordScoreHistory('oneblock', G.me.score);
@@ -4543,10 +4994,10 @@ function dungeonEnterFloor(floor, silent) {
  updateBoardUI(); updateTrayUI(); updateHudUI();
  updateDungeonHud();
  updateVersusBgm();
- if (!silent) {
+  if (!silent) {
   dungeonFloorCutin(d.floor, d.type);
   audioCall('uiConfirm');
-  if (d.phase === 'battle') setTimeout(dungeonFoeAppear, 1150);
+  if (d.phase === 'battle') scheduleDungeonBattleIntro(d);
   if (d.phase === 'treasure') setTimeout(openDungeonTreasure, 1250);
   if (d.phase === 'choice') setTimeout(openDungeonChoice, 1250);
  }
@@ -4560,7 +5011,7 @@ function dungeonOnEnterPlay() {
  updateBoardUI(); updateTrayUI(); updateHudUI();
  if (d.phase === 'battle') {
   dungeonFloorCutin(d.floor, d.type);
-  setTimeout(dungeonFoeAppear, 1150);
+  scheduleDungeonBattleIntro(d);
  } else if (d.phase === 'treasure') {
   setTimeout(openDungeonTreasure, 700);
  } else if (d.phase === 'choice') {
@@ -5464,6 +5915,7 @@ function dungeonHudHTML() {
   '<span class="dg-floor">地下 <b>' + d.floor + '</b> 階</span>' +
   '<span class="dg-type dg-' + (d.type || 'battle') + '">' + ico(typeIco, 15) + esc(typeTxt) + '</span>' +
   '<span class="dg-stats">スコア ' + fmt(G.me.score) + '・送った ' + fmt(d.sentJunk) + '</span>' +
+  '<button type="button" class="dg-guide-btn" data-act="gimmick-guide" data-arg="' + esc(GIMMICK_TUTORIAL_KEY[d.type === 'gimmick' ? d.gimmickKey : 'junk'] || 'junk') + '">' + ico('puzzle', 13) + '説明</button>' +
   '</div>' + dungeonRouteHTML() + dungeonGoalHTML();
  html += '<div class="dg-arena">';
  if (foe) {
@@ -5546,11 +5998,17 @@ function dungeonFoeAppear() {
  updateDungeonHud();
  var el = document.getElementById('dgFoe');
  if (el) { el.classList.remove('appear'); void el.offsetWidth; el.classList.add('appear'); }
- /* 敵のクセをひとこと告知 */
+ /* v37: 敵のクセをVS画面風の全画面オーバーレイ＋効果音で紹介する */
  var pi = dungeonPersonaOf(d.foe.persona);
- dungeonFxEl('dg-quirk-intro', '<span class="dqi-head">' + ico('target', 16) + 'クセ</span>' +
-  '<b class="dqi-name">' + esc(d.foe.personaName || pi.name) + '</b>' +
-  '<span class="dqi-desc">' + esc(d.foe.quirk || pi.quirk) + '</span>', 2400);
+ var isBossFloor = (d.type === 'boss' || /ボス/.test(dungeonTypeLabel(d)));
+ showQuirkIntro({
+  name: d.foe.name || '敵',
+  icon: d.foe.icon || 'ghost',
+  personaKey: d.foe.persona || '',
+  quirkName: d.foe.personaName || pi.name,
+  quirkIcon: pi.icon || 'target',
+  quirkDesc: d.foe.quirk || pi.quirk
+ }, { kicker: '地下' + d.floor + '階・' + dungeonTypeLabel(d), roleLabel: 'てき', sub: '地下' + d.floor + '階', boss: isBossFloor, life: 3000 });
 }
 function dungeonHitFoe(n) {
  var d = G && G.dungeon;
@@ -5740,8 +6198,8 @@ function afterRenderPlay() {
  if (G && G.mode === 'dungeon') updateDungeonHud();
  updateItemBarUI();
  bindBoardTap();
- if (G.mode === 'time') updateTimerUI();
- if (G.mode === 'chaos') updateChaosHud();
+ if (G && G.mode === 'time') updateTimerUI();
+ if (G && G.mode === 'chaos') updateChaosHud();
  /* 画像フォント等の読み込みで高さが変わる場合に備えてもう一度合わせる */
  setTimeout(function () { if (screen === 'play') { layoutPlay(); updateTrayUI(); } }, 120);
 }
@@ -6716,13 +7174,6 @@ function doPlace(idx, gx, gy) {
  }
  G.bestComboRun = Math.max(G.bestComboRun, side.combo);
  sim.comboAfter = side.combo;
- /* ドーパミン演出: コンボ8以上でFEVER突入！ */
- if (side.combo >= 8 && (G._feverCombo || 0) < 8) {
-  bigPop('FEVER!!', true);
-  flashScreen();
-  try { document.body.classList.add('fever-on'); setTimeout(function () { document.body.classList.remove('fever-on'); }, 1900); } catch (eF) { /* noop */ }
- }
- G._feverCombo = side.combo;
  if (G.mode !== 'local'&& side.combo >(P.bestCombo || 0)) P.bestCombo = side.combo;
  if (G.mode === 'time'&& sim.lines >0) {
   G.timeLeft += sim.lines * 3;
@@ -7134,6 +7585,108 @@ function resumeSolo() {
  G.bestComboRun = s.bestComboRun || 0;
  updateBoardUI(); updateTrayUI(); updateHudUI(); updateSideUI();
  toast('つづきから再開したよ');
+}
+/* v37: ワンブロックの途中保存（盤面・トレイ・スコア・選んだ形を P.oneblockSave に残す） */
+function saveOneBlock(deferSave) {
+ if (!G || G.mode !== 'oneblock' || G.over) return;
+ var snap = playSnapshot();
+ snap.oneShape = (G.oneShape && G.oneShape.id != null) ? { id: G.oneShape.id } : (G.oneShape && G.oneShape.cells ? { cells: G.oneShape.cells } : null);
+ snap.savedAt = Date.now();
+ P.oneblockSave = snap;
+ if (!deferSave) save();
+}
+function resumeOneBlock() {
+ var s = P.oneblockSave;
+ if (!s) { return; }
+ var shape = null;
+ if (s.oneShape && s.oneShape.id != null) shape = shapeById(s.oneShape.id);
+ if (!shape && s.oneShape && s.oneShape.cells) shape = { id: 'resume', cells: normalizeCells(s.oneShape.cells) };
+ if (!shape) { P.oneblockSave = null; save(); toast('つづきの形が見つからなかったよ。もう一度ルーレットを回してね'); oneBlockRoulette(function (sh) { startGame('oneblock', { oneShape: sh }); }); return; }
+ startGame('oneblock', { oneShape: shape });
+ G.me.board = flatBoard(s.board);
+ G.me.tray = arr(s.tray).map(function (p) { return p ? normalizePiece(p) : null; });
+ while (G.me.tray.length < 3) G.me.tray.push(null);
+ if (G.me.tray.every(function (p) { return !p; })) G.me.tray = oneBlockTray(G.oneShape);
+ G.me.score = s.score || 0;
+ G.me.combo = s.combo || 0;
+ G.me.grace = s.grace != null ? s.grace : 3;
+ G.me.randomTurnsLeft = s.randomTurnsLeft != null ? s.randomTurnsLeft : 0;
+ G.linesTotal = s.linesTotal || 0;
+ G.placements = s.placements || 0;
+ G.bestComboRun = s.bestComboRun || 0;
+ updateBoardUI(); updateTrayUI(); updateHudUI(); updateSideUI();
+ toast('ワンブロックのつづきから再開したよ！');
+}
+/* v37: カオスモードの途中保存（盤面・スコア・発動中のカオス効果と残り時間・次の発動カウント） */
+function saveChaos(deferSave) {
+ if (!G || G.mode !== 'chaos' || G.over) return;
+ var snap = playSnapshot();
+ snap.chaos = {
+  next: G.chaos ? G.chaos.next : 30,
+  count: (G.chaos && G.chaos.count) || 0,
+  history: arr(G.chaos && G.chaos.history).slice(-6),
+  activeId: (G.chaos && G.chaos.active && G.chaos.active.id) || '',
+  activeLeftMs: (G.chaos && G.chaos.active && G.chaos.until) ? Math.max(0, G.chaos.until - Date.now()) : 0
+ };
+ snap.savedAt = Date.now();
+ P.chaosSave = snap;
+ if (!deferSave) save();
+}
+function resumeChaos() {
+ var s = P.chaosSave;
+ if (!s) return;
+ chaosSkipNextAuto = true;
+ startGame('chaos');
+ applySavedRunSnapshot(s);
+ if (s.chaos) {
+  G.chaos.next = Math.max(4, Number(s.chaos.next) || 30);
+  G.chaos.count = Number(s.chaos.count) || 0;
+  G.chaos.history = arr(s.chaos.history);
+  if (s.chaos.activeId && Number(s.chaos.activeLeftMs) > 0) {
+   var eff = null;
+   arr(D.CHAOS_EFFECTS).forEach(function (e) { if (e && String(e.id) === String(s.chaos.activeId)) eff = e; });
+   if (eff) {
+    G.chaos.active = eff;
+    G.chaos.until = Date.now() + Number(s.chaos.activeLeftMs);
+    try { applyChaosCss(eff.ops || {}); } catch (eCss) { /* noop */ }
+   }
+  }
+ }
+ updateChaosHud(); updateBoardUI(); updateTrayUI(); updateHudUI(); updateSideUI();
+ toast('カオスのつづきから再開したよ！');
+}
+/* v37: タイムアタックの途中保存（残り時間・盤面・トレイ・スコア） */
+function saveTime(deferSave) {
+ if (!G || G.mode !== 'time' || G.over) return;
+ var snap = playSnapshot();
+ snap.timeLeft = Math.max(0, Number(G.timeLeft) || 0);
+ snap.savedAt = Date.now();
+ P.timeSave = snap;
+ if (!deferSave) save();
+}
+function resumeTime() {
+ var s = P.timeSave;
+ if (!s) return;
+ startGame('time');
+ applySavedRunSnapshot(s);
+ G.timeLeft = Math.max(5, Number(s.timeLeft) || 30);
+ updateTimerUI(); updateBoardUI(); updateTrayUI(); updateHudUI(); updateSideUI();
+ toast('タイムアタックのつづきから再開したよ！');
+}
+function applySavedRunSnapshot(s) {
+ if (!G || !s) return;
+ G.me.board = flatBoard(s.board);
+ G.me.tray = arr(s.tray).map(function (p) { return p ? normalizePiece(p) : null; });
+ while (G.me.tray.length < 3) G.me.tray.push(null);
+ if (G.me.tray.every(function (p) { return !p; })) G.me.tray = dealTray(G.me.board, G.me);
+ G.me.score = s.score || 0;
+ G.me.combo = s.combo || 0;
+ G.me.grace = s.grace != null ? s.grace : 3;
+ G.me.randomTurnsLeft = s.randomTurnsLeft != null ? s.randomTurnsLeft : 0;
+ G.linesTotal = s.linesTotal || 0;
+ G.placements = s.placements || 0;
+ G.bestComboRun = s.bestComboRun || 0;
+ G._trayPop = true;
 }
 /* サバイバルルール: 盤面に置ける場所がなくなったらその場で負け */
 function stuckLose(side) {
@@ -7643,6 +8196,7 @@ function startStageTimer() {
 function finishTimeAttack() {
  if (G.finished) return;
  G.over = true; G.finished = true;
+ P.timeSave = null;
  stopDrag();
  var isBest = G.me.score >(P.stats.timeBest || 0);
  recordScoreHistory('time', G.me.score);
@@ -7922,6 +8476,7 @@ function renderStages() {
   var g = GIMMICKS[k];
   return '<span class="gim-chip gim-' + k + '" title="' + esc(g.label + '：' + g.desc) + '">' + ico(g.icon, 14) + esc(g.short) + '</span>';
  }).join('') + '</div>';
+ html += '<div class="gim-guide-wrap"><button type="button" class="btn small teal gim-guide-btn" data-act="gimmick-guide">' + ico('sparkle', 15) + 'ギミックの動く説明を見る</button></div>';
  var sr = P.stageResume;
  if (sr) {
   var srStage = null;
@@ -8015,6 +8570,9 @@ function doPauseQuitHome() {
  if (quitMode === 'solo' && P.soloSave) { P.soloSave = null; save(); }
  if (quitMode === 'stage' && quitStageId != null) clearStageResume(quitStageId);
  if (quitMode === 'dungeon') { P.dungeonSave = null; save(); }
+ if (quitMode === 'oneblock' && P.oneblockSave) { P.oneblockSave = null; save(); }
+ if (quitMode === 'chaos' && P.chaosSave) { P.chaosSave = null; save(); }
+ if (quitMode === 'time' && P.timeSave) { P.timeSave = null; save(); }
  if (G) G.paused = false;
  show('home');
  toast('今回のプレイを終了してホームに戻ったよ');
@@ -8039,6 +8597,20 @@ function openPause() {
    '<button class="btn pause-save-alt" data-act="stage-save-list">中断して保存（ステージ一覧へ）</button>';
  } else if (G.mode === 'dungeon') {
   html += '<button class="btn big green pause-main pause-save" data-act="dungeon-save-home">' + ico('pause', 20) + '中断して保存（あとで続きから）</button>';
+ } else if (G.mode === 'oneblock') {
+  html += '<button class="btn big green pause-main pause-save" data-act="oneblock-save-home">' + ico('pause', 20) + '中断して保存（あとで続きから）</button>';
+ } else if (G.mode === 'chaos') {
+  html += '<button class="btn big green pause-main pause-save" data-act="chaos-save-home">' + ico('pause', 20) + '中断して保存（あとで続きから）</button>';
+ } else if (G.mode === 'time') {
+  html += '<button class="btn big green pause-main pause-save" data-act="time-save-home">' + ico('pause', 20) + '中断して保存（あとで続きから）</button>';
+ }
+ if (G.mode === 'stage' || G.mode === 'dungeon') {
+  var pauseGtKey = 'junk';
+  try {
+   if (G.mode === 'dungeon' && G.dungeon && G.dungeon.type === 'gimmick') pauseGtKey = GIMMICK_TUTORIAL_KEY[G.dungeon.gimmickKey] || 'junk';
+   else if (G.mode === 'stage' && G.stage) { var sgs = stageGimmicks(G.stage); if (sgs.length) pauseGtKey = GIMMICK_TUTORIAL_KEY[sgs[0].id] || 'junk'; }
+  } catch (eGt) { pauseGtKey = 'junk'; }
+  html += '<button class="btn small teal pause-guide-btn" data-act="gimmick-guide" data-arg="' + pauseGtKey + '">' + ico('puzzle', 16) + 'ギミックの動く説明を見る</button>';
  }
  /* 小さめのボタン: 「最初からやりなおす」と「ホームに戻る」を1行に2つ横並び */
  if (G.mode === 'solo' || G.mode === 'time' || G.mode === 'stage' || G.mode === 'chaos' || G.mode === 'oneblock' || G.mode === 'dungeon') {
@@ -8463,6 +9035,7 @@ function startPollLoop(cfg) {
  function tick() {
   timer = null;
   if (stopped || inFlight) return;
+  if (tabLockBlocked()) { stop(); return; }
   if (cfg.shouldContinue && !cfg.shouldContinue()) { stop(); return; }
   inFlight = true;
   var mySeq = ++requestSeq;
@@ -8477,6 +9050,11 @@ function startPollLoop(cfg) {
    inFlight = false;
    fails++;
    if (cfg.onErr && cfg.onErr(err, fails) === false) { stop(); return; }
+   /* v37: 待機ルームのポーリングはバックオフさせず、常に短い間隔のまま（参加側より遅れて始まるズレ対策） */
+   if (cfg.noBackoff) {
+    schedule(cfg.interval + Math.floor(Math.random() * 120));
+    return;
+   }
    var backoff = Math.min(10000, cfg.interval * Math.pow(2, Math.min(fails, 4)));
    schedule(backoff + Math.floor(Math.random() * 250));
   });
@@ -8537,7 +9115,8 @@ function renderOnlineWait() {
 function startWaitPoll() {
  var stop = startPollLoop({
   path: '/api/room/poll',
-  interval: 1000,
+  interval: 450,
+  noBackoff: true,
   body: pollRequestBody,
   shouldContinue: function () { return !!ON && screen === 'onlineWait'; },
   onOk: function (res) {
@@ -8569,6 +9148,8 @@ function startWaitPoll() {
 function myServerPlayer(state) { return (state && state.players && ON) ? state.players[ON.role] : null; }
 function oppServerPlayer(state) { return (state && state.players && ON) ? state.players[ON.role === 'host'? 'guest': 'host'] : null; }
 function beginOnlineMatch(state, resume) {
+ hideRematchInvite();
+ rematchInviteShown = null; rematchInviteSkipId = '';
  if (state && state.mode) ON.mode = state.mode;
  noteRoomState(state);
  var me = myServerPlayer(state);
@@ -8614,7 +9195,7 @@ function beginOnlineMatch(state, resume) {
  onlineSendUpdate();
 }
 /* 同時スタート用のカウントダウン。サーバー時刻の startAt に全員そろって開始する。
-   通信が届かない場合も最大6.5秒で必ず始める（フェイルセーフ）。 */
+   通信が届かない場合も最大8秒で必ず始める（フェイルセーフ）。 */
 function onlineShowCountdown(startAt, oppName) {
  var old = document.getElementById('onlineSync');
  if (old && old.parentNode) old.parentNode.removeChild(old);
@@ -8631,7 +9212,7 @@ function onlineShowCountdown(startAt, oppName) {
   '</div>';
  document.body.appendChild(el);
  audioCall('vsStart');
- var deadline = Date.now() + 6500;
+ var deadline = Date.now() + 8000; /* v37: startAt が最大4.5秒先でも余裕をもって届く */
  var done = false;
  var timer = null;
  function finish() {
@@ -8661,7 +9242,7 @@ function onlineShowCountdown(startAt, oppName) {
    meta.textContent = (off > 500 ? '時計ズレ ' : '同期OK ') + (off / 1000).toFixed(2) + '秒・通信 ' + Math.round(serverClockRtt) + 'ms';
   }
   if (remain <= 0 || Date.now() > deadline) finish();
- }, 70);
+ }, 50);
  onCleanup(function () { clearInterval(timer); if (el.parentNode) el.parentNode.removeChild(el); });
 }
 function onlineAction(type, payload, attempt) {
@@ -8914,6 +9495,8 @@ function onlineSurrender(silent, reasonText) {
 function onlineOpponentLeft(message) {
  if (!ON || ON.leftHandled) return;
  ON.leftHandled = true;
+ hideRematchInvite();
+ rematchInviteShown = null;
  clearOnlineSession();
  var roomId = ON.roomId;
  var seq = (ON.seq || 0) + 1;
@@ -8934,6 +9517,8 @@ function onlineOpponentLeft(message) {
   '<button class="btn ghost" data-act="modal-close">対戦メニューへ</button></div>');
 }
 function onlineLeave() {
+ hideRematchInvite();
+ rematchInviteShown = null;
  clearOnlineSession();
  if (ON) {
   var roomId = ON.roomId;
@@ -8941,6 +9526,146 @@ function onlineLeave() {
   api('/api/room/action', { playerId: playerId, roomId: roomId, seq: ON.seq, type: 'leave', payload: {} }).catch(function () { /* noop */ });
   ON = null;
  }
+ show('home');
+}
+
+/* ================= v37: 再戦招待の受信箱ポーリング＆全画面モーダル =================
+   Cloudflare D1（GASは中継）に保存された自分宛ての再戦招待を、ホーム・ショップ・設定などの
+   非プレイ画面や、オンライン対戦の結果画面にいるときにも軽量ポーリングで確認する。
+   タブ重複ロックでブロックされたタブはポーリングしない。 */
+var rematchInboxTimer = null;
+var rematchInboxBusy = false;
+var rematchInviteShown = null;
+var rematchInviteSkipId = '';
+function hideRematchInvite() {
+ var el = document.getElementById('rematchInviteOverlay');
+ if (el && el.parentNode) el.parentNode.removeChild(el);
+}
+function rematchInboxEligible() {
+ if (tabLockBlocked()) return false;
+ if (!playerId) return false;
+ if (screen !== 'play') return true;
+ return !!(G && G.mode === 'online' && G.finished);
+}
+function scheduleRematchInbox(ms) {
+ if (rematchInboxTimer) clearTimeout(rematchInboxTimer);
+ rematchInboxTimer = setTimeout(pollRematchInbox, ms || 3000);
+}
+function pollRematchInbox() {
+ rematchInboxTimer = null;
+ if (tabLockBlocked()) return; /* ブロックされたタブはここで止まる */
+ if (!rematchInboxEligible()) { scheduleRematchInbox(document.hidden ? 6000 : 2500); return; }
+ if (rematchInboxBusy) { scheduleRematchInbox(1500); return; }
+ rematchInboxBusy = true;
+ api('/api/rematch/inbox?playerId=' + encodeURIComponent(playerId)).then(function (res) {
+  rematchInboxBusy = false;
+  if (tabLockBlocked()) return;
+  var inv = res && res.invite;
+  if (inv && inv.id) {
+   if (inv.id === rematchInviteSkipId) { /* ことわった直後の同じ招待は出し直さない */ }
+   else if (!rematchInviteShown || rematchInviteShown.id !== inv.id) showRematchInvite(inv);
+  } else if (rematchInviteShown) {
+   hideRematchInvite();
+   rematchInviteShown = null;
+  }
+  if (!inv) rematchInviteSkipId = '';
+  /* 結果画面を離れているときも、自分の進行中の部屋（終了後）を見に行き、相手が受けたら自動で再戦へ入る */
+  if (screen !== 'play' && ON && ON.roomId && G && G.mode === 'online') {
+   var watchRoomId = ON.roomId;
+   api('/api/room/poll', { playerId: playerId, roomId: watchRoomId, since: ON.lastVersion || 0, sinceVersion: ON.lastVersion || 0, sessionId: onlineSessionId }).then(function (r2) {
+    if (!ON || ON.roomId !== watchRoomId) return;
+    if (r2 && !r2.unchanged && r2.state) applyOnlineState(r2.state);
+   }).catch(function () { /* 通信エラーは次回に任せる */ });
+  }
+  scheduleRematchInbox(document.hidden ? 8000 : 3000);
+ }, function () {
+  rematchInboxBusy = false;
+  scheduleRematchInbox(6000);
+ });
+}
+function startRematchInboxWatch() {
+ if (rematchInboxTimer || tabLockBlocked()) return;
+ scheduleRematchInbox(1600);
+}
+function showRematchInvite(inv) {
+ if (!inv || !inv.id || tabLockBlocked()) return;
+ rematchInviteShown = inv;
+ hideRematchInvite();
+ var fromName = String(inv.fromName || '対戦相手');
+ var el = document.createElement('div');
+ el.id = 'rematchInviteOverlay';
+ el.className = 'rematch-invite-backdrop';
+ el.innerHTML = '<div class="rematch-invite-card" role="alertdialog" aria-modal="true" aria-labelledby="rematchInviteTitle">' +
+  '<div class="rematch-invite-ico" aria-hidden="true">' + ico('swords', 44) + '</div>' +
+  '<div class="rematch-invite-kicker">REMATCH INVITE</div>' +
+  '<h2 id="rematchInviteTitle">' + esc(fromName) + 'さんから再戦の招待が届きました！</h2>' +
+  '<p class="rematch-invite-lead">' + (inv.code ? '部屋コード <b>' + esc(String(inv.code)) + '</b> の部屋で、もう一戦いっしょに遊ぼう。' : 'もう一戦いっしょに遊ぼう。') + '</p>' +
+  '<div class="rematch-invite-actions">' +
+   '<button type="button" class="rematch-invite-btn primary" id="rematchInviteAccept">受ける</button>' +
+   '<button type="button" class="rematch-invite-btn ghost" id="rematchInviteDecline">ことわる</button>' +
+  '</div>' +
+  '<div class="rematch-invite-note" id="rematchInviteNote"></div>' +
+ '</div>';
+ document.body.appendChild(el);
+ try { audioCall('uiConfirm'); } catch (eSnd) { /* noop */ }
+ var noteEl = el.querySelector('#rematchInviteNote');
+ var acceptBtn = el.querySelector('#rematchInviteAccept');
+ var declineBtn = el.querySelector('#rematchInviteDecline');
+ acceptBtn.addEventListener('click', function () {
+  if (acceptBtn.disabled) return;
+  acceptBtn.disabled = true; declineBtn.disabled = true;
+  if (noteEl) noteEl.textContent = '参加の準備をしています…';
+  api('/api/rematch/respond', { playerId: playerId, inviteId: inv.id, accept: true }).then(function (res) {
+   hideRematchInvite();
+   rematchInviteShown = null; rematchInviteSkipId = '';
+   var st = res && res.state;
+   if (!st) { toast('再戦の部屋に入れなかったよ'); return; }
+   try { closeModal(true); } catch (eC) { /* noop */ }
+   ON = {
+    roomId: res.roomId, role: res.role, seq: 0, mode: st.mode || res.mode || inv.mode || 'normal',
+    code: null, showCode: false, state: st, lastVersion: roomVersionOf(st),
+    junkBaseline: 0, finishedRound: Math.max(0, (Number(st.round) || 1) - 1),
+    rematchSent: false, leftHandled: false, fromInvite: true
+   };
+   saveOnlineSession();
+   if (st.status === 'playing') {
+    beginOnlineMatch(st);
+   } else {
+    show('onlineWait');
+    startWaitPoll();
+   }
+  }).catch(function (err) {
+   acceptBtn.disabled = false; declineBtn.disabled = false;
+   var msg = (err && err.json && err.json.error) || (err && err.message && err.message !== 'tab-blocked' ? err.message : '') || '招待を受けられなかったよ';
+   if (noteEl) noteEl.textContent = msg;
+   if (err && (err.status === 404 || err.status === 410)) {
+    rematchInviteShown = null;
+    setTimeout(function () { if (noteEl && noteEl.textContent) hideRematchInvite(); }, 2000);
+   }
+  });
+ });
+ declineBtn.addEventListener('click', function () {
+  if (declineBtn.disabled) return;
+  declineBtn.disabled = true; acceptBtn.disabled = true;
+  if (noteEl) noteEl.textContent = 'ことわるね…';
+  var doneHide = function () {
+   hideRematchInvite();
+   rematchInviteShown = null;
+   rematchInviteSkipId = inv.id;
+   try { toast('再戦の招待をことわったよ'); } catch (eT) { /* noop */ }
+  };
+  api('/api/rematch/respond', { playerId: playerId, inviteId: inv.id, accept: false }).catch(function () { /* noop */ }).then(doneHide);
+ });
+ try { acceptBtn.focus({ preventScroll: true }); } catch (eF) { /* noop */ }
+}
+
+function leaveOnlineAfterFinish() {
+ /* v37: 結果画面からホームへ戻っても部屋には残り、相手からの再戦招待を待てるようにする */
+ if (G) G.paused = false;
+ saveOnlineSession();
+ hideRematchInvite();
+ rematchInviteShown = null;
+ toast('ホームに戻ったよ。相手から再戦の招待が届いたらお知らせするね', 3400);
  show('home');
 }
 
@@ -8983,7 +9708,8 @@ function bannerCostBase(b) {
 function bannerCost(b, count) {
  var base = bannerCostBase(b);
  var discount = clamp(todaysEvent().gachaDiscount + skinMods(false).gachaDiscount, 0, 0.9);
- var mul = b.costType === 'ten'? count / 10 : (count === 10 ? 9 : count); /* 10連は9回分の価格・UR3つ確定は10連分の価格 */
+ /* v37: 10連ごとに9回分の価格（まとめて引く「全部」でも10連セットごとに割引） */
+ var mul = b.costType === 'ten' ? count / 10 : (Math.floor(count / 10) * 9 + (count % 10));
  return {
   coin: Math.floor(base.coin * mul * (1 - discount)),
   gem: Math.floor(base.gem * mul * (1 - discount)),
@@ -9070,6 +9796,92 @@ function sortedBanners() {
   return 0;
  });
  return banners;
+}
+/* v37: 「持ってる分全部（◯連）」の最大回数と費用。1回も引けないときは count:0 */
+var GACHA_BULK_CAP = 200;
+function gachaBulkInfo(b, kind) {
+ var oneShot = (kind === 'daily' || kind === 'weekly' || kind === 'missionDaily' || kind === 'missionWeekly');
+ var tenUnit = (b.costType === 'ten');
+ if (oneShot) {
+  var c10 = bannerCost(b, 10);
+  var ok10 = canAfford(c10);
+  return { count: ok10 ? 10 : 0, cost: c10, unit: 10, limited: true, capped: false };
+ }
+ var step = tenUnit ? 10 : 1;
+ var maxN = 0;
+ for (var n = step; n <= GACHA_BULK_CAP; n += step) {
+  if (canAfford(bannerCost(b, n))) maxN = n; else break;
+ }
+ return { count: maxN, cost: bannerCost(b, maxN || step), unit: step, limited: false, capped: maxN >= GACHA_BULK_CAP };
+}
+/* v37: 狙いスキン（ピックアップ設定） */
+function gachaGoalSkin() {
+ if (!P || !P.gacha || !P.gacha.goalSkin) return null;
+ var it = itemById('skin', String(P.gacha.goalSkin));
+ return it || null;
+}
+function gachaGoalInfo(b, kind) {
+ var item = gachaGoalSkin();
+ if (!item) return { item: null };
+ var rar = rarityOf(item);
+ var rates = bannerRates(b);
+ var inPool = false;
+ try { inPool = gachaPool(rar, b).some(function (p) { return p.cat === 'skin' && String(p.item.id) === String(item.id); }); } catch (eP) { inPool = false; }
+ var avail = Number(rates[rar] || 0) > 0 && inPool;
+ return { item: item, rarity: rar, available: avail };
+}
+function gachaHighSkins() {
+ var out = [];
+ catItems('skin').forEach(function (it) { var r = rarityOf(it); if (r === 'SSR' || r === 'UR') out.push(it); });
+ out.sort(function (a, b) { return (RARITY_ORDER[rarityOf(b)] - RARITY_ORDER[rarityOf(a)]) || String(a.name || '').localeCompare(String(b.name || '')); });
+ return out;
+}
+function gachaGoalBarHTML(b, kind) {
+ var g = gachaGoalInfo(b, kind);
+ if (g && g.item) {
+  var r = rarityOf(g.item);
+  return '<div class="gacha-goal-bar ' + (g.available ? 'on' : 'off') + '">' +
+   '<div class="ggb-prev">' + previewIconOnly('skin', g.item) + '</div>' +
+   '<div class="ggb-txt"><span class="ggb-kicker">' + ico('target', 13) + '狙いスキン（ピックアップ設定）</span>' +
+    '<b class="ggb-name">' + esc(g.item.name) + ' <span class="ggb-rar ' + r.toLowerCase() + '">' + r + '</span></b>' +
+    '<small class="ggb-note">' + (g.available ? (r + '当選時は約75%でこのスキン！天井（50連）到達時も確定！') : ('このガチャでは' + r + 'が排出されないよ。ほかのガチャで狙おう。')) + '</small></div>' +
+   '<button type="button" class="ggb-btn" data-act="gacha-goal-open">' + ico('sparkle', 15) + '変更</button></div>';
+ }
+ return '<div class="gacha-goal-bar unset">' +
+  '<div class="ggb-prev none" aria-hidden="true">' + ico('target', 28) + '</div>' +
+  '<div class="ggb-txt"><span class="ggb-kicker">狙いスキン（ピックアップ設定）</span><b class="ggb-name">まだ指定していないよ</b>' +
+   '<small class="ggb-note">欲しいSSR・URスキンを指定すると、そのレア度当選時の確率が大幅アップ！天井でも確定するよ。</small></div>' +
+  '<button type="button" class="ggb-btn" data-act="gacha-goal-open">' + ico('target', 15) + '狙いを指定</button></div>';
+}
+function openGachaGoalModal() {
+ var b = bannerById(selectedBannerId);
+ if (!b) { var lb = sortedBanners(); b = lb.length ? lb[0].b : null; }
+ var goal = gachaGoalSkin();
+ var cur = goal ? String(goal.id) : '';
+ var skins = gachaHighSkins();
+ var kind = b ? bannerKind(b) : '';
+ var html = '<div class="gg-modal">' +
+  '<h2 class="gg-title">' + ico('target', 24) + '狙いスキン指定（ピックアップ設定）</h2>' +
+  '<p class="gg-lead">欲しいSSR・URスキンを1つ選ぶと、そのレア度が当選したときの確率が<strong>約75%</strong>にアップ！さらに天井（50連）到達時は<span class="gg-em">狙いスキンが確定</span>するよ。</p>' +
+  (b ? '<div class="gg-banner-note">いま選んでいるガチャ：<b>' + esc(b.name) + '</b>' + (cur ? ' ／ このガチャでは' + (gachaGoalInfo(b, kind).available ? '狙いスキン排出対象！' : 'このレア度は排出対象外') : '') + '</div>' : '') +
+  '<div class="gg-grid">' + skins.map(function (it) {
+   var r = rarityOf(it);
+   var owned = isOwned('skin', it.id);
+   var here = false;
+   try { here = b ? (Number(bannerRates(b)[r] || 0) > 0 && gachaPool(r, b).some(function (p) { return p.cat === 'skin' && String(p.item.id) === String(it.id); })) : false; } catch (eH) { here = false; }
+   return '<button type="button" class="gg-card ' + r.toLowerCase() + (String(it.id) === cur ? ' selected' : '') + (owned ? ' owned' : '') + (here ? ' here' : '') + '" data-act="gacha-goal-set" data-arg="' + esc(it.id) + '">' +
+    '<span class="gg-card-prev">' + previewIconOnly('skin', it) + '</span>' +
+    '<span class="gg-card-name">' + esc(it.name) + '</span>' +
+    '<span class="gg-card-meta"><span class="gg-rar ' + r.toLowerCase() + '">' + r + '</span>' + (owned ? '<span class="gg-owned">所持済み</span>' : '<span class="gg-new">未所持</span>') + '</span>' +
+    (here ? '<span class="gg-here">このガチャで排出中</span>' : '<span class="gg-here off">このガチャは対象外</span>') +
+    (String(it.id) === cur ? '<span class="gg-cur">' + ico('check', 12) + '狙い中</span>' : '') +
+   '</button>';
+  }).join('') + '</div>' +
+  '<div class="gg-actions">' +
+   (cur ? '<button type="button" class="btn ghost" data-act="gacha-goal-clear">狙いを解除</button>' : '') +
+   '<button type="button" class="btn cream" data-act="modal-close">閉じる</button>' +
+  '</div></div>';
+ openModal(html, { wide: true, sticky: true });
 }
 function gachaFreeAvailable() {
  return arr(D.GACHA_BANNERS).some(function (b) {
@@ -9464,6 +10276,7 @@ function renderGacha() {
  var b = selected.b, state = selected.state, kind = selected.kind;
  var rates = bannerRates(b);
  var cost1 = bannerCost(b, 1), cost10 = bannerCost(b, 10);
+ var bulk = gachaBulkInfo(b, kind);
  var free = cost1.coin === 0 && cost1.gem === 0;
  var discountPct = Math.round((cost1.discount || 0) * 100);
  var kickers = { standard: 'コインで引ける基本ガチャ', high: 'ジェムで引ける高レアガチャ', level: 'レベルでレア率アップ！',
@@ -9503,6 +10316,7 @@ function renderGacha() {
   '<div class="b-desc">'+ esc(heroDesc) + '</div>'+
   '<div class="b-pity-line">SSR以上確定まであと'+ Math.max(0, 50 - P.gacha.pity) + '連・10連はR以上1個確定</div>'+
   pickupHTML(b) +
+  gachaGoalBarHTML(b, kind) +
   (kind === 'level' ? levelRatePanelHTML(b) : '') +
   '<div class="pity-panel"><div class="pp-head"><span>天井（全ガチャ共通）</span><span>'+ P.gacha.pity + '/ 50連</span></div>'+
   '<div class="progress"><i style="width:'+ clamp(P.gacha.pity / 50 * 100, 0, 100) + '%"></i></div>'+
@@ -9518,21 +10332,31 @@ function renderGacha() {
   }
   html += '</div>';
  } else if (onceKind) {
-  html += '<div class="gacha-actions"><button class="gacha-pull-btn ten wide" data-act="gacha-pull" data-arg="10">'+
+  var tenLimitedOnce = (kind === 'daily' || kind === 'weekly' || kind === 'missionDaily' || kind === 'missionWeekly');
+  var bulkTitleOnce = bulk.count > 0 ? ('持ってる分全部（' + bulk.count + '連）') : '持ってる分全部（0連）';
+  var bulkBtnOnce = tenLimitedOnce ? '' :
+   '<button class="gacha-pull-btn bulk" data-act="gacha-pull" data-arg="' + bulk.count + '"' + (bulk.count <= 0 ? ' disabled' : '') + '>' +
+    '<span class="gp-title">' + bulkTitleOnce + '</span>' +
+    '<span class="gp-cost">' + (bulk.count > 0 ? (costHTML(bulk.cost) + (bulk.capped ? '・上限' + GACHA_BULK_CAP + '連' : '')) : 'コイン・ジェムが足りないよ') + '</span></button>';
+  html += '<div class="gacha-actions' + (tenLimitedOnce ? '' : ' has-bulk') + '"><button class="gacha-pull-btn ten' + (tenLimitedOnce ? ' wide' : '') + '" data-act="gacha-pull" data-arg="10">'+
    tenSparkleHTML() +
-   '<span class="gp-title">10連ガチャ！</span><span class="gp-cost">'+ costHTML(cost10) + '・R以上1個確定</span></button></div>' +
+   '<span class="gp-title">10連ガチャ！</span><span class="gp-cost">'+ costHTML(cost10) + '・R以上1個確定</span></button>' + bulkBtnOnce + '</div>' +
    gachaOptionsHTML(true, kind) + '</div>';
  } else {
   var tenNote = (kind === 'urKakutei' || kind === 'ur3') ? 'UR3つ確定！' : 'R以上1個確定';
   var singleNote = (kind === 'urKakutei') ? 'UR確定' : '';
-  html += '<div class="gacha-actions">'+
+  var bulkTitle = bulk.count > 0 ? ('持ってる分全部（' + bulk.count + '連）') : '持ってる分全部（0連）';
+  html += '<div class="gacha-actions has-bulk">'+
    '<button class="gacha-pull-btn single" data-act="gacha-pull" data-arg="1">'+
    '<span class="gp-title">1回ガチャ</span><span class="gp-cost">'+ costHTML(cost1) + '</span>'+
    (singleNote ? '<span class="gp-cost ur-note">'+ singleNote + '</span>' : '') + '</button>'+
    '<button class="gacha-pull-btn ten' + (kind === 'urKakutei' ? ' ur-kakutei-btn' : '') + '" data-act="gacha-pull" data-arg="10">'+
    tenSparkleHTML() +
    '<span class="gp-title">10連ガチャ！</span><span class="gp-cost">'+ costHTML(cost10) + '</span>'+
-   '<span class="gp-cost ur-note">'+ tenNote + '</span></button></div>' +
+   '<span class="gp-cost ur-note">'+ tenNote + '</span></button>'+
+   '<button class="gacha-pull-btn bulk" data-act="gacha-pull" data-arg="' + bulk.count + '"' + (bulk.count <= 0 ? ' disabled' : '') + '>'+
+   '<span class="gp-title">' + bulkTitle + '</span>' +
+   '<span class="gp-cost">' + (bulk.count > 0 ? (costHTML(bulk.cost) + (bulk.capped ? '・上限' + GACHA_BULK_CAP + '連' : '')) : 'コイン・ジェムが足りないよ') + '</span></button></div>' +
    gachaOptionsHTML(true, kind) + '</div>';
  }
  html += '<p class="gacha-note">'+ esc(gachaFooterNote(kind)) + '</p>';
@@ -9604,9 +10428,13 @@ function pullGacha(count) {
  if (!entry || !entry.state.canPull) { toast('今は引けないよ'); audioCall('error'); return; }
  var b = entry.b;
  var kind0 = bannerKind(b);
- if ((b.costType === 'ten' || kind0 === 'daily' || kind0 === 'weekly' || kind0 === 'missionDaily' || kind0 === 'missionWeekly') && count !== 10) {
+ count = Math.floor(Number(count) || 0);
+ if (!(count >= 1) || count > GACHA_BULK_CAP) count = Math.min(GACHA_BULK_CAP, Math.max(1, count || 0));
+ var tenLimitedOnce = (kind0 === 'daily' || kind0 === 'weekly' || kind0 === 'missionDaily' || kind0 === 'missionWeekly');
+ if ((tenLimitedOnce && count !== 10) || (b.costType === 'ten' && (count % 10) !== 0)) {
   toast('このガチャは10連専用だよ'); audioCall('error'); return;
  }
+ if (count < 1) { toast('引ける回数がないよ'); audioCall('error'); return; }
  var cost = bannerCost(b, count);
  if (!canAfford(cost)) {
   toast(lackMessage(cost).replace('購入できません', 'ガチャできません'));
@@ -9618,18 +10446,31 @@ function pullGacha(count) {
  var rates = bannerRates(b);
  var results = [];
  var pickupIds = arr(b.pickup).map(function (p) { return String(p && p.id != null ? p.id : p); });
+ /* v37: 狙いスキン（指定したレア度が当選したとき約75%で狙いスキン／天井到達時は確定） */
+ var goal = gachaGoalInfo(b, kind0);
+ var goalItem = (goal && goal.item && goal.available) ? goal.item : null;
+ var goalRar = goalItem ? goal.rarity : '';
  var urSlots = {};
  if (b.guaranteedUR) {
-  var idxs = shuffle([0,1,2,3,4,5,6,7,8,9].slice(0, count));
-  for (var u = 0; u < Math.min(b.guaranteedUR, count); u++) urSlots[idxs[u]] = true;
+  var allIdx = [];
+  for (var gi = 0; gi < count; gi++) allIdx.push(gi);
+  var idxs = shuffle(allIdx);
+  var per10 = Number(b.guaranteedUR) || 0;
+  var forcedN = count < 10 ? Math.min(count, Math.max(1, per10)) : Math.min(count, Math.round(per10 * count / 10));
+  for (var u = 0; u < forcedN; u++) urSlots[idxs[u]] = true;
  }
  for (var i = 0; i < count; i++) {
   var rarity;
-  if (urSlots[i]) rarity = 'UR';
-  else {
-  var isLastOf10 = count === 10 && i === 9;
+  var chosen = null;
+  var goalForced = false;
+  if (urSlots[i]) {
+   rarity = 'UR';
+   if (goalItem && goalRar === 'UR') { chosen = { cat: 'skin', item: goalItem }; goalForced = true; }
+  } else {
+  var isLastOf10 = (i % 10) === 9; /* 10連ごとの最後の1枠はR以上確定 */
   var noUR = !(rates.UR >0); /* デイリー等URなしバナーでは確定枠・天井でもURを出さない */
-  if (P.gacha.pity + 1 >= 50) {
+  var isPityPull = (P.gacha.pity + 1 >= 50);
+  if (isPityPull) {
    rarity = (!noUR && Math.random() < 0.1) ? 'UR': 'SSR';
   } else if (isLastOf10) {
    var r = Math.random() * 100;
@@ -9638,13 +10479,18 @@ function pullGacha(count) {
   } else {
    rarity = rollRarity(rates);
   }
+  /* 天井到達時は狙いスキンが確定（そのレア度がこのガチャで排出される場合） */
+  if (isPityPull && goalItem) { rarity = goalRar; chosen = { cat: 'skin', item: goalItem }; goalForced = true; }
   }
   if (rarity === 'SSR'|| rarity === 'UR') P.gacha.pity = 0;
   else P.gacha.pity++;
   var pool = gachaPool(rarity, b);
   if (!pool.length) pool = gachaPool('N', b);
-  var chosen = null;
-  if (pickupIds.length && Math.random() < 0.5) {
+  if (!chosen && goalItem && rarity === goalRar) {
+   var goalPool = pool.filter(function (p) { return p.cat === 'skin' && String(p.item.id) === String(goalItem.id); });
+   if (goalPool.length && Math.random() < 0.75) { chosen = goalPool[0]; goalForced = true; }
+  }
+  if (!chosen && pickupIds.length && Math.random() < 0.5) {
    var pickupPool = pool.filter(function (p) { return pickupIds.indexOf(String(p.item.id)) >= 0; });
    if (pickupPool.length) chosen = pick(pickupPool);
   }
@@ -10104,11 +10950,12 @@ function showGachaResults(banner, count, results, newEquips) {
  results.forEach(function (r) { if (order[rarityOf(r.item)] > order[best]) best = rarityOf(r.item); });
  var title = best === 'UR' ? 'UR降臨！！！' : best === 'SSR' ? 'SSR降臨！！！' : best === 'SR' ? 'SRゲット！！' : 'ガチャ結果';
  var starCount = { N: 1, R: 2, SR: 3, SSR: 4, UR: 5 };
- openModal('<h2 class="gacha-result-title '+ best.toLowerCase() + '">'+ title + '</h2><div class="gacha-results'+ (results.length === 1 ? ' single': '') + '">'+
+ openModal('<div class="gacha-res-count">' + (count > 1 ? count + '連ガチャの結果' : '1回ガチャの結果') + '</div>' +
+  '<h2 class="gacha-result-title '+ best.toLowerCase() + '">'+ title + '</h2><div class="gacha-results'+ (results.length === 1 ? ' single': (results.length > 10 ? ' many' : '')) + '">'+
   results.map(function (r, i) {
    var stars = '';
    for (var si = 0; si < starCount[rarityOf(r.item)]; si++) stars += ico('star', 13);
-   return '<div class="result-card" style="background:'+ RARITY_GRAD[rarityOf(r.item)] + ';animation-delay:'+ (i * 0.09) + 's">'+
+   return '<div class="result-card" style="background:'+ RARITY_GRAD[rarityOf(r.item)] + ';animation-delay:'+ (Math.min(i, 24) * 0.055) + 's">'+
     (r.isNew ? '<span class="new-badge">NEW!</span>': '') +
     '<div class="rc-ico">'+ previewIconOnly(r.cat, r.item) + '</div>'+
     '<div class="rc-stars">'+ stars + '</div>'+
@@ -10122,7 +10969,7 @@ function showGachaResults(banner, count, results, newEquips) {
   (pendingEquipAsks.length ? '<p class="gacha-result-note">新しく手に入った'+ pendingEquipAsks.length + '個、閉じたら1個ずつ「今すぐ使う？」って聞くよ！</p>' : '') +
   (P.settings.gachaAutoTen && count === 10 ? '<div id="gachaAutoStatus" class="gacha-auto-status">つぎの10連まで 2.0秒…</div>' : '') +
   '<div class="actions gacha-result-actions">'+
-  (state.canPull ? '<button class="btn" data-act="gacha-again" data-arg="'+ count + '" '+ (canAfford(cost) ? '' : 'disabled') + '>'+ (count === 10 ? 'もう10連ガチャ' : 'もう1回ガチャ') + '（'+ costText(cost) + '）</button>': '') +
+  (state.canPull ? '<button class="btn" data-act="gacha-again" data-arg="'+ count + '" '+ (canAfford(cost) ? '' : 'disabled') + '>'+ (count === 10 ? 'もう10連ガチャ' : count > 1 ? ('もう' + count + '連ガチャ') : 'もう1回ガチャ') + '（'+ costText(cost) + '）</button>': '') +
   (P.settings.gachaAutoTen && count === 10 ? '<button class="btn red" data-act="gacha-auto-off">自動を止める</button>' : '') +
   '<button class="btn cream" data-act="gacha-close">閉じる</button>'+
   '<button class="btn outline" data-act="gacha-to-shop">コレクションで確認する</button></div>',
@@ -12786,7 +13633,10 @@ document.addEventListener('click', function (ev) {
   }
   case 'nav': {
    closeModal(true);
-   if (G && G.mode === 'online'&& screen === 'play'&& arg === 'home') { onlineLeave(); break; }
+   if (G && G.mode === 'online'&& screen === 'play'&& arg === 'home') {
+    if (G.finished && ON) { leaveOnlineAfterFinish(); break; }
+    onlineLeave(); break;
+   }
    if (G && screen === 'play' && !G.finished) {
     recordScoreHistory(G.mode, G.me.score);
     if (G.mode === 'solo') saveSolo();
@@ -12854,7 +13704,14 @@ document.addEventListener('click', function (ev) {
   case 'auto-equip-go': applyAutoEquip(arg); break;
   case 'tourney-go': startTourneyWithDiff(arg); break;
   case 'use-gadget': useGadget(); break;
-  case 'gim-intro-ok': closeModal(); break;
+  case 'gim-intro-ok': stopGtAll(); closeModal(); break;
+  case 'gimmick-guide': {
+   var gWasPaused = !!(G && G.paused && screen === 'play');
+   audioCall('uiTap');
+   openGimmickGuideModal(arg || '', gWasPaused ? function () { if (G && !G.over && screen === 'play') openPause(); } : null);
+   break;
+  }
+  case 'gt-tab': openGimmickGuideModal(arg || '', undefined); break;
   case 'season-preview': setSeasonOverride(arg || ''); break;
   case 'claim-all-home':
    closeModal(true);
@@ -12918,9 +13775,23 @@ document.addEventListener('click', function (ev) {
   case 'solo-resume': resumeSolo(); break;
   case 'solo-restart': closeModal(true); if (G) G.paused = false; P.soloSave = null; save(); startGame('solo'); break;
   case 'solo-save-home': if (G) recordScoreHistory('solo', G.me.score); saveSolo(); closeModal(true); if (G) G.paused = false; show('home'); toast('中断したよ。ホームから再開できるよ'); break;
-  case 'play-time': closeModal(true); if (G) G.paused = false; startGame('time'); break;
+  case 'play-time':
+   closeModal(true); if (G) G.paused = false;
+   if (P.timeSave) {
+    confirmModal('最初から始める？', 'タイムアタックのつづき（残り'+ Math.ceil(Number(P.timeSave.timeLeft) || 0) +'秒・スコア '+ fmt(P.timeSave.score || 0) +'）は消えちゃうよ。本当にいい？', '最初から始める', function () {
+     P.timeSave = null; save(); startGame('time');
+    });
+   } else startGame('time');
+   break;
   case 'daily-play': closeModal(true); startDaily(); break;
-  case 'play-chaos': closeModal(true); if (G) G.paused = false; startGame('chaos'); break;
+  case 'play-chaos':
+   closeModal(true); if (G) G.paused = false;
+   if (P.chaosSave) {
+    confirmModal('最初から始める？', 'カオスのつづき（スコア '+ fmt(P.chaosSave.score || 0) +'）は消えちゃうよ。本当にいい？', '最初から始める', function () {
+     P.chaosSave = null; save(); startGame('chaos');
+    });
+   } else startGame('chaos');
+   break;
   case 'quit-mode': {
    /* 今回はここまで。ホームに帰る（保存は残さない） */
    var quitMode = G ? G.mode : '';
@@ -12937,8 +13808,21 @@ document.addEventListener('click', function (ev) {
   case 'play-oneblock':
    closeModal(true);
    if (G) G.paused = false;
-   oneBlockRoulette(function (shape) { startGame('oneblock', { oneShape: shape }); });
+   if (P.oneblockSave) {
+    confirmModal('最初から始める？', 'ワンブロックのつづき（スコア '+ fmt(P.oneblockSave.score || 0) +'）は消えちゃうよ。本当にいい？', '最初から始める', function () {
+     P.oneblockSave = null; save();
+     oneBlockRoulette(function (shape) { startGame('oneblock', { oneShape: shape }); });
+    });
+   } else {
+    oneBlockRoulette(function (shape) { startGame('oneblock', { oneShape: shape }); });
+   }
    break;
+  case 'oneblock-resume': resumeOneBlock(); break;
+  case 'chaos-resume': resumeChaos(); break;
+  case 'chaos-save-home': if (G) { recordScoreHistory('chaos', G.me.score); saveChaos(); } closeModal(true); if (G) G.paused = false; show('home'); toast('カオスを中断して保存したよ。ホームから再開できるよ'); break;
+  case 'time-resume': resumeTime(); break;
+  case 'time-save-home': if (G) { recordScoreHistory('time', G.me.score); saveTime(); } closeModal(true); if (G) G.paused = false; show('home'); toast('タイムアタックを中断して保存したよ。ホームから再開できるよ'); break;
+  case 'oneblock-save-home': if (G) { recordScoreHistory('oneblock', G.me.score); saveOneBlock(); } closeModal(true); if (G) G.paused = false; show('home'); toast('ワンブロックを中断して保存したよ。ホームから再開できるよ'); break;
   case 'daily-retry': closeModal(true); startDaily(); break;
   case 'pause': openPause(); break;
   case 'pause-resume': closePause(); break;
@@ -13048,15 +13932,38 @@ document.addEventListener('click', function (ev) {
    if (!ON) break;
    el.disabled = true;
    var status = $('#rematchStatus');
-   if (status) status.textContent = '相手の返事を待ってるよ…';
+   if (status) status.textContent = '再戦の招待を相手に送っているよ…';
    ON.rematchSent = true;
    onlineAction('rematch', {}).then(function () {
-    if (status && G && G.finished) status.textContent = '再戦希望を送ったよ！相手がOKしたら始まるよ';
+    if (status && G && G.finished) status.textContent = '再戦の招待を送ったよ！相手が「受ける」を押したら始まるよ（相手がホームにいても届くよ）';
    });
    break;
   }
   case 'levelup-ok': closeModal(true); showLevelUp(); break;
   case 'gacha-select': selectedBannerId = arg; show('gacha'); break;
+  case 'gacha-goal-open': audioCall('uiTap'); openGachaGoalModal(); break;
+  case 'gacha-goal-set': {
+   var goalIt = itemById('skin', String(arg));
+   if (goalIt) {
+    if (!P.gacha) P.gacha = { pity: 0, lastPull: {}, lastPullWeek: {}, totalPulls: 0, goalSkin: '' };
+    P.gacha.goalSkin = String(goalIt.id);
+    save();
+    closeModal(true);
+    if (screen === 'gacha') show('gacha');
+    audioCall('uiConfirm');
+    toast('狙いスキンを「' + goalIt.name + '」に設定したよ！', 2800);
+   }
+   break;
+  }
+  case 'gacha-goal-clear': {
+   if (P.gacha) P.gacha.goalSkin = '';
+   save();
+   closeModal(true);
+   if (screen === 'gacha') show('gacha');
+   audioCall('uiBack');
+   toast('狙いスキンを解除したよ', 2200);
+   break;
+  }
   case 'gacha-pull': pullGacha(Number(arg)); break;
   case 'gacha-again': closeModal(true); pullGacha(Number(arg)); break;
   case 'gacha-close': clearGachaAuto(); closeModal(); break;
@@ -13803,7 +14710,7 @@ function submitRedeem() {
   var bar = document.getElementById('redeemProgress');
   if (bar) bar.style.width = '100%';
   audioCall('buy');
-  setTimeout(function () { applyRedeemRewards(res.rewards || [], res.code || code); }, 260);
+  setTimeout(function () { applyRedeemRewards(res.rewards || [], res.code || code, res.note || ''); }, 260);
  }).catch(function (err) {
   clearInterval(progTimer);
   var m = (err && err.message) ? err.message : '通信エラー';
@@ -13830,7 +14737,7 @@ function redeemKindToCat(kind) {
  if (k === 'item') return 'item';
  return KIND_ALIAS[k] || '';
 }
-function applyRedeemRewards(rewards, code) {
+function applyRedeemRewards(rewards, code, note) {
  var got = [];
  rewards.forEach(function (r) {
   var kind = String((r && r.kind) || '').toLowerCase();
@@ -13889,6 +14796,7 @@ function applyRedeemRewards(rewards, code) {
   '<div class="rr-list">' + (got.length ? got.map(function (g) {
    return '<div class="rr-item tone-' + esc(g.tone || 'item') + '"><span class="rr-ico">' + ico(g.icon, 30) + '</span><b>' + esc(g.label) + '</b></div>';
   }).join('') : '<div class="rr-item"><span class="rr-ico">' + ico('gift', 30) + '</span><b>報酬をうけとったよ！</b></div>') + '</div>' +
+  (note ? '<div class="rr-sheet-note"><div class="rr-sn-head">' + ico('sparkle', 15) + '<span>メッセージ</span></div><p>' + esc(String(note)) + '</p></div>' : '') +
   '<div class="rr-note">' + ico('sparkle', 15) + '報酬はすぐにセーブされたよ</div>' +
   '<div class="actions"><button class="btn big green" data-act="modal-close">やった！</button></div></div>', { sticky: true });
  setTimeout(function () { confetti(90); }, 350);
@@ -14002,7 +14910,7 @@ var GADGETS = {
  gad_bomb3: { name: 'メガボム', icon: 'bomb', desc: 'いちばん埋まっている3x3を吹き飛ばす', effect: 'bomb3' },
  gad_redeal: { name: 'おかわりトレイ', icon: 'shuffle', desc: '手持ちの3ピースをすぐ引き直す', effect: 'redeal' },
  gad_shield: { name: 'バリア', icon: 'shield', desc: '次のおじゃまブロックを完全に防ぐ', effect: 'shield' },
- gad_fever: { name: 'フィーバータイム', icon: 'sparkle', desc: '12秒間スコアが2倍になる', effect: 'fever' },
+ gad_fever: { name: 'スコア2倍ブースト', icon: 'sparkle', desc: '12秒間スコアが2倍になる', effect: 'fever' },
  gad_coin: { name: 'コインジャック', icon: 'coin', desc: 'すぐにコイン+300もらえる', effect: 'coin' },
  gad_junk: { name: 'おじゃまアタック', icon: 'skull', desc: '相手におじゃまブロックを3個送る（対戦以外は横一列消し）', effect: 'junk' },
  gad_clean: { name: 'おそうじマグネット', icon: 'broom', desc: 'おじゃまを全部消して、さらに8マス消す', effect: 'clean' },
@@ -14244,6 +15152,237 @@ function applyAutoEquip(goal) {
  show('shop');
 }
 
+
+/* ================= v37: ギミックの動く説明（擬似動画チュートリアル） =================
+   4x4のミニ盤面をCSS/JSアニメーションで「置く→ラインが揃う→割れる/爆発する/進む」と
+   ステップ再生する。絵文字は使わずSVGアイコン＋CSSのみ。ループ・一時停止・前後送り対応。 */
+var GIMMICK_TUTORIAL_KEY = { ice: 'ice', bomb: 'bomb', rock: 'rock', color: 'color', junk: 'junk', junkRain: 'junk', targetColor: 'color', coin: 'coin', x2: 'x2', timeLimit: 'timeLimit' };
+var GIMMICK_TUTORIALS = {
+ ice: { label: '氷ブロック', icon: 'ice', tag: 'ステージ・ダンジョン', steps: [
+  { text: '氷ブロックは頑丈！ラインを消しても1回では割れないよ。', fx: 'none', rows: [[0,0,0,0],[0,'i1',1,0],[0,1,1,0],[0,0,0,0]] },
+  { text: '氷に当たるラインを消すとヒビが入る！（1回目）', fx: 'clear', rows: [[0,0,0,0],['L','i2','L','L'],['L','L','L','L'],[0,0,0,0]] },
+  { text: 'もう一度ラインを消すと氷が割れた！', fx: 'crack', rows: [[0,0,0,0],['L','W','L','L'],['L','L','L','L'],[0,0,0,0]] },
+  { text: '2回消せば氷は消える。氷が多い列を優先して狙おう！', fx: 'none', rows: [[0,0,0,0],[0,0,0,0],[0,0,0,0],[0,0,0,0]] }
+ ]},
+ bomb: { label: '爆弾ブロック', icon: 'bomb', tag: 'ステージ・ダンジョン', steps: [
+  { text: '爆弾は数字が0になるまでに消そう。0になると爆発して、まわりにおじゃまが降るよ。', fx: 'none', rows: [[0,0,0,0],[0,'b1',0,0],[0,0,0,0],[0,0,0,0]] },
+  { text: '爆弾をラインに含めて消すと…', fx: 'clear', rows: [[0,0,0,0],['L','b2','L','L'],['L','L','L','L'],[0,0,0,0]] },
+  { text: 'ボン！周囲3×3もまとめて消えるよ。', fx: 'boom', rows: [[0,0,0,0],[0,'bo',0,0],[0,0,0,0],[0,0,0,0]] }
+ ]},
+ rock: { label: '岩盤ブロック', icon: 'brick', tag: 'ダンジョン', steps: [
+  { text: '岩盤ブロックはラインでは消えない、かたいブロック。', fx: 'none', rows: [[0,0,0,0],[0,'rk1',0,0],[0,0,0,0],[0,0,0,0]] },
+  { text: 'ラインを1回消すたびに、岩盤が1個ずつ壊れていくよ。', fx: 'clear', rows: [[0,0,0,0],['L','rk2','L','L'],['L','L','L','L'],[0,0,0,0]] },
+  { text: '岩盤をぜんぶ壊すとフロアクリア！', fx: 'crack', rows: [[0,0,0,0],[0,'W',0,0],[0,0,0,0],[0,0,0,0]] }
+ ]},
+ color: { label: '指定色の間', icon: 'target', tag: 'ステージ・ダンジョン', steps: [
+  { text: '指定色のブロックを、決められた数だけ消そう。', fx: 'none', rows: [[0,0,0,0],[0,'tg',0,0],[0,0,'tg',0],[0,0,0,0]] },
+  { text: '同じ色をラインで消すと、カウントが進むよ（例：2/3）。', fx: 'clear', rows: [[0,0,0,0],['tg','tg','tg','tg'],[0,0,'tg',0],[0,0,0,0]] },
+  { text: '目標の数まで届いたらクリア！指定色を優先して集めよう。', fx: 'none', rows: [[0,0,0,0],[0,0,0,0],[0,0,0,0],[0,0,0,0]] }
+ ]},
+ junk: { label: 'おじゃまブロック', icon: 'skull', tag: '全モード', steps: [
+  { text: 'おじゃまブロックは場所をふさぐ邪魔者。置くことも、ラインだけで消すこともできないよ。', fx: 'none', rows: [[0,0,0,0],['junk',0,'junk',0],[0,0,0,0],[0,'junk',0,0]] },
+  { text: 'でも、ラインの中に含めると一緒に消せるよ！', fx: 'clear', rows: [[0,0,0,0],['L','L','L','L'],['junk','L','junk','L'],[0,'L',0,0]] },
+  { text: 'おじゃまが多いときは、まとめてラインを消すのがおすすめ。', fx: 'none', rows: [[0,0,0,0],[0,0,0,0],[0,0,0,0],[0,0,0,0]] }
+ ]},
+ coin: { label: 'コインブロック', icon: 'coin', tag: 'ステージ', steps: [
+  { text: 'コインブロックは、消すとコインがもらえるお得なブロック。', fx: 'none', rows: [[0,0,0,0],[0,'coin',1,0],[0,1,1,0],[0,0,0,0]] },
+  { text: 'ラインに含めて消そう！', fx: 'clear', rows: [[0,0,0,0],['L','L','L','L'],['L','L','L','L'],[0,0,0,0]] },
+  { text: 'コインを集めてコレクションを増やそう。', fx: 'none', rows: [[0,0,0,0],[0,0,0,0],[0,0,0,0],[0,0,0,0]] }
+ ]},
+ x2: { label: '2倍ブロック', icon: 'sparkle', tag: 'ステージ', steps: [
+  { text: '2倍ブロックを消すと、その消去のスコアが2倍になるよ！', fx: 'none', rows: [[0,0,0,0],[0,'x2',1,0],[0,1,1,0],[0,0,0,0]] },
+  { text: 'ラインに絡めて消すとお得！', fx: 'clear', rows: [[0,0,0,0],['L','L','L','L'],['L','L','L','L'],[0,0,0,0]] },
+  { text: '高得点のチャンス！', fx: 'none', rows: [[0,0,0,0],[0,0,0,0],[0,0,0,0],[0,0,0,0]] }
+ ]},
+ timeLimit: { label: '制限時間', icon: 'clock', tag: 'ステージ', steps: [
+  { text: '制限時間つきステージ！時間内に目標を達成しよう。', fx: 'none', rows: [[0,0,0,0],[0,'clock',0,0],[0,0,0,0],[0,0,0,0]] },
+  { text: '時間は0になると終了。消すと少し延びることも…', fx: 'clear', rows: [[0,0,0,0],['L','L','L','L'],['L','L','L','L'],[0,0,0,0]] },
+  { text: 'スピード重視でラインを狙おう！', fx: 'none', rows: [[0,0,0,0],[0,0,0,0],[0,0,0,0],[0,0,0,0]] }
+ ]}
+};
+
+/* v37: 相手のクセ（個性）がどう働くかを4x4ミニ盤面で見せる擬似動画 */
+var QUIRK_TUTORIALS = {
+ quirk_standard: { label: 'バランス型', icon: 'sword', tag: 'CPU', steps: [
+  { text: 'ラインをバランスよく狙ってくるオールラウンダー。', fx: 'clear', rows: [[0,0,0,0],[0,'L',0,0],[1,1,1,1],[0,0,0,0]] },
+  { text: 'すきを突いて、こまめにラインを消してくるよ。', fx: 'none', rows: [[0,0,0,0],[0,0,0,0],[1,1,1,1],[0,0,0,0]] }
+ ]},
+ quirk_combo: { label: 'コンボ特化', icon: 'flame', tag: 'CPU', steps: [
+  { text: 'コンボを繋ぐのが得意。ライン消しを続けてくる。', fx: 'clear', rows: [[0,0,0,0],['L','L','L','L'],[1,1,1,1],[0,0,0,0]] },
+  { text: 'コンボが続くほど、攻めがどんどん強くなる！', fx: 'clear', rows: [[0,0,0,0],[0,0,0,0],['L','L','L','L'],[1,1,1,1]] }
+ ]},
+ quirk_junk: { label: 'おじゃま猛攻', icon: 'bomb', tag: 'CPU', steps: [
+  { text: 'ラインを消すたびに、送るおじゃまが+1個多い！', fx: 'clear', rows: [[0,0,0,0],['L','L','L','L'],[0,0,0,0],[0,0,0,0]] },
+  { text: 'おじゃまを送って、相手の盤面をふさいでくる。', fx: 'none', rows: [['junk','junk',0,'junk'],[0,0,'junk',0],['junk',0,0,0],[0,0,0,0]] }
+ ]},
+ quirk_heavy: { label: '大物ブロック使い', icon: 'brick', tag: 'CPU', steps: [
+  { text: '4マス以上の大きなブロックを好んで置くよ。', fx: 'none', rows: [[0,0,0,0],[0,1,1,0],[0,1,1,0],[0,0,0,0]] },
+  { text: '大きく消すと、おじゃまを+1個多く送る！', fx: 'clear', rows: [[0,0,0,0],['L','L','L','L'],[0,0,0,0],[0,0,0,0]] }
+ ]},
+ quirk_rise: { label: 'せり上がり使い', icon: 'swap', tag: 'CPU', steps: [
+  { text: '3手ごとに相手の盤面を1段せり上げる。', fx: 'none', rows: [[0,0,0,0],[1,1,1,1],[0,0,0,0],[0,0,0,0]] },
+  { text: '下からおじゃまが押し上がってくる！', fx: 'none', rows: [['junk','junk','junk','junk'],['arrow','arrow','arrow','arrow'],[0,0,0,0],[0,0,0,0]] }
+ ]},
+ quirk_sniper: { label: '一発逆転型', icon: 'target', tag: 'CPU', steps: [
+  { text: '2ライン以上まとめて消すと…', fx: 'clear', rows: [[0,0,0,0],['L','L','L','L'],['L','L','L','L'],[0,0,0,0]] },
+  { text: 'おじゃまを+2個ドカンと送ってくる！', fx: 'none', rows: [['junk','junk',0,'junk'],[0,'junk','junk',0],[0,0,0,0],[0,0,0,0]] }
+ ]},
+ quirk_guard: { label: '鉄壁型', icon: 'shield', tag: 'CPU', steps: [
+  { text: '受けるおじゃまを1個へらす、かたい守り。', fx: 'none', rows: [[0,0,0,0],['junk',0,0,0],[0,0,0,0],[0,0,0,0]] },
+  { text: '粘り強く長く生き残るタイプ。', fx: 'none', rows: [[0,0,0,0],[0,0,0,'W'],[0,0,0,0],[0,0,0,0]] }
+ ]},
+ quirk_speed: { label: '速攻型', icon: 'swap', tag: 'ダンジョン', steps: [
+  { text: '配置が速く、畳みかけてくる！', fx: 'none', rows: [['W',0,'W',0],[0,'W',0,'W'],[0,0,0,0],[0,0,0,0]] },
+  { text: '気を抜くと、あっという間に盤面が埋まるよ。', fx: 'none', rows: [['W','W','W','W'],[0,0,0,0],['W',0,'W',0],[0,0,0,0]] }
+ ]}
+};
+function getGtDef(key) { return GIMMICK_TUTORIALS[key] || QUIRK_TUTORIALS[key] || null; }
+
+function gtTokenHTML(v) {
+ if (!v || v === 0) return '<i class="gt-cell"></i>';
+ if (typeof v === 'number') return '<i class="gt-cell blk b' + (((v - 1) % 5) + 1) + '"></i>';
+ if (v === 'L') return '<i class="gt-cell blk b1 clearline"></i>';
+ if (v === 'W') return '<i class="gt-cell spark">' + ico('sparkle', 20) + '</i>';
+ if (v === 'i1') return '<i class="gt-cell special ice">' + ico('ice', 22) + '</i>';
+ if (v === 'i2') return '<i class="gt-cell special ice cracked">' + ico('ice', 22) + '</i>';
+ if (v === 'b1') return '<i class="gt-cell special bomb">' + ico('bomb', 22) + '<b>3</b></i>';
+ if (v === 'b2') return '<i class="gt-cell special bomb hot">' + ico('bomb', 22) + '<b>1</b></i>';
+ if (v === 'bo') return '<i class="gt-cell special boom">' + ico('flame', 26) + '</i>';
+ if (v === 'rk1') return '<i class="gt-cell special rock">' + ico('brick', 20) + '</i>';
+ if (v === 'rk2') return '<i class="gt-cell special rock cracked">' + ico('brick', 20) + '</i>';
+ if (v === 'tg') return '<i class="gt-cell blk b4 target"><span class="gt-tgt">' + ico('target', 14) + '</span></i>';
+ if (v === 'junk') return '<i class="gt-cell special junk">' + ico('skull', 20) + '</i>';
+ if (v === 'coin') return '<i class="gt-cell special coin">' + ico('coin', 22) + '</i>';
+ if (v === 'x2') return '<i class="gt-cell special x2">×2</i>';
+ if (v === 'clock') return '<i class="gt-cell special clock">' + ico('clock', 22) + '</i>';
+ if (v === 'arrow') return '<i class="gt-cell special arrow">' + ico('chev', 24) + '</i>';
+ return '<i class="gt-cell"></i>';
+}
+var gtControllers = [];
+function stopGtAll() {
+ gtControllers.forEach(function (c) { try { c.stop(); } catch (e) { /* noop */ } });
+ gtControllers = [];
+}
+function mountGimmickTutorial(host, key, opts) {
+ var def = getGtDef(key);
+ if (!host || !def) return null;
+ opts = opts || {};
+ var idx = 0, playing = opts.autoplay !== false, loop = opts.loop !== false, timer = null, stopped = false;
+ var speed = opts.speed || 1800;
+ var wrap = document.createElement('div');
+ wrap.className = 'gt-wrap' + (opts.mini ? ' mini' : '');
+ wrap.innerHTML =
+  '<div class="gt-head"><span class="gt-tag">' + ico(def.icon, 15) + esc(def.label) + '</span><span class="gt-tag-kind">' + esc(def.tag || '') + '</span></div>' +
+  '<div class="gt-stage"><div class="gt-board" aria-hidden="true"></div><div class="gt-fx" aria-hidden="true"></div></div>' +
+  '<div class="gt-caption"></div>' +
+  '<div class="gt-controls">' +
+   '<button type="button" class="gt-btn prev">' + ico('chev', 15) + '前へ</button>' +
+   '<button type="button" class="gt-btn play pause">' + ico('pause', 15) + '<span>一時停止</span></button>' +
+   '<button type="button" class="gt-btn next">次へ' + ico('chev', 15) + '</button>' +
+   '<button type="button" class="gt-btn loop">ループ ON</button>' +
+  '</div>' +
+  '<div class="gt-dots" aria-hidden="true"></div>';
+ host.innerHTML = '';
+ host.appendChild(wrap);
+ var boardEl = wrap.querySelector('.gt-board');
+ var fxEl = wrap.querySelector('.gt-fx');
+ var capEl = wrap.querySelector('.gt-caption');
+ var dotsEl = wrap.querySelector('.gt-dots');
+ var prevBtn = wrap.querySelector('.prev'), playBtn = wrap.querySelector('.pause'), nextBtn = wrap.querySelector('.next'), loopBtn = wrap.querySelector('.loop');
+ function render() {
+  var st = def.steps[idx];
+  boardEl.setAttribute('data-fx', st.fx || 'none');
+  boardEl.innerHTML = st.rows.map(function (row) { return row.map(gtTokenHTML).join(''); }).join('');
+  /* アニメーションを確実に再生し直す */
+  boardEl.classList.remove('anim');
+  void boardEl.offsetWidth;
+  boardEl.classList.add('anim');
+  fxEl.className = 'gt-fx fx-' + (st.fx || 'none');
+  void fxEl.offsetWidth;
+  capEl.innerHTML = '<b class="gt-stepno">ステップ ' + (idx + 1) + '/' + def.steps.length + '</b><span class="gt-steptxt">' + esc(st.text) + '</span>';
+  dotsEl.innerHTML = def.steps.map(function (s, i) { return '<i class="gt-dot' + (i === idx ? ' on' : '') + '"></i>'; }).join('');
+  playBtn.innerHTML = ico(playing ? 'pause' : 'play', 15) + '<span>' + (playing ? '一時停止' : '再生') + '</span>';
+  loopBtn.textContent = 'ループ ' + (loop ? 'ON' : 'OFF');
+  loopBtn.classList.toggle('off', !loop);
+ }
+ function clearT() { if (timer) { clearTimeout(timer); timer = null; } }
+ function schedule() {
+  clearT();
+  if (stopped || !playing) return;
+  timer = setTimeout(function () { stepNext(true); }, speed);
+ }
+ function stepNext(auto) {
+  if (stopped) return;
+  if (idx < def.steps.length - 1) { idx++; render(); schedule(); }
+  else if (loop) { idx = 0; render(); schedule(); }
+  else { playing = false; render(); }
+ }
+ prevBtn.addEventListener('click', function () { if (stopped) return; idx = idx > 0 ? idx - 1 : def.steps.length - 1; render(); schedule(); try { audioCall('uiTap'); } catch (e) { /* noop */ } });
+ nextBtn.addEventListener('click', function () { if (stopped) return; if (idx < def.steps.length - 1) idx++; else idx = 0; render(); schedule(); try { audioCall('uiTap'); } catch (e) { /* noop */ } });
+ playBtn.addEventListener('click', function () { playing = !playing; render(); schedule(); });
+ loopBtn.addEventListener('click', function () { loop = !loop; render(); schedule(); });
+ render();
+ schedule();
+ return { stop: function () { stopped = true; clearT(); } };
+}
+var gtGuideKey = '', gtGuideAfter = null;
+function openGimmickGuideModal(initialKey, afterClose) {
+ var keys = Object.keys(GIMMICK_TUTORIALS);
+ var cur = (initialKey && GIMMICK_TUTORIALS[initialKey]) ? initialKey : keys[0];
+ if (afterClose !== undefined) gtGuideAfter = afterClose;
+ gtGuideKey = cur;
+ stopGtAll();
+ var tabs = keys.map(function (k) {
+  return '<button type="button" class="gt-tab' + (k === cur ? ' active' : '') + '" data-act="gt-tab" data-arg="' + k + '">' + ico(GIMMICK_TUTORIALS[k].icon, 14) + esc(GIMMICK_TUTORIALS[k].label) + '</button>';
+ }).join('');
+ openModal('<h2 class="gt-title">' + ico('puzzle', 24) + 'ギミックの動く説明</h2>' +
+  '<p class="gt-lead">ミニ盤面の動きを見て、ギミックのルールを確認しよう。タブで切り替えられるよ。</p>' +
+  '<div class="gt-tabs">' + tabs + '</div>' +
+  '<div class="gt-player" data-gt-key="' + cur + '"></div>' +
+  '<div class="actions"><button class="btn big green" data-act="modal-close">とじる</button></div>',
+  { wide: true, sticky: true, onClose: function () {
+   stopGtAll();
+   var cb = gtGuideAfter; gtGuideAfter = null;
+   if (typeof cb === 'function') { try { cb(); } catch (eCb) { /* noop */ } }
+  } });
+ var host = document.querySelector('#modalRoot .gt-player');
+ if (host) { var c = mountGimmickTutorial(host, cur, {}); if (c) gtControllers.push(c); }
+}
+function maybeShowDungeonGimmickTutorial(d, cb) {
+ var done = false;
+ function finish() { if (done) return; done = true; if (typeof cb === 'function') { try { cb(); } catch (eCb) { /* noop */ } } }
+ if (!d || d.type !== 'gimmick' || !d.gimmickKey) { finish(); return; }
+ if (P.settings && P.settings.gimmickHints === false) { finish(); return; }
+ if (!P.seenGimmicks) P.seenGimmicks = {};
+ var seenKey = 'dg_' + d.gimmickKey;
+ if (P.seenGimmicks[seenKey]) { finish(); return; }
+ P.seenGimmicks[seenKey] = 1;
+ save();
+ var tkey = GIMMICK_TUTORIAL_KEY[d.gimmickKey] || 'junk';
+ var gd = dungeonGimmickDef(d.gimmickKey);
+ stopGtAll();
+ openModal('<h2 class="gim-intro-h">' + ico('sparkle', 22) + '新ギミック登場！</h2>' +
+  '<div class="gim-tut-row"><b class="gim-tut-label">' + ico(gd.icon, 16) + esc(gd.label) + '</b>' +
+   '<div class="gt-player" data-gt-key="' + tkey + '"></div>' +
+   '<div class="gim-intro-goal">目標：<b>' + esc(gd.goal) + '</b>　ヒント：' + esc(gd.hint) + '</div></div>' +
+  '<div class="actions"><button class="btn big green" data-act="gim-intro-ok">わかった！</button></div>',
+  { sticky: true, onClose: function () { stopGtAll(); finish(); } });
+ var host = document.querySelector('#modalRoot .gt-player');
+ if (host) { var c = mountGimmickTutorial(host, tkey, {}); if (c) gtControllers.push(c); }
+}
+function scheduleDungeonBattleIntro(d) {
+ setTimeout(function () {
+  if (!G || G.mode !== 'dungeon' || !G.dungeon || !d || G.dungeon.floor !== d.floor) return;
+  if (d.type === 'gimmick') {
+   maybeShowDungeonGimmickTutorial(d, function () {
+    if (G && G.mode === 'dungeon' && G.dungeon && G.dungeon.floor === d.floor) dungeonFoeAppear();
+   });
+  } else {
+   dungeonFoeAppear();
+  }
+ }, 1150);
+}
+
 /* ---------------- ステージギミックの初見説明 ---------------- */
 var GIMMICK_DETAILS = {
  ice: '氷ブロックは2回消すと割れるよ。',
@@ -14273,9 +15412,22 @@ function maybeShowStageGimmickIntro(stage) {
  G.paused = true;
  audioCall('uiConfirm');
  openModal('<h2 class="gim-intro-h">' + ico('sparkle', 22) + '新ギミック登場！</h2>' +
-  '<div class="gim-intro-list">' + unseen.map(stageGimmickExplainHTML).join('') + '</div>' +
+  '<div class="gim-intro-list">' + unseen.map(function (g) {
+   var tkey = GIMMICK_TUTORIAL_KEY[g.id] || '';
+   return (tkey && GIMMICK_TUTORIALS[tkey])
+    ? '<div class="gim-tut-row"><b class="gim-tut-label">' + ico(g.icon, 16) + esc(g.label) + '</b><span class="gi-desc">' + esc(GIMMICK_DETAILS[g.id] || g.desc || '') + '</span><div class="gt-player" data-gt-key="' + tkey + '"></div></div>'
+    : stageGimmickExplainHTML(g);
+  }).join('') + '</div>' +
   '<div class="gim-intro-goal">このステージの目標：<b>' + esc(stageGoalText(stage)) + '</b></div>' +
-  '<div class="actions"><button class="btn big green" data-act="gim-intro-ok">わかった！</button></div>', { sticky: true, onClose: function () { if (G) G.paused = false; } });
+  '<div class="actions"><button class="btn big green" data-act="gim-intro-ok">わかった！</button></div>', { sticky: true, onClose: function () { stopGtAll(); if (G) G.paused = false; } });
+ setTimeout(function () {
+  stopGtAll();
+  var hosts = document.querySelectorAll('#modalRoot .gt-player');
+  Array.prototype.forEach.call(hosts, function (h) {
+   var c = mountGimmickTutorial(h, h.getAttribute('data-gt-key'), {});
+   if (c) gtControllers.push(c);
+  });
+ }, 30);
 }
 
 /* ---------------- ガチャ押しごたえ演出 ---------------- */
@@ -14498,6 +15650,7 @@ function boot() {
  /* ローカル先行描画: localStorage のセーブで即ホームを出し、
     サーバー照合はバックグラウンドで進める（遅い回線でも読み込み中で止まらない） */
  loadLocalProfile();
+ startRematchInboxWatch();
  if (!seasonOverride && P.settings && P.settings.seasonPreview && SEASON_LABELS[P.settings.seasonPreview]) {
   seasonOverride = P.settings.seasonPreview;
  }
@@ -14567,6 +15720,15 @@ function boot() {
   if (screen === 'home' && !$('#modalRoot').innerHTML) show('home');
  });
 }
-if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot);
-else boot();
+/* トーストの位置は画面サイズ・スクロールでもヘッダーの下へ合わせ直す */
+window.addEventListener('resize', function () { syncToastPosition(); });
+window.addEventListener('scroll', function () { syncToastPosition(); }, { passive: true });
+/* v37: タブ重複ロックの判定を待ってからゲームを初期化する（2つ目のタブは初期化しない） */
+function bbStartApp() {
+ if (window.BB_TAB_LOCK && typeof window.BB_TAB_LOCK.whenReady === 'function') {
+  window.BB_TAB_LOCK.whenReady(function (active) { if (active) boot(); });
+ } else boot();
+}
+if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', bbStartApp);
+else bbStartApp();
 })();

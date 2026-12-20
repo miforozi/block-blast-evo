@@ -225,33 +225,34 @@ test("review: 同時送信でも1日3回を超えない", async () => {
 
 // --------------------------------------------------------------- rankings
 
-test("rankings: playerId を含まず isMe と season を返す", async () => {
+test("rankings: playerId を含まず isMe と通算レートを返す（v37: シーズンは廃止）", async () => {
   const env = makeEnv();
   await saveProfile(env, "alice", "alice", { rating: 1200 });
   await saveProfile(env, "bob", "bob", { rating: 1100 });
   const r = await call(env, "/api/rankings?playerId=alice");
   assert.equal(r.json.ok, true);
-  assert.ok(r.json.seasonId, "seasonId がある");
-  assert.ok(Array.isArray(r.json.season), "season 配列がある");
-  for (const list of [r.json.weekly, r.json.daily, r.json.season]) {
+  assert.equal("seasonId" in r.json, false, "seasonId は返さない");
+  assert.equal("season" in r.json, false, "season 配列は返さない");
+  assert.ok(Array.isArray(r.json.weekly), "weekly 配列がある");
+  assert.ok(Array.isArray(r.json.daily), "daily 配列がある");
+  for (const list of [r.json.weekly, r.json.daily]) {
     for (const row of list) {
       assert.equal("playerId" in row, false, "playerId を漏らさない");
       assert.equal("player_id" in row, false);
+      assert.equal("seasonRating" in row, false, "seasonRating は返さない");
     }
   }
   const me = r.json.weekly.find((row) => row.name === "alice");
   assert.equal(me.isMe, true);
   assert.equal(me.rating, 1200, "通算レートは保持");
-  assert.equal(me.seasonRating, 1000, "シーズン開始時は1000");
   const other = r.json.weekly.find((row) => row.name === "bob");
   assert.equal(other.isMe, false);
 
-  // レートが上がるとシーズンレートも差分で上がる
+  // レートが上がっても通算レートはそのまま反映される（シーズン列は使わない）
   await saveProfile(env, "alice", "alice", { rating: 1250, updatedAt: Date.now() + 2000 });
   const r2 = await call(env, "/api/rankings?playerId=alice");
-  const me2 = r2.json.season.find((row) => row.name === "alice");
-  assert.equal(me2.seasonRating, 1050);
-  assert.equal(me2.score, 1050);
+  const me2 = r2.json.weekly.find((row) => row.name === "alice");
+  assert.equal(me2.rating, 1250);
 });
 
 test("rank-reward: 順位は COUNT で正しく出る", async () => {
@@ -503,6 +504,89 @@ test("rematch: 両者 ready で次ラウンド、観戦者は残る", async () =
   assert.equal(r.json.state.status, "playing");
   assert.equal(r.json.state.round, 2);
   assert.equal(r.json.state.spectatorCount, 1);
+});
+
+test("rematch invite (v37): 再戦を押すと相手の受信箱に招待が届き、受けると次ラウンドが同時スタート", async () => {
+  const env = makeEnv();
+  const created = await createRoom(env);
+  await joinRoom(env, created.code);
+  const roomId = created.roomId;
+  await call(env, "/api/room/action", { playerId: "host1", roomId, seq: 1, type: "ko", payload: {} });
+
+  // ホストが再戦を押す → ルームは finished のまま、ゲスト宛てに招待が保存される
+  let r = await call(env, "/api/room/action", { playerId: "host1", roomId, seq: 2, type: "rematch", payload: {} });
+  assert.equal(r.json.state.status, "finished");
+  let inbox = await call(env, "/api/rematch/inbox?playerId=guest1");
+  assert.equal(inbox.json.ok, true);
+  assert.ok(inbox.json.invite, "ゲスト宛ての招待がある");
+  assert.equal(inbox.json.invite.fromName, "host");
+  assert.equal(inbox.json.invite.roomId, roomId);
+  assert.equal(inbox.json.invite.code, created.code);
+  assert.equal(inbox.json.invite.mode, "normal");
+  const inviteId = inbox.json.invite.id;
+
+  // 送り主側の受信箱には出ない
+  const hostInbox = await call(env, "/api/rematch/inbox?playerId=host1");
+  assert.equal(hostInbox.json.invite, null);
+
+  // ゲストはルームをポーリングせずに（ホームに戻っていても）招待を受けるだけで入れる
+  const accept = await call(env, "/api/rematch/respond", { playerId: "guest1", inviteId, accept: true });
+  assert.equal(accept.json.ok, true);
+  assert.equal(accept.json.accepted, true);
+  assert.equal(accept.json.started, true);
+  assert.equal(accept.json.role, "guest");
+  assert.equal(accept.json.state.status, "playing");
+  assert.equal(accept.json.state.round, 2);
+  assert.ok(accept.json.state.startAt > 0, "同時スタート時刻が入る");
+
+  // ホスト側のポーリングでも次ラウンド開始が見える
+  const poll = await call(env, "/api/room/poll", { playerId: "host1", roomId });
+  assert.equal(poll.json.state.status, "playing");
+  assert.equal(poll.json.state.round, 2);
+  // 処理済み招待は受信箱から消える
+  inbox = await call(env, "/api/rematch/inbox?playerId=guest1");
+  assert.equal(inbox.json.invite, null);
+});
+
+test("rematch invite (v37): ことわる・期限切れ・断線だけで部屋を閉じない", async () => {
+  const env = makeEnv();
+  const created = await createRoom(env);
+  await joinRoom(env, created.code);
+  const roomId = created.roomId;
+  await call(env, "/api/room/action", { playerId: "host1", roomId, seq: 1, type: "ko", payload: {} });
+  await call(env, "/api/room/action", { playerId: "host1", roomId, seq: 2, type: "rematch", payload: {} });
+  let inbox = await call(env, "/api/rematch/inbox?playerId=guest1");
+  const inviteId = inbox.json.invite.id;
+
+  // ことわる
+  const decline = await call(env, "/api/rematch/respond", { playerId: "guest1", inviteId, accept: false });
+  assert.equal(decline.json.ok, true);
+  assert.equal(decline.json.accepted, false);
+  inbox = await call(env, "/api/rematch/inbox?playerId=guest1");
+  assert.equal(inbox.json.invite, null);
+
+  // すでに処理済みの招待はもう受けられない
+  const again = await call(env, "/api/rematch/respond", { playerId: "guest1", inviteId, accept: true });
+  assert.equal(again.status, 410);
+
+  // もう一度招待を作り、期限切れにする
+  await call(env, "/api/room/action", { playerId: "host1", roomId, seq: 3, type: "rematch", payload: {} });
+  inbox = await call(env, "/api/rematch/inbox?playerId=guest1");
+  assert.ok(inbox.json.invite, "再送で新しい招待ができる");
+  env.DB.db.prepare("UPDATE rematch_invites SET expires_at = ?").run(Date.now() - 1000);
+  inbox = await call(env, "/api/rematch/inbox?playerId=guest1");
+  assert.equal(inbox.json.invite, null, "期限切れの招待は返らない");
+
+  // 相手が長時間ポーリングしなくても（ホームに戻っていても）finished の部屋を閉じない
+  const row = env.DB.get("SELECT state, updated_at FROM rooms WHERE room_id = ?", roomId);
+  const st = JSON.parse(row.state);
+  const old = Date.now() - 60 * 1000;
+  st.players.guest.lastSeen = old;
+  st.players.host.lastSeen = old;
+  env.DB.db.prepare("UPDATE rooms SET state = ?, updated_at = ? WHERE room_id = ?").run(JSON.stringify(st), row.updated_at, roomId);
+  const p = await call(env, "/api/room/poll", { playerId: "host1", roomId });
+  assert.equal(p.json.state.status, "finished");
+  assert.ok(!p.json.state.closedBy, "無通信だけでは閉じない");
 });
 
 // ---------------------------------------------------------------- cleanup

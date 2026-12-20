@@ -92,24 +92,6 @@ function roulettePick(r) {
   }
   return ROULETTE_SEGMENTS.length - 1;
 }
-/* レートシーズン（月替わり） */
-function seasonId(d) {
-  d = d || new Date();
-  return d.getFullYear() + '-' + pad2(d.getMonth() + 1);
-}
-function seasonLabel(id) {
-  var m = /^(\d{4})-(\d{2})$/.exec(String(id || ''));
-  if (!m) return 'シーズン';
-  return m[1] + '年' + Number(m[2]) + '月シーズン';
-}
-function seasonReward(peak) {
-  peak = Number(peak) || 1000;
-  if (peak >= 1400) return { coin: 3000, gem: 30, rank: 'プラチナ級' };
-  if (peak >= 1250) return { coin: 2000, gem: 20, rank: 'ゴールド級' };
-  if (peak >= 1100) return { coin: 1200, gem: 12, rank: 'シルバー級' };
-  if (peak >= 950) return { coin: 700, gem: 7, rank: 'ブロンズ級' };
-  return { coin: 400, gem: 4, rank: 'ルーキー級' };
-}
 /* コンボ→盤面フレーム段階 */
 function comboTier(combo) {
   combo = Number(combo) || 0;
@@ -165,7 +147,6 @@ var PURE = {
   hashStr: hashStr, mulberry: mulberry, dateStr: dateStr, addDaysStr: addDaysStr,
   daysBetween: daysBetween, calcStreak: calcStreak, calendarDays: calendarDays,
   ROULETTE_SEGMENTS: ROULETTE_SEGMENTS, roulettePick: roulettePick,
-  seasonId: seasonId, seasonLabel: seasonLabel, seasonReward: seasonReward,
   comboTier: comboTier, COLLECTION_MILESTONES: COLLECTION_MILESTONES,
   branchRoutes: branchRoutes, loginBonusReward: loginBonusReward,
   nextLoginMilestone: nextLoginMilestone, applyReplayChange: applyReplayChange
@@ -184,10 +165,8 @@ function defaultState() {
     roulette: { date: '', index: -1, granted: false },
     welcomeBack: { forDate: '', gap: 0, claimed: false },
     collectionClaimed: {}, outfits: [],
-    season: { id: '', baseline: null, rating: 1000, peak: 1000, wins: 0, losses: 0, history: [] },
     replay: null,
     dungeon: { routeForFloor: 0, modifier: null },
-    tourney: { rounds: null, updatedAt: 0 },
     lastResult: null, friendCodeSeen: ''
   };
 }
@@ -203,15 +182,19 @@ function loadState() {
   } catch (e) { /* 壊れていたら初期化して続行 */ }
 }
 var saveTimer = null;
+function tabBlocked() { try { return !!(window.BB_TAB_LOCK && window.BB_TAB_LOCK.blocked && window.BB_TAB_LOCK.blocked()); } catch (e) { return false; } }
 function saveState() {
+  if (tabBlocked()) return;
   if (saveTimer) return;
   saveTimer = setTimeout(function () {
     saveTimer = null;
+    if (tabBlocked()) return;
     try { localStorage.setItem(STORE_KEY, JSON.stringify(S)); } catch (e) { /* 容量超過は無視 */ }
   }, 60);
 }
 function saveStateNow() {
   if (saveTimer) { clearTimeout(saveTimer); saveTimer = null; }
+  if (tabBlocked()) return;
   try { localStorage.setItem(STORE_KEY, JSON.stringify(S)); } catch (e) { /* noop */ }
 }
 
@@ -465,7 +448,6 @@ function confettiLite(host, n) {
 function currentScreen() {
   var q = function (s) { return document.querySelector(s); };
   if (q('#boardWrap') && q('.play')) return 'play';
-  if (q('.tn-bracket')) return 'tournament';
   if (q('.room-code') || q('.spinner')) return 'onlineWait';
   if (q('.gacha-layout') || q('.banner-hero')) return 'gacha';
   if (q('.versus-explain') || q('#versus-online') || q('.cpu-list')) return 'versus';
@@ -570,7 +552,6 @@ function injectHomeShortcuts() {
 function statsPanelHTML() {
   var streak = currentStreak();
   var avail = rouletteAvailable();
-  var season = S.season;
   function btn(act, icon, label, sub, badge) {
     return '<button type="button" class="bbfeat-home-btn bbfeat-stat-btn" data-bbfeat="' + act + '">' +
       '<span class="bbfeat-home-ico">' + ico(icon, 22) + '</span>' +
@@ -578,13 +559,11 @@ function statsPanelHTML() {
       (badge ? '<span class="bbfeat-badge">' + badge + '</span>' : '') + '</button>';
   }
   return '<div class="bbfeat-panel bbfeat-stats-panel" data-bbfeat-panel="stats">' +
-    '<div class="bbfeat-panel-head"><b>' + ico('sparkle', 18) + 'たのしみ・記録</b>' +
-    '<span class="bbfeat-season-chip">' + esc(seasonLabel(season.id || seasonId())) + ' レート' + fmt(season.rating) + '</span></div>' +
+    '<div class="bbfeat-panel-head"><b>' + ico('sparkle', 18) + 'たのしみ・記録</b></div>' +
     '<div class="bbfeat-home-grid bbfeat-stats-grid">' +
     btn('roulette', 'dice', '今日のルーレット', avail ? '1日1回まわせるよ' : '今日は回し済み', avail ? '!' : '') +
     btn('calendar', 'calendar', 'ログインカレンダー', streak + '日連続ログイン中', '') +
     btn('replay', 'play', 'リプレイ再生', S.replay ? '前回のソロを見返す' : 'ソロを遊ぶと記録されるよ', '') +
-    btn('season', 'medal', 'レートシーズン', seasonLabel(season.id || seasonId()), '') +
     '</div></div>';
 }
 function injectStatsPanel() {
@@ -851,7 +830,15 @@ function claimLoginBonusFromCalendar() {
   grantReward(r);
   return { already: false, streak: streak, reward: r };
 }
-function openCalendar(days) {
+function openCalendar(days, opts) {
+  opts = opts || {};
+  var arrival = opts.arrival || null;
+  var arrivalDoneFired = false;
+  function fireArrivalDone() {
+    if (arrivalDoneFired) return;
+    arrivalDoneFired = true;
+    if (typeof opts.onDone === 'function') { try { opts.onDone(); } catch (eDone) { /* noop */ } }
+  }
   days = days === 30 ? 30 : 7;
   var today = dateStr();
   var p = getProfile() || {};
@@ -919,7 +906,8 @@ function openCalendar(days) {
     '</div>';
   var back = openFeatureModal(html, { wide: days === 30, cls: 'bbf-calendar-dialog' });
   var modal = back.querySelector('.bbfeat-modal');
-  Array.prototype.forEach.call(back.querySelectorAll('[data-bbfeat-close]'), function (b) { b.addEventListener('click', closeFeatureModal); });
+  Array.prototype.forEach.call(back.querySelectorAll('[data-bbfeat-close]'), function (b) { b.addEventListener('click', function () { fireArrivalDone(); closeFeatureModal(); }); });
+  Array.prototype.forEach.call(back.querySelectorAll('.bbfeat-modal-close'), function (b) { b.addEventListener('click', fireArrivalDone); });
   Array.prototype.forEach.call(back.querySelectorAll('[data-cal]'), function (b) {
     b.addEventListener('click', function () { openCalendar(Number(b.getAttribute('data-cal'))); });
   });
@@ -954,14 +942,18 @@ function openCalendar(days) {
     if (ok) ok.addEventListener('click', function () {
       layer.classList.remove('show');
       layer.setAttribute('aria-hidden', 'true');
+      if (opts.onOk) { try { opts.onOk(); } catch (eOk) { /* noop */ } }
       if (opts.reopen) { openCalendar(days); }
     });
   }
+  /* v37: 実際の受け取りも「受け取り演出を見る」と同じクリーンな演出パスに統一。
+     受け取り後は同じカレンダーモーダルを「受け取り済み」状態で作り直してから
+     結果演出レイヤーを重ねるので、閉じたあとに再描画のチラつきが起きない。 */
   var claimBtn = back.querySelector('#bbfCalClaim');
   if (claimBtn) claimBtn.addEventListener('click', function () {
     audioUnlock();
     var res = claimLoginBonusFromCalendar();
-    if (res) showLoginResult(res, { reopen: true });
+    if (res) openCalendar(days, { arrival: { streak: res.streak, reward: res.reward } });
   });
   var replayBtn = back.querySelector('#bbfCalReplay');
   if (replayBtn) replayBtn.addEventListener('click', function () {
@@ -970,6 +962,10 @@ function openCalendar(days) {
     audioUnlock();
     showLoginResult({ already: true, streak: st, reward: loginBonusReward(st) }, { reopen: false });
   });
+  /* ログイン時のデイリーボーナス到着演出（app.js の checkDailyBonus から呼ぶ） */
+  if (arrival && arrival.reward) {
+    showLoginResult({ already: false, streak: arrival.streak, reward: arrival.reward }, { reopen: false, onOk: fireArrivalDone });
+  }
 }
 
 /* ================= ホーム: おかえりボーナス ================= */
@@ -1324,6 +1320,472 @@ function replayBoards(norm) {
   }
   return boards;
 }
+/* ================= リプレイ: MP4書き出し（専用Canvas + MediaRecorder(MP4) / WebCodecs + 軽量MP4 muxer） ================= */
+var RP_EX_W = 720, RP_EX_H = 1280, RP_EX_FPS = 30;
+function replayExportPlan(norm) {
+  var N = (norm && norm.steps) ? norm.steps.length : 0;
+  var intro = 0.8, outro = 1.6;
+  var stepDur = Math.max(0.085, Math.min(0.55, 32 / Math.max(1, N)));
+  return { N: N, intro: intro, outro: outro, stepDur: stepDur, total: intro + N * stepDur + outro };
+}
+function rpExEase(t) { t = Math.max(0, Math.min(1, t)); return 1 - Math.pow(1 - t, 3); }
+function rpExBack(t) { t = Math.max(0, Math.min(1, t)); var s = 1.70158; var u = t - 1; return 1 + (s + 1) * u * u * u + s * u * u; }
+function rpExFont(size, weight) { return (weight || 900) + ' ' + size + 'px "M PLUS Rounded 1c","Hiragino Maru Gothic ProN","Yu Gothic",sans-serif'; }
+function rpExRound(ctx, x, y, w, h, r) {
+  var rr = Math.max(0, Math.min(r, w / 2, h / 2));
+  ctx.beginPath();
+  ctx.moveTo(x + rr, y);
+  ctx.arcTo(x + w, y, x + w, y + h, rr);
+  ctx.arcTo(x + w, y + h, x, y + h, rr);
+  ctx.arcTo(x, y + h, x, y, rr);
+  ctx.arcTo(x, y, x + w, y, rr);
+  ctx.closePath();
+}
+function rpExMeta(norm, boards) {
+  var out = [], cum = 0;
+  for (var k = 0; k < norm.steps.length; k++) {
+    var st = norm.steps[k], prev = boards[k], next = boards[k + 1];
+    var added = [], cleared = [];
+    for (var i = 0; i < 64; i++) {
+      var a = Number(prev[i]) || 0, b = Number(next[i]) || 0;
+      if (b && !a) added.push(i);
+      if (a && !b) cleared.push(i);
+    }
+    var clr = {};
+    cleared.forEach(function (i2) { clr[i2] = 1; });
+    if (st.rows) st.rows.forEach(function (r) { for (var x = 0; x < 8; x++) clr[r * 8 + x] = 1; });
+    if (st.cols) st.cols.forEach(function (c) { for (var y = 0; y < 8; y++) clr[y * 8 + c] = 1; });
+    cum += Math.max(0, Number(st.lines) || 0);
+    out.push({
+      added: added, cleared: Object.keys(clr).map(Number), cumLines: cum,
+      prevScore: k > 0 ? (Number(norm.steps[k - 1].score) || 0) : 0,
+      prevCombo: k > 0 ? (Number(norm.steps[k - 1].combo) || 0) : 0
+    });
+  }
+  return out;
+}
+function rpExDecor(norm) {
+  var rng = mulberry(hashStr('rp-ex-' + (norm.date || '') + '-' + (norm.score || 0)));
+  var pal = palette(), list = [];
+  for (var i = 0; i < 26; i++) {
+    list.push({ x: rng() * RP_EX_W, y: rng() * RP_EX_H, s: 26 + rng() * 78, c: pal[Math.floor(rng() * pal.length)], a: 0.05 + rng() * 0.10, r: rng() * Math.PI, rot: rng() * 0.8 - 0.4 });
+  }
+  return list;
+}
+function rpExCellColor(v, pal) {
+  v = Number(v) || 0;
+  if (!v) return '';
+  if (v > 9) return '#8d97a8';
+  return pal[(v - 1) % pal.length];
+}
+function drawReplayExportFrame(ctx, norm, boards, pal, meta, deco, t, plan) {
+  var W = RP_EX_W, H = RP_EX_H, N = plan.N;
+  var g = ctx.createLinearGradient(0, 0, W, H);
+  g.addColorStop(0, '#061536'); g.addColorStop(0.5, '#0c2f69'); g.addColorStop(1, '#1a56b8');
+  ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+  for (var di = 0; di < deco.length; di++) {
+    var d = deco[di];
+    ctx.save();
+    ctx.globalAlpha = d.a;
+    ctx.translate(d.x, d.y); ctx.rotate(d.r + t * d.rot * 0.15);
+    ctx.fillStyle = d.c;
+    rpExRound(ctx, -d.s / 2, -d.s / 2, d.s, d.s, d.s * 0.22); ctx.fill();
+    ctx.restore();
+  }
+  var rg = ctx.createRadialGradient(W / 2, 610, 40, W / 2, 610, 470);
+  rg.addColorStop(0, 'rgba(80,170,255,0.28)'); rg.addColorStop(1, 'rgba(80,170,255,0)');
+  ctx.fillStyle = rg; ctx.fillRect(0, 180, W, 860);
+
+  var mode = norm.mode || 'ソロ';
+  var score = 0, combo = 0, stepNo = 0, board = boards[0], step = null, p = 0, k = -1;
+  var cumLines = 0, banner = '', bannerAlpha = 0, clearedPulse = 0, addedP = 1, showFinal = false, introA = 0;
+  if (t < plan.intro) {
+    introA = t < 0.55 ? 1 : Math.max(0, (plan.intro - t) / (plan.intro - 0.55));
+    board = boards[0];
+    stepNo = 0;
+  } else if (t >= plan.intro + N * plan.stepDur) {
+    showFinal = true; board = boards[N]; stepNo = N;
+    score = norm.score; combo = norm.bestCombo || 0;
+    var lastStep = N > 0 ? norm.steps[N - 1] : null;
+    if (lastStep) { score = Number(lastStep.score) || score; combo = Number(lastStep.combo) || combo; }
+    for (var li = 0; li < N; li++) cumLines += Math.max(0, Number(norm.steps[li].lines) || 0);
+  } else {
+    k = Math.floor((t - plan.intro) / plan.stepDur);
+    if (k < 0) k = 0; if (k > N - 1) k = N - 1;
+    p = (t - plan.intro - k * plan.stepDur) / plan.stepDur;
+    if (p < 0) p = 0; if (p > 1) p = 1;
+    step = norm.steps[k]; stepNo = k + 1;
+    var m = meta[k], prevB = boards[k], nextB = boards[k + 1];
+    var sp = rpExEase(Math.min(1, p / 0.34));
+    score = Math.round(m.prevScore + ((Number(step.score) || 0) - m.prevScore) * sp);
+    combo = p < 0.34 ? m.prevCombo : (Number(step.combo) || 0);
+    cumLines = m.cumLines;
+    if (p < 0.42) {
+      addedP = rpExEase(p / 0.42);
+      board = prevB.slice();
+      for (var ai = 0; ai < m.added.length; ai++) { var idxA = m.added[ai]; board[idxA] = nextB[idxA]; }
+    } else if (p < 0.78) {
+      board = prevB.slice();
+      for (var ai2 = 0; ai2 < m.added.length; ai2++) { var idxA2 = m.added[ai2]; board[idxA2] = nextB[idxA2]; }
+      clearedPulse = 0.55 + 0.45 * Math.abs(Math.sin((p - 0.42) / 0.36 * Math.PI * 2.5));
+      if (step.allClear) banner = 'ALL CLEAR!!';
+      else if (step.lines > 0) banner = step.lines + ' LINE' + (step.lines > 1 ? 'S' : '') + ' CLEAR!';
+      bannerAlpha = Math.min(1, (p - 0.42) / 0.08);
+    } else {
+      board = nextB;
+      var q = (p - 0.78) / 0.22;
+      clearedPulse = Math.max(0, 1 - q) * 0.8;
+      if (step.allClear) banner = 'ALL CLEAR!!';
+      else if (step.lines > 0) banner = step.lines + ' LINE' + (step.lines > 1 ? 'S' : '') + ' CLEAR!';
+      bannerAlpha = Math.max(0, 1 - Math.max(0, (q - 0.55) / 0.45));
+    }
+  }
+
+  ctx.textAlign = 'left'; ctx.textBaseline = 'alphabetic';
+  ctx.fillStyle = '#9adcff'; ctx.font = rpExFont(34, 800);
+  ctx.fillText('Goblockogle', 48, 76);
+  ctx.textAlign = 'right'; ctx.fillStyle = '#ffd83d'; ctx.font = rpExFont(26, 900);
+  ctx.fillText('REPLAY', W - 48, 76);
+  ctx.textAlign = 'left'; ctx.fillStyle = '#dcefff'; ctx.font = rpExFont(24, 800);
+  ctx.fillText(String(mode) + '  ' + String(norm.date || ''), 48, 116);
+
+  ctx.fillStyle = 'rgba(4,20,52,0.62)';
+  rpExRound(ctx, 40, 142, 420, 126, 26); ctx.fill();
+  ctx.strokeStyle = 'rgba(154,220,255,0.32)'; ctx.lineWidth = 3; rpExRound(ctx, 40, 142, 420, 126, 26); ctx.stroke();
+  ctx.fillStyle = 'rgba(4,20,52,0.62)';
+  rpExRound(ctx, 476, 142, 204, 126, 26); ctx.fill();
+  ctx.strokeStyle = combo >= 3 ? 'rgba(255,190,70,0.85)' : 'rgba(154,220,255,0.32)'; rpExRound(ctx, 476, 142, 204, 126, 26); ctx.stroke();
+  ctx.fillStyle = '#a9cdec'; ctx.font = rpExFont(20, 800); ctx.fillText('SCORE', 64, 176);
+  ctx.fillStyle = '#ffd83d'; ctx.font = rpExFont(74, 900);
+  ctx.shadowColor = 'rgba(0,0,0,0.45)'; ctx.shadowBlur = 10; ctx.shadowOffsetY = 4;
+  ctx.fillText(fmt(score), 62, 246);
+  ctx.shadowColor = 'transparent'; ctx.shadowBlur = 0; ctx.shadowOffsetY = 0;
+  ctx.fillStyle = '#a9cdec'; ctx.font = rpExFont(20, 800); ctx.fillText('COMBO', 496, 176);
+  ctx.fillStyle = combo >= 3 ? '#ffd83d' : '#7de8ff'; ctx.font = rpExFont(66, 900); ctx.fillText(String(combo), 494, 244);
+
+  var bx = 40, by = 294, bw = 640, bh = 640;
+  ctx.fillStyle = 'rgba(4,20,52,0.78)';
+  rpExRound(ctx, bx, by, bw, bh, 30); ctx.fill();
+  ctx.strokeStyle = 'rgba(154,220,255,0.42)'; ctx.lineWidth = 4; rpExRound(ctx, bx, by, bw, bh, 30); ctx.stroke();
+  var pad = 18, gap = 5;
+  var cell = (bw - pad * 2 - gap * 7) / 8;
+  var ox = bx + pad, oy = by + pad;
+  var addedMap = {}, clearedMap = {};
+  if (step && k >= 0) {
+    meta[k].added.forEach(function (i3) { addedMap[i3] = 1; });
+    meta[k].cleared.forEach(function (i3) { clearedMap[i3] = 1; });
+  }
+  for (var cy = 0; cy < 8; cy++) {
+    for (var cx = 0; cx < 8; cx++) {
+      var i4 = cy * 8 + cx, v = Number(board[i4]) || 0;
+      var x = ox + cx * (cell + gap), y = oy + cy * (cell + gap);
+      ctx.fillStyle = 'rgba(255,255,255,0.07)';
+      rpExRound(ctx, x, y, cell, cell, 14); ctx.fill();
+      if (v) {
+        var col = rpExCellColor(v, pal);
+        var isAdded = !!addedMap[i4];
+        var isClr = !!clearedMap[i4];
+        var sx = x, sy = y, sw2 = cell, sh2 = cell;
+        ctx.save();
+        if (isAdded && addedP < 1) {
+          var sc = 0.55 + 0.45 * rpExBack(addedP);
+          var dw = cell * (1 - sc);
+          sx = x + dw / 2; sy = y + dw / 2; sw2 = cell * sc; sh2 = cell * sc;
+          ctx.globalAlpha = Math.min(1, 0.3 + addedP * 0.7);
+        }
+        var cg = ctx.createLinearGradient(sx, sy, sx, sy + sh2);
+        cg.addColorStop(0, hexShade(col, 26)); cg.addColorStop(1, hexShade(col, -16));
+        ctx.fillStyle = cg;
+        rpExRound(ctx, sx, sy, sw2, sh2, Math.max(4, sw2 * 0.2)); ctx.fill();
+        ctx.strokeStyle = 'rgba(255,255,255,0.35)'; ctx.lineWidth = 2;
+        rpExRound(ctx, sx + 1.5, sy + 1.5, sw2 - 3, sh2 - 3, Math.max(4, sw2 * 0.18)); ctx.stroke();
+        ctx.restore();
+        if (isClr && clearedPulse > 0) {
+          ctx.save(); ctx.globalAlpha = clearedPulse;
+          ctx.fillStyle = '#ffffff';
+          rpExRound(ctx, x, y, cell, cell, 14); ctx.fill();
+          ctx.restore();
+        }
+      } else if (clearedMap[i4] && clearedPulse > 0) {
+        ctx.save(); ctx.globalAlpha = clearedPulse * 0.5;
+        ctx.strokeStyle = '#ffe066'; ctx.lineWidth = 4;
+        rpExRound(ctx, x + 2, y + 2, cell - 4, cell - 4, 14); ctx.stroke();
+        ctx.restore();
+      }
+    }
+  }
+  if (clearedPulse > 0.05 && step) {
+    ctx.save(); ctx.globalAlpha = Math.min(0.25, clearedPulse * 0.22);
+    ctx.fillStyle = '#fff8c4'; rpExRound(ctx, bx, by, bw, bh, 30); ctx.fill(); ctx.restore();
+  }
+
+  if (banner && bannerAlpha > 0.02) {
+    ctx.save(); ctx.globalAlpha = Math.min(1, bannerAlpha);
+    ctx.font = rpExFont(54, 900); ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    var tw = ctx.measureText(banner).width;
+    var pw = Math.max(280, tw + 90), ph = 92;
+    var pxx = W / 2 - pw / 2, pyy = by + bh / 2 - ph / 2;
+    ctx.fillStyle = 'rgba(4,18,48,0.88)'; rpExRound(ctx, pxx, pyy, pw, ph, 46); ctx.fill();
+    ctx.strokeStyle = step && step.allClear ? '#ff8f3d' : '#ffd83d'; ctx.lineWidth = 4; rpExRound(ctx, pxx, pyy, pw, ph, 46); ctx.stroke();
+    ctx.fillStyle = step && step.allClear ? '#ffd83d' : '#ffffff';
+    ctx.fillText(banner, W / 2, pyy + ph / 2 + 3);
+    ctx.restore();
+  }
+
+  ctx.textAlign = 'left'; ctx.textBaseline = 'alphabetic';
+  ctx.fillStyle = '#dcefff'; ctx.font = rpExFont(28, 800);
+  ctx.fillText('手番 ' + stepNo + ' / ' + N, 48, 996);
+  ctx.textAlign = 'right'; ctx.fillStyle = '#9adcff'; ctx.font = rpExFont(26, 800);
+  ctx.fillText('消したライン ' + cumLines, W - 48, 996);
+  var barX = 48, barY = 1018, barW = W - 96, barH = 16;
+  ctx.fillStyle = 'rgba(255,255,255,0.16)'; rpExRound(ctx, barX, barY, barW, barH, 8); ctx.fill();
+  var prog = N ? stepNo / N : 1;
+  var fillW = Math.max(barH, barW * Math.min(1, prog));
+  var bg2 = ctx.createLinearGradient(barX, 0, barX + fillW, 0);
+  bg2.addColorStop(0, '#26c6da'); bg2.addColorStop(0.6, '#ffd83d'); bg2.addColorStop(1, '#ff8f3d');
+  ctx.fillStyle = bg2; rpExRound(ctx, barX, barY, fillW, barH, 8); ctx.fill();
+
+  ctx.textAlign = 'center';
+  if (showFinal) {
+    ctx.fillStyle = '#ffd83d'; ctx.font = rpExFont(46, 900);
+    ctx.fillText('最終スコア  ' + fmt(norm.score), W / 2, 1136);
+    ctx.fillStyle = '#dcefff'; ctx.font = rpExFont(28, 800);
+    ctx.fillText('最大コンボ ' + fmt(norm.bestCombo || 0) + ' ・ 消したライン ' + cumLines, W / 2, 1188);
+    ctx.fillStyle = '#9adcff'; ctx.font = rpExFont(22, 800);
+    ctx.fillText('Goblockogle Replay', W / 2, 1236);
+  } else {
+    ctx.fillStyle = '#b9d6f5'; ctx.font = rpExFont(24, 800);
+    ctx.fillText('最大コンボ ' + fmt(Math.max(norm.bestCombo || 0, combo)) + ' ・ ' + String(mode), W / 2, 1100);
+    ctx.fillStyle = 'rgba(185,214,245,0.75)'; ctx.font = rpExFont(20, 800);
+    ctx.fillText('Goblockogle Replay', W / 2, 1150);
+  }
+
+  if (introA > 0.01) {
+    ctx.save(); ctx.globalAlpha = Math.min(1, introA);
+    ctx.fillStyle = 'rgba(3,14,40,0.55)'; ctx.fillRect(0, 0, W, H);
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillStyle = '#ffd83d'; ctx.font = rpExFont(92, 900);
+    ctx.shadowColor = 'rgba(0,0,0,0.5)'; ctx.shadowBlur = 18; ctx.shadowOffsetY = 6;
+    ctx.fillText('REPLAY', W / 2, 560);
+    ctx.shadowColor = 'transparent'; ctx.shadowBlur = 0; ctx.shadowOffsetY = 0;
+    ctx.fillStyle = '#ffffff'; ctx.font = rpExFont(34, 800);
+    ctx.fillText(String(mode) + '  ' + String(norm.date || ''), W / 2, 650);
+    ctx.fillStyle = '#9adcff'; ctx.font = rpExFont(26, 800);
+    ctx.fillText('Goblockogle', W / 2, 720);
+    ctx.restore();
+  }
+}
+
+/* ---- 軽量MP4 muxer（H.264/AVC1・外部ライブラリ不使用） ---- */
+function rpExBuf() { this.a = []; }
+rpExBuf.prototype.u8 = function (v) { this.a.push(v & 255); return this; };
+rpExBuf.prototype.u16 = function (v) { this.a.push((v >>> 8) & 255, v & 255); return this; };
+rpExBuf.prototype.u32 = function (v) { this.a.push((v >>> 24) & 255, (v >>> 16) & 255, (v >>> 8) & 255, v & 255); return this; };
+rpExBuf.prototype.str = function (s) { for (var i = 0; i < s.length; i++) this.a.push(s.charCodeAt(i) & 255); return this; };
+rpExBuf.prototype.zeros = function (n) { for (var i = 0; i < n; i++) this.a.push(0); return this; };
+rpExBuf.prototype.bytes = function (u8) { for (var i = 0; i < u8.length; i++) this.a.push(u8[i]); return this; };
+rpExBuf.prototype.out = function () { return new Uint8Array(this.a); };
+function rpExBox(type, payload) {
+  var out = new Uint8Array(8 + payload.length);
+  var len = out.length;
+  out[0] = (len >>> 24) & 255; out[1] = (len >>> 16) & 255; out[2] = (len >>> 8) & 255; out[3] = len & 255;
+  for (var i = 0; i < 4; i++) out[4 + i] = type.charCodeAt(i) & 255;
+  out.set(payload, 8);
+  return out;
+}
+function rpExCat(parts) {
+  var total = 0, i;
+  for (i = 0; i < parts.length; i++) total += parts[i].length;
+  var out = new Uint8Array(total), off = 0;
+  for (i = 0; i < parts.length; i++) { out.set(parts[i], off); off += parts[i].length; }
+  return out;
+}
+function rpExMuxMp4(samples, avcC, width, height, fps) {
+  var n = samples.length;
+  var timescale = 30000;
+  var sampleDelta = Math.round(timescale / fps);
+  var durationTs = n * sampleDelta;
+  var durMs = Math.round(n * 1000 / fps);
+  var matrix = new rpExBuf().u32(0x00010000).u32(0).u32(0).u32(0).u32(0x00010000).u32(0).u32(0).u32(0).u32(0x40000000).out();
+  var ftyp = rpExBox('ftyp', new rpExBuf().str('isom').u32(512).str('isom').str('iso2').str('avc1').str('mp41').out());
+  var mvhd = rpExBox('mvhd', new rpExBuf().u32(0x00000000).u32(0).u32(0).u32(1000).u32(durMs)
+    .u32(0x00010000).u16(0x0100).u16(0).zeros(8).bytes(matrix).zeros(24).u32(2).out());
+  var tkhd = rpExBox('tkhd', new rpExBuf().u32(0x00000003).u32(0).u32(0).u32(1).u32(0).u32(durMs).zeros(8)
+    .u16(0).u16(0).u16(0).u16(0).bytes(matrix).u32(Math.round(width * 65536) >>> 0).u32(Math.round(height * 65536) >>> 0).out());
+  var mdhd = rpExBox('mdhd', new rpExBuf().u32(0).u32(0).u32(0).u32(timescale).u32(durationTs).u16(0x55c4).u16(0).out());
+  var hdlr = rpExBox('hdlr', new rpExBuf().u32(0).u32(0).str('vide').zeros(12).str('VideoHandler').u8(0).out());
+  var vmhd = rpExBox('vmhd', new rpExBuf().u32(0x00000001).u16(0).u16(0).u16(0).u16(0).out());
+  var urlBox = rpExBox('url ', new rpExBuf().u32(0x00000001).out());
+  var dref = rpExBox('dref', rpExCat([new rpExBuf().u32(0).u32(1).out(), urlBox]));
+  var dinf = rpExBox('dinf', dref);
+  var avc1 = new rpExBuf().zeros(6).u16(1).u16(0).u16(0).zeros(12)
+    .u16(width).u16(height).u32(0x00480000).u32(0x00480000).u32(0).u16(1).zeros(32).u16(0x0018).u16(0xFFFF)
+    .bytes(rpExBox('avcC', avcC)).out();
+  var stsd = rpExBox('stsd', rpExCat([new rpExBuf().u32(0).u32(1).out(), rpExBox('avc1', avc1)]));
+  var stts = rpExBox('stts', new rpExBuf().u32(0).u32(1).u32(n).u32(sampleDelta).out());
+  var keys = [];
+  for (var ki = 0; ki < n; ki++) if (samples[ki].key) keys.push(ki + 1);
+  if (!keys.length) keys.push(1);
+  var stssBuf = new rpExBuf().u32(0).u32(keys.length);
+  for (var ks = 0; ks < keys.length; ks++) stssBuf.u32(keys[ks]);
+  var stss = rpExBox('stss', stssBuf.out());
+  var stsc = rpExBox('stsc', new rpExBuf().u32(0).u32(1).u32(1).u32(n).u32(1).out());
+  var stszBuf = new rpExBuf().u32(0).u32(0).u32(n);
+  for (var si = 0; si < n; si++) stszBuf.u32(samples[si].data.length);
+  var stsz = rpExBox('stsz', stszBuf.out());
+  var dataStart = ftyp.length + 8;
+  var stco = rpExBox('stco', new rpExBuf().u32(0).u32(1).u32(dataStart).out());
+  var stbl = rpExBox('stbl', rpExCat([stsd, stts, stss, stsc, stsz, stco]));
+  var minf = rpExBox('minf', rpExCat([vmhd, dinf, stbl]));
+  var mdia = rpExBox('mdia', rpExCat([mdhd, hdlr, minf]));
+  var trak = rpExBox('trak', rpExCat([tkhd, mdia]));
+  var moov = rpExBox('moov', rpExCat([mvhd, trak]));
+  var totalData = 0;
+  for (var di = 0; di < n; di++) totalData += samples[di].data.length;
+  var mdatPayload = new Uint8Array(totalData), off = 0;
+  for (var dj = 0; dj < n; dj++) { mdatPayload.set(samples[dj].data, off); off += samples[dj].data.length; }
+  var mdat = rpExBox('mdat', mdatPayload);
+  return rpExCat([ftyp, mdat, moov]);
+}
+function rpExToU8(x) {
+  if (x instanceof Uint8Array) return x;
+  if (x && x.buffer) return new Uint8Array(x.buffer, x.byteOffset || 0, x.byteLength != null ? x.byteLength : x.buffer.byteLength);
+  return new Uint8Array(x || []);
+}
+function rpExPickRecorderMime() {
+  if (typeof MediaRecorder === 'undefined') return '';
+  var list = ['video/mp4;codecs=avc1.42E01E', 'video/mp4;codecs=avc1', 'video/mp4'];
+  for (var i = 0; i < list.length; i++) {
+    try { if (typeof MediaRecorder.isTypeSupported === 'function' && MediaRecorder.isTypeSupported(list[i])) return list[i]; } catch (e) { /* noop */ }
+  }
+  return '';
+}
+function rpExDownload(blob, filename) {
+  try {
+    var url = URL.createObjectURL(blob);
+    var a = document.createElement('a');
+    a.href = url; a.download = filename; a.rel = 'noopener'; a.style.display = 'none';
+    document.body.appendChild(a); a.click();
+    setTimeout(function () {
+      try { URL.revokeObjectURL(url); } catch (e) { /* noop */ }
+      if (a.parentNode) a.parentNode.removeChild(a);
+    }, 2500);
+  } catch (e) { /* noop */ }
+}
+function rpExRecordRealtime(norm, boards, pal, plan, mime, alive, onProg, onDone) {
+  var canvas = document.createElement('canvas'); canvas.width = RP_EX_W; canvas.height = RP_EX_H;
+  var ctx = canvas.getContext('2d');
+  var meta = rpExMeta(norm, boards), deco = rpExDecor(norm);
+  function paint(t) { drawReplayExportFrame(ctx, norm, boards, pal, meta, deco, t, plan); }
+  paint(0);
+  var stream = null, rec = null, chunks = [];
+  try {
+    if (!canvas.captureStream) { onDone(null); return; }
+    stream = canvas.captureStream(RP_EX_FPS);
+    rec = new MediaRecorder(stream, { mimeType: mime, videoBitsPerSecond: 4500000 });
+  } catch (e) { onDone(null); return; }
+  var finished = false;
+  function finish(okBlob) { if (finished) return; finished = true; onDone(okBlob); }
+  rec.ondataavailable = function (ev) { if (ev.data && ev.data.size > 0) chunks.push(ev.data); };
+  rec.onerror = function () { finish(null); };
+  rec.onstop = function () {
+    try { stream.getTracks().forEach(function (tr) { tr.stop(); }); } catch (e) { /* noop */ }
+    var type = String(rec.mimeType || mime || '').toLowerCase();
+    if (chunks.length && type.indexOf('mp4') >= 0) finish(new Blob(chunks, { type: 'video/mp4' }));
+    else finish(null);
+  };
+  try { rec.start(250); } catch (e2) { finish(null); return; }
+  function now() { return (window.performance && performance.now) ? performance.now() : Date.now(); }
+  var startAt = now();
+  function loop() {
+    if (!alive()) { try { rec.stop(); } catch (e3) { /* noop */ } return; }
+    var el = (now() - startAt) / 1000;
+    if (el >= plan.total) {
+      paint(plan.total);
+      onProg(97, 'MP4を生成中… ');
+      setTimeout(function () { try { rec.stop(); } catch (e4) { finish(null); } }, 200);
+      return;
+    }
+    paint(el);
+    onProg(el / plan.total * 95, 'MP4を生成中… ');
+    if (window.requestAnimationFrame) requestAnimationFrame(loop); else setTimeout(loop, Math.round(1000 / RP_EX_FPS));
+  }
+  if (window.requestAnimationFrame) requestAnimationFrame(loop); else setTimeout(loop, Math.round(1000 / RP_EX_FPS));
+}
+function rpExEncodeWebCodecs(norm, boards, pal, plan, alive, onProg, onDone, onFail) {
+  if (typeof VideoEncoder === 'undefined' || typeof VideoFrame === 'undefined') {
+    onFail('この端末はMP4書き出しに対応していないみたい。Safariか最新のChrome/Chromebookで開いて試してね。');
+    return;
+  }
+  var canvas = document.createElement('canvas'); canvas.width = RP_EX_W; canvas.height = RP_EX_H;
+  var ctx = canvas.getContext('2d');
+  var meta = rpExMeta(norm, boards), deco = rpExDecor(norm);
+  function paint(t) { drawReplayExportFrame(ctx, norm, boards, pal, meta, deco, t, plan); }
+  var codecs = ['avc1.42001f', 'avc1.4D401F', 'avc1.640028', 'avc1.42E01E', 'avc1.64001F'];
+  var idx = 0;
+  function tryNext() {
+    if (idx >= codecs.length) {
+      onFail('この端末はH.264（MP4）の書き出しに対応していないみたい。Safariか最新のChrome/Chromebookで開いて試してね。');
+      return;
+    }
+    var cfg = { codec: codecs[idx++], width: RP_EX_W, height: RP_EX_H, bitrate: 4500000, framerate: RP_EX_FPS, latencyMode: 'realtime', avc: { format: 'avc' } };
+    Promise.resolve(VideoEncoder.isConfigSupported(cfg)).then(function (r) {
+      if (r && r.supported) start(cfg); else tryNext();
+    }).catch(function () { tryNext(); });
+  }
+  function start(config) {
+    var samples = [], avcC = null, encErr = null;
+    var enc;
+    try {
+      enc = new VideoEncoder({
+        output: function (chunk, m) {
+          if (m && m.decoderConfig && m.decoderConfig.description && !avcC) avcC = rpExToU8(m.decoderConfig.description).slice(0);
+          var buf = new Uint8Array(chunk.byteLength);
+          chunk.copyTo(buf);
+          samples.push({ data: buf, key: chunk.type === 'key' });
+        },
+        error: function (e) { encErr = e || new Error('encoder'); }
+      });
+      enc.configure(config);
+    } catch (e) { onFail('MP4のエンコードを開始できなかったよ。'); return; }
+    var frames = Math.max(1, Math.round(plan.total * RP_EX_FPS));
+    var i = 0;
+    function step() {
+      if (!alive()) { try { enc.close(); } catch (e0) { /* noop */ } return; }
+      if (encErr) { try { enc.close(); } catch (e2) { /* noop */ } onFail('MP4のエンコード中にエラーが起きたよ。'); return; }
+      if (i >= frames) {
+        onProg(93, 'MP4を生成中… ');
+        enc.flush().then(function () {
+          try { enc.close(); } catch (e3) { /* noop */ }
+          if (!alive()) return;
+          if (!samples.length || !avcC) { onFail('MP4のエンコード結果が空だったよ。もう一度試してね。'); return; }
+          onProg(97, 'MP4を生成中… ');
+          var out;
+          try { out = rpExMuxMp4(samples, avcC, RP_EX_W, RP_EX_H, RP_EX_FPS); }
+          catch (eMux) { onFail('MP4ファイルを作れなかったよ。'); return; }
+          onDone(new Blob([out], { type: 'video/mp4' }), 'WebCodecsで書き出したよ（' + Math.round(out.length / 1024) + ' KB）');
+        }).catch(function () { onFail('MP4のエンコードを完了できなかったよ。'); });
+        return;
+      }
+      var t = i / RP_EX_FPS;
+      paint(t);
+      try {
+        var vf = new VideoFrame(canvas, { timestamp: Math.round(i * 1000000 / RP_EX_FPS), duration: Math.round(1000000 / RP_EX_FPS) });
+        enc.encode(vf, { keyFrame: (i % RP_EX_FPS === 0) });
+        vf.close();
+      } catch (eVf) { onFail('動画フレームを作れなかったよ。'); return; }
+      i++;
+      if (i % 5 === 0) {
+        onProg(i / frames * 92, 'MP4を生成中… ');
+        var wait = enc.encodeQueueSize > 8 ? 12 : 0;
+        setTimeout(step, wait);
+      } else step();
+    }
+    step();
+  }
+  tryNext();
+}
+
 function openReplay() {
   var norm = normalizeReplay(S.replay);
   if (!norm || !norm.steps.length) {
@@ -1367,6 +1829,15 @@ function openReplay() {
       '<div class="bbf-rp-speedwrap"><span>速度</span>' +
         [1, 2, 4].map(function (v) { return '<button type="button" class="bbf-rp-speed' + (v === 1 ? ' active' : '') + '" data-speed="' + v + '">' + v + 'x</button>'; }).join('') +
       '</div>' +
+    '</div>' +
+    '<div class="bbf-rp-mp4row">' +
+      '<button type="button" class="bbf-rp-mp4btn" id="bbfRpMp4">' + ico('save', 18) + '<span>MP4で保存（出力）</span></button>' +
+      '<span class="bbf-rp-mp4hint">盤面・ブロック・ライン消去・スコア/コンボを動画に書き出すよ</span>' +
+    '</div>' +
+    '<div class="bbf-rp-export" id="bbfRpExport" aria-live="polite">' +
+      '<div class="bbf-rp-export-row"><span id="bbfRpExportText">MP4を生成中… 0%</span></div>' +
+      '<div class="bbf-rp-export-track"><i id="bbfRpExportBar"></i></div>' +
+      '<div class="bbf-rp-export-note" id="bbfRpExportNote"></div>' +
     '</div>' +
     '<p class="bbfeat-note bbf-rp-note">' + ico('sparkle', 14) + '実際の手番・色・ライン消去・スコアをそのまま再現しているよ</p>' +
     '<div class="bbfeat-actions"><button type="button" class="bbfeat-btn ghost" data-bbfeat-close>閉じる</button></div>' +
@@ -1487,10 +1958,59 @@ function openReplay() {
   Array.prototype.forEach.call(back.querySelectorAll('[data-bbfeat-close]'), function (b) {
     b.addEventListener('click', function () { stopPlay(); closeFeatureModal(); });
   });
+  /* v37: MP4で保存（出力） — 専用Canvasに8x8盤面・ブロック・ライン消去・スコア/コンボを描き、
+     1) MediaRecorder が video/mp4 に対応（Safari など）なら実時間で録画
+     2) 非対応なら WebCodecs(VideoEncoder H.264) + 軽量MP4 muxer でオフライン書き出し
+     3) どちらも不可なら案内を表示。外部CDN・外部ライブラリは使わない。 */
+  var mp4Btn = back.querySelector('#bbfRpMp4');
+  var expWrap = back.querySelector('#bbfRpExport');
+  var expText = back.querySelector('#bbfRpExportText');
+  var expBar = back.querySelector('#bbfRpExportBar');
+  var expNote = back.querySelector('#bbfRpExportNote');
+  var exporting = false;
+  function rpSetProgress(pct, label) {
+    pct = Math.max(0, Math.min(100, Math.round(Number(pct) || 0)));
+    if (expText) expText.textContent = (label || 'MP4を生成中… ') + pct + '%';
+    if (expBar) expBar.style.width = pct + '%';
+  }
+  if (mp4Btn) mp4Btn.addEventListener('click', function () {
+    if (exporting) return;
+    exporting = true;
+    stopPlay();
+    mp4Btn.disabled = true; mp4Btn.classList.add('busy');
+    if (expWrap) expWrap.classList.add('show');
+    if (expNote) expNote.textContent = '';
+    rpSetProgress(0, 'MP4を生成中… ');
+    var plan = replayExportPlan(norm);
+    function alive() { return !!(back && back.parentNode && document.body.contains(back)); }
+    function finishOk(blob, note) {
+      exporting = false; mp4Btn.disabled = false; mp4Btn.classList.remove('busy');
+      if (!alive()) return;
+      rpSetProgress(100, 'MP4を生成中… ');
+      if (expText) expText.textContent = 'MP4を保存したよ（' + Math.max(1, Math.round(blob.size / 1024)) + ' KB）';
+      if (expNote) expNote.textContent = note || 'ダウンロードフォルダを確認してね';
+      var fname = 'goblockogle-replay-' + String(norm.date || dateStr()).replace(/[^0-9A-Za-z_-]/g, '') + '.mp4';
+      rpExDownload(blob, fname);
+    }
+    function finishNg(msg) {
+      exporting = false; mp4Btn.disabled = false; mp4Btn.classList.remove('busy');
+      if (!alive()) return;
+      if (expText) expText.textContent = 'MP4を書き出せなかったよ';
+      if (expNote) expNote.textContent = msg || 'この端末はMP4書き出しに対応していないみたい。Safariか最新のChrome/Chromebookで開いて試してね。';
+    }
+    var mime = rpExPickRecorderMime();
+    function useWebCodecs() { rpExEncodeWebCodecs(norm, boards, pal, plan, alive, rpSetProgress, finishOk, finishNg); }
+    if (mime) {
+      rpExRecordRealtime(norm, boards, pal, plan, mime, alive, rpSetProgress, function (blob, note) {
+        if (blob && blob.size > 0) finishOk(blob, note || '端末の標準MP4録画で書き出したよ（' + Math.round(blob.size / 1024) + ' KB）');
+        else useWebCodecs();
+      });
+    } else useWebCodecs();
+  });
   render(0, { animate: false });
 }
 
-/* ================= 対戦: フレンドコード＋再戦／観戦／ブラケット／結果カード／シーズン ================= */
+/* ================= 対戦: フレンドコード＋再戦／観戦（観戦は対戦画面のいちばん下の別セクション） ================= */
 function roomCodeFromDOM() {
   var el = document.querySelector('.room-code');
   if (el) {
@@ -1506,34 +2026,10 @@ function inviteText(code) {
   try { url = location.origin + location.pathname + '?code=' + encodeURIComponent(code); } catch (e) { url = ''; }
   return 'Goblockogleで対戦しよう！ルームコードは「' + code + '」だよ。' + (url ? '\n' + url : '');
 }
-function seasonCardHTML() {
-  var s = S.season;
-  var next = seasonReward(s.peak);
-  return '<div class="bbfeat-season-card"><b>' + esc(seasonLabel(s.id || seasonId())) + '</b>' +
-    '<span>シーズンレート <b>' + fmt(s.rating) + '</b>（最高 ' + fmt(s.peak) + '）</span>' +
-    '<span>' + fmt(s.wins) + '勝 ' + fmt(s.losses) + '敗</span>' +
-    '<small>月が変わるとリセット。今の最高なら報酬はコイン' + fmt(next.coin) + '＋ジェム' + fmt(next.gem) + '（' + next.rank + '）</small></div>';
-}
-function openSeason() {
-  var hist = (S.season.history || []).slice(-6).reverse();
-  var back = openFeatureModal(
-    '<h2 class="bbfeat-h">' + ico('medal', 24) + 'レートシーズン</h2>' +
-    seasonCardHTML() +
-    (hist.length
-      ? '<div class="bbfeat-list">' + hist.map(function (h) {
-          return '<div class="bbfeat-list-row"><b>' + esc(seasonLabel(h.id)) + '</b>' +
-            '<span>最高' + fmt(h.peak) + '・' + fmt(h.wins) + '勝' + fmt(h.losses) + '敗</span></div>';
-        }).join('') + '</div>'
-      : '<p class="bbfeat-note">過去のシーズンはまだないよ。今月が最初のシーズン！</p>') +
-    '<p class="bbfeat-note">シーズンレートは本体レートの増減に連動するよ。月替わりで1000に戻って、最高レートに応じた報酬がもらえる。</p>' +
-    '<div class="bbfeat-actions"><button type="button" class="bbfeat-btn primary" data-bbfeat-close>わかった</button></div>');
-  back.querySelector('[data-bbfeat-close]').addEventListener('click', closeFeatureModal);
-}
 function versusPanelHTML() {
   var code = roomCodeFromDOM();
   return '<div class="bbfeat-panel" data-bbfeat-panel="versus">' +
-    '<div class="bbfeat-panel-head"><b>' + ico('people', 18) + 'フレンド対戦・観戦・シーズン</b></div>' +
-    seasonCardHTML() +
+    '<div class="bbfeat-panel-head"><b>' + ico('people', 18) + 'フレンド対戦</b></div>' +
     '<div class="bbfeat-versus-row">' +
     (code
       ? '<span class="bbfeat-code-chip">コード <b>' + esc(code) + '</b></span>' +
@@ -1541,24 +2037,42 @@ function versusPanelHTML() {
         '<button type="button" class="bbfeat-btn small" data-bbfeat="share-invite">招待文を送る</button>'
       : '<span class="bbfeat-note-inline">ルームを作ると、ここにフレンドコードと招待ボタンが出るよ。</span>' +
         '<button type="button" class="bbfeat-btn small" data-bbfeat="create-room">ルーム作成</button>') +
-    '</div>' +
+    '</div></div>';
+}
+function spectatePanelHTML() {
+  return '<div class="bbfeat-panel bbfeat-spectate-panel" data-bbfeat-panel="spectate">' +
+    '<div class="bbfeat-panel-head"><b>' + ico('globe', 18) + '観戦モード</b>' +
+    '<span class="bbfeat-note-inline">操作なしで対戦をのぞき見</span></div>' +
+    '<p class="bbfeat-note bbfeat-spec-lead">友達のルームコードを入れると、いまの盤面とスコアをリアルタイムで見られるよ。</p>' +
     '<div class="bbfeat-versus-row">' +
     '<input type="text" class="bbfeat-input" id="bbfeatSpectateCode" maxlength="6" placeholder="観戦コード" autocomplete="off">' +
     '<button type="button" class="bbfeat-btn small" data-bbfeat="spectate">観戦する</button>' +
-    '<button type="button" class="bbfeat-btn small ghost" data-bbfeat="bracket">ブラケット</button>' +
-    '<button type="button" class="bbfeat-btn small ghost" data-bbfeat="result-card">結果カード</button>' +
     '</div></div>';
+}
+function versusAnchor() {
+  return document.querySelector('.versus-explain') ||
+    document.querySelector('.card.center') || document.querySelector('#app .card');
 }
 function injectVersusPanel() {
   var screen = currentScreen();
   if (screen !== 'versus' && screen !== 'onlineWait') return;
-  if (document.querySelector('[data-bbfeat-panel="versus"]')) return;
-  var anchor = document.querySelector('.versus-explain') ||
-    document.querySelector('.card.center') || document.querySelector('#app .card');
-  if (!anchor || !anchor.parentNode) return;
-  var wrap = document.createElement('div');
-  wrap.innerHTML = versusPanelHTML();
-  anchor.parentNode.insertBefore(wrap.firstChild, anchor.nextSibling);
+  if (!document.querySelector('[data-bbfeat-panel="versus"]')) {
+    var anchor = versusAnchor();
+    if (anchor && anchor.parentNode) {
+      var wrap = document.createElement('div');
+      wrap.innerHTML = versusPanelHTML();
+      anchor.parentNode.insertBefore(wrap.firstChild, anchor.nextSibling);
+    }
+  }
+  /* 観戦モードは対戦画面のいちばん下に、フレンド対戦とは別セクションとして置く */
+  if (screen === 'versus' && !document.querySelector('[data-bbfeat-panel="spectate"]')) {
+    var host = document.getElementById('mScroll') || document.getElementById('app');
+    if (host) {
+      var sp = document.createElement('div');
+      sp.innerHTML = spectatePanelHTML();
+      host.appendChild(sp.firstChild);
+    }
+  }
   var codeEl = document.querySelector('.room-code');
   if (codeEl) {
     var code = roomCodeFromDOM();
@@ -1571,6 +2085,7 @@ function playerId() {
   try { return localStorage.getItem(PLAYER_KEY) || ''; } catch (e) { return ''; }
 }
 function apiPost(path, body) {
+  if (tabBlocked()) return Promise.reject(new Error('tab-blocked'));
   return fetch(path, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
@@ -1651,77 +2166,6 @@ function openSpectate(code) {
   }
   poll();
   spectateTimer = setInterval(poll, 1500);
-}
-/* トーナメントブラケット */
-function captureBracket() {
-  var root = document.querySelector('.tn-bracket');
-  if (!root) return null;
-  var rounds = [];
-  Array.prototype.forEach.call(root.querySelectorAll('.tn-round'), function (roundEl) {
-    var head = roundEl.querySelector('.tn-round-head');
-    var matches = [];
-    Array.prototype.forEach.call(roundEl.querySelectorAll('.tn-match'), function (matchEl) {
-      var slots = [];
-      Array.prototype.forEach.call(matchEl.querySelectorAll('.tn-slot'), function (slot) {
-        slots.push({
-          text: String(slot.textContent || '').replace(/\s+/g, ' ').trim(),
-          win: slot.classList.contains('win'),
-          me: slot.classList.contains('me'),
-          empty: slot.classList.contains('empty')
-        });
-      });
-      matches.push(slots);
-    });
-    rounds.push({ name: head ? head.textContent.trim() : '', matches: matches });
-  });
-  if (rounds.length) {
-    S.tourney = { rounds: rounds, updatedAt: Date.now() };
-    saveState();
-  }
-  return rounds.length ? rounds : null;
-}
-function openBracket() {
-  var rounds = captureBracket() || S.tourney.rounds;
-  if (!rounds || !rounds.length) {
-    var back0 = openFeatureModal(
-      '<h2 class="bbfeat-h">' + ico('trophy', 24) + 'トーナメントブラケット</h2>' +
-      '<p class="bbfeat-sub">まだトーナメントの記録がないよ。CPUトーナメントを始めると、ここに対戦表が残るよ。</p>' +
-      '<div class="bbfeat-actions"><button type="button" class="bbfeat-btn primary" id="bbfeatBracketGo">トーナメントへ</button>' +
-      '<button type="button" class="bbfeat-btn ghost" data-bbfeat-close>閉じる</button></div>');
-    back0.querySelector('[data-bbfeat-close]').addEventListener('click', closeFeatureModal);
-    back0.querySelector('#bbfeatBracketGo').addEventListener('click', function () {
-      closeFeatureModal();
-      if (!clickAct('tourney-start')) navigate('versus');
-    });
-    return;
-  }
-  var html = '<h2 class="bbfeat-h">' + ico('trophy', 24) + 'トーナメントブラケット</h2>' +
-    '<div class="bbfeat-bracket">' + rounds.map(function (round) {
-      return '<div class="bbfeat-bracket-round"><div class="bbfeat-bracket-head">' + esc(round.name) + '</div>' +
-        round.matches.map(function (slots) {
-          return '<div class="bbfeat-bracket-match">' + slots.map(function (s) {
-            return '<div class="bbfeat-bracket-slot' + (s.win ? ' win' : '') + (s.me ? ' me' : '') +
-              (s.empty ? ' empty' : '') + '">' + esc(s.text || '未定') + '</div>';
-          }).join('') + '</div>';
-        }).join('') + '</div>';
-    }).join('') + '</div>' +
-    '<div class="bbfeat-actions"><button type="button" class="bbfeat-btn primary" data-bbfeat-close>閉じる</button></div>';
-  var back = openFeatureModal(html, { wide: true });
-  back.querySelector('[data-bbfeat-close]').addEventListener('click', closeFeatureModal);
-}
-function injectTournamentButton() {
-  if (currentScreen() !== 'tournament') return;
-  captureBracket();
-  if (document.querySelector('[data-bbfeat-panel="bracket"]')) return;
-  var bracket = document.querySelector('.tn-bracket');
-  if (!bracket || !bracket.parentNode) return;
-  var bar = document.createElement('div');
-  bar.className = 'bbfeat-panel bbfeat-inline-bar';
-  bar.setAttribute('data-bbfeat-panel', 'bracket');
-  bar.innerHTML = '<b>対戦表を大きく見る</b>' +
-    '<button type="button" class="bbfeat-btn small" data-bbfeat="bracket">ブラケット表示</button>' +
-    '<button type="button" class="bbfeat-btn small ghost" data-bbfeat="result-card">結果カード</button>';
-  bracket.parentNode.insertBefore(bar, bracket);
 }
 /* 結果カード画像 */
 function currentResultData() {
@@ -1831,7 +2275,9 @@ function tickResultModal() {
   var score = parseNumberText(scoreEl);
   var signature = title + ':' + score;
   var actions = root.querySelector('.actions');
-  if (actions && !actions.querySelector('[data-bbfeat="result-card"]')) {
+  /* 結果カードのボタンはゲームオーバー／リザルト画面にだけ出す（記録タブ・リプレイ・ホーム・対戦メニューには置かない） */
+  var isResultScreen = /ゲームオーバー|タイムアップ|カオスモード終了|ワンブロック終了|目標達成|勝利|敗北|クリア/.test(title);
+  if (actions && isResultScreen && !actions.querySelector('[data-bbfeat="result-card"]')) {
     var cardBtn = document.createElement('button');
     cardBtn.type = 'button';
     cardBtn.className = 'btn ghost';
@@ -1867,9 +2313,6 @@ function tickResultModal() {
     name: p.name || 'プレイヤー', date: dateStr()
   };
   saveState();
-  /* シーズン勝敗（対戦結果のときだけ） */
-  if (/勝利|の勝ち/.test(title) && !/トーナメント|ローカル/.test(title + mode)) { S.season.wins++; saveState(); }
-  else if (/敗北/.test(title) && !/ローカル/.test(mode)) { S.season.losses++; saveState(); }
   if (playRun) finishPlayRun();
 }
 
@@ -2169,7 +2612,7 @@ function tickDungeon() {
   }
 }
 
-/* ================= 起動・訪問記録・シーズン進行 ================= */
+/* ================= 起動・訪問記録 ================= */
 function trackVisit() {
   var today = dateStr();
   var prev = S.lastVisit;
@@ -2184,50 +2627,6 @@ function trackVisit() {
   S.lastVisit = today;
   saveStateNow();
 }
-function tickSeason() {
-  var p = getProfile();
-  if (!p) return;
-  var id = seasonId();
-  var rating = Number(p.rating != null ? p.rating : 1000);
-  /* サーバー側シーズンフィールドがあれば優先 */
-  var serverSeason = p.seasonRating != null ? Number(p.seasonRating)
-    : (p.season && p.season.rating != null ? Number(p.season.rating) : null);
-  if (!S.season.id) {
-    S.season.id = id;
-    S.season.baseline = rating;
-    S.season.rating = serverSeason != null ? serverSeason : 1000;
-    S.season.peak = S.season.rating;
-    saveStateNow();
-    return;
-  }
-  if (S.season.id !== id) {
-    var reward = seasonReward(S.season.peak);
-    S.season.history = (S.season.history || []).concat([{
-      id: S.season.id, peak: S.season.peak, wins: S.season.wins, losses: S.season.losses
-    }]).slice(-12);
-    var prevLabel = seasonLabel(S.season.id);
-    S.season.id = id;
-    S.season.baseline = rating;
-    S.season.rating = 1000;
-    S.season.peak = 1000;
-    S.season.wins = 0;
-    S.season.losses = 0;
-    saveStateNow();
-    grantReward(reward);
-    setTimeout(function () {
-      toast(prevLabel + 'おつかれさま！シーズン報酬 ' + rewardText(reward) + 'を受け取ったよ', 4200);
-    }, 1200);
-    return;
-  }
-  var next = serverSeason != null ? serverSeason
-    : 1000 + (rating - Number(S.season.baseline != null ? S.season.baseline : rating));
-  if (next !== S.season.rating) {
-    S.season.rating = next;
-    S.season.peak = Math.max(S.season.peak || 1000, next);
-    saveState();
-  }
-}
-
 /* ================= クリック配線（注入UI共通） ================= */
 document.addEventListener('click', function (ev) {
   var el = ev.target && ev.target.closest ? ev.target.closest('[data-bbfeat]') : null;
@@ -2238,8 +2637,6 @@ document.addEventListener('click', function (ev) {
       case 'roulette': openRoulette(); break;
       case 'calendar': openCalendar(7); break;
       case 'replay': openReplay(); break;
-      case 'season': openSeason(); break;
-      case 'bracket': openBracket(); break;
       case 'result-card': openResultCard(); break;
       case 'collection-rewards': openCollectionRewards(); break;
       case 'outfits': openOutfits(); break;
@@ -2277,10 +2674,10 @@ document.addEventListener('click', function (ev) {
 
 /* ================= 監視ループ ================= */
 function refreshInjections() {
+  if (tabBlocked()) return;
   safe(injectHomeShortcuts, 'home-shortcuts');
   safe(injectStatsPanel, 'stats-panel');
   safe(injectVersusPanel, 'versus');
-  safe(injectTournamentButton, 'tournament');
   safe(injectPityBar, 'pity');
   safe(injectShopPanel, 'shop');
   safe(syncMissionBadges, 'mission-badge');
@@ -2297,7 +2694,6 @@ function scheduleRefresh() {
 function boot() {
   loadState();
   safe(trackVisit, 'visit');
-  safe(tickSeason, 'season');
   refreshInjections();
   safe(updateRouletteBadges, 'roulette-badge');
   if (typeof MutationObserver !== 'undefined') {
@@ -2314,8 +2710,8 @@ function boot() {
     observer.observe(document.body, { childList: true, subtree: true });
   }
   setInterval(function () {
+    if (tabBlocked()) return;
     safe(tickPlay, 'play');
-    safe(tickSeason, 'season');
     safe(syncMissionBadges, 'mission-badge');
     safe(tickResultModal, 'result-modal');
     safe(maybeWelcomeBack, 'welcome');
@@ -2328,9 +2724,19 @@ function boot() {
     window.BB_APP.features = PURE;
   }
 }
+/* v37: ログイン時のデイリーボーナス演出（本体の checkDailyBonus から呼ぶ）。openCalendar と同じ豪華演出。 */
+window.BB_CALENDAR_LOGIN_ANIM = function (res, onDone) {
+  try { openCalendar(7, { arrival: res || {}, onDone: onDone }); } catch (eArr) { if (typeof onDone === 'function') { try { onDone(); } catch (e2) { /* noop */ } } }
+};
+
+function bbFeaturesStart() {
+  if (window.BB_TAB_LOCK && typeof window.BB_TAB_LOCK.whenReady === 'function') {
+    window.BB_TAB_LOCK.whenReady(function (active) { if (active) boot(); });
+  } else boot();
+}
 if (document.readyState === 'loading') {
-  document.addEventListener('DOMContentLoaded', boot);
+  document.addEventListener('DOMContentLoaded', bbFeaturesStart);
 } else {
-  boot();
+  bbFeaturesStart();
 }
 })();

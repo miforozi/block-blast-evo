@@ -5,7 +5,7 @@
 // 「読み直し → 変更 → 条件付きUPDATE（state/updated_at 一致）」の
 // 楽観ロック＋リトライで行うため、両者の同時攻撃も両方適用される。
 
-const APP_VERSION = "v36"; // クライアントの APP_VERSION と一致させる（不一致なら強制更新）
+const APP_VERSION = "v37"; // クライアントの APP_VERSION と一致させる（不一致なら強制更新）
 // v34: 引換コードはスプレッドシート管理が主。Cloudflare直アクセス時も下の GAS へ
 //      シート判定を問い合わせ、シートに無いコードだけ D1 の予備コードへフォールバックする。
 const GAS_EXEC_URL = "https://script.google.com/macros/s/AKfycbxe-qs10M8v4QyAFG5BQDx0fs8ZB5WDwYW1BHyJ186H9OV520bGHOvsEAzKtnGWY76E/exec";
@@ -23,7 +23,7 @@ const DISCONNECT_MS = 9000; // 8〜10秒の途絶で切断扱い
 const IDLE_MS = 30 * 60 * 1000;
 const BOTH_GONE_MS = 10 * 60 * 1000;
 // マッチ成立から実際に盤面が動き出すまでの猶予（両者のポーリングが届いてから同時に開始する）
-const MATCH_START_DELAY_MS = 2500;
+const MATCH_START_DELAY_MS = 4500; // v37: 参加側が先に始まらないよう、join確定から余裕をもって同時スタートさせる
 // アクション seq の順序逆転を許容する窓。この範囲内の未適用 seq は遅れて届いても適用し、
 // 適用済み seq の再送だけを重複として捨てる（攻撃が恒久的に消える問題の対策）。
 const SEQ_WINDOW = 128;
@@ -32,6 +32,7 @@ const POLL_TOUCH_MS = 3000;
 // 観戦者の上限と、観戦者として残す無通信時間
 const SPECTATOR_MAX = 30;
 const SPECTATOR_STALE_MS = 90 * 1000;
+const REMATCH_INVITE_TTL_MS = 120 * 1000; // v37: 再戦招待の有効期間（2分）
 // 期限切れ掃除の間引き（cron が無くても API アクセスついでに定期実行する）
 const CLEANUP_INTERVAL_MS = 10 * 60 * 1000;
 const DEFAULT_NAME = "プレイヤー";
@@ -129,11 +130,6 @@ function isPlainObject(v) {
 // 名前の正規化（重複判定のキー）。保存時もチェック時も必ずこれを通す。
 function normalizeName(v) {
   return String(v == null ? "" : v).trim().toLowerCase();
-}
-
-// レートシーズンは JST の月替わり（例: "2026-12"）
-function seasonIdOf(ms) {
-  return jstDateStr(ms).slice(0, 7);
 }
 
 // ------------------------------------------------------- schema bookkeeping
@@ -748,13 +744,9 @@ async function ensureSheetTables(env) {
   for (const sql of SHEET_TABLES) await env.DB.prepare(sql).run();
   // v21: 7日間ランキング用の列（既存DBには後から足す）
   await tryExec(env, "ALTER TABLE rankings ADD COLUMN weekly_best INTEGER NOT NULL DEFAULT 0");
-  // 0006: name_lower / レートシーズン列（migration 未適用でもここで足す）
+  // 0006: name_lower（migration 未適用でもここで足す）
   await tryExec(env, "ALTER TABLE rankings ADD COLUMN name_lower TEXT NOT NULL DEFAULT ''");
-  await tryExec(env, "ALTER TABLE rankings ADD COLUMN season_id TEXT NOT NULL DEFAULT ''");
-  await tryExec(env, "ALTER TABLE rankings ADD COLUMN season_rating INTEGER NOT NULL DEFAULT 1000");
-  await tryExec(env, "ALTER TABLE rankings ADD COLUMN season_base_rating INTEGER NOT NULL DEFAULT 1000");
   st.rankingsNameLower = await hasColumn(env, "rankings", "name_lower");
-  st.rankingsSeason = await hasColumn(env, "rankings", "season_id");
   await tryExec(env, "CREATE INDEX IF NOT EXISTS idx_rankings_best ON rankings(best_score DESC)");
   await tryExec(env, "CREATE INDEX IF NOT EXISTS idx_rankings_daily ON rankings(daily_date, daily_best DESC)");
   await tryExec(env, "CREATE INDEX IF NOT EXISTS idx_rankings_weekly ON rankings(weekly_best DESC)");
@@ -765,9 +757,6 @@ async function ensureSheetTables(env) {
     await tryExec(env, "CREATE INDEX IF NOT EXISTS idx_rankings_name_lower ON rankings(name_lower)");
     // 旧コードで保存され name_lower が空のままの行を埋め直す
     await tryExec(env, "UPDATE rankings SET name_lower = lower(trim(name)) WHERE name_lower = ''");
-  }
-  if (st.rankingsSeason) {
-    await tryExec(env, "CREATE INDEX IF NOT EXISTS idx_rankings_season ON rankings(season_id, season_rating DESC)");
   }
   // 名前クレームの初期移行: クレームが空のときだけ既存名から取り込む
   // （重複名は更新が古いほう＝先に使っていたほうが勝つ）
@@ -870,13 +859,6 @@ function rankingFieldsFrom(data) {
   }
   if (!weeklyBest) weeklyBest = Math.max(dailyBest, 0);
   const name = String(d.name || DEFAULT_NAME).slice(0, 24);
-  const seasonId = seasonIdOf(nowMs);
-  // クライアントがシーズンレートを持っていればそれを正とし、無ければ
-  // サーバー側で「シーズン開始時点の通算レートとの差」から導出する
-  const clientSeasonRating =
-    String(d.seasonId || "") === seasonId && Number.isFinite(Number(d.seasonRating))
-      ? clampInt(d.seasonRating, 0, 99999, 1000)
-      : null;
   return {
     name,
     nameLower: normalizeName(name),
@@ -886,8 +868,6 @@ function rankingFieldsFrom(data) {
     dailyDate: daily,
     dailyBest: Math.min(999999999, Math.floor(dailyBest)),
     weeklyBest: Math.min(999999999, Math.floor(weeklyBest)),
-    seasonId,
-    clientSeasonRating,
   };
 }
 async function updateRankingRow(env, playerId, data, now) {
@@ -895,12 +875,10 @@ async function updateRankingRow(env, playerId, data, now) {
     await ensureSheetTables(env);
     const f = rankingFieldsFrom(data);
     const st = schemaState(env);
-    if (st.rankingsNameLower && st.rankingsSeason) {
-      // シーズンレート: 月が変わったら 1000 から再スタートし、その時点の通算レートを
-      // 基準として差分を足す。通算レート (rating) 自体は従来どおり保持する。
+    if (st.rankingsNameLower) {
       await env.DB.prepare(
-        "INSERT INTO rankings (player_id, name, name_lower, best_score, rating, level, daily_date, daily_best, weekly_best, season_id, season_rating, season_base_rating, updated_at) " +
-          "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) " +
+        "INSERT INTO rankings (player_id, name, name_lower, best_score, rating, level, daily_date, daily_best, weekly_best, updated_at) " +
+          "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?) " +
           "ON CONFLICT(player_id) DO UPDATE SET name = excluded.name, name_lower = excluded.name_lower, " +
           "best_score = excluded.best_score, rating = excluded.rating, level = excluded.level, " +
           /* v27: 今日枠の保護。古い端末からの保存(dailyBest=0)で同じ日の今日ベストを消さない */
@@ -908,19 +886,11 @@ async function updateRankingRow(env, playerId, data, now) {
           "daily_best = CASE WHEN excluded.daily_best <= 0 THEN (CASE WHEN rankings.daily_date = excluded.daily_date THEN COALESCE(rankings.daily_best,0) ELSE 0 END) " +
             "WHEN rankings.daily_date = excluded.daily_date THEN MAX(COALESCE(rankings.daily_best,0), excluded.daily_best) ELSE excluded.daily_best END, " +
           "weekly_best = CASE WHEN excluded.weekly_best > 0 THEN excluded.weekly_best ELSE COALESCE(rankings.weekly_best,0) END, " +
-          "season_rating = CASE WHEN ? >= 0 THEN ? " +
-            "WHEN rankings.season_id = excluded.season_id THEN MAX(0, 1000 + (excluded.rating - COALESCE(rankings.season_base_rating, excluded.rating))) " +
-            "ELSE 1000 END, " +
-          "season_base_rating = CASE WHEN rankings.season_id = excluded.season_id THEN COALESCE(rankings.season_base_rating, excluded.rating) ELSE excluded.rating END, " +
-          "season_id = excluded.season_id, updated_at = excluded.updated_at"
+          "updated_at = excluded.updated_at"
       )
         .bind(
           playerId, f.name, f.nameLower, f.bestScore, f.rating, f.level,
-          f.dailyDate, f.dailyBest, f.weeklyBest, f.seasonId,
-          f.clientSeasonRating == null ? 1000 : f.clientSeasonRating,
-          f.rating, now,
-          f.clientSeasonRating == null ? -1 : f.clientSeasonRating,
-          f.clientSeasonRating == null ? 0 : f.clientSeasonRating
+          f.dailyDate, f.dailyBest, f.weeklyBest, now
         )
         .run();
       return;
@@ -952,53 +922,39 @@ async function handleRankings(env, url) {
   await ensureSheetTables(env);
   const limit = clampInt(url.searchParams.get("limit"), 1, 50, 10);
   const today = jstDateStr();
-  const seasonId = seasonIdOf();
   const meId = validPlayerId(url.searchParams.get("playerId")) ? url.searchParams.get("playerId") : "";
-  const st = schemaState(env);
   const NOT_DEFAULT = notDefaultNameClause(env);
   // playerId は応答に含めない（知られるとプロフィール上書きに使えるため）。
   // 自分の行かどうかは isMe フラグで返す（?playerId= を付けたときだけ true になり得る）。
-  const seasonCols = st.rankingsSeason ? ", season_rating" : "";
+  // v37: レートシーズン廃止に伴い、シーズン用のクエリとフィールドは返さない（通算レート rating は従来どおり）。
   const stmts = [
     env.DB.prepare(
-      "SELECT name, best_score, weekly_best, rating, level" + seasonCols + ", (player_id = ?) AS is_me FROM rankings " +
+      "SELECT name, best_score, weekly_best, rating, level, (player_id = ?) AS is_me FROM rankings " +
         "WHERE COALESCE(weekly_best,0) > 0 AND " + NOT_DEFAULT +
         " ORDER BY weekly_best DESC, updated_at ASC, player_id ASC LIMIT ?"
     ).bind(meId, limit),
     env.DB.prepare(
-      "SELECT name, best_score, weekly_best, rating, level, daily_best" + seasonCols + ", (player_id = ?) AS is_me FROM rankings " +
+      "SELECT name, best_score, weekly_best, rating, level, daily_best, (player_id = ?) AS is_me FROM rankings " +
         "WHERE daily_date = ? AND daily_best > 0 AND " + NOT_DEFAULT +
         " ORDER BY daily_best DESC, updated_at ASC, player_id ASC LIMIT ?"
     ).bind(meId, today, limit),
   ];
-  if (st.rankingsSeason) {
-    stmts.push(
-      env.DB.prepare(
-        "SELECT name, best_score, weekly_best, rating, level, season_rating, (player_id = ?) AS is_me FROM rankings " +
-          "WHERE season_id = ? AND " + NOT_DEFAULT +
-          " ORDER BY season_rating DESC, rating DESC, updated_at ASC, player_id ASC LIMIT ?"
-      ).bind(meId, seasonId, limit)
-    );
-  }
-  const [weeklyRows, dailyRows, seasonRows] = await dbBatchAll(env, stmts);
+  const [weeklyRows, dailyRows] = await dbBatchAll(env, stmts);
   const toRow = (r, scoreKey) => ({
     name: r.name || DEFAULT_NAME,
-    score: Number(scoreKey === "daily" ? r.daily_best : scoreKey === "season" ? r.season_rating : r.weekly_best) || 0,
+    score: Number(scoreKey === "daily" ? r.daily_best : r.weekly_best) || 0,
     bestScore: Number(r.best_score) || 0,
     weeklyBest: Number(r.weekly_best) || 0,
     rating: Number(r.rating) || 1000,
-    seasonRating: r.season_rating == null ? null : Number(r.season_rating) || 0,
     level: Number(r.level) || 1,
     isMe: !!Number(r.is_me),
   });
   return jsonResponse({
     ok: true,
     date: today,
-    seasonId,
     latestVersion: APP_VERSION,
     weekly: (weeklyRows || []).map((r) => toRow(r, "weekly")),
     daily: (dailyRows || []).map((r) => toRow(r, "daily")),
-    season: (seasonRows || []).map((r) => toRow(r, "season")),
   });
 }
 
@@ -1425,6 +1381,55 @@ async function ensureRooms(env) {
   st.rooms = true;
 }
 
+/* v37: 再戦招待の受信箱（プレイヤーごとに最新の招待を保持し、相手がホームや結果画面にいても受け取れる） */
+async function ensureRematchTables(env) {
+  const st = schemaState(env);
+  if (st.rematch) return;
+  await env.DB.prepare(
+    "CREATE TABLE IF NOT EXISTS rematch_invites (id TEXT PRIMARY KEY, to_player_id TEXT NOT NULL, " +
+      "from_player_id TEXT NOT NULL, from_name TEXT NOT NULL DEFAULT '', room_id TEXT NOT NULL, code TEXT NOT NULL DEFAULT '', " +
+      "mode TEXT NOT NULL DEFAULT 'normal', created_at INTEGER NOT NULL, expires_at INTEGER NOT NULL, status TEXT NOT NULL DEFAULT 'pending')"
+  ).run();
+  await tryExec(env, "CREATE INDEX IF NOT EXISTS idx_rematch_to ON rematch_invites(to_player_id, status, expires_at)");
+  await tryExec(env, "CREATE INDEX IF NOT EXISTS idx_rematch_room ON rematch_invites(room_id, status)");
+  st.rematch = true;
+}
+
+/* 対戦相手宛てに再戦招待を保存する。同じ部屋・同じラウンド・同じ送り主なら同じIDで上書き（再送に強い）。 */
+async function putRematchInvite(env, state, fromRole, toRole, now) {
+  const me = state && state.players ? state.players[fromRole] : null;
+  const opp = state && state.players ? state.players[toRole] : null;
+  if (!me || !opp || !me.id || !opp.id) return null;
+  await ensureRematchTables(env);
+  const id = "ri-" + String(state.roomId || "").slice(0, 48) + "-" + (Number(state.round) || 1) + "-" + String(me.id).slice(0, 32);
+  const expiresAt = now + REMATCH_INVITE_TTL_MS;
+  await env.DB.prepare(
+    "INSERT INTO rematch_invites (id, to_player_id, from_player_id, from_name, room_id, code, mode, created_at, expires_at, status) " +
+      "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending') " +
+      "ON CONFLICT(id) DO UPDATE SET to_player_id = excluded.to_player_id, from_player_id = excluded.from_player_id, " +
+      "from_name = excluded.from_name, room_id = excluded.room_id, code = excluded.code, mode = excluded.mode, " +
+      "created_at = excluded.created_at, expires_at = excluded.expires_at, status = 'pending'"
+  )
+    .bind(
+      id,
+      opp.id,
+      me.id,
+      String(me.name || DEFAULT_NAME).slice(0, 24),
+      state.roomId,
+      String(state.code || "").slice(0, 12),
+      state.mode || "normal",
+      now,
+      expiresAt
+    )
+    .run();
+  return { id, expiresAt };
+}
+
+async function clearRematchInvitesForRoom(env, roomId) {
+  await ensureRematchTables(env);
+  await env.DB.prepare("UPDATE rematch_invites SET status = 'done' WHERE room_id = ? AND status = 'pending'").bind(roomId).run();
+}
+
 // 応答用にルーム状態を整える。playerId は含めない（相手・観戦者に知られると
 // プロフィール上書きに使えるため）。id は役割名に置き換え、surrenderedBy も
 // 役割名にするので、クライアントの surrenderedBy === opp.id 判定はそのまま動く。
@@ -1605,21 +1610,9 @@ function checkForfeit(state, now, viewerRole) {
   const opponentRole = viewerRole === "host" ? "guest" : "host";
   const opponentForCheck = state.players ? state.players[opponentRole] : null;
   const meForCheck = state.players ? state.players[viewerRole] : null;
-  /* 試合が終わったあと（リザルト・再戦待ち）に相手が閉じた／切れた場合。
-     自分が再戦を押しているか、試合終了から15秒経っていれば部屋を閉じる印を付ける。 */
-  if (state.status === "finished") {
-    if (!state.closedBy && opponentForCheck) {
-      const oppSeenFinished = Number(opponentForCheck.lastSeen || opponentForCheck.connectedAt || 0);
-      const finishedAt = Number(state.finishedAt || 0) || now;
-      const waitingRematch = !!(meForCheck && meForCheck.ready);
-      if (oppSeenFinished && now - oppSeenFinished >= DISCONNECT_MS &&
-          (waitingRematch || now - finishedAt >= 15000)) {
-        markClosed(state, opponentRole, "disconnect", now);
-        return false;
-      }
-    }
-    return false;
-  }
+  /* v37: 試合終了後は、相手が結果画面のままでもホームや別の画面に戻っていても再戦の招待を待てるように、
+     無通信だけで部屋を閉じない（明示的な leave と 30分の部屋TTLに任せる）。 */
+  if (state.status === "finished") return false;
   if (state.status !== "playing") return false;
   if (!meForCheck || !opponentForCheck) return false;
   /* 両者が完全にいなくなった（10分以上どちらのポーリングも無い）ときだけ終了 */
@@ -2244,6 +2237,25 @@ async function handleRoomAction(env, request) {
     }
     return errorResponse(result.status, result.error);
   }
+  /* v37: 再戦リクエストが成立したら、相手の受信箱へ招待（送り主名・部屋コード・部屋ID）を保存する。
+     両者readyで次ラウンドが始まったとき・退出したときは、部屋の未処理招待を片付ける。 */
+  if (type === "rematch" || type === "leave") {
+    try {
+      if (type === "rematch" && result.state && result.state.status === "finished") {
+        const myRole = roleOf(result.state, playerId);
+        if (myRole) {
+          const oppRole = myRole === "host" ? "guest" : "host";
+          await putRematchInvite(env, result.state, myRole, oppRole, Date.now());
+        }
+      } else if (type === "rematch" && result.state && result.state.status === "playing") {
+        await clearRematchInvitesForRoom(env, roomId);
+      } else if (type === "leave") {
+        await clearRematchInvitesForRoom(env, roomId);
+      }
+    } catch (e) {
+      /* 招待の保存に失敗しても対戦の進行は止めない */
+    }
+  }
   return roomResponse({
     ok: true,
     state: result.state,
@@ -2257,6 +2269,136 @@ async function handleRoomAction(env, request) {
 }
 
 // ------------------------------------------------------------ TTL cleanup
+// ----------------------------------------------------------- rematch invites (v37)
+
+/* GET /api/rematch/inbox?playerId=xxx — 自分宛ての未処理・有効な再戦招待を1件返す（無ければ null） */
+async function handleRematchInbox(env, url) {
+  await ensureRematchTables(env);
+  await ensureRooms(env);
+  const playerId = String(url.searchParams.get("playerId") || "");
+  if (!validPlayerId(playerId)) return errorResponse(400, "playerIdが不正です");
+  const now = Date.now();
+  const row = await env.DB.prepare(
+    "SELECT id, from_player_id, from_name, room_id, code, mode, created_at, expires_at FROM rematch_invites " +
+      "WHERE to_player_id = ? AND status = 'pending' AND expires_at > ? ORDER BY created_at DESC LIMIT 1"
+  )
+    .bind(playerId, now)
+    .first();
+  if (!row) return jsonResponse({ ok: true, now, invite: null });
+  /* 部屋が消えた・終わっていない招待は返さない（古い招待はここで片付ける） */
+  let roomOk = false;
+  try {
+    const room = await getRoomRow(env, row.room_id);
+    if (room && !isExpired(room, now)) {
+      const st = JSON.parse(room.state);
+      const role = roleOf(st, playerId);
+      if (role && st.status === "finished") roomOk = true;
+    }
+  } catch (e) {
+    roomOk = false;
+  }
+  if (!roomOk) {
+    await env.DB.prepare("UPDATE rematch_invites SET status = 'done' WHERE id = ?").bind(row.id).run();
+    return jsonResponse({ ok: true, now, invite: null });
+  }
+  return jsonResponse({
+    ok: true,
+    now,
+    invite: {
+      id: row.id,
+      fromName: row.from_name || DEFAULT_NAME,
+      roomId: row.room_id,
+      code: row.code || "",
+      mode: row.mode || "normal",
+      createdAt: Number(row.created_at) || 0,
+      expiresAt: Number(row.expires_at) || 0,
+    },
+  });
+}
+
+/* POST /api/rematch/respond { playerId, inviteId, accept } — 招待を受ける／ことわる。
+   受ける場合はルームに入り直して ready にし、招待主も準備完了なら次ラウンドを同時スタートする。 */
+async function handleRematchRespond(env, request) {
+  await ensureRematchTables(env);
+  await ensureRooms(env);
+  const body = await readJsonBody(request);
+  const playerId = requirePlayerId(body);
+  const inviteId = String(body.inviteId || "").slice(0, 160);
+  const accept = body.accept === true;
+  const now = Date.now();
+  if (!inviteId) return errorResponse(400, "inviteIdが不正です");
+  const inv = await env.DB.prepare(
+    "SELECT id, to_player_id, from_player_id, from_name, room_id, code, mode, created_at, expires_at, status FROM rematch_invites WHERE id = ?"
+  )
+    .bind(inviteId)
+    .first();
+  if (!inv || inv.to_player_id !== playerId) return errorResponse(404, "招待が見つかりませんでした");
+  if (inv.status !== "pending" || Number(inv.expires_at) < now) {
+    return errorResponse(410, inv.status === "pending" ? "招待の期限が切れました" : "この招待はもう使えません");
+  }
+  if (!accept) {
+    await env.DB.prepare("UPDATE rematch_invites SET status = 'declined' WHERE id = ? AND status = 'pending'").bind(inviteId).run();
+    return jsonResponse({ ok: true, accepted: false });
+  }
+  const result = await mutateRoom(env, inv.room_id, (state, row, t) => {
+    const role = roleOf(state, playerId);
+    if (!role) return { kind: "error", status: 403, error: "このルームの参加者ではありません" };
+    if (state.status === "playing") {
+      /* すでに次ラウンドが始まっている（連打・再送）: そのまま現在の状態を返す */
+      const meNow = state.players[role];
+      if (meNow) meNow.lastSeen = t;
+      return { kind: "touch", value: { role, already: true } };
+    }
+    if (state.status !== "finished") return { kind: "error", status: 409, error: "いまは再戦できません" };
+    const me = state.players[role];
+    const oppRole = role === "host" ? "guest" : "host";
+    const opp = state.players[oppRole];
+    ensureSeqFields(me);
+    me.ready = true;
+    me.lastSeen = t;
+    me.connectedAt = t;
+    state.closedBy = null;
+    state.closedReason = null;
+    state.closedAt = null;
+    if (opp && opp.ready) {
+      state.round = (state.round || 1) + 1;
+      resetPlayerForRound(state.players.host);
+      resetPlayerForRound(state.players.guest);
+      state.status = "playing";
+      state.winner = null;
+      state.endReason = null;
+      state.surrenderedBy = null;
+      state.startAt = t + MATCH_START_DELAY_MS;
+      state.players.host.lastSeen = t;
+      state.players.host.lastMoveAt = t;
+      state.players.guest.lastSeen = t;
+      state.players.guest.lastMoveAt = t;
+      pruneSpectators(state, t, playerId);
+      return { kind: "apply", value: { role, started: true } };
+    }
+    return { kind: "apply", value: { role, started: false } };
+  });
+  if (result.kind === "error") {
+    if (result.status === 404 || result.status === 403) {
+      await env.DB.prepare("UPDATE rematch_invites SET status = 'done' WHERE id = ?").bind(inviteId).run();
+    }
+    return errorResponse(result.status, result.error);
+  }
+  await env.DB.prepare("UPDATE rematch_invites SET status = 'accepted' WHERE id = ?").bind(inviteId).run();
+  if (result.state.status === "playing") await clearRematchInvitesForRoom(env, inv.room_id);
+  const state = publicState(result.state);
+  return jsonResponse({
+    ok: true,
+    accepted: true,
+    roomId: inv.room_id,
+    role: result.value.role,
+    mode: state.mode || inv.mode || "normal",
+    started: state.status === "playing",
+    state,
+    version: Number(result.state.version) || 0,
+  });
+}
+
 // 期限切れの掃除。索引（rooms.updated_at / transfer_tickets.expires_at /
 // review_logs.date）を使って消す。cron トリガー（scheduled）から定期実行し、
 // cron が未設定でも API アクセスついでに間引いて実行する。
@@ -2264,7 +2406,7 @@ async function handleRoomAction(env, request) {
 // 対戦・待機・観戦中は消えず、両者が離れて30分経つと消える。
 // （GAS版の CacheService 600秒で部屋が消える挙動とは別物で、こちらは30分で統一）
 async function cleanupExpired(env, now = Date.now()) {
-  const counts = { rooms: 0, transferTickets: 0, reviewLogs: 0 };
+  const counts = { rooms: 0, transferTickets: 0, reviewLogs: 0, rematchInvites: 0 };
   const runDelete = async (sql, bindValue) => {
     try {
       const res = await env.DB.prepare(sql).bind(bindValue).run();
@@ -2286,6 +2428,8 @@ async function cleanupExpired(env, now = Date.now()) {
     "DELETE FROM review_logs WHERE date < ?",
     jstDateStr(now - 7 * 24 * 3600 * 1000)
   );
+  await ensureRematchTables(env);
+  counts.rematchInvites = await runDelete("DELETE FROM rematch_invites WHERE expires_at < ?", now - 60 * 60 * 1000);
   return counts;
 }
 
@@ -2325,6 +2469,10 @@ async function handleApi(request, env, url) {
     if (method === "GET") return handleRoomByCode(env, url);
     return errorResponse(405, "メソッドが許可されていません");
   }
+  if (path === "/api/rematch/inbox") {
+    if (method === "GET") return handleRematchInbox(env, url);
+    return errorResponse(405, "Method Not Allowed");
+  }
   if (path === "/api/rank-reward") {
     if (method === "GET") return handleRankRewardStatus(env, url);
     if (method === "POST") return handleRankRewardClaim(env, request);
@@ -2343,6 +2491,7 @@ async function handleApi(request, env, url) {
     "/api/room/poll": handleRoomPoll,
     "/api/room/spectate": handleRoomSpectate,
     "/api/room/action": handleRoomAction,
+    "/api/rematch/respond": handleRematchRespond,
   };
   const handler = postRoutes[path];
   if (handler) {
@@ -2377,7 +2526,7 @@ export async function scheduledHandler(event, env, ctx) {
   return job;
 }
 
-export { cleanupExpired, normalizeName, seasonIdOf, publicState };
+export { cleanupExpired, normalizeName, publicState };
 
 export default {
   fetch: fetchHandler,
