@@ -911,7 +911,6 @@ function claimOne(r) {
   else S.claimedFree[r.level] = dateStr();
   saveState(); // 先に記録して二重付与を防ぐ
   var res = grantReward(r);
-  audioCall('buy');
   updateBadges();
   return res;
 }
@@ -923,6 +922,18 @@ function claimAll() {
     var res = claimOne(r);
     if (res) results.push(res);
   });
+  audioCall('claimAll');
+  /* まとめ受け取りの光の演出（画面中央に連続バースト） */
+  try {
+    var cols = ['UR', 'SSR', 'SR', 'UR'];
+    for (var bk = 0; bk < 4; bk++) {
+      (function (k) {
+        setTimeout(function () {
+          burstAt(window.innerWidth * (0.22 + k * 0.19), window.innerHeight * 0.32 + (k % 2) * 46, cols[k]);
+        }, k * 95);
+      })(bk);
+    }
+  } catch (e) { /* noop */ }
   toast('ブロパス報酬を' + results.length + '件受け取ったよ', 3600);
   if (screenOpen) renderScreen();
   equipPromptQueue(results);
@@ -1044,86 +1055,244 @@ function buyRerun(itemId) {
 }
 
 /* ================= 専用タブ画面 ================= */
-function rewardCellHTML(r, level) {
-  var claimed = isClaimed(S, r);
-  var reached = r.level <= level;
-  var lockedPremium = r.track === 'premium' && !S.premium;
-  var canClaim = reached && !claimed && !lockedPremium;
+/* ================= 専用タブ画面（v40 豪華バトルパスUI） ================= */
+var activeTab = 'track';
+var flashKey = '';
+var BP_TABS = [
+  { id: 'track', label: '報酬トラック', short: '報酬', icon: 'gift' },
+  { id: 'mission', label: 'パスミッション', short: 'ミッション', icon: 'flag' },
+  { id: 'ranking', label: 'ランキング・ルール', short: 'ランキング', icon: 'trophy' },
+  { id: 'rerun', label: '復刻・称号', short: '復刻・称号', icon: 'swap' }
+];
+
+function hexToRgba(hex, a) {
+  var h = String(hex || '').replace('#', '');
+  if (h.length === 3) h = h[0] + h[0] + h[1] + h[1] + h[2] + h[2];
+  if (!/^[0-9a-fA-F]{6}$/.test(h)) return 'rgba(20,60,120,' + a + ')';
+  var n = parseInt(h, 16);
+  return 'rgba(' + ((n >> 16) & 255) + ',' + ((n >> 8) & 255) + ',' + (n & 255) + ',' + a + ')';
+}
+function mixHex(a, b, t) {
+  function p(h) {
+    h = String(h || '').replace('#', '');
+    if (h.length === 3) h = h[0] + h[0] + h[1] + h[1] + h[2] + h[2];
+    if (!/^[0-9a-fA-F]{6}$/.test(h)) return [20, 60, 120];
+    var n = parseInt(h, 16);
+    return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
+  }
+  var ca = p(a), cb = p(b), out = '#';
+  for (var i = 0; i < 3; i++) {
+    var v = Math.round(ca[i] + (cb[i] - ca[i]) * t);
+    out += (v < 16 ? '0' : '') + v.toString(16);
+  }
+  return out;
+}
+function rarityOf(r, item) {
+  if (item && item.rarity) return item.rarity;
+  return r && r.rarity ? r.rarity : null;
+}
+function kindLabel(kind) {
+  return ({
+    skin: 'スキン', background: '背景', title: '称号', icon: 'アイコン', frame: 'フレーム',
+    nameplate: 'ネームプレート', effect: 'エフェクト', boardframe: '盤面フレーム',
+    consumable: '消費アイテム', coin: 'コイン', gem: 'ジェム'
+  })[kind] || '報酬';
+}
+function heroBg(theme) {
+  var c1 = theme.c1, c2 = theme.c2;
+  return 'linear-gradient(180deg, rgba(255,255,255,.06), rgba(0,0,0,.26)),' +
+    'radial-gradient(115% 85% at 88% -12%, ' + hexToRgba('#ffffff', 0.42) + ', transparent 46%),' +
+    'radial-gradient(72% 92% at 104% 6%, ' + hexToRgba(c1, 0.92) + ', transparent 62%),' +
+    'radial-gradient(60% 80% at 102% 112%, ' + hexToRgba(c1, 0.66) + ', transparent 66%),' +
+    'linear-gradient(120deg, ' + c2 + ' 0%, ' + c2 + ' 46%, ' + mixHex(c2, '#081230', 0.45) + ' 100%)';
+}
+
+/* 次の目玉UR/SSR報酬プレビュー（10/20/30/40/50Lvのプレミアム枠） */
+function nextPreviewHTML(lv, table) {
+  var urLevels = [10, 20, 30, 40, 50];
+  var nextUr = 0;
+  for (var i = 0; i < urLevels.length; i++) { if (urLevels[i] > lv.level) { nextUr = urLevels[i]; break; } }
+  var nextMs = 0, nextMsItem = null;
+  [5, 10, 15, 20, 25, 30, 35, 40, 45, 50].forEach(function (L) {
+    if (nextMs) return;
+    if (L > lv.level) { nextMs = L; nextMsItem = findCatalogItem(table.premium[L - 1].itemId); }
+  });
+  var cards = urLevels.map(function (L) {
+    var r = table.premium[L - 1];
+    var item = r && r.type === 'item' ? findCatalogItem(r.itemId) : null;
+    var reached = L <= lv.level;
+    var claimed = r ? isClaimed(S, r) : false;
+    var isNext = L === nextUr;
+    var st = isNext ? 'next' : reached ? (claimed ? 'got' : 'ready') : 'later';
+    var nm = item ? item.name : rewardLabel(r);
+    var nmShort = String(nm).replace('レジェンド', '');
+    return '<button type="button" class="bp-next-card ' + st + (item && item.rarity === 'UR' ? ' ur' : '') + '"' +
+      ' data-bp-act="detail" data-bp-arg="premium:' + L + '" aria-label="Lv.' + L + ' プレミアム報酬 ' + esc(nm) + '">' +
+      (isNext ? '<span class="bp-next-flag">次の目玉</span>' : '') +
+      '<span class="bp-next-tile">' + itemTileHTML(item, 28) + '</span>' +
+      '<span class="bp-next-info">' +
+        '<span class="bp-next-lv">Lv.' + L + (item && item.rarity ? ' ' + esc(item.rarity) : '') + '</span>' +
+        '<span class="bp-next-name">' + esc(nmShort) + '</span>' +
+      '</span>' +
+      '</button>';
+  }).join('');
+  var toText = nextMs
+    ? '次の目玉：Lv.' + nextMs + (nextMsItem ? ' ' + esc(nextMsItem.rarity) : '') + ' あと' + (nextMs - lv.level) + 'Lv'
+    : '目玉報酬を全部獲得！';
+  return '<div class="bp-next-wrap">' +
+    '<div class="bp-next-head"><span class="bp-next-title">' + ico('sparkle', 14) + '目玉報酬プレビュー <small>プレミアム枠</small></span>' +
+    '<span class="bp-next-to">' + toText + '</span></div>' +
+    '<div class="bp-next-row" id="bpNextRow">' + cards + '</div></div>';
+}
+
+function heroHTML(theme, info, lv, table, claimable, gate, p) {
+  var pct = lv.level >= MAX_LEVEL ? 100 : Math.round(lv.into / Math.max(1, lv.need) * 100);
+  var xpTop = lv.level >= MAX_LEVEL
+    ? '最大レベル到達！余りの経験値は100XPごとにコイン' + OVERFLOW_COIN + '枚'
+    : '次のLv.' + (lv.level + 1) + 'まで <b>あと' + fmt(lv.need - lv.into) + 'XP</b>';
+  var xpFrac = lv.level >= MAX_LEVEL ? 'MAX' : fmt(lv.into) + ' / ' + fmt(lv.need) + ' XP';
+  var xpSub = '合計' + fmt(S.totalXp) + 'XP' +
+    (lv.level >= MAX_LEVEL && S.overflowXp ? ' ・余り' + fmt(S.overflowXp) + 'XP' : '') +
+    (info.isLast3Days ? ' ・いまXP2倍' : ' ・3日前からXP2倍');
+  var claimSub = claimable.length ? '受取可能 ' + claimable.length + '件' : '受取れる報酬なし';
+  var premSub = gate.canUnlock ? 'ジェム' + PREMIUM_GEM_COST + 'で解放！'
+    : gate.gold ? 'ジェム' + PREMIUM_GEM_COST + '（持' + fmt(p.gems) + '）'
+    : '要ゴールド＋ジェム' + PREMIUM_GEM_COST; 
+  var html = '<header class="bp-hero" style="--c1:' + esc(theme.c1) + ';--c2:' + esc(theme.c2) + ';background:' + esc(heroBg(theme)) + '">' +
+    '<span class="bp-hero-wm" aria-hidden="true">' + ico(theme.icon, 190) + '</span>' +
+    '<span class="bp-hero-aurora" aria-hidden="true"></span>' +
+    '<div class="bp-hero-top">' +
+      '<button type="button" class="bp-back" data-bp-act="close" aria-label="もどる">' + ico('back', 22) + '</button>' +
+      '<div class="bp-hero-kicker"><span class="bp-season-chip">' + info.month + '月シーズン</span>' +
+        '<span class="bp-period">' + info.start.slice(5).replace('-', '/') + '〜' + info.end.slice(5).replace('-', '/') + '</span></div>' +
+      '<div class="bp-hero-cur">' +
+        '<span class="bp-cur-pill">' + ico('coin', 14) + fmt(p.coins) + '</span>' +
+        '<span class="bp-cur-pill gem">' + ico('gem', 14) + fmt(p.gems) + '</span>' +
+      '</div>' +
+    '</div>' +
+    '<div class="bp-hero-mid">' +
+      '<div class="bp-hero-title-wrap">' +
+        '<div class="bp-hero-brand">' + ico('crown', 14) + 'ブロックブラストパス</div>' +
+        '<h1 class="bp-hero-title">ブロパス <span class="bp-hero-theme">' + ico(theme.icon, 19) + '「' + esc(theme.name) + '」</span></h1>' +
+        '<p class="bp-hero-desc">' + esc(theme.desc) + '</p>' +
+      '</div>' +
+      '<div class="bp-hero-count">' +
+        (info.isFinalDay
+          ? '<div class="bp-countdown-big final"><span class="bp-cd-txt">今日が最終日！</span></div>'
+          : '<div class="bp-countdown-big"><span class="bp-cd-lab">終了まで</span><span class="bp-cd-num">' + info.daysLeft + '</span><span class="bp-cd-unit">日</span></div>') +
+        (info.isLast3Days
+          ? '<div class="bp-double">' + ico('sparkle', 12) + 'ラストスパート 経験値2倍中</div>'
+          : '<div class="bp-cd-note">終了3日前から経験値2倍</div>') +
+      '</div>' +
+    '</div>' +
+    '<div class="bp-hero-lvrow">' +
+      '<div class="bp-hero-lvbadge"><span class="bp-lv-cap">Lv.</span><span class="bp-lv-num">' + lv.level + '</span></div>' +
+      '<div class="bp-hero-xp">' +
+        '<div class="bp-hero-xp-top"><span>' + xpTop + '</span><span class="bp-hero-xp-frac">' + xpFrac + '</span></div>' +
+        '<div class="bp-xp-bar"><i style="width:' + pct + '%"></i></div>' +
+        '<div class="bp-hero-xp-sub">' + xpSub + '</div>' +
+      '</div>' +
+    '</div>' +
+    '<div class="bp-hero-cta">' +
+      '<button type="button" class="bp-cta bp-cta-claim' + (claimable.length ? ' ready' : ' is-empty') + '" data-bp-act="claim-all"' + (claimable.length ? '' : ' disabled') + '>' +
+        '<span class="bp-cta-ico">' + ico('gift', 22) + '</span>' +
+        '<span class="bp-cta-txt"><b>まとめて受け取る</b><small>' + claimSub + '</small></span>' +
+        (claimable.length ? '<span class="bp-cta-badge">' + claimable.length + '</span>' : '') +
+      '</button>' +
+      (S.premium
+        ? '<div class="bp-cta bp-cta-done"><span class="bp-cta-ico">' + ico('crown', 22) + '</span>' +
+          '<span class="bp-cta-txt"><b>プレミアム解放済み</b><small>豪華報酬をゲット！</small></span></div>'
+        : '<button type="button" class="bp-cta bp-cta-premium' + (gate.canUnlock ? ' ready' : ' is-locked') + '" data-bp-act="unlock">' +
+          '<span class="bp-cta-ico">' + ico('crown', 22) + '</span>' +
+          '<span class="bp-cta-txt"><b>プレミアム解放</b><small>' + premSub + '</small></span>' +
+          '</button>') +
+    '</div>' +
+    nextPreviewHTML(lv, table) +
+  '</header>';
+  return html;
+}
+
+function cellNameAndTile(r) {
   var item = r.type === 'item' ? findCatalogItem(r.itemId) : null;
   var cons = r.type === 'consumable' ? consumableName(r.itemId) : null;
-  var tile, name;
-  if (item) { tile = itemTileHTML(item, 46); name = item.name; }
+  var tile, name, sub;
+  if (item) { tile = itemTileHTML(item, 44); name = item.name; sub = ''; }
   else if (cons) {
-    tile = '<span class="bp-tile cons">' + ico(cons.icon || 'backpack', 25) + '</span>';
-    name = cons.name + '×' + r.amount;
+    tile = '<span class="bp-tile" style="background:linear-gradient(150deg,#66bb6a,#2e7d32)">' + ico(cons.icon || 'backpack', 24) + '</span>';
+    name = cons.name + '×' + r.amount; sub = 'ITEM';
   } else if (r.type === 'coin') {
-    tile = '<span class="bp-tile coin">' + ico('coin', 25) + '</span>';
-    name = 'コイン' + fmt(r.amount);
+    tile = '<span class="bp-tile coin">' + ico('coin', 24) + '</span>';
+    name = 'コイン' + fmt(r.amount); sub = 'COIN';
   } else {
-    tile = '<span class="bp-tile gem">' + ico('gem', 25) + '</span>';
-    name = 'ジェム' + fmt(r.amount);
+    tile = '<span class="bp-tile gem">' + ico('gem', 24) + '</span>';
+    name = 'ジェム' + fmt(r.amount); sub = 'GEM';
   }
-  var state = claimed ? 'claimed' : canClaim ? 'claimable' : lockedPremium && reached ? 'premium-locked' : 'locked';
-  var btn = claimed ? '<span class="bp-done">受取済</span>'
-    : canClaim ? '<button type="button" class="bp-btn small primary" data-bp-act="claim" data-bp-arg="' +
-        r.track + ':' + r.level + '">受け取る</button>'
-    : lockedPremium ? '<span class="bp-lock-note">' + ico('lock', 13) + 'プレミアム</span>'
-    : '<span class="bp-lock-note">Lv.' + r.level + '</span>';
-  return '<div class="bp-cell ' + r.track + ' ' + state + '">' + tile +
-    '<div class="bp-cell-name">' + esc(name) + '</div>' +
-    (item ? rarityChip(item.rarity) : '') + btn + '</div>';
+  return { item: item, cons: cons, tile: tile, name: name, sub: sub };
 }
-function screenHTML() {
-  var theme = currentTheme();
-  var info = seasonInfo(S.season, dateStr());
-  var lv = levelFromXp(S.xp);
-  var table = currentTable();
-  var p = getProfile() || {};
-  var gate = premiumGate(S, p.gems);
-  var seasonRating = S.baselineRating == null ? SEASON_RATING_START : seasonRatingOf(S, p.rating);
-  var twist = twistForTheme(theme);
-  var claimable = claimableRewards(S, table);
-  var pct = lv.level >= MAX_LEVEL ? 100 : Math.round(lv.into / Math.max(1, lv.need) * 100);
-  var grad = 'linear-gradient(150deg,' + theme.c2 + ',' + theme.c1 + ')';
 
-  var html = '<div class="bp-screen-inner">' +
-    '<header class="bp-head" style="background:' + esc(grad) + '">' +
-    '<button type="button" class="bp-back" data-bp-act="close" aria-label="もどる">' + ico('back', 22) + '</button>' +
-    '<div class="bp-head-main">' +
-    '<div class="bp-kicker">' + info.month + '月シーズン（' + info.start.slice(5).replace('-', '/') +
-      '〜' + info.end.slice(5).replace('-', '/') + '）</div>' +
-    '<h1 class="bp-title">ブロパス（ブロックブラストパス）</h1>' +
-    '<div class="bp-theme-name">' + ico(theme.icon, 20) + '「' + esc(theme.name) + '」</div>' +
-    '<p class="bp-theme-desc">' + esc(theme.desc) + '報酬は全部ブロパス限定の新作だよ。</p>' +
-    '</div>' +
-    '<div class="bp-head-side">' +
-    '<div class="bp-countdown">' + (info.isFinalDay ? '今日が最終日！'
-      : '終了まであと' + info.daysLeft + '日') + '</div>' +
-    (info.isLast3Days ? '<div class="bp-double">ラストスパート！経験値2倍中</div>' : '') +
-    '<div class="bp-currency"><span>' + ico('coin', 16) + fmt(p.coins) + '</span>' +
-    '<span>' + ico('gem', 16) + fmt(p.gems) + '</span></div>' +
-    '</div></header>';
+function rewardCellHTML(r, curLv) {
+  var info = cellNameAndTile(r);
+  var item = info.item;
+  var rarity = rarityOf(r, item);
+  var claimed = isClaimed(S, r);
+  var reached = r.level <= curLv;
+  var track = r.track;
+  var lockedPremium = track === 'premium' && !S.premium;
+  var canClaim = reached && !claimed && !lockedPremium;
+  var state = claimed ? 'claimed' : canClaim ? 'claimable' : lockedPremium ? 'locked-premium' : 'locked';
+  var key = track + ':' + r.level;
+  var stHTML;
+  if (claimed) {
+    stHTML = '<span class="bp-stamp" aria-hidden="true">' + ico('check', 18) + '</span><span class="bp-cell-state bp-st-done">受取済</span>';
+  } else if (canClaim) {
+    stHTML = '<button type="button" class="bp-claim-pill" data-bp-act="claim" data-bp-arg="' + key + '" aria-label="Lv.' + r.level + ' ' + esc(info.name) + 'を受け取る">受取</button>';
+  } else if (lockedPremium) {
+    stHTML = '<span class="bp-cell-state bp-st-locked">' + ico('lock', 11) + 'プレミアム</span>';
+  } else {
+    stHTML = '<span class="bp-cell-state bp-st-wait">未到達</span>';
+  }
+  var cls = 'bp-cell ' + track + ' ' + state + (rarity ? ' rar-' + rarity : '') + (flashKey === key ? ' flash' : '');
+  var rc = rarity ? ((data().RARITY_COLORS || {})[rarity] || '#9e9e9e') : '';
+  var chip = rarity
+    ? rarityChip(rarity)
+    : '<span class="bp-rarity" style="background:' + (r.type === 'gem' ? '#7e57c2' : r.type === 'consumable' ? '#2e7d32' : '#c68600') + '">' + info.sub + '</span>';
+  var aria = 'Lv.' + r.level + ' ' + (track === 'premium' ? 'プレミアム' : '無料') + '報酬 ' + info.name + ' ' +
+    (claimed ? '受取済' : canClaim ? '受取可能' : lockedPremium ? 'プレミアム未解放' : '未到達');
+  return '<div class="' + cls + '" role="button" tabindex="0" data-bp-act="detail" data-bp-arg="' + key + '"' +
+    (rc ? ' style="--rc:' + esc(rc) + '"' : '') + ' aria-label="' + esc(aria) + '">' +
+    '<span class="bp-cell-gloss" aria-hidden="true"></span>' +
+    (lockedPremium && !claimed ? '<span class="bp-cell-lock" aria-hidden="true">' + ico('lock', 14) + '</span>' : '') +
+    '<span class="bp-cell-tile">' + info.tile + '</span>' +
+    '<span class="bp-cell-name">' + esc(info.name) + '</span>' +
+    chip + stHTML +
+    '</div>';
+}
 
-  /* レベルと進み具合 */
-  html += '<section class="bp-card bp-progress-card">' +
-    '<div class="bp-level-row"><div class="bp-level-badge">Lv.' + lv.level + '</div>' +
-    '<div class="bp-progress-main">' +
-    '<div class="bp-progress-label">' + (lv.level >= MAX_LEVEL
-      ? '最大レベル到達！余りの経験値は100XPごとにコイン' + OVERFLOW_COIN + '枚に変換中' +
-        (S.overflowXp ? '（あと' + (OVERFLOW_XP_UNIT - S.overflowXp) + 'XP）' : '')
-      : '次のレベルまであと' + fmt(lv.need - lv.into) + 'XP（' + fmt(lv.into) + ' / ' + fmt(lv.need) + '）') +
+function bpColHTML(level, curLv, freeR, premR) {
+  var cls = level < curLv ? ' reached' : level === curLv ? ' current' : ' future';
+  if (level % 10 === 0) cls += ' milestone';
+  return '<div class="bp-col' + cls + '" data-bp-level="' + level + '">' +
+    rewardCellHTML(premR, curLv) +
+    '<div class="bp-rail-row">' +
+      '<span class="bp-rail-line" aria-hidden="true"></span>' +
+      '<span class="bp-rail-badge">' + level + '</span>' +
+      (level === curLv ? '<span class="bp-rail-curtag">現在地</span>' : '') +
     '</div>' +
-    '<div class="bp-progress"><i style="width:' + pct + '%"></i></div>' +
-    '<div class="bp-progress-sub">シーズン経験値 合計' + fmt(S.totalXp) + 'XP' +
-    (info.isLast3Days ? '・いま経験値2倍' : '・終了3日前から経験値2倍') + '</div>' +
-    '</div>' +
-    (claimable.length
-      ? '<button type="button" class="bp-btn primary" data-bp-act="claim-all">一括受け取り（' +
-        claimable.length + '件）</button>'
-      : '') +
-    '</div></section>';
+    rewardCellHTML(freeR, curLv) +
+    '</div>';
+}
 
-  /* 最終日イベント */
+function gateRowHTML(gate, seasonRating, p) {
+  return '<div class="bp-gate-row">' +
+    '<span class="bp-gate' + (gate.gold ? ' ok' : '') + '">' + ico(gate.gold ? 'check' : 'lock', 14) +
+      'シーズンレート ゴールド到達（最高' + fmt(gate.peak) + ' / ' + GOLD_PEAK + '、現在' + fmt(seasonRating) + '）</span>' +
+    '<span class="bp-gate' + (gate.afford ? ' ok' : '') + '">' + ico(gate.afford ? 'check' : 'lock', 14) +
+      'ジェム' + PREMIUM_GEM_COST + '（所持' + fmt(p.gems) + '）</span>' +
+    '</div>';
+}
+
+function trackTabHTML(theme, info, lv, table, claimable, gate, p, seasonRating) {
+  var html = '';
   if (info.isFinalDay) {
     html += '<section class="bp-card bp-final">' +
       '<h2>' + ico('gift', 20) + 'シーズン最終日イベント</h2>' +
@@ -1135,51 +1304,54 @@ function screenHTML() {
           '贈り物を受け取る（経験値' + XP_FINAL_GIFT + '＋コイン2000＋ジェム20＋メガボム）</button>') +
       '</section>';
   }
+  html += '<section class="bp-card bp-track-card">' +
+    '<div class="bp-track-bar">' +
+      '<div class="bp-track-titles">' +
+        '<span class="bp-legend prem">' + ico('crown', 13) + '上段：プレミアム報酬</span>' +
+        '<span class="bp-legend free">' + ico('gift', 13) + '下段：無料報酬</span>' +
+      '</div>' +
+      '<button type="button" class="bp-mini-btn" data-bp-act="center">' + ico('target', 14) + '現在地へ（Lv.' + lv.level + '）</button>' +
+    '</div>' +
+    '<div class="bp-track-viewport">' +
+      '<button type="button" class="bp-scroll-btn prev" data-bp-act="scroll" data-bp-arg="-1" aria-label="左へスクロール">' + ico('chev', 22) + '</button>' +
+      '<div class="bp-track-scroll" id="bpTrackScroll" tabindex="-1">' +
+        '<div class="bp-track-row" role="list" aria-label="報酬トラック 全50レベル">';
+  for (var i = 0; i < MAX_LEVEL; i++) {
+    html += bpColHTML(i + 1, lv.level, table.free[i], table.premium[i]);
+  }
+  html += '</div></div>' +
+      '<button type="button" class="bp-scroll-btn next" data-bp-act="scroll" data-bp-arg="1" aria-label="右へスクロール">' + ico('chev', 22) + '</button>' +
+    '</div>' +
+    '<div class="bp-track-foot">' +
+      '<span class="bp-track-hint">' + ico('swap', 13) + '横スクロールでLv.1〜50を移動' +
+        (lv.level >= MAX_LEVEL ? '（最大レベル到達！）' : '（あと' + (MAX_LEVEL - lv.level) + 'Lvでカンスト）') + '</span>' +
+    '</div>' +
+  '</section>';
 
-  /* プレミアム解放カード */
+  /* プレミアム案内 */
   html += '<section class="bp-card bp-premium-card' + (S.premium ? ' unlocked' : '') + '">' +
     '<h2>' + ico('crown', 20) + 'プレミアム枠' + (S.premium ? '（解放済み）' : '') + '</h2>' +
     '<p>5レベルごとにSSR品、10レベルごとにUR品、それ以外のレベルはコイン/ジェム。' +
     '解放すれば到達済みレベルの分もさかのぼって受け取れるよ。</p>' +
-    '<div class="bp-gate-row">' +
-    '<span class="bp-gate' + (gate.gold ? ' ok' : '') + '">' + ico(gate.gold ? 'check' : 'lock', 15) +
-    'シーズンレート ゴールド到達（最高' + fmt(gate.peak) + ' / ' + GOLD_PEAK + '、現在' + fmt(seasonRating) + '）</span>' +
-    '<span class="bp-gate' + (gate.afford ? ' ok' : '') + '">' + ico(gate.afford ? 'check' : 'lock', 15) +
-    'ジェム' + PREMIUM_GEM_COST + '（所持' + fmt(p.gems) + '）</span></div>' +
+    gateRowHTML(gate, seasonRating, p) +
     (S.premium
       ? '<p class="bp-note">プレミアム解放の証（専用フレーム＋称号）は受け取り済みだよ。</p>'
-      : '<button type="button" class="bp-btn gold" data-bp-act="unlock"' +
-        (gate.canUnlock ? '' : ' disabled') + '>プレミアムを解放する（ジェム' + PREMIUM_GEM_COST + '）</button>' +
+      : '<button type="button" class="bp-btn gold" data-bp-act="unlock">プレミアムを解放する（ジェム' + PREMIUM_GEM_COST + '）</button>' +
         (gate.gold ? '' : '<p class="bp-note">シーズンレートは1000からスタートして、対戦レートの増減に追随するよ。' +
           '一度ゴールド（最高' + GOLD_PEAK + '）に届けば、下がっても解放できるよ。</p>')) +
     '</section>';
 
-  /* ルール変更 */
-  html += '<section class="bp-card bp-twist">' +
-    '<h2>' + ico('sparkle', 20) + '今月のルール変更：' + esc(twist.name) + '</h2>' +
-    '<p>' + esc(twist.desc) + '</p></section>';
+  html += '<p class="bp-foot">未受取の報酬はシーズン終了時に自動で届くよ。' +
+    'プレミアム解放はシーズンごとにジェム' + PREMIUM_GEM_COST + 'が必要だよ。</p>';
+  return html;
+}
 
-  /* 報酬トラック */
-  html += '<section class="bp-card"><h2>' + ico('gift', 20) + '報酬（全50レベル）</h2>' +
-    '<div class="bp-track-head"><span>レベル</span><span>無料枠</span><span class="prem">プレミアム枠</span></div>' +
-    '<div class="bp-track">';
-  for (var i = 0; i < MAX_LEVEL; i++) {
-    var level = i + 1;
-    html += '<div class="bp-row' + (level === lv.level ? ' current' : '') +
-      (level % 10 === 0 ? ' milestone' : '') + '" data-bp-level="' + level + '">' +
-      '<div class="bp-row-level">' + level + '</div>' +
-      rewardCellHTML(table.free[i], lv.level) +
-      rewardCellHTML(table.premium[i], lv.level) +
-      '</div>';
-  }
-  html += '</div></section>';
-
-  /* シーズン限定ミッション */
-  html += '<section class="bp-card"><h2>' + ico('flag', 20) + 'シーズン限定ミッション</h2>' +
+function missionTabHTML(p) {
+  var html = '<section class="bp-card"><h2>' + ico('flag', 20) + 'シーズン限定ミッション</h2>' +
     '<p class="bp-note">この月だけの特別ミッション。ブロパス経験値が多めにもらえるよ。</p>' +
     '<div class="bp-list">' +
     SEASON_MISSIONS.map(function (m) {
-      var prog = seasonMissionProgress(m, p.stats || {}, S.statsBaseline);
+      var prog = seasonMissionProgress(m, (p && p.stats) || {}, S.statsBaseline);
       var claimed = !!S.seasonMissionsClaimed[m.id];
       var pctM = Math.round(prog.progress / m.target * 100);
       return '<div class="bp-list-row"><div class="bp-list-main"><b>' + esc(m.name) + '</b>' +
@@ -1191,7 +1363,6 @@ function screenHTML() {
         '</div>';
     }).join('') + '</div></section>';
 
-  /* 経験値のもらい方 */
   html += '<section class="bp-card"><h2>' + ico('chart', 20) + '経験値のもらい方</h2>' +
     '<ul class="bp-how">' +
     '<li>デイリーミッション1個受け取る：+' + XP_DAILY_MISSION + 'XP（全クリアで追加+' + XP_DAILY_ALL + 'XP）</li>' +
@@ -1202,8 +1373,16 @@ function screenHTML() {
     '<li>ログイン：毎日+' + XP_LOGIN + 'XP</li>' +
     '<li>ガチャでは経験値は入らないよ。終了3日前からは全部2倍。</li>' +
     '</ul></section>';
+  return html;
+}
 
-  /* シーズンランキング */
+function rankingTabHTML(info, p, theme) {
+  var html = '';
+  var twist = twistForTheme(theme);
+  html += '<section class="bp-card bp-twist">' +
+    '<h2>' + ico('sparkle', 20) + '今月のルール変更：' + esc(twist.name) + '</h2>' +
+    '<p>' + esc(twist.desc) + '</p></section>';
+
   var rivalNames = (data().CPU_CHARS || []).map(function (c) { return c.name; });
   var rows = rankingList(S.season, info.dayIndex, info.daysInMonth,
     { name: p.name || 'あなた', xp: S.xp, totalXp: S.totalXp }, rivalNames);
@@ -1225,11 +1404,41 @@ function screenHTML() {
         '<span class="bp-rank-xp">' + fmt(myRow.xp) + 'XP</span></div>'
       : '') +
     '</div></section>';
+  return html;
+}
 
-  /* 復刻 */
+function rerunTabHTML(theme) {
+  var html = '';
+  if (bp()) {
+    var proofItems = ['stamp', 'proof_frame', 'proof_title'].map(function (slot) {
+      return findCatalogItem(bp().itemId(theme.key, slot));
+    }).filter(Boolean);
+    if (proofItems.length) {
+      html += '<section class="bp-card"><h2>' + ico('crown', 20) + '今月の称号・解放の証</h2>' +
+        '<p class="bp-note">シーズン参加記念の称号と、プレミアム解放の証だよ。</p>' +
+        '<div class="bp-proof-row">' + proofItems.map(function (it) {
+          return '<div class="bp-proof">' + itemTileHTML(it, 52) + '<span>' + esc(it.name) + '</span>' + rarityChip(it.rarity) + '</div>';
+        }).join('') + '</div></section>';
+    }
+    var table = currentTable();
+    var titles = [];
+    table.free.concat(table.premium).forEach(function (r) {
+      if (r.type !== 'item') return;
+      var it = findCatalogItem(r.itemId);
+      if (it && it.kind === 'title') titles.push(it);
+    });
+    if (titles.length) {
+      html += '<section class="bp-card"><h2>' + ico('tag', 20) + '今月の称号コレクション</h2>' +
+        '<p class="bp-note">「' + esc(theme.name) + '」シーズンで手に入る称号だよ。</p><div class="bp-list">' +
+        titles.map(function (it) {
+          return '<div class="bp-list-row"><span class="bp-tile" style="width:34px;height:34px;border-radius:10px;background:linear-gradient(150deg,' +
+            esc(theme.c1) + ',' + esc(theme.c2) + ')">' + ico(it.icon || 'tag', 18) + '</span>' +
+            '<div class="bp-list-main"><b>' + esc(it.text || it.name) + '</b><small>' + esc(it.desc || '') + '</small></div>' +
+            rarityChip(it.rarity) + '</div>';
+        }).join('') + '</div></section>';
+    }
+  }
   html += rerunHTML();
-
-  /* 過去シーズン履歴 */
   if (S.history && S.history.length) {
     html += '<section class="bp-card"><h2>' + ico('calendar', 20) + '過去のシーズン</h2>' +
       '<div class="bp-list">' + S.history.slice().reverse().map(function (h) {
@@ -1239,11 +1448,255 @@ function screenHTML() {
           '・合計' + fmt(h.totalXp) + 'XP</small></div></div>';
       }).join('') + '</div></section>';
   }
-
-  html += '<p class="bp-foot">未受取の報酬はシーズン終了時に自動で届くよ。' +
-    'プレミアム解放はシーズンごとにジェム' + PREMIUM_GEM_COST + 'が必要だよ。</p></div>';
   return html;
 }
+
+function screenHTML() {
+  var theme = currentTheme();
+  var info = seasonInfo(S.season, dateStr());
+  var lv = levelFromXp(S.xp);
+  var table = currentTable();
+  var p = getProfile() || {};
+  var gate = premiumGate(S, p.gems);
+  var seasonRating = S.baselineRating == null ? SEASON_RATING_START : seasonRatingOf(S, p.rating);
+  var claimable = claimableRewards(S, table);
+
+  var html = '<div class="bp-screen-inner">' +
+    heroHTML(theme, info, lv, table, claimable, gate, p) +
+    '<nav class="bp-tabs" role="tablist" aria-label="ブロパス内メニュー">' +
+    BP_TABS.map(function (t) {
+      var active = activeTab === t.id;
+      var n = (t.id === 'track' && claimable.length) ? '<span class="bp-tab-n">' + claimable.length + '</span>' : '';
+      return '<button type="button" class="bp-tab' + (active ? ' active' : '') + '" role="tab" aria-selected="' + (active ? 'true' : 'false') + '"' +
+        ' data-bp-act="tab" data-bp-arg="' + t.id + '">' + ico(t.icon, 15) + '<span class="bp-tab-long">' + t.label + '</span><span class="bp-tab-short">' + t.short + '</span>' + n + '</button>';
+    }).join('') +
+    '</nav>' +
+    '<div class="bp-tab-body" role="tabpanel">';
+  if (activeTab === 'mission') html += missionTabHTML(p);
+  else if (activeTab === 'ranking') html += rankingTabHTML(info, p, theme);
+  else if (activeTab === 'rerun') html += rerunTabHTML(theme);
+  else html += trackTabHTML(theme, info, lv, table, claimable, gate, p, seasonRating);
+  html += '</div></div>';
+  return html;
+}
+
+/* ================= 報酬詳細モーダル ================= */
+function stateInfoOf(r, curLv) {
+  var claimed = isClaimed(S, r);
+  var reached = r.level <= curLv;
+  var lockedPremium = r.track === 'premium' && !S.premium;
+  if (claimed) {
+    var when = r.track === 'premium' ? (S.claimedPremium || {})[r.level] : (S.claimedFree || {})[r.level];
+    return { state: 'claimed', cls: 'done', text: '受取済' + (when ? '（' + when + '）' : '') };
+  }
+  if (reached && !lockedPremium) return { state: 'claimable', cls: 'ok', text: '受取可能！' };
+  if (lockedPremium) {
+    return { state: 'premium-locked', cls: 'locked', text: reached
+      ? 'プレミアム未解放（解放すると受け取れる）'
+      : 'プレミアム未解放（Lv.' + r.level + 'で到達／解放で受け取り可）' };
+  }
+  return { state: 'locked', cls: '', text: '未到達（Lv.' + r.level + 'で解放・あと' + Math.max(1, r.level - curLv) + 'Lv）' };
+}
+
+function collectionPreviewHTML(item) {
+  if (!item) return '';
+  var kind = item.kind;
+  var th = item.passMonth ? themeForMonth(item.passMonth) : null;
+  var c1 = (item.colors && item.colors[0]) || item.color || (th && th.c1) || '#9adcff';
+  var c2 = (item.colors && item.colors[1]) || item.glow || (th && th.c2) || '#1565c0';
+  var grad = item.gradient || item.css || ('linear-gradient(150deg,' + c1 + ',' + c2 + ')');
+  var iconName = item.icon || 'gift';
+  var out = '';
+  if (kind === 'skin') {
+    var blk = '<span class="bp-pv-blk" style="background:' + esc(grad) + ';color:#fff">' + ico(iconName, 20) + '</span>';
+    out = '<div class="bp-pv-skin">' + blk + blk + blk + blk + '</div>' +
+      '<div class="bp-pv-cap">装備するとブロックがこの見た目になるよ</div>';
+  } else if (kind === 'background') {
+    out = '<div class="bp-pv-bg" style="background:' + esc(grad) + '"><span>' + ico(iconName, 40) + '</span>' +
+      '<span class="bp-pv-bg-name">' + esc(item.name) + '</span></div>';
+  } else if (kind === 'frame') {
+    out = '<div class="bp-pv-frame" style="border-color:' + esc(item.color || c1) + ';color:' + esc(item.color || c1) +
+      ';box-shadow:0 0 20px ' + esc(item.glow || item.color || c1) + '">' + ico(iconName, 42) + '</div>';
+  } else if (kind === 'nameplate') {
+    out = '<div class="bp-pv-plate" style="background:' + esc(item.css || grad) + '">' + ico(iconName, 18) + '<b>' + esc(item.name) + '</b></div>';
+  } else if (kind === 'title') {
+    out = '<div class="bp-pv-title" style="color:' + esc(item.color || c1) + ';border-color:' + esc(item.color || c1) + '">' +
+      ico(iconName, 18) + esc(item.text || item.name) + '</div>';
+  } else if (kind === 'boardframe') {
+    out = '<div class="bp-pv-board" style="border-color:' + esc(item.color || c1) + ';box-shadow:0 0 20px ' + esc(item.glow || item.color || c1) + '">' +
+      '<span></span><span></span><span></span><span></span></div>';
+  } else if (kind === 'effect') {
+    out = '<div class="bp-pv-fx" style="background:radial-gradient(circle at 50% 40%,' + hexToRgba(c1, 0.55) + ',transparent 72%)">' +
+      ico(iconName, 28) + '<i></i><i></i><i></i><i></i><i></i></div>';
+  } else if (kind === 'icon') {
+    out = '<div class="bp-pv-simple" style="background:radial-gradient(circle at 36% 28%,' + hexToRgba(c1, 0.95) + ',' + esc(c2) + ');border:3px solid ' + esc(c1) + '">' +
+      ico(iconName, 42) + '</div>';
+  } else {
+    out = '<div class="bp-pv-simple" style="background:' + esc(grad) + '">' + ico(iconName, 40) + '</div>';
+  }
+  return '<div class="bp-pv">' + out + '</div>';
+}
+
+function rewardDetailHTML(track, level) {
+  var table = currentTable();
+  var list = track === 'premium' ? table.premium : table.free;
+  var r = list[level - 1];
+  if (!r) return '';
+  var curLv = levelFromXp(S.xp).level;
+  var ci = cellNameAndTile(r);
+  var item = ci.item, cons = ci.cons;
+  var rarity = rarityOf(r, item);
+  var kind = item ? item.kind : r.type;
+  var st = stateInfoOf(r, curLv);
+  var bigTile;
+  if (item) bigTile = itemTileHTML(item, 82);
+  else if (cons) bigTile = '<span class="bp-tile" style="width:82px;height:82px;border-radius:20px;background:linear-gradient(150deg,#66bb6a,#2e7d32)">' + ico(cons.icon || 'backpack', 44) + '</span>';
+  else if (r.type === 'coin') bigTile = '<span class="bp-tile coin" style="width:82px;height:82px;border-radius:20px">' + ico('coin', 44) + '</span>';
+  else bigTile = '<span class="bp-tile gem" style="width:82px;height:82px;border-radius:20px">' + ico('gem', 44) + '</span>';
+
+  var html = '<h2 class="bp-h">Lv.' + level + ' ' + (track === 'premium' ? 'プレミアム報酬' : '無料報酬') + '</h2>' +
+    '<div class="bp-detail">' +
+    '<div class="bp-detail-top">' +
+      '<div class="bp-detail-bigtile">' + bigTile + '</div>' +
+      '<div class="bp-detail-info">' +
+        '<div class="bp-detail-name">' + esc(ci.name) + (rarity ? ' ' + rarityChip(rarity) : '') + '</div>' +
+        '<div class="bp-detail-kind">' + esc(kindLabel(kind)) + ' ・ ' + (track === 'premium' ? ico('crown', 12) + 'プレミアム枠' : ico('gift', 12) + '無料枠') + '</div>' +
+        '<span class="bp-detail-state ' + st.cls + '">' + esc(st.text) + '</span>' +
+      '</div>' +
+    '</div>';
+
+  var desc = item ? (item.desc || '') : (cons ? (cons.desc || '') :
+    (r.type === 'coin' ? 'ブロパスでもらえるコイン。コレクションやガチャに使えるよ。' :
+      r.type === 'gem' ? 'ブロパスでもらえるジェム。プレミアム解放やガチャに使えるよ。' : ''));
+  if (desc) html += '<p class="bp-detail-desc">' + esc(desc) + '</p>';
+  if (item && item.effectDesc) html += '<div class="bp-detail-effect">' + ico('sparkle', 16) + esc(item.effectDesc) + '</div>';
+  if (item) {
+    html += '<div class="bp-detail-sec"><div class="bp-detail-sec-cap">' + ico('palette', 14) + ' コレクションでの見た目</div>' +
+      collectionPreviewHTML(item) + '</div>';
+  }
+  if (cons) {
+    html += '<div class="bp-detail-sec"><div class="bp-detail-sec-cap">' + ico('backpack', 14) + ' 手に入る数</div>' +
+      '<p class="bp-note">' + esc(cons.name) + ' × ' + r.amount + '個</p></div>';
+  }
+  if (item && item.obtainLabel) {
+    html += '<p class="bp-note" style="margin-top:10px">入手: ' + esc(item.obtainLabel) + '</p>';
+  }
+  html += '<div class="bp-actions">';
+  if (st.state === 'claimable') {
+    html += '<button type="button" class="bp-btn primary" data-bp-act="claim" data-bp-arg="' + track + ':' + level + '">受け取る</button>';
+  } else if (st.state === 'premium-locked' && !S.premium) {
+    html += '<button type="button" class="bp-btn gold" data-bp-act="unlock">プレミアムを解放する</button>';
+  }
+  html += '<button type="button" class="bp-btn ghost" data-bp-act="close-modal">閉じる</button></div></div>';
+  return html;
+}
+function openRewardDetail(track, level) {
+  return openBpModal(rewardDetailHTML(track, level));
+}
+
+/* ================= 受取の演出・スクロール ================= */
+function burstAt(x, y, rarity) {
+  try {
+    if (window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    var layer = document.getElementById('bpFxLayer');
+    if (!layer) {
+      layer = document.createElement('div');
+      layer.id = 'bpFxLayer'; layer.className = 'bp-fx-layer';
+      layer.setAttribute('aria-hidden', 'true');
+      document.body.appendChild(layer);
+    }
+    var rc = (rarity && (data().RARITY_COLORS || {})[rarity]) || '#7dffb8';
+    var colors = [rc, '#ffffff', '#ffe066', '#7dffb8', '#9adcff'];
+    var wrap = document.createElement('div');
+    wrap.className = 'bp-burst';
+    wrap.style.left = x + 'px'; wrap.style.top = y + 'px';
+    var inner = '<span class="bp-burst-ring"></span><span class="bp-burst-ring d2"></span>';
+    for (var i = 0; i < 16; i++) {
+      var ang = (Math.PI * 2 * i / 16) + Math.random() * 0.5;
+      var dist = 32 + Math.random() * 52;
+      var sz = 5 + Math.random() * 6;
+      inner += '<i style="--dx:' + (Math.cos(ang) * dist).toFixed(1) + 'px;--dy:' + (Math.sin(ang) * dist).toFixed(1) +
+        'px;--c:' + colors[i % colors.length] + ';width:' + sz.toFixed(0) + 'px;height:' + sz.toFixed(0) + 'px"></i>';
+    }
+    wrap.innerHTML = inner;
+    layer.appendChild(wrap);
+    setTimeout(function () { if (wrap.parentNode) wrap.parentNode.removeChild(wrap); }, 900);
+  } catch (e) { /* noop */ }
+}
+
+function claimFromUI(arg, el) {
+  var parts = String(arg || '').split(':');
+  var track = parts[0] === 'premium' ? 'premium' : 'free';
+  var level = Number(parts[1]) || 0;
+  var table = currentTable();
+  var list = track === 'premium' ? table.premium : table.free;
+  var r = list[level - 1];
+  if (!r) return;
+  var rect = null;
+  try { rect = el && el.getBoundingClientRect ? el.getBoundingClientRect() : null; } catch (e) { rect = null; }
+  var inModal = !!(el && el.closest && el.closest('.bp-modal-backdrop'));
+  var res = claimOne(r);
+  if (!res) { toast('いまは受け取れないよ'); audioCall('error'); return; }
+  audioCall('claim');
+  if (rect) burstAt(rect.left + rect.width / 2, rect.top + rect.height / 2, rarityOf(r, findCatalogItem(r.itemId)));
+  toast('「' + res.label + '」を受け取ったよ', 3000);
+  flashKey = track + ':' + level;
+  renderScreen();
+  setTimeout(function () { if (flashKey === track + ':' + level) flashKey = ''; }, 700);
+  if (inModal) openRewardDetail(track, level);
+  if (res.catalog && res.catalog.isNew) {
+    setTimeout(function () { equipPromptQueue([res]); }, 480);
+  }
+}
+
+function centerTrack(smooth) {
+  var sc = document.getElementById('bpTrackScroll');
+  if (!sc) return;
+  var lv = levelFromXp(S.xp).level;
+  var col = sc.querySelector('.bp-col[data-bp-level="' + lv + '"]');
+  if (!col) return;
+  var target = col.offsetLeft - (sc.clientWidth - col.offsetWidth) / 2;
+  target = Math.max(0, Math.min(sc.scrollWidth - sc.clientWidth, target));
+  if (smooth && sc.scrollTo) {
+    try { sc.scrollTo({ left: target, behavior: 'smooth' }); return; } catch (e) { /* fallback */ }
+  }
+  sc.scrollLeft = target;
+}
+function centerNextPreview() {
+  var row = document.getElementById('bpNextRow');
+  if (!row) return;
+  var card = row.querySelector('.bp-next-card.next') || row.querySelector('.bp-next-card.ready');
+  if (!card) return;
+  var target = card.offsetLeft - (row.clientWidth - card.offsetWidth) / 2;
+  row.scrollLeft = Math.max(0, Math.min(row.scrollWidth - row.clientWidth, target));
+}
+/* 画面を開いた時点で現在Lvのバッジが画面内（ボトムタブ・固定タブに被らない位置）に見えるよう縦位置を微調整 */
+function ensureCurrentLevelVisible() {
+  var host = document.getElementById('bpScreen');
+  if (!host) return;
+  var cur = host.querySelector('.bp-col.current .bp-rail-badge');
+  if (!cur) return;
+  var b = cur.getBoundingClientRect();
+  var vh = window.innerHeight || document.documentElement.clientHeight || 0;
+  var limitBottom = vh - 10;
+  var tb = document.getElementById('mobileTabbar');
+  if (tb) {
+    var tcs = null;
+    try { tcs = getComputedStyle(tb); } catch (e0) { tcs = null; }
+    if (tcs && tcs.display !== 'none') {
+      var tr = tb.getBoundingClientRect();
+      if (tr.height > 0 && tr.top > vh * 0.5) limitBottom = Math.min(limitBottom, tr.top - 10);
+    }
+  }
+  var tabs = host.querySelector('.bp-tabs');
+  var limitTop = tabs ? tabs.getBoundingClientRect().bottom + 8 : 8;
+  if (b.bottom > limitBottom) {
+    host.scrollTop += (b.bottom - limitBottom);
+  } else if (b.top < limitTop) {
+    host.scrollTop = Math.max(0, host.scrollTop - (limitTop - b.top));
+  }
+}
+
 function rerunHTML() {
   var epoch = bp() && bp().EPOCH;
   var sections = [];
@@ -1276,7 +1729,7 @@ function rerunHTML() {
       body = '<div class="bp-rerun-grid">' + unowned.map(function (it) {
         var price = RERUN_PRICE[it.rarity] || { coin: 2000 };
         var priceLabel = price.coin ? 'コイン' + fmt(price.coin) : 'ジェム' + fmt(price.gem);
-        return '<div class="bp-cell rerun">' + itemTileHTML(it, 46) +
+        return '<div class="bp-rerun-cell">' + itemTileHTML(it, 46) +
           '<div class="bp-cell-name">' + esc(it.name) + '</div>' + rarityChip(it.rarity) +
           '<button type="button" class="bp-btn small" data-bp-act="rerun-buy" data-bp-arg="' +
           esc(it.id) + '">' + priceLabel + 'で買う</button></div>';
@@ -1296,12 +1749,24 @@ function rerunHTML() {
   return '<section class="bp-card"><h2>' + ico('swap', 20) + '過去シーズンの復刻</h2>' +
     sections.join('') + '</section>';
 }
-function renderScreen() {
+function renderScreen(opts) {
+  opts = opts || {};
   var host = document.getElementById('bpScreen');
   if (!host) return;
   var scrollTop = host.scrollTop;
+  var oldSc = host.querySelector('#bpTrackScroll');
+  var oldLeft = oldSc ? oldSc.scrollLeft : null;
+  var oldNext = host.querySelector('#bpNextRow');
+  var oldNextLeft = oldNext ? oldNext.scrollLeft : null;
   host.innerHTML = screenHTML();
   host.scrollTop = scrollTop;
+  var newSc = host.querySelector('#bpTrackScroll');
+  if (newSc) newSc.scrollLeft = (oldLeft == null || opts.center) ? 0 : oldLeft;
+  var newNext = host.querySelector('#bpNextRow');
+  if (newNext) newNext.scrollLeft = (oldNextLeft == null || opts.center) ? 0 : oldNextLeft;
+  if (opts.center) {
+    setTimeout(function () { centerTrack(false); centerNextPreview(); ensureCurrentLevelVisible(); }, 50);
+  }
 }
 function openScreen() {
   checkRollover();
@@ -1317,20 +1782,27 @@ function openScreen() {
     document.body.appendChild(host);
   }
   screenOpen = true;
+  activeTab = 'track';
   var r = callHook(['getScreen']);
   screenAtOpen = r.ok ? String(r.value || '') : '';
   renderScreen();
   host.classList.add('open');
   document.body.classList.add('bp-open');
   updateBadges();
-  /* 現在レベル付近までスクロール */
-  var lv = levelFromXp(S.xp).level;
-  var row = host.querySelector('[data-bp-level="' + Math.max(1, lv - 1) + '"]');
-  if (row && row.scrollIntoView) {
-    setTimeout(function () {
-      try { row.scrollIntoView({ block: 'center' }); } catch (e) { /* noop */ }
-    }, 30);
-  }
+  try { host.scrollTop = 0; } catch (e) { /* noop */ }
+  /* 開いた時点で現在のLvが画面内に見える位置へ自動で横スクロール */
+  setTimeout(function () {
+    if (!screenOpen || activeTab !== 'track') return;
+    centerTrack(false);
+    centerNextPreview();
+    ensureCurrentLevelVisible();
+  }, 70);
+  setTimeout(function () {
+    if (!screenOpen || activeTab !== 'track') return;
+    centerTrack(false);
+    centerNextPreview();
+    ensureCurrentLevelVisible();
+  }, 280);
 }
 function closeScreen() {
   screenOpen = false;
@@ -1684,21 +2156,33 @@ document.addEventListener('click', function (ev) {
       case 'close': closeScreen(); break;
       case 'close-modal': closeBpModal(); break;
       case 'open-from-summary': closeBpModal(); openScreen(); break;
-      case 'claim': {
-        var parts = arg2.split(':');
-        var table = currentTable();
-        var list = parts[0] === 'premium' ? table.premium : table.free;
-        var r = list[Number(parts[1]) - 1];
-        if (r) {
-          var res = claimOne(r);
-          if (res) {
-            toast('「' + res.label + '」を受け取ったよ', 3200);
-            renderScreen();
-            equipPromptQueue([res]);
-          }
+      case 'tab': {
+        var nextTab = String(arg2 || 'track');
+        if (nextTab !== 'track' && nextTab !== 'mission' && nextTab !== 'ranking' && nextTab !== 'rerun') nextTab = 'track';
+        activeTab = nextTab;
+        renderScreen({ center: activeTab === 'track' });
+        break;
+      }
+      case 'scroll': {
+        var scEl = document.getElementById('bpTrackScroll');
+        if (scEl) {
+          var colEl = scEl.querySelector('.bp-col');
+          var step = ((colEl ? colEl.getBoundingClientRect().width : 116) + 10) * 3;
+          var d = Number(arg2) || 1;
+          if (scEl.scrollBy) { try { scEl.scrollBy({ left: d * step, behavior: 'smooth' }); } catch (e1) { scEl.scrollLeft += d * step; } }
+          else scEl.scrollLeft += d * step;
         }
         break;
       }
+      case 'center': centerTrack(true); break;
+      case 'detail': {
+        var dp = String(arg2 || '').split(':');
+        var dTrack = dp[0] === 'premium' ? 'premium' : 'free';
+        var dLevel = Number(dp[1]) || 0;
+        if (dLevel > 0) openRewardDetail(dTrack, dLevel);
+        break;
+      }
+      case 'claim': claimFromUI(arg2, el); break;
       case 'claim-all': claimAll(); break;
       case 'unlock': unlockPremium(); break;
       case 'season-mission': claimSeasonMission(arg2); break;
@@ -1711,8 +2195,26 @@ document.addEventListener('keydown', function (ev) {
   if (ev.key === 'Escape') {
     if (modalEl) closeBpModal();
     else if (screenOpen) closeScreen();
+    return;
+  }
+  /* role=button の報酬セルは Enter / Space でも開ける */
+  if (ev.key === 'Enter' || ev.key === ' ') {
+    var el = ev.target && ev.target.closest ? ev.target.closest('[data-bp-act]') : null;
+    if (el && el.tagName !== 'BUTTON' && el.tagName !== 'A') {
+      ev.preventDefault();
+      try { el.click(); } catch (e2) { /* noop */ }
+    }
   }
 });
+/* PCのマウスホイールで横スクロール（縦回しでもトラックが動く） */
+document.addEventListener('wheel', function (ev) {
+  var sc = ev.target && ev.target.closest ? ev.target.closest('.bp-track-scroll, .bp-next-row') : null;
+  if (!sc) return;
+  if (Math.abs(ev.deltaY) > Math.abs(ev.deltaX)) {
+    sc.scrollLeft += ev.deltaY;
+    if (ev.cancelable) ev.preventDefault();
+  }
+}, { passive: false });
 
 /* ================= 起動・監視 ================= */
 function refreshInjections() {

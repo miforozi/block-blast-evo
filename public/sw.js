@@ -9,7 +9,7 @@
    ・キャッシュ名にバージョンを持ち、古いキャッシュは activate で全削除する。
    ・プリキャッシュは index.html 1回だけ（./ との二重登録はしない）。
      アイコンは manifest / apple-touch-icon が参照する分をすべて含める。 */
-var SW_VERSION = 'v39';
+var SW_VERSION = 'v40';
 var CACHE_NAME = 'goblokogle-' + SW_VERSION;
 var HTML_TIMEOUT_MS = 2500;
 var RUNTIME_CACHE_LIMIT = 80;
