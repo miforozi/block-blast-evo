@@ -5,7 +5,7 @@
 // 「読み直し → 変更 → 条件付きUPDATE（state/updated_at 一致）」の
 // 楽観ロック＋リトライで行うため、両者の同時攻撃も両方適用される。
 
-const APP_VERSION = "v37"; // クライアントの APP_VERSION と一致させる（不一致なら強制更新）
+const APP_VERSION = "v38"; // クライアントの APP_VERSION と一致させる（不一致なら強制更新）
 // v34: 引換コードはスプレッドシート管理が主。Cloudflare直アクセス時も下の GAS へ
 //      シート判定を問い合わせ、シートに無いコードだけ D1 の予備コードへフォールバックする。
 const GAS_EXEC_URL = "https://script.google.com/macros/s/AKfycbxe-qs10M8v4QyAFG5BQDx0fs8ZB5WDwYW1BHyJ186H9OV520bGHOvsEAzKtnGWY76E/exec";
@@ -22,8 +22,19 @@ const DISCONNECT_MS = 9000; // 8〜10秒の途絶で切断扱い
 // 相手が残っている限り待ち続け、両者が10分以上いなくなったときだけ部屋を畳む。
 const IDLE_MS = 30 * 60 * 1000;
 const BOTH_GONE_MS = 10 * 60 * 1000;
-// マッチ成立から実際に盤面が動き出すまでの猶予（両者のポーリングが届いてから同時に開始する）
-const MATCH_START_DELAY_MS = 4500; // v37: 参加側が先に始まらないよう、join確定から余裕をもって同時スタートさせる
+// 同時スタート（参加側先行の修正）:
+// 旧方式は join 確定時刻 + 固定遅延を startAt にしていたため、join 応答で即座に
+// 開始時刻を知る参加側に対し、ホストは待機ポーリング（間隔+RTT、GAS経由では
+// 数秒）で知るぶん遅れ、参加側が先に始まってしまった。再戦でも「受けた側は即時、
+// 招待した側はポーリング待ち」で同じ非対称があった。
+// 新方式: マッチ成立時は仮の startAt だけ置き、両クライアントが
+// 対戦画面に入って startAck を送ったら、その時点で startAt = now + LEAD に確定
+// する（startConfirmed=true）。どちらが先に知っても、両者とも確定時刻までは
+// 盤面を動かせない（クライアントの凍結＋下のサーバー側ゲート）。
+// 仮時刻は「相手が旧クライアント／無応答で ack が来ない」場合の保険で、その
+// 場合は仮時刻に両者そろって開始する（旧クライアントも仮時刻で数えるため）。
+const MATCH_START_DELAY_MS = 10000; // ack がそろわない場合の仮スタート時刻（旧名を維持: GAS共通コア抽出対象）
+const MATCH_START_LEAD_MS = 3600; // 両者 ack 確定から実際に動き出すまでの猶予
 // アクション seq の順序逆転を許容する窓。この範囲内の未適用 seq は遅れて届いても適用し、
 // 適用済み seq の再送だけを重複として捨てる（攻撃が恒久的に消える問題の対策）。
 const SEQ_WINDOW = 128;
@@ -48,6 +59,7 @@ const ACTION_TYPES = new Set([
   "surrender",
   "rematch",
   "leave",
+  "startAck",
 ]);
 
 // ---------------------------------------------------------------- utilities
@@ -1341,6 +1353,7 @@ function makePlayer(playerId, name, stats, now, card) {
     pendingJunk: 0,
     junkCut: stats.junkCut,
     ready: false,
+    startAckAt: 0, // 対戦画面に入った合図（両者そろったら開始時刻を確定する）
     lastSeq: 0,
     appliedSeqs: [],
     lastUpdateSeq: 0,
@@ -1361,6 +1374,7 @@ function makeRoomState(roomId, code, mode, host, now) {
     round: 1,
     winner: null,
     startAt: null,
+    startConfirmed: false, // 両者 ack で開始時刻が確定したか（false の間 startAt は仮時刻）
     version: 1,
     updatedAt: now,
     players: { host, guest: null },
@@ -1664,6 +1678,37 @@ async function handleRoomCreate(env, request) {
   return errorResponse(409, "ルーム作成に失敗しました。もう一度お試しください");
 }
 
+// マッチ成立（初戦・再戦共通）: 仮の開始時刻だけ置き、両者の startAck を待つ。
+// 参加側だけが即座に開始時刻を知って先行する非対称をなくすため、確定は
+// 「両者が対戦画面に入った」あとに行う。ack がそろわなければ仮時刻で始まる。
+function armMatchStart(state, now) {
+  state.startConfirmed = false;
+  state.startAt = now + MATCH_START_DELAY_MS;
+  for (const role of ["host", "guest"]) {
+    const p = state.players[role];
+    if (!p) continue;
+    p.startAckAt = 0;
+    p.lastSeen = now;
+    p.lastMoveAt = now;
+  }
+}
+
+// 両者の startAck がそろったら開始時刻を確定する。確定したら true。
+function maybeConfirmMatchStart(state, now) {
+  if (state.status !== "playing" || state.startConfirmed) return false;
+  const host = state.players.host;
+  const guest = state.players.guest;
+  if (!host || !guest) return false;
+  if (!(Number(host.startAckAt) > 0) || !(Number(guest.startAckAt) > 0)) return false;
+  state.startConfirmed = true;
+  state.startAt = now + MATCH_START_LEAD_MS;
+  host.lastSeen = now;
+  guest.lastSeen = now;
+  host.lastMoveAt = now;
+  guest.lastMoveAt = now;
+  return true;
+}
+
 // 待機中ルームに guest として入る（join / random 共通）
 async function joinRoomAsGuest(env, roomId, playerId, name, body) {
   return mutateRoom(env, roomId, (state, row, now) => {
@@ -1682,15 +1727,9 @@ async function joinRoomAsGuest(env, roomId, playerId, name, body) {
     }
     state.players.guest = makePlayer(playerId, name, stats, now, sanitizeCard(body.card));
     state.status = "playing";
-    // 両者が同じサーバー時刻でスタートできるよう、開始予定時刻を確定する
-    state.startAt = now + MATCH_START_DELAY_MS;
-    // 試合開始時点を活動・操作の起点にする（開始直後に放置判定されないように）
-    if (state.players.host) {
-      state.players.host.lastSeen = now;
-      state.players.host.lastMoveAt = now;
-    }
-    state.players.guest.lastSeen = now;
-    state.players.guest.lastMoveAt = now;
+    // 開始時刻はまだ確定しない（ホストはポーリングで知るため、ここで確定すると
+    // join 応答を即受け取る参加側が先行する）。両者の startAck で確定する。
+    armMatchStart(state, now);
     return { kind: "apply", value: { role: "guest" } };
   });
 }
@@ -2019,6 +2058,7 @@ function resetPlayerForRound(player) {
   player.combo = 0;
   player.pendingJunk = 0;
   player.ready = false;
+  player.startAckAt = 0;
   // lastSeq はラウンドをまたいでも保持（seq単調増加のため）
 }
 
@@ -2107,7 +2147,30 @@ async function handleRoomAction(env, request) {
       return { kind: "apply", value: appliedValue({ forfeit: true }) };
     }
 
+    // 同時スタートのサーバー側ゲート: 開始時刻（確定／仮どちらでも）より前は
+    // 盤面・攻撃・KO を一切適用しない。時計ズレや旧クライアントで片側が早く
+    // 動き出しても、相手に効く形では先行できない。seq だけ消費して捨てる
+    // （クライアントは開始後に改めて update を送る）。
+    if (
+      state.status === "playing" &&
+      Number(state.startAt) > now &&
+      (type === "update" || type === "attack" || type === "jam" || type === "ko" || type === "consumeJunk")
+    ) {
+      consumeSeq();
+      return { kind: "touch", value: noopValue({ prestart: true }) };
+    }
+
     switch (type) {
+      case "startAck": {
+        // 対戦画面に入った合図。両者そろったら開始時刻を確定する（冪等）。
+        if (state.status !== "playing") {
+          return { kind: "noop", value: noopValue() };
+        }
+        if (!(Number(me.startAckAt) > 0)) me.startAckAt = now;
+        const confirmed = maybeConfirmMatchStart(state, now);
+        consumeSeq();
+        return { kind: "apply", value: appliedValue({ startConfirmed: !!state.startConfirmed, confirmedNow: confirmed }) };
+      }
       case "update": {
         if (state.status === "finished") {
           return { kind: "noop", value: noopValue() };
@@ -2198,11 +2261,9 @@ async function handleRoomAction(env, request) {
           state.closedBy = null;
           state.closedReason = null;
           state.closedAt = null;
-          state.startAt = now + MATCH_START_DELAY_MS;
-          state.players.host.lastSeen = now;
-          state.players.host.lastMoveAt = now;
-          state.players.guest.lastSeen = now;
-          state.players.guest.lastMoveAt = now;
+          // 再戦も初戦と同じく、両者が対戦画面に入って ack してから開始時刻を確定
+          // （2人目に ready を押した側だけが即知って先行しないように）
+          armMatchStart(state, now);
           // 観戦者は次のラウンドもそのまま観戦できる
           pruneSpectators(state, now, playerId);
         }
@@ -2368,11 +2429,8 @@ async function handleRematchRespond(env, request) {
       state.winner = null;
       state.endReason = null;
       state.surrenderedBy = null;
-      state.startAt = t + MATCH_START_DELAY_MS;
-      state.players.host.lastSeen = t;
-      state.players.host.lastMoveAt = t;
-      state.players.guest.lastSeen = t;
-      state.players.guest.lastMoveAt = t;
+      // 招待を受けた側だけが即知って先行しないよう、開始時刻は両者 ack で確定
+      armMatchStart(state, t);
       pruneSpectators(state, t, playerId);
       return { kind: "apply", value: { role, started: true } };
     }
@@ -2504,10 +2562,26 @@ async function handleApi(request, env, url) {
 
 export async function fetchHandler(request, env, ctx) {
   const url = new URL(request.url);
+  const serverRecvAt = Date.now();
   if (url.pathname === "/api" || url.pathname.startsWith("/api/")) {
     maybeCleanup(env, ctx);
     try {
-      return await handleApi(request, env, url);
+      const res = await handleApi(request, env, url);
+      // ルーム系応答には受信時刻と送信直前の時刻を添える。クライアントは
+      // NTP 式（処理時間を除いた往復）で時計ズレを推定できる。旧方式
+      // （serverNow + RTT/2）は join のような重い処理を含む応答でズレを
+      // 過大評価し、参加側のカウントダウンが早く終わる原因になっていた。
+      if (url.pathname.startsWith("/api/room/") || url.pathname.startsWith("/api/rematch/")) {
+        try {
+          const body = await res.clone().json();
+          if (body && typeof body === "object" && !Array.isArray(body)) {
+            body.serverRecvAt = serverRecvAt;
+            body.serverNow = Date.now();
+            return jsonResponse(body, res.status);
+          }
+        } catch { /* JSON でなければそのまま返す */ }
+      }
+      return res;
     } catch (e) {
       if (e instanceof HttpError) return errorResponse(e.status, e.message);
       console.error(e);
@@ -2527,7 +2601,7 @@ export async function scheduledHandler(event, env, ctx) {
   return job;
 }
 
-export { cleanupExpired, normalizeName, publicState };
+export { cleanupExpired, normalizeName, publicState, MATCH_START_LEAD_MS, MATCH_START_DELAY_MS };
 
 export default {
   fetch: fetchHandler,

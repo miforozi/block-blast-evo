@@ -262,7 +262,7 @@ function inviteCodeFromURL() {
 }
 var inviteCode = inviteCodeFromURL();
 /* v28: アプリのバージョン（サーバーの latestVersion と不一致なら強制更新） */
-var APP_VERSION = 'v37';
+var APP_VERSION = 'v38';
 function isChromebookDevice() {
  try { return /CrOS/i.test(String(navigator.userAgent || '')); } catch (e) { return false; }
 }
@@ -500,7 +500,7 @@ function defaultProfile() {
   seenGimmicks: {}, review: { lastAskAt: 0, stars: 0, gemDone: false },
   /* v21: コレクション強化・アイテム初回サービス・レビュー回数（日付ごと） */
   upgrades: {}, itemFirstBonus: {}, reviewDays: { date: '', count: 0 },
-  dungeonBest: 0
+  dungeonBest: 0, buropasu: null
  };
 }
 /* 廃止したアイテム（チェンジ）を持っていたセーブは、コインに交換して片付ける */
@@ -638,7 +638,7 @@ function api(path, body) {
     err.status = res.status; err.json = json;
     throw err;
    }
-   if (json && json.serverNow) noteServerTime(json.serverNow, sentAt);
+   if (json && json.serverNow) noteServerTime(json.serverNow, sentAt, json.serverRecvAt);
    return json;
   });
  }, function (e) { if (timer) clearTimeout(timer); throw e; });
@@ -7918,6 +7918,7 @@ function consumeItem(item) {
 }
 function useItem(id) {
  if (!G || G.over || G.paused) return;
+ if (G.onlineFrozen) return; /* 同時スタートの凍結中はアイテムも使えない */
  if (!itemsUnlocked()) { audioCall('error'); toast('アイテムはLv.' + featureLevel('items') + 'で解放されるよ'); return; }
  var item = null;
  item = consumableById(id);
@@ -8965,16 +8966,46 @@ var ON = null; /* オンライン対戦の進行状態（未接続時は null）
 function renderOnlineMenu() { return renderVersusMenu(); }
 
 /* ---- オンラインの時計合わせ（サーバー時刻とのズレを補正する） ---- */
+/* 参加側先行の一因だった推定の偏りを直す:
+   旧方式 est = serverNow + RTT/2 - 受信時刻 は、RTT にサーバー処理時間が
+   含まれるぶんズレを過大評価する。join 応答（重い処理）のサンプルを半分
+   混ぜていた参加側はサーバー時計が進んでいると誤認し、カウントダウンが
+   早く終わって先に始まっていた。
+   新方式: serverRecvAt（サーバー受信時刻）があれば NTP 式で処理時間を
+   除いて推定する。無ければ（旧GAS等）従来式に落とすが、どちらの場合も
+   「往復の短いサンプル」だけを採用し、重い応答のサンプルで推定を
+   引っ張らない（最小RTT近傍のサンプルのみ平均に混ぜる）。 */
 var serverClockOffset = 0;
 var serverClockRtt = 0;
-function noteServerTime(serverNow, sentAt) {
+var serverClockHas = false;
+var serverClockBestRtt = Infinity;
+var serverClockBestAt = 0;
+function noteServerTime(serverNow, sentAt, serverRecvAt) {
  if (!serverNow || !sentAt) return;
- var rtt = Math.max(0, Date.now() - sentAt);
- var est = Number(serverNow) + rtt / 2 - Date.now();
- serverClockRtt = rtt;
- /* 初回はそのまま、以降は少しずつ平均して回線のブレをならす */
- serverClockOffset = (serverClockOffset === 0) ? Math.round(est) : Math.round(serverClockOffset * 0.5 + est * 0.5);
- if (typeof ON !== 'undefined' && ON) { ON.serverOffset = serverClockOffset; ON.lastRtt = rtt; }
+ var receipt = Date.now();
+ var rtt = Math.max(0, receipt - sentAt);
+ var est;
+ var netRtt = rtt;
+ var recv = Number(serverRecvAt || 0);
+ var nowS = Number(serverNow);
+ if (recv > 0 && nowS >= recv) {
+  /* NTP式: ((サーバー受信-送信)+(サーバー送信-受信))/2。処理時間は除かれる */
+  est = ((recv - sentAt) + (nowS - receipt)) / 2;
+  netRtt = Math.max(0, rtt - (nowS - recv));
+ } else {
+  est = nowS + rtt / 2 - receipt;
+ }
+ serverClockRtt = netRtt;
+ var stale = !serverClockHas || (receipt - serverClockBestAt > 60000);
+ if (stale || netRtt <= serverClockBestRtt * 1.25 + 40) {
+  serverClockOffset = !serverClockHas ? Math.round(est)
+   : Math.round(serverClockOffset * 0.5 + est * 0.5);
+  if (stale || netRtt < serverClockBestRtt) serverClockBestRtt = netRtt;
+  serverClockBestAt = receipt;
+  serverClockHas = true;
+ }
+ /* 重い応答のサンプルは表示用RTTだけ更新し、ズレ推定には使わない */
+ if (typeof ON !== 'undefined' && ON) { ON.serverOffset = serverClockOffset; ON.lastRtt = netRtt; }
  updateOnlineSyncBadge();
 }
 function onlineServerNow() { return Date.now() + serverClockOffset; }
@@ -9022,6 +9053,11 @@ function startPollLoop(cfg) {
  var inFlight = false;
  var requestSeq = 0;
  var fails = 0;
+ /* interval は数値か関数（開始待ち中だけ速くする等、状況で変えられる） */
+ function intervalMs() {
+  var v = (typeof cfg.interval === 'function') ? cfg.interval() : cfg.interval;
+  return Math.max(100, Number(v) || 1000);
+ }
  function schedule(delay) {
   if (stopped) return;
   if (timer) clearTimeout(timer);
@@ -9044,7 +9080,7 @@ function startPollLoop(cfg) {
    inFlight = false;
    fails = 0;
    if (cfg.onOk(res) === false) { stop(); return; }
-   schedule(cfg.interval);
+   schedule(intervalMs());
   }, function (err) {
    if (stopped || mySeq !== requestSeq) return;
    inFlight = false;
@@ -9052,14 +9088,14 @@ function startPollLoop(cfg) {
    if (cfg.onErr && cfg.onErr(err, fails) === false) { stop(); return; }
    /* v37: 待機ルームのポーリングはバックオフさせず、常に短い間隔のまま（参加側より遅れて始まるズレ対策） */
    if (cfg.noBackoff) {
-    schedule(cfg.interval + Math.floor(Math.random() * 120));
+    schedule(intervalMs() + Math.floor(Math.random() * 120));
     return;
    }
-   var backoff = Math.min(10000, cfg.interval * Math.pow(2, Math.min(fails, 4)));
+   var backoff = Math.min(10000, intervalMs() * Math.pow(2, Math.min(fails, 4)));
    schedule(backoff + Math.floor(Math.random() * 250));
   });
  }
- schedule(cfg.interval);
+ schedule(intervalMs());
  return stop;
 }
 function onlineStart(kind) {
@@ -9161,10 +9197,18 @@ function beginOnlineMatch(state, resume) {
  ON.finishedRound = 0;
  ON.rematchSent = false;
  ON.koSent = false;
- /* サーバーが決めた共通スタート時刻。両者そろってから始める */
+ ON.matchRound = Number(state && state.round) || 1;
+ /* 同時スタート: サーバーはマッチ成立時に仮の startAt だけ置き、両者が
+    対戦画面に入って startAck を送ったら開始時刻を確定する
+    （startConfirmed=true）。参加側が join 応答で即知って先行し、ホストが
+    ポーリング待ちで遅れる非対称をなくすため、確定前は両者とも凍結して待つ。
+    startConfirmed が無い旧サーバー（GAS旧版等）では従来どおり startAt を
+    確定時刻として数える（後方互換）。 */
  var startAt = Number(state && state.startAt || 0);
+ var startConfirmed = !state || state.startConfirmed !== false;
  var wait = startAt - onlineServerNow();
- var useCountdown = !resume && startAt > 0 && wait > 120;
+ /* 開始時刻が未来なら復帰時でも凍結する（開始済みなら startAt は過去） */
+ var useCountdown = startAt > 0 && wait > 120;
  startGame('online', {
   onlineMode: ON.mode,
   oppName: opp ? opp.name : '対戦相手',
@@ -9174,8 +9218,11 @@ function beginOnlineMatch(state, resume) {
  if (useCountdown) {
   G.onlineFrozen = true;
   G.onlineStartAt = startAt;
-  onlineShowCountdown(startAt, opp ? opp.name : '対戦相手');
+  G.onlineStartConfirmed = startConfirmed;
+  onlineShowCountdown(opp ? opp.name : '対戦相手');
  }
+ /* 対戦画面に入った合図。両者そろうとサーバーが開始時刻を確定する */
+ if (state && state.startConfirmed === false) onlineSendStartAck(ON.matchRound);
  if (resume && me) {
   /* リロード復帰: サーバーが持っている自分の盤面・スコア・コンボを戻す */
   try {
@@ -9194,9 +9241,23 @@ function beginOnlineMatch(state, resume) {
  }
  onlineSendUpdate();
 }
+/* 対戦画面に入った合図を送る（ラウンドごとに1回。届いていなければ
+   applyOnlineState 側で間隔をあけて再送する）。応答の state で確定した
+   開始時刻を受け取る。旧サーバーが startAck を知らなくても、失敗は
+   無視して従来の startAt カウントダウンで始まる。 */
+function onlineSendStartAck(round) {
+ if (!ON) return;
+ if (ON.startAckRound === round && Date.now() - (ON.startAckSentAt || 0) < 1500) return;
+ ON.startAckRound = round;
+ ON.startAckSentAt = Date.now();
+ onlineAction('startAck', { round: round });
+}
 /* 同時スタート用のカウントダウン。サーバー時刻の startAt に全員そろって開始する。
-   通信が届かない場合も最大8秒で必ず始める（フェイルセーフ）。 */
-function onlineShowCountdown(startAt, oppName) {
+   確定前（相手の入場待ち）は秒数を出さず待機表示にし、確定した startAt が
+   ポーリング／ack応答で届いたらその時刻へ数え直す（G.onlineStartAt を毎回読む）。
+   仮時刻を過ぎても確定しなければ仮時刻で開始し、通信が完全に途絶えても
+   最大18秒で必ず始める（フェイルセーフ）。 */
+function onlineShowCountdown(oppName) {
  var old = document.getElementById('onlineSync');
  if (old && old.parentNode) old.parentNode.removeChild(old);
  var el = document.createElement('div');
@@ -9205,14 +9266,15 @@ function onlineShowCountdown(startAt, oppName) {
  el.innerHTML = '<div class="os-bg" aria-hidden="true"></div>' +
   '<div class="os-card">' +
   '<div class="os-vs"><span class="os-me">' + esc(P.name || 'あなた') + '</span><span class="os-vs-mark">VS</span><span class="os-foe">' + esc(oppName) + '</span></div>' +
-  '<div class="os-title">まもなく対戦開始</div>' +
-  '<div class="os-count" id="osCount">3</div>' +
+  '<div class="os-title" id="osTitle">まもなく対戦開始</div>' +
+  '<div class="os-count" id="osCount">…</div>' +
   '<div class="os-bar"><i id="osBar"></i></div>' +
   '<div class="os-meta" id="osMeta">時計を合わせています…</div>' +
   '</div>';
  document.body.appendChild(el);
  audioCall('vsStart');
- var deadline = Date.now() + 8000; /* v37: startAt が最大4.5秒先でも余裕をもって届く */
+ var gameRef = G;
+ var deadline = Date.now() + 18000; /* 仮時刻10秒＋通信遅延でも必ず始める上限 */
  var done = false;
  var timer = null;
  function finish() {
@@ -9220,7 +9282,7 @@ function onlineShowCountdown(startAt, oppName) {
   done = true;
   clearInterval(timer);
   if (el.parentNode) el.parentNode.removeChild(el);
-  if (!G || G.mode !== 'online' || G.over) return;
+  if (!G || G !== gameRef || G.mode !== 'online' || G.over) return;
   G.onlineFrozen = false;
   bigPop('FIGHT!');
   audioCall('vsClash');
@@ -9228,18 +9290,35 @@ function onlineShowCountdown(startAt, oppName) {
   vibrate([40, 40, 90]);
   toast('対戦スタート！相手は ' + esc(G.opp.name) + 'さん');
   updateSideUI();
+  onlineSendUpdate(); /* 開始直後の盤面を相手へ（開始前の update は送らない） */
  }
  timer = setInterval(function () {
-  if (!G || G.mode !== 'online' || G.over) { if (el.parentNode) el.parentNode.removeChild(el); clearInterval(timer); return; }
+  if (!G || G !== gameRef || G.mode !== 'online' || G.over) { if (el.parentNode) el.parentNode.removeChild(el); clearInterval(timer); return; }
+  var startAt = Number(G.onlineStartAt || 0);
+  var confirmed = G.onlineStartConfirmed !== false;
   var remain = startAt - onlineServerNow();
   var cnt = document.getElementById('osCount');
   var bar = document.getElementById('osBar');
   var meta = document.getElementById('osMeta');
-  if (cnt) cnt.textContent = remain > 0 ? String(Math.max(1, Math.ceil(remain / 1000))) : 'GO';
-  if (bar) bar.style.width = clamp(100 - remain / 25, 0, 100) + '%';
+  var title = document.getElementById('osTitle');
+  if (!confirmed && remain > 0) {
+   /* 相手が対戦画面に入るのを待っている（この間どちらも動けない） */
+   if (title) title.textContent = '相手の準備を待ってるよ';
+   if (cnt) cnt.textContent = '…';
+   if (bar) bar.style.width = '12%';
+  } else {
+   if (title) title.textContent = 'まもなく対戦開始';
+   if (cnt) cnt.textContent = remain > 0 ? String(Math.max(1, Math.ceil(remain / 1000))) : 'GO';
+   if (bar) bar.style.width = clamp(100 - remain / 36, 0, 100) + '%';
+  }
   if (meta) {
    var off = Math.abs(serverClockOffset);
    meta.textContent = (off > 500 ? '時計ズレ ' : '同期OK ') + (off / 1000).toFixed(2) + '秒・通信 ' + Math.round(serverClockRtt) + 'ms';
+  }
+  /* ack がサーバーに届いた確認が取れるまでは再送する（ポーリングが
+     unchanged で返り続けると applyOnlineState が呼ばれないため） */
+  if (!confirmed && ON && ON.startAckConfirmedRound !== (ON.matchRound || 1)) {
+   onlineSendStartAck(ON.matchRound || 1);
   }
   if (remain <= 0 || Date.now() > deadline) finish();
  }, 50);
@@ -9268,6 +9347,7 @@ function onlineAction(type, payload, attempt) {
 }
 function onlineSendUpdate() {
  if (!ON || !G || G.mode !== 'online'|| G.over) return;
+ if (G.onlineFrozen) return; /* 開始前は盤面を送らない（サーバー側でも捨てられる） */
  onlineAction('update', { board: G.me.board.slice(), score: G.me.score, combo: G.me.combo });
 }
 function onlineAttack(junk) {
@@ -9345,7 +9425,9 @@ function startOnlinePoll() {
  var lastSessionSaveAt = Date.now();
  var stop = startPollLoop({
   path: '/api/room/poll',
-  interval: 1200,
+  /* 同時スタートの凍結中は速く回す: 確定した開始時刻を早く受け取り、
+     軽いポーリング応答で時計合わせのサンプルも増やす */
+  interval: function () { return (G && G.onlineFrozen) ? 300 : 1200; },
   body: pollRequestBody,
   shouldContinue: function () { return !!ON && !!G && G.mode === 'online'; },
   onOk: function (res) {
@@ -9431,6 +9513,17 @@ function applyOnlineState(state) {
   closeModal(true);
   beginOnlineMatch(state);
   return;
+ }
+ /* 同時スタート: 凍結中に確定した開始時刻が届いたらカウントダウンへ反映する。
+    自分の ack がサーバーに届いていなければ間隔をあけて再送する。 */
+ if (state.status === 'playing' && G.onlineFrozen &&
+     (Number(state.round) || 1) === (ON.matchRound || 1)) {
+  if (Number(state.startAt) > 0) G.onlineStartAt = Number(state.startAt);
+  if (state.startConfirmed !== undefined) G.onlineStartConfirmed = state.startConfirmed !== false;
+  if (me && Number(me.startAckAt) > 0) ON.startAckConfirmedRound = ON.matchRound || 1;
+  if (state.startConfirmed === false && me && !(Number(me.startAckAt) > 0)) {
+   onlineSendStartAck(ON.matchRound || 1);
+  }
  }
  if (opp) {
   G.opp.name = opp.name || G.opp.name;
@@ -10413,11 +10506,11 @@ function gachaPool(rarity, banner) {
  var pool = [];
  CATS.forEach(function (c) {
   catItems(c.key).forEach(function (item) {
-   if (rarityOf(item) === rarity) pool.push({ cat: c.key, item: item });
+   if (!item.passOnly && rarityOf(item) === rarity) pool.push({ cat: c.key, item: item });
   });
  });
  arr(D.ITEMS).forEach(function (item) {
-  if (rarityOf(item) === rarity) pool.push({ cat: 'item', item: item });
+  if (!item.passOnly && rarityOf(item) === rarity) pool.push({ cat: 'item', item: item });
  });
  return pool;
 }

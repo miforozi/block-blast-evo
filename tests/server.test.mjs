@@ -312,9 +312,19 @@ async function createRoom(env, host = "host1") {
   assert.equal(r.json.ok, true);
   return r.json;
 }
+function forceStarted(env, roomId) {
+  const row = env.DB.db.prepare("SELECT state FROM rooms WHERE room_id = ?").get(roomId);
+  if (!row) return;
+  const state = JSON.parse(row.state);
+  state.startAt = Date.now() - 1000;
+  state.startConfirmed = true;
+  env.DB.db.prepare("UPDATE rooms SET state = ? WHERE room_id = ?").run(JSON.stringify(state), roomId);
+}
 async function joinRoom(env, code, guest = "guest1") {
   const r = await call(env, "/api/room/join", { playerId: guest, name: "guest", code });
   assert.equal(r.json.ok, true);
+  // v38: 開始同期ゲートがあるため、既存テストは開始済み状態から始める
+  if (r.json.roomId) forceStarted(env, r.json.roomId);
   return r.json;
 }
 function boardWith(n) {

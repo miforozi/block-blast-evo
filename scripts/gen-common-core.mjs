@@ -18,13 +18,13 @@ import vm from 'node:vm';
 const CORE_CONSTS = [
   'APP_VERSION', 'ROOM_TTL_MS', 'TRANSFER_TTL_MS', 'PROFILE_MAX_BYTES',
   'BODY_MAX_BYTES', 'SMALL_BODY_MAX_BYTES', 'DISCONNECT_MS', 'BOTH_GONE_MS',
-  'MATCH_START_DELAY_MS', 'CODE_CHARS', 'ACTION_TYPES',
+  'MATCH_START_DELAY_MS', 'MATCH_START_LEAD_MS', 'CODE_CHARS', 'ACTION_TYPES',
 ];
 const CORE_FUNCTIONS = [
   'clampInt', 'isPlainObject', 'normalizeName',
   'validPlayerId', 'playerStats', 'sanitizeCard', 'jstDateStr',
   'rankRewardForRank', 'parseRewards', 'makePlayer', 'makeRoomState',
-  'roleOf',
+  'roleOf', 'armMatchStart', 'maybeConfirmMatchStart',
   // validateActionPayload は HttpError に依存するため第2段階（docs/COMMON-CORE.md）
 ];
 // 抽出したコードに含まれていたら共通化できない依存
