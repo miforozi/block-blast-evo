@@ -108,7 +108,7 @@ test('engine: 計画配布 dealTray の不変条件', () => {
 /* ---------------- data: カタログ整合性 ---------------- */
 
 test('data: BB_DATA のキー集合と別名', () => {
-  assert.equal(Object.keys(D).length, 66);
+  assert.equal(Object.keys(D).length, 67);
   assert.equal(D.getItem, D.itemById);
   assert.equal(D.findItem, D.itemById);
   assert.equal(D.ratesForLevel, D.gachaRatesForLevel);
@@ -121,8 +121,8 @@ test('data: BB_DATA のキー集合と別名', () => {
 
 test('data: カタログ件数・id一意・レア度・価格の形', () => {
   const expected = {
-    skin: 33, background: 19, title: 28, font: 15, bgm: 25, icon: 37,
-    frame: 28, nameplate: 28, effect: 22, boardframe: 22, item: 14,
+    skin: 93, background: 67, title: 100, font: 15, bgm: 25, icon: 97,
+    frame: 88, nameplate: 64, effect: 70, boardframe: 58, item: 14,
   };
   const allIds = [];
   for (const cat of D.CATALOGS) {
@@ -139,8 +139,8 @@ test('data: カタログ件数・id一意・レア度・価格の形', () => {
       }
     }
   }
-  assert.equal(allIds.length, 271);
-  assert.equal(new Set(allIds).size, 271, 'カタログ全体で id が一意');
+  assert.equal(allIds.length, 691);
+  assert.equal(new Set(allIds).size, 691, 'カタログ全体で id が一意');
 });
 
 test('data: 形状・ステージ・その他コレクション', () => {
@@ -229,7 +229,7 @@ test('minify: minify版 data/engine/icons が元と同じ挙動', () => {
   for (const f of ['data', 'engine', 'icons']) {
     vm.runInContext(minifyJs(read(`public/js/${f}.js`)), minCtx);
   }
-  assert.equal(Object.keys(minCtx.BB_DATA).length, 66);
+  assert.equal(Object.keys(minCtx.BB_DATA).length, 67);
   assert.equal(minCtx.BB_DATA.SHAPES.length, 39);
   assert.equal(minCtx.ICO_NAMES.length, 140);
   // vm コンテキストが違うと deepStrictEqual の prototype 比較で落ちるため JSON で比べる

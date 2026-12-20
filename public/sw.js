@@ -9,7 +9,7 @@
    ・キャッシュ名にバージョンを持ち、古いキャッシュは activate で全削除する。
    ・プリキャッシュは index.html 1回だけ（./ との二重登録はしない）。
      アイコンは manifest / apple-touch-icon が参照する分をすべて含める。 */
-var SW_VERSION = 'v37';
+var SW_VERSION = 'v38';
 var CACHE_NAME = 'goblokogle-' + SW_VERSION;
 var HTML_TIMEOUT_MS = 2500;
 var RUNTIME_CACHE_LIMIT = 80;
@@ -20,6 +20,9 @@ var CORE_ASSETS = [
   './index.html',
   versioned('./style.css'),
   versioned('./features.css'),
+  versioned('./buropasu.css'),
+  versioned('./modes2.css'),
+  versioned('./polish.css'),
   './manifest.webmanifest',
   versioned('./js/data.js'),
   versioned('./js/audio.js'),
@@ -27,6 +30,9 @@ var CORE_ASSETS = [
   versioned('./js/icons.js'),
   versioned('./js/app.js'),
   versioned('./js/features.js'),
+  versioned('./js/buropasu.js'),
+  versioned('./js/modes2.js'),
+  versioned('./js/gacha-fx.js'),
   './icon-180.png',
   './icon-192.png',
   './icon-512.png',
