@@ -6,7 +6,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { DatabaseSync } from "node:sqlite";
-import worker, { fetchHandler, cleanupExpired, dailyBoardSeed } from "../src/index.js";
+import worker, { fetchHandler, cleanupExpired } from "../src/index.js";
 
 // ---------------------------------------------------------------- mock D1
 
@@ -531,16 +531,9 @@ test("cleanup: 期限切れルーム・チケット・古いレビューログ�
   assert.equal(typeof worker.scheduled, "function");
 });
 
-// ------------------------------------------------------------- daily board
-
-test("daily-board: JST日付と決定的シードを返す", async () => {
+// v36: 「今日の盤面」削除に伴い /api/daily-board は 404 を返す
+test("daily-board: v36で削除済み（404）", async () => {
   const env = makeEnv();
   const r = await call(env, "/api/daily-board");
-  assert.equal(r.json.ok, true);
-  assert.match(r.json.date, /^\d{4}-\d{2}-\d{2}$/);
-  assert.equal(r.json.seed, dailyBoardSeed(r.json.date));
-  assert.equal(r.json.seedText, "daily-board-" + r.json.date);
-  const fixed = await call(env, "/api/daily-board?date=2026-12-20");
-  assert.equal(fixed.json.seed, dailyBoardSeed("2026-12-20"));
-  assert.notEqual(fixed.json.seed, dailyBoardSeed("2026-12-21"));
+  assert.equal(r.status, 404);
 });

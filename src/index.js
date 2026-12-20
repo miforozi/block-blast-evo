@@ -5,7 +5,7 @@
 // 「読み直し → 変更 → 条件付きUPDATE（state/updated_at 一致）」の
 // 楽観ロック＋リトライで行うため、両者の同時攻撃も両方適用される。
 
-const APP_VERSION = "v35"; // クライアントの APP_VERSION と一致させる（不一致なら強制更新）
+const APP_VERSION = "v36"; // クライアントの APP_VERSION と一致させる（不一致なら強制更新）
 // v34: 引換コードはスプレッドシート管理が主。Cloudflare直アクセス時も下の GAS へ
 //      シート判定を問い合わせ、シートに無いコードだけ D1 の予備コードへフォールバックする。
 const GAS_EXEC_URL = "https://script.google.com/macros/s/AKfycbxe-qs10M8v4QyAFG5BQDx0fs8ZB5WDwYW1BHyJ186H9OV520bGHOvsEAzKtnGWY76E/exec";
@@ -134,18 +134,6 @@ function normalizeName(v) {
 // レートシーズンは JST の月替わり（例: "2026-12"）
 function seasonIdOf(ms) {
   return jstDateStr(ms).slice(0, 7);
-}
-
-// 「今日の盤面」の決定的シード。FNV-1a 32bit で、クライアントがオフラインでも
-// 同じ値を計算できるよう単純な式に固定する（seedText をハッシュするだけ）。
-function dailyBoardSeed(dateStr) {
-  const text = "daily-board-" + dateStr;
-  let h = 0x811c9dc5;
-  for (let i = 0; i < text.length; i++) {
-    h ^= text.charCodeAt(i);
-    h = Math.imul(h, 0x01000193);
-  }
-  return h >>> 0;
 }
 
 // ------------------------------------------------------- schema bookkeeping
@@ -2310,22 +2298,6 @@ function maybeCleanup(env, ctx) {
   if (ctx && typeof ctx.waitUntil === "function") ctx.waitUntil(job);
 }
 
-// ------------------------------------------------------------- daily board
-// 「今日の盤面」は全員同じ配牌にするための決定的シード。サーバーは JST の日付と
-// シードだけ返し、盤面生成はクライアントが mulberry(seed) 等で行う。
-// 日付が端末のタイムゾーンに依存しないよう、JST の今日をサーバーで決める。
-function handleDailyBoard(url) {
-  const param = url.searchParams.get("date") || "";
-  const date = /^\d{4}-\d{2}-\d{2}$/.test(param) ? param : jstDateStr();
-  return jsonResponse({
-    ok: true,
-    date,
-    seasonId: date.slice(0, 7),
-    seedText: "daily-board-" + date,
-    seed: dailyBoardSeed(date),
-  });
-}
-
 // ----------------------------------------------------------------- router
 
 async function handleApi(request, env, url) {
@@ -2347,10 +2319,6 @@ async function handleApi(request, env, url) {
   }
   if (path === "/api/name-check") {
     if (method === "GET") return handleNameCheck(env, url);
-    return errorResponse(405, "メソッドが許可されていません");
-  }
-  if (path === "/api/daily-board") {
-    if (method === "GET") return handleDailyBoard(url);
     return errorResponse(405, "メソッドが許可されていません");
   }
   if (path === "/api/room/by-code") {
@@ -2409,7 +2377,7 @@ export async function scheduledHandler(event, env, ctx) {
   return job;
 }
 
-export { cleanupExpired, dailyBoardSeed, normalizeName, seasonIdOf, publicState };
+export { cleanupExpired, normalizeName, seasonIdOf, publicState };
 
 export default {
   fetch: fetchHandler,

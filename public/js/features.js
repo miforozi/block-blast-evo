@@ -110,47 +110,6 @@ function seasonReward(peak) {
   if (peak >= 950) return { coin: 700, gem: 7, rank: 'ブロンズ級' };
   return { coin: 400, gem: 4, rank: 'ルーキー級' };
 }
-/* 今日の盤面: 日付シードで全員同じ配牌列 */
-var DAILY_SHAPE_IDS = [
-  'single', 'domino_h', 'domino_v', 'line3_h', 'line3_v', 'line4_h', 'line4_v',
-  'line5_h', 'line5_v', 'square2', 'rect3x2', 'rect2x3', 'square3',
-  'corner_a', 'corner_b', 'corner_c', 'corner_d',
-  'bigL_a', 'bigL_b', 'bigL_c', 'bigL_d',
-  'midL_a', 'midL_b', 'midL_c', 'midL_d',
-  'midJ_a', 'midJ_b', 'midJ_c', 'midJ_d',
-  'tee_a', 'tee_b', 'tee_c', 'tee_d',
-  'zig_h_a', 'zig_h_b', 'zig_v_a', 'zig_v_b', 'diag_a', 'diag_b'
-];
-/* 大物ほど出にくくする重み（詰みやすい配牌を減らす） */
-function dailyShapeWeight(id) {
-  if (id === 'square3') return 1;
-  if (/^bigL/.test(id)) return 2;
-  if (/^line5|^rect/.test(id)) return 3;
-  if (id === 'single') return 2;
-  return 5;
-}
-function dailySeed(day) { return hashStr('bbfeat-daily-board-' + day); }
-function dailyTraySequence(day, trayCount) {
-  var rng = mulberry(dailySeed(day));
-  var weights = DAILY_SHAPE_IDS.map(dailyShapeWeight);
-  var total = weights.reduce(function (a, b) { return a + b; }, 0);
-  function pickShape() {
-    var x = rng() * total;
-    for (var i = 0; i < DAILY_SHAPE_IDS.length; i++) {
-      x -= weights[i];
-      if (x < 0) return DAILY_SHAPE_IDS[i];
-    }
-    return DAILY_SHAPE_IDS[0];
-  }
-  var out = [];
-  var n = Math.max(1, trayCount || 60);
-  for (var t = 0; t < n; t++) {
-    var tray = [];
-    for (var k = 0; k < 3; k++) tray.push({ shapeId: pickShape(), color: 1 + Math.floor(rng() * 9) });
-    out.push(tray);
-  }
-  return out;
-}
 /* コンボ→盤面フレーム段階 */
 function comboTier(combo) {
   combo = Number(combo) || 0;
@@ -183,19 +142,23 @@ function branchRoutes(floor) {
       coin: 300 + f * 30, gem: 2 + Math.floor(f / 5), itemId: null, risk: '危険' }
   ];
 }
-/* ダンジョンのボス（app.js の DUNGEON_BOSSES と同じ並び。5階ごとに登場） */
-var DUNGEON_BOSSES = [
-  { name: '深淵の王', quirk: 'おじゃま軽減・ピンチで反撃' },
-  { name: 'アビスドレイク', quirk: '連続消しでおじゃま倍増' },
-  { name: 'ゴールドゴーレム', quirk: '大きなブロックで複数ライン' },
-  { name: 'ヘルウィッチ', quirk: 'ラインを消すたび余分におじゃま' },
-  { name: '虚無の騎士', quirk: '数手ごとに下からせり上げる' }
-];
-function bossForFloor(floor) {
-  var f = Math.max(1, Number(floor) || 1);
-  if (f % 5 !== 0) return null;
-  var bi = Math.floor((f - 1) / 5) % DUNGEON_BOSSES.length;
-  return DUNGEON_BOSSES[bi];
+/* 連続ログインボーナス（app.js のデイリーボーナスと同じ式） */
+function loginBonusReward(streak) {
+  var n = Math.max(1, Number(streak) || 1);
+  return { coin: 150 + Math.min(n - 1, 6) * 25, gem: 3 + (n % 3 === 0 ? 2 : 0) + (n % 7 === 0 ? 5 : 0) };
+}
+/* 次の節目（7日ごと） */
+function nextLoginMilestone(streak) {
+  var n = Math.max(0, Number(streak) || 0);
+  return (Math.floor(n / 7) + 1) * 7;
+}
+function applyReplayChange(board, chg) {
+  if (!Array.isArray(chg)) return board;
+  for (var i = 0; i < chg.length; i++) {
+    var p = chg[i];
+    if (p && p[0] >= 0 && p[0] < 64) board[p[0]] = Number(p[1]) || 0;
+  }
+  return board;
 }
 
 var PURE = {
@@ -203,9 +166,9 @@ var PURE = {
   daysBetween: daysBetween, calcStreak: calcStreak, calendarDays: calendarDays,
   ROULETTE_SEGMENTS: ROULETTE_SEGMENTS, roulettePick: roulettePick,
   seasonId: seasonId, seasonLabel: seasonLabel, seasonReward: seasonReward,
-  dailySeed: dailySeed, dailyTraySequence: dailyTraySequence,
   comboTier: comboTier, COLLECTION_MILESTONES: COLLECTION_MILESTONES,
-  branchRoutes: branchRoutes, DUNGEON_BOSSES: DUNGEON_BOSSES, bossForFloor: bossForFloor
+  branchRoutes: branchRoutes, loginBonusReward: loginBonusReward,
+  nextLoginMilestone: nextLoginMilestone, applyReplayChange: applyReplayChange
 };
 if (typeof module !== 'undefined' && module.exports) module.exports = PURE;
 if (typeof globalThis !== 'undefined') globalThis.BB_FEATURES = PURE;
@@ -220,11 +183,10 @@ function defaultState() {
     v: 1, lastVisit: '', visitDays: [],
     roulette: { date: '', index: -1, granted: false },
     welcomeBack: { forDate: '', gap: 0, claimed: false },
-    collectionClaimed: {}, outfits: [], inbox: [], knownOwned: null,
+    collectionClaimed: {}, outfits: [],
     season: { id: '', baseline: null, rating: 1000, peak: 1000, wins: 0, losses: 0, history: [] },
     replay: null,
-    dailyBoard: { date: '', best: 0, plays: 0, rewardDate: '' },
-    dungeon: { routeForFloor: 0, modifier: null, bosses: {} },
+    dungeon: { routeForFloor: 0, modifier: null },
     tourney: { rounds: null, updatedAt: 0 },
     lastResult: null, friendCodeSeen: ''
   };
@@ -451,7 +413,7 @@ function openFeatureModal(html, opts) {
   closeFeatureModal();
   var back = document.createElement('div');
   back.className = 'bbfeat-modal-backdrop';
-  back.innerHTML = '<div class="bbfeat-modal' + (opts.wide ? ' wide' : '') + '" role="dialog" aria-modal="true">' +
+  back.innerHTML = '<div class="bbfeat-modal' + (opts.wide ? ' wide' : '') + (opts.cls ? ' ' + opts.cls : '') + '" role="dialog" aria-modal="true">' +
     '<button type="button" class="bbfeat-modal-close" aria-label="閉じる">×</button>' + html + '</div>';
   document.body.appendChild(back);
   modalStack.push(back);
@@ -524,110 +486,188 @@ function parseNumberText(el) {
   return m ? Number(m[0]) : 0;
 }
 
-/* ================= ホーム: パネル ================= */
+/* ================= ホーム導線・記録タブ: たのしみへの入口 ================= */
 function rouletteAvailable() { return S.roulette.date !== dateStr(); }
-function inboxCount() { return (S.inbox || []).length; }
-function homePanelHTML() {
-  var today = dateStr();
+function currentStreak(today) {
+  today = today || dateStr();
   var p = getProfile() || {};
-  var streak = Math.max(calcStreak(S.visitDays, today),
+  return Math.max(calcStreak(S.visitDays, today),
     (p.dailyBonusDate === today || p.dailyBonusDate === addDaysStr(today, -1)) ? Number(p.bonusStreak || 0) : 0);
-  var claimable = missionClaimableCount();
+}
+function audioUnlock() {
+  try {
+    var A = window.BB_AUDIO; if (!A) return;
+    if (typeof A.init === 'function') A.init();
+    if (typeof A.resume === 'function') A.resume();
+  } catch (e) { /* noop */ }
+}
+function featureAudio(name) {
+  try {
+    var A = window.BB_AUDIO; if (!A || typeof A[name] !== 'function') return;
+    var p = getProfile() || {};
+    var cat = 'ui';
+    if (/rainbow|gacha/.test(name)) cat = 'gacha';
+    else if (name === 'winJingle' || name === 'allClear' || name === 'place' || name === 'clear') cat = 'game';
+    if (p.settings && p.settings.se && p.settings.se[cat] === false) return;
+    audioUnlock();
+    A[name].apply(A, Array.prototype.slice.call(arguments, 1));
+  } catch (e) { /* noop */ }
+}
+function updateRouletteBadges() {
+  var avail = rouletteAvailable();
+  Array.prototype.forEach.call(document.querySelectorAll('[data-bbfeat="roulette"] .bbfeat-badge'), function (b) {
+    if (avail) b.style.display = ''; else b.style.display = 'none';
+  });
+  Array.prototype.forEach.call(document.querySelectorAll('[data-bbfeat="roulette"]'), function (el) {
+    el.classList.toggle('alert', avail);
+  });
+  var streak = currentStreak();
+  Array.prototype.forEach.call(document.querySelectorAll('.bbfeat-nav-btn.calendar .bbfeat-nav-lbl, .bbfeat-mchip[data-bbfeat="calendar"] .bbfeat-chip-lbl'), function (el) {
+    el.textContent = '連続' + streak + '日';
+  });
+}
+function topNavShortcutsHTML() {
+  var streak = currentStreak();
+  var avail = rouletteAvailable();
+  return '<div class="bbfeat-nav-shortcuts" data-bbfeat-panel="shortcuts">' +
+    '<button type="button" class="bbfeat-nav-btn roulette' + (avail ? ' alert' : '') + '" data-bbfeat="roulette" aria-label="今日のルーレット" title="今日のルーレット">' +
+     ico('dice', 19) + '<span class="bbfeat-nav-lbl">ルーレット</span>' + '<span class="bbfeat-badge"' + (avail ? '' : ' style="display:none"') + '>!</span></button>' +
+    '<button type="button" class="bbfeat-nav-btn calendar" data-bbfeat="calendar" aria-label="ログインカレンダー" title="ログインカレンダー">' +
+     ico('calendar', 19) + '<span class="bbfeat-nav-lbl">連続' + streak + '日</span></button>' +
+   '</div>';
+}
+function homeChipsShortcutsHTML() {
+  var streak = currentStreak();
+  var avail = rouletteAvailable();
+  return '<button type="button" class="mchip bbfeat-mchip roulette' + (avail ? ' alert' : '') + '" data-bbfeat="roulette">' +
+   ico('dice', 18) + 'ルーレット' + '<span class="bbfeat-badge"' + (avail ? '' : ' style="display:none"') + '>!</span></button>' +
+   '<button type="button" class="mchip bbfeat-mchip" data-bbfeat="calendar">' + ico('calendar', 18) + '<span class="bbfeat-chip-lbl">連続' + streak + '日</span></button>';
+}
+function injectHomeShortcuts() {
+  if (currentScreen() !== 'home') return;
+  /* PC: 上部ナビの右（通貨の手前）にコンパクトな専用ボタンを置く（高さを増やさない） */
+  var nav = document.querySelector('.topnav');
+  if (nav && !nav.querySelector('[data-bbfeat-panel="shortcuts"]')) {
+    var wrap = document.createElement('div');
+    wrap.innerHTML = topNavShortcutsHTML();
+    var navCur = nav.querySelector('.nav-cur');
+    if (navCur && navCur.parentNode === nav) nav.insertBefore(wrap.firstChild, navCur);
+    else nav.appendChild(wrap.firstChild);
+  }
+  /* スマホ: 横スクロールのクイックチップ列に追加（縦の高さを取らない） */
+  var chips = document.querySelector('.mhome .mchips');
+  if (chips && !chips.querySelector('[data-bbfeat-panel="shortcuts"]')) {
+    var holder = document.createElement('span');
+    holder.className = 'bbfeat-chip-inline';
+    holder.setAttribute('data-bbfeat-panel', 'shortcuts');
+    holder.style.display = 'contents';
+    holder.innerHTML = homeChipsShortcutsHTML();
+    /* 横スクロール列の先頭に追加（最初から見えて、ホームの高さは増やさない） */
+    if (chips.firstChild) chips.insertBefore(holder, chips.firstChild);
+    else chips.appendChild(holder);
+  }
+}
+function statsPanelHTML() {
+  var streak = currentStreak();
+  var avail = rouletteAvailable();
   var season = S.season;
   function btn(act, icon, label, sub, badge) {
-    return '<button type="button" class="bbfeat-home-btn" data-bbfeat="' + act + '">' +
+    return '<button type="button" class="bbfeat-home-btn bbfeat-stat-btn" data-bbfeat="' + act + '">' +
       '<span class="bbfeat-home-ico">' + ico(icon, 22) + '</span>' +
       '<span class="bbfeat-home-txt"><b>' + label + '</b><small>' + sub + '</small></span>' +
       (badge ? '<span class="bbfeat-badge">' + badge + '</span>' : '') + '</button>';
   }
-  return '<div class="bbfeat-panel bbfeat-home-panel" data-bbfeat-panel="home">' +
-    '<div class="bbfeat-panel-head"><b>' + ico('sparkle', 18) + '今日のたのしみ</b>' +
-    '<span class="bbfeat-season-chip">' + esc(seasonLabel(season.id || seasonId())) +
-    ' レート' + fmt(season.rating) + '</span></div>' +
-    '<div class="bbfeat-home-grid">' +
-    btn('roulette', 'dice', '今日のルーレット', rouletteAvailable() ? '1日1回まわせるよ' : '今日は回し済み', rouletteAvailable() ? '!' : '') +
+  return '<div class="bbfeat-panel bbfeat-stats-panel" data-bbfeat-panel="stats">' +
+    '<div class="bbfeat-panel-head"><b>' + ico('sparkle', 18) + 'たのしみ・記録</b>' +
+    '<span class="bbfeat-season-chip">' + esc(seasonLabel(season.id || seasonId())) + ' レート' + fmt(season.rating) + '</span></div>' +
+    '<div class="bbfeat-home-grid bbfeat-stats-grid">' +
+    btn('roulette', 'dice', '今日のルーレット', avail ? '1日1回まわせるよ' : '今日は回し済み', avail ? '!' : '') +
     btn('calendar', 'calendar', 'ログインカレンダー', streak + '日連続ログイン中', '') +
-    btn('daily-board', 'board', '今日の盤面', '全員同じ配牌・ベスト' + fmt(S.dailyBoard.date === today ? S.dailyBoard.best : 0), '') +
     btn('replay', 'play', 'リプレイ再生', S.replay ? '前回のソロを見返す' : 'ソロを遊ぶと記録されるよ', '') +
-    btn('missions', 'flag', 'ミッション', claimable > 0 ? '受け取り忘れがあるよ' : '報酬をチェック', claimable > 0 ? claimable : '') +
-    btn('inbox', 'gift', '装備の受信箱', inboxCount() ? '新しい装備が待ってるよ' : '新しい装備はここに届くよ', inboxCount() || '') +
-    btn('bosses', 'crown', 'ボス図鑑', 'ダンジョンのボスたち', '') +
     btn('season', 'medal', 'レートシーズン', seasonLabel(season.id || seasonId()), '') +
     '</div></div>';
 }
-function injectHomePanel() {
-  if (currentScreen() !== 'home') return;
-  if (document.querySelector('[data-bbfeat-panel="home"]')) return;
-  var host = document.querySelector('.mhome') || document.querySelector('.home-mid') || document.querySelector('.home-grid');
-  if (!host) return;
+function injectStatsPanel() {
+  if (currentScreen() !== 'stats') return;
+  if (document.querySelector('[data-bbfeat-panel="stats"]')) return;
   var wrap = document.createElement('div');
-  wrap.innerHTML = homePanelHTML();
-  var panel = wrap.firstChild;
-  var chips = host.querySelector('.mchips-wrap');
-  if (chips && chips.parentNode === host) host.insertBefore(panel, chips.nextSibling);
-  else if (host.classList.contains('home-mid')) host.insertBefore(panel, host.firstChild);
-  else host.appendChild(panel);
+  wrap.innerHTML = statsPanelHTML();
+  var isPhone = (window.matchMedia && window.matchMedia('(max-width:759px)').matches) || document.querySelector('.mhome');
+  var mScroll = document.getElementById('mScroll');
+  if (isPhone && mScroll) {
+    /* スマホの記録タブは先頭に大きなランキングが来るので、いちばん上に置く */
+    if (mScroll.firstChild) mScroll.insertBefore(wrap.firstChild, mScroll.firstChild);
+    else mScroll.appendChild(wrap.firstChild);
+    return;
+  }
+  var host = document.querySelector('.stats-extra') || document.querySelector('.stat-tiles') ||
+    document.querySelector('#app .status-card');
+  if (!host || !host.parentNode) return;
+  host.parentNode.insertBefore(wrap.firstChild, host.nextSibling);
 }
-function refreshHomePanel() {
-  var panel = document.querySelector('[data-bbfeat-panel="home"]');
-  if (!panel) return;
-  var wrap = document.createElement('div');
-  wrap.innerHTML = homePanelHTML();
-  panel.parentNode.replaceChild(wrap.firstChild, panel);
+function rewardChipsHTML(r, big) {
+  var cls = big ? 'bbf-reward-chip big' : 'bbf-reward-chip';
+  var out = '';
+  if (r && r.coin) out += '<span class="' + cls + ' coin">' + ico('coin', big ? 24 : 17) + '<b>+' + fmt(r.coin) + '</b></span>';
+  if (r && r.gem) out += '<span class="' + cls + ' gem">' + ico('gem', big ? 24 : 17) + '<b>+' + fmt(r.gem) + '</b></span>';
+  if (r && r.itemId) {
+    var it = itemName('item', r.itemId);
+    out += '<span class="' + cls + ' item">' + ico('hammer', big ? 24 : 17) + '<b>' + esc(it ? it.name : r.itemId) + '</b></span>';
+  }
+  return out;
 }
 
-/* ================= ホーム: 今日のルーレット ================= */
-function openRoulette() {
-  var today = dateStr();
-  var seg = 360 / ROULETTE_SEGMENTS.length;
-  var gradient = ROULETTE_SEGMENTS.map(function (s, i) {
-    return s.color + ' ' + (i * seg) + 'deg ' + ((i + 1) * seg) + 'deg';
-  }).join(',');
-  var labels = ROULETTE_SEGMENTS.map(function (s, i) {
-    return '<span class="bbfeat-wheel-label" style="transform:rotate(' + (i * seg + seg / 2) + 'deg)">' +
-      '<b>' + esc(s.short) + '</b></span>';
-  }).join('');
-  var already = S.roulette.date === today;
-  var pending = already && !S.roulette.granted && S.roulette.index >= 0;
-  var back = openFeatureModal(
-    '<h2 class="bbfeat-h">' + ico('dice', 24) + '今日のルーレット</h2>' +
-    '<p class="bbfeat-sub">1日1回、はずれなし。何が出るかな？</p>' +
-    '<div class="bbfeat-wheel-wrap"><div class="bbfeat-wheel-pointer"></div>' +
-    '<div class="bbfeat-wheel" id="bbfeatWheel" style="background:conic-gradient(' + gradient + ')">' + labels +
-    '<div class="bbfeat-wheel-center">GO</div></div></div>' +
-    '<div class="bbfeat-wheel-result" id="bbfeatWheelResult">' +
-    (pending ? '前回の結果：' + esc(ROULETTE_SEGMENTS[S.roulette.index].label) + '（未受取）'
-      : already ? '今日はもう回したよ。また明日！' : '') + '</div>' +
-    '<div class="bbfeat-actions">' +
-    (pending
-      ? '<button type="button" class="bbfeat-btn primary" id="bbfeatWheelClaim">受け取る</button>'
-      : '<button type="button" class="bbfeat-btn primary" id="bbfeatWheelSpin"' + (already ? ' disabled' : '') + '>まわす！</button>') +
-    '<button type="button" class="bbfeat-btn ghost" data-bbfeat-close>閉じる</button></div>');
-  back.querySelector('[data-bbfeat-close]').addEventListener('click', closeFeatureModal);
-  var claimBtn = back.querySelector('#bbfeatWheelClaim');
-  if (claimBtn) claimBtn.addEventListener('click', function () { grantRouletteResult(); closeFeatureModal(); refreshHomePanel(); });
-  var spinBtn = back.querySelector('#bbfeatWheelSpin');
-  if (spinBtn && !already) {
-    spinBtn.addEventListener('click', function () {
-      spinBtn.disabled = true;
-      var index = roulettePick(Math.random());
-      /* 結果を先に保存して、リロードでの回し直しを防ぐ */
-      S.roulette = { date: today, index: index, granted: false };
-      saveStateNow();
-      var wheel = back.querySelector('#bbfeatWheel');
-      var target = 360 * 6 - (index * seg + seg / 2);
-      var dur = reducedMotion() ? 60 : 3400;
-      wheel.style.transition = 'transform ' + dur + 'ms cubic-bezier(.12,.72,.08,1)';
-      wheel.style.transform = 'rotate(' + target + 'deg)';
-      setTimeout(function () {
-        grantRouletteResult();
-        var res = back.querySelector('#bbfeatWheelResult');
-        if (res) res.textContent = ROULETTE_SEGMENTS[index].label + ' が当たった！';
-        confettiLite(back.querySelector('.bbfeat-modal'), 40);
-        refreshHomePanel();
-      }, dur + 80);
-    });
+/* ================= 今日のルーレット（v36 超豪華版） ================= */
+function hexShade(hex, pct) {
+  var m = /^#([0-9a-f]{6})$/i.exec(String(hex || ''));
+  if (!m) return hex;
+  var n = parseInt(m[1], 16);
+  var r = (n >> 16) & 255, g = (n >> 8) & 255, b = n & 255;
+  function mix(c) {
+    var target = pct >= 0 ? 255 : 0;
+    var t = Math.abs(pct) / 100;
+    return Math.max(0, Math.min(255, Math.round(c + (target - c) * t)));
   }
+  function h2(c) { return ('0' + c.toString(16)).slice(-2); }
+  return '#' + h2(mix(r)) + h2(mix(g)) + h2(mix(b));
+}
+function rouletteSegGradient() {
+  var n = ROULETTE_SEGMENTS.length, seg = 360 / n, stops = [];
+  ROULETTE_SEGMENTS.forEach(function (s, i) {
+    var a0 = i * seg, a1 = (i + 1) * seg;
+    var light = hexShade(s.color, 26), dark = hexShade(s.color, -26);
+    stops.push(light + ' ' + a0.toFixed(2) + 'deg');
+    stops.push(s.color + ' ' + (a0 + seg * 0.26).toFixed(2) + 'deg');
+    stops.push(dark + ' ' + (a0 + seg * 0.5).toFixed(2) + 'deg');
+    stops.push(s.color + ' ' + (a0 + seg * 0.76).toFixed(2) + 'deg');
+    stops.push(light + ' ' + a1.toFixed(2) + 'deg');
+  });
+  return 'conic-gradient(from 0deg,' + stops.join(',') + ')';
+}
+function rouletteItemIcon(seg) { return seg.kind === 'coin' ? 'coin' : (seg.kind === 'gem' ? 'gem' : 'hammer'); }
+function wheelLabelsHTML() {
+  var seg = 360 / ROULETTE_SEGMENTS.length;
+  return ROULETTE_SEGMENTS.map(function (s, i) {
+    return '<span class="bbf-seg-lbl" style="--a:' + (i * seg + seg / 2) + 'deg">' +
+      '<span class="bbf-seg-in">' + ico(rouletteItemIcon(s), 20) + '<b>' + esc(s.short) + '</b></span></span>';
+  }).join('');
+}
+function wheelBulbsHTML(n) {
+  var out = '';
+  for (var i = 0; i < n; i++) out += '<i class="bbf-bulb" style="--i:' + i + '"></i>';
+  return out;
+}
+function wheelResultHTML(index) {
+  var s = ROULETTE_SEGMENTS[index];
+  var jackpot = s.kind === 'coin' ? s.amount >= 1000 : (s.kind === 'gem' ? s.amount >= 5 : false);
+  return '<div class="bbf-result-card' + (jackpot ? ' jackpot' : '') + '">' +
+    '<div class="bbf-res-rays" aria-hidden="true"></div>' +
+    '<div class="bbf-res-kicker">' + (jackpot ? 'JACKPOT!!' : 'あたり！') + '</div>' +
+    '<div class="bbf-res-ico">' + ico(rouletteItemIcon(s), 48) + '</div>' +
+    '<div class="bbf-res-label">' + esc(s.label) + '</div>' +
+    '<div class="bbf-res-sub">' + (s.kind === 'item' ? 'アイテムが当たったよ！' : 'をゲットしたよ！') + '</div>' +
+    '<div class="bbf-res-note">' + ico('calendar', 14) + '次のルーレットは明日また回せるよ</div>' +
+    '</div>';
 }
 function grantRouletteResult() {
   if (S.roulette.granted || S.roulette.index < 0) return;
@@ -637,35 +677,298 @@ function grantRouletteResult() {
   grantReward({ coin: s.kind === 'coin' ? s.amount : 0, gem: s.kind === 'gem' ? s.amount : 0,
     itemId: s.kind === 'item' ? s.itemId : null, itemCount: s.kind === 'item' ? s.amount : 0 });
   toast('ルーレット：' + s.label + 'を受け取ったよ');
+  updateRouletteBadges();
+}
+function openRoulette() {
+  var today = dateStr();
+  var already = S.roulette.date === today;
+  var pending = already && !S.roulette.granted && S.roulette.index >= 0;
+  var done = already && S.roulette.granted && S.roulette.index >= 0;
+  var segCount = ROULETTE_SEGMENTS.length;
+  var seg = 360 / segCount;
+  var initialRot = done ? ((360 - (S.roulette.index * seg + seg / 2)) % 360) : 0;
+  var back = openFeatureModal(
+    '<div class="bbf-roulette-modal">' +
+    '<h2 class="bbfeat-h bbf-rl-title">' + ico('dice', 26) + '今日のルーレット</h2>' +
+    '<p class="bbfeat-sub bbf-rl-sub">1日1回、はずれなし。何が出るかな？</p>' +
+    '<div class="bbf-wheel-stage">' +
+      '<div class="bbf-wheel-aura" aria-hidden="true"></div>' +
+      '<div class="bbf-wheel-frame" id="bbfeatFrame">' +
+        '<div class="bbf-bulbs" aria-hidden="true">' + wheelBulbsHTML(28) + '</div>' +
+        '<div class="bbf-wheel" id="bbfeatWheel" style="background:' + rouletteSegGradient() + '">' +
+          wheelLabelsHTML() +
+          '<div class="bbf-wheel-sheen" aria-hidden="true"></div>' +
+          '<div class="bbf-wheel-hub">' + ico('cube_classic', 30) + '<span>GO</span></div>' +
+        '</div>' +
+        '<div class="bbf-pointer" aria-hidden="true">' +
+          '<svg viewBox="0 0 60 80"><defs><linearGradient id="bbfPtrG" x1="0" y1="0" x2="0" y2="1">' +
+          '<stop offset="0" stop-color="#fff6c2"/><stop offset=".45" stop-color="#ffd83d"/><stop offset="1" stop-color="#e08a00"/></linearGradient></defs>' +
+          '<path d="M30 78 4 30 14 8h32l10 22z" fill="url(#bbfPtrG)" stroke="#fff3b0" stroke-width="3"/>' +
+          '<path d="M30 78 14 34h32z" fill="#b35a00" opacity=".5"/><circle cx="30" cy="24" r="7" fill="#fff6c2" opacity=".85"/></svg>' +
+        '</div>' +
+      '</div>' +
+      '<div class="bbf-wheel-flash" id="bbfeatWheelFlash" aria-hidden="true"></div>' +
+    '</div>' +
+    '<div class="bbf-wheel-result" id="bbfeatWheelResult">' +
+      (pending ? '前回の結果：' + esc(ROULETTE_SEGMENTS[S.roulette.index].label) + '（未受取）'
+        : already ? (done ? '' : '今日はもう回したよ。また明日！') : '') +
+    '</div>' +
+    '<div class="bbfeat-actions bbf-rl-actions">' +
+      (pending ? '<button type="button" class="bbfeat-btn primary bbf-spin-btn" id="bbfeatWheelClaim">' + ico('gift', 20) + '受け取る</button>'
+        : !already ? '<button type="button" class="bbfeat-btn primary bbf-spin-btn" id="bbfeatWheelSpin">' + ico('dice', 20) + 'まわす！</button>'
+        : '<button type="button" class="bbfeat-btn primary" id="bbfeatWheelDone2">' + ico('check', 20) + 'やった！</button>') +
+      (pending ? '<button type="button" class="bbfeat-btn ghost" data-bbfeat-close>閉じる</button>' : '') +
+    '</div>' +
+    '</div>',
+    { cls: 'bbf-roulette-dialog' });
+  var modal = back.querySelector('.bbfeat-modal');
+  var frameEl = back.querySelector('#bbfeatFrame');
+  var wheel = back.querySelector('#bbfeatWheel');
+  var resultEl = back.querySelector('#bbfeatWheelResult');
+  var flashEl = back.querySelector('#bbfeatWheelFlash');
+  wheel.style.transform = 'rotate(' + initialRot + 'deg)';
+  Array.prototype.forEach.call(back.querySelectorAll('[data-bbfeat-close]'), function (b) { b.addEventListener('click', closeFeatureModal); });
+  var done2 = back.querySelector('#bbfeatWheelDone2');
+  if (done2) done2.addEventListener('click', closeFeatureModal);
+
+  function showResult(index, opts) {
+    opts = opts || {};
+    modal.classList.add('landed');
+    frameEl.classList.add('won');
+    resultEl.innerHTML = wheelResultHTML(index);
+    resultEl.classList.add('show');
+    if (!opts.silent) {
+      if (flashEl) { flashEl.classList.remove('go'); void flashEl.offsetWidth; flashEl.classList.add('go'); }
+      confettiLite(modal, 90);
+      try { if (navigator && typeof navigator.vibrate === 'function') navigator.vibrate([30, 40, 80, 40, 120]); } catch (eVib) { /* noop */ }
+    }
+    var actions = back.querySelector('.bbf-rl-actions');
+    if (actions) {
+      actions.innerHTML = '<button type="button" class="bbfeat-btn primary" id="bbfeatWheelDone">' + ico('check', 20) + 'やった！</button>';
+      var doneBtn = back.querySelector('#bbfeatWheelDone');
+      if (doneBtn) doneBtn.addEventListener('click', closeFeatureModal);
+    }
+    updateRouletteBadges();
+  }
+  if (done) showResult(S.roulette.index, { silent: true });
+  var claimBtn0 = back.querySelector('#bbfeatWheelClaim');
+  if (claimBtn0) claimBtn0.addEventListener('click', function () {
+    grantRouletteResult();
+    featureAudio('rouletteLand'); featureAudio('winJingle');
+    showResult(S.roulette.index, { silent: false });
+  });
+  var spinBtn = back.querySelector('#bbfeatWheelSpin');
+  if (spinBtn && !already) {
+    spinBtn.addEventListener('click', function () {
+      if (spinBtn.disabled) return;
+      spinBtn.disabled = true;
+      audioUnlock();
+      var index = roulettePick(Math.random());
+      S.roulette = { date: today, index: index, granted: false };
+      saveStateNow();
+      updateRouletteBadges();
+      var targetCenter = index * seg + seg / 2;
+      var startRot = 0;
+      var delta = ((360 - targetCenter) - startRot) % 360;
+      if (delta < 0) delta += 360;
+      delta += 360 * (reducedMotion() ? 0 : 6);
+      var dur = reducedMotion() ? 140 : 4900;
+      var t0 = (window.performance && performance.now) ? performance.now() : Date.now();
+      frameEl.classList.add('spinning');
+      modal.classList.add('spinning');
+      resultEl.textContent = '回転中…';
+      resultEl.classList.remove('show');
+      var lastSeg = -1;
+      var s0 = ROULETTE_SEGMENTS[index];
+      var jack = (s0.kind === 'coin' && s0.amount >= 1000) || (s0.kind === 'gem' && s0.amount >= 5);
+      function ease(t) { return 1 - Math.pow(1 - t, 5); }
+      function step(now) {
+        var p = Math.min(1, (now - t0) / dur);
+        var e = ease(p);
+        var ang = startRot + delta * e;
+        wheel.style.transform = 'rotate(' + ang + 'deg)';
+        var ptr = ((360 - (ang % 360)) % 360 + 360) % 360;
+        var si = Math.floor(ptr / seg) % segCount;
+        if (si !== lastSeg) {
+          lastSeg = si;
+          featureAudio('rouletteTick', Math.round((now - t0)));
+          var bulbs = frameEl.querySelectorAll('.bbf-bulb');
+          var bi = Math.round(ptr / seg) % Math.max(1, bulbs.length);
+          Array.prototype.forEach.call(bulbs, function (b, k) { b.classList.toggle('hot', k === bi); });
+        }
+        if (p < 1) {
+          if (window.requestAnimationFrame) requestAnimationFrame(step); else setTimeout(function () { step(getNow()); }, 16);
+        } else {
+          wheel.style.transform = 'rotate(' + ((360 - targetCenter) % 360) + 'deg)';
+          frameEl.classList.remove('spinning');
+          modal.classList.remove('spinning');
+          grantRouletteResult();
+          featureAudio('rouletteLand');
+          if (jack) setTimeout(function () { featureAudio('rainbowFanfare'); }, 180);
+          else setTimeout(function () { featureAudio('winJingle'); }, 220);
+          showResult(index, { silent: false });
+        }
+      }
+      function getNow() { return (window.performance && performance.now) ? performance.now() : Date.now(); }
+      if (window.requestAnimationFrame) requestAnimationFrame(step); else setTimeout(function () { step(t0); }, 16);
+    });
+  }
 }
 
-/* ================= ホーム: 連続ログインカレンダー ================= */
+/* ================= ログインカレンダー（v36 豪華版） ================= */
+function calendarDayRuns(visitDays) {
+  var set = {};
+  (visitDays || []).forEach(function (d) { set[d] = 1; });
+  var p = getProfile() || {};
+  if (p.dailyBonusDate && p.bonusStreak > 0) {
+    for (var k = 0; k < Number(p.bonusStreak); k++) set[addDaysStr(p.dailyBonusDate, -k)] = 1;
+  }
+  var counts = {};
+  Object.keys(set).sort().forEach(function (d) {
+    var prev = addDaysStr(d, -1);
+    counts[d] = (counts[prev] || 0) + 1;
+  });
+  return counts;
+}
+function claimLoginBonusFromCalendar() {
+  var p = getProfile(); if (!p) { toast('プロフィールを読めなかったよ'); return null; }
+  var today = dateStr();
+  if (p.dailyBonusDate === today) {
+    return { already: true, streak: Number(p.bonusStreak || 1), reward: loginBonusReward(Number(p.bonusStreak || 1)) };
+  }
+  var y = addDaysStr(today, -1);
+  var streak = (p.dailyBonusDate === y) ? (Number(p.bonusStreak || 0) + 1) : 1;
+  p.bonusStreak = streak;
+  p.dailyBonusDate = today;
+  if (!p.stats) p.stats = {};
+  p.stats.loginDays = Number(p.stats.loginDays || 0) + 1;
+  p.stats.dailyBonus = Number(p.stats.dailyBonus || 0) + 1;
+  var r = loginBonusReward(streak);
+  if (S.visitDays.indexOf(today) < 0) S.visitDays.push(today);
+  S.lastVisit = today;
+  saveStateNow();
+  callHook(['save']);
+  grantReward(r);
+  return { already: false, streak: streak, reward: r };
+}
 function openCalendar(days) {
   days = days === 30 ? 30 : 7;
   var today = dateStr();
   var p = getProfile() || {};
+  var todayClaimed = p.dailyBonusDate === today;
+  var streak = currentStreak(today);
+  var nextM = nextLoginMilestone(streak);
+  var toNext = Math.max(0, nextM - streak);
+  var cyclePos = streak % 7;
+  var milestonePct = (streak > 0 && cyclePos === 0) ? 100 : Math.round(cyclePos / 7 * 100);
+  var previewStreak = todayClaimed ? Number(p.bonusStreak || streak || 1)
+    : ((p.dailyBonusDate === addDaysStr(today, -1)) ? Number(p.bonusStreak || 0) + 1 : 1);
+  var preview = loginBonusReward(previewStreak);
+  var runs = calendarDayRuns(S.visitDays);
   var cells = calendarDays(S.visitDays, today, days, Number(p.bonusStreak || 0), p.dailyBonusDate || '');
-  var streak = Math.max(calcStreak(S.visitDays, today),
-    (p.dailyBonusDate === today || p.dailyBonusDate === addDaysStr(today, -1)) ? Number(p.bonusStreak || 0) : 0);
   var dow = ['日', '月', '火', '水', '木', '金', '土'];
-  var html = '<h2 class="bbfeat-h">' + ico('calendar', 24) + '連続ログインカレンダー</h2>' +
-    '<p class="bbfeat-sub">いま <b>' + streak + '日連続</b> ログイン中。この調子！</p>' +
+  var cellsHTML = cells.map(function (c) {
+    var run = runs[c.date] || 0;
+    var milestone = c.visited && run > 0 && (run % 7 === 0);
+    var isToday = c.isToday;
+    var cls = 'bbf-cal-cell' + (c.visited ? ' visited' : '') + (isToday ? ' today' : '') +
+      (milestone ? ' milestone' : '') + (isToday && todayClaimed ? ' claimed' : '') + (isToday && !todayClaimed ? ' claimable' : '');
+    var body = '';
+    if (isToday && !todayClaimed) body = '<span class="bc-gift">' + ico('gift', 22) + '</span><span class="bc-tag">受取る!</span>';
+    else if (milestone) body = '<span class="bc-stamp rare">' + ico('crown', 18) + '</span><span class="bc-tag">' + run + '日目</span>';
+    else if (c.visited) body = '<span class="bc-stamp">' + ico('check', 16) + '</span><span class="bc-tag">' + run + '日目</span>';
+    else body = '<span class="bc-empty"></span>';
+    return '<div class="' + cls + '">' +
+      '<small class="bc-date">' + c.month + '/' + c.day + '<span>(' + dow[c.dow] + ')</span></small>' +
+      body +
+      (isToday ? '<span class="bc-today-tag">今日</span>' : '') + '</div>';
+  }).join('');
+  var claimHTML = !todayClaimed
+    ? '<div class="bbf-cal-claim">' +
+       '<div class="bcc-txt"><b>' + ico('gift', 20) + '今日のログインボーナス</b><small>連続' + previewStreak + '日目！受け取ろう</small></div>' +
+       '<div class="bcc-chips">' + rewardChipsHTML(preview) + '</div>' +
+       '<button type="button" class="bbfeat-btn primary bbf-cal-claim-btn" id="bbfCalClaim">' + ico('gift', 20) + '受け取る</button>' +
+      '</div>'
+    : '<div class="bbf-cal-claim claimed">' +
+       '<div class="bcc-txt"><b>' + ico('check', 20) + '今日のログインボーナスは受け取り済み</b><small>連続' + Number(p.bonusStreak || streak) + '日ログイン中！</small></div>' +
+       '<div class="bcc-chips">' + rewardChipsHTML(loginBonusReward(Number(p.bonusStreak || streak || 1))) + '</div>' +
+       '<button type="button" class="bbfeat-btn small ghost" id="bbfCalReplay">' + ico('sparkle', 16) + '受け取り演出を見る</button>' +
+      '</div>';
+  var html = '<div class="bbf-calendar-modal">' +
+    '<h2 class="bbfeat-h bbf-cal-title">' + ico('calendar', 26) + 'ログインカレンダー</h2>' +
+    '<div class="bbf-cal-hero">' +
+      '<div class="bbf-cal-aura" aria-hidden="true"></div>' +
+      '<div class="bbf-cal-flame">' + ico('flame', 36) + '</div>' +
+      '<div class="bbf-cal-hero-main">' +
+        '<div class="bbf-cal-streak"><b>' + streak + '</b><span>日連続ログイン！</span></div>' +
+        '<div class="bbf-cal-next">' + ico('gift', 15) + '次の節目ボーナス <b>' + nextM + '日目</b> まであと <b>' + toNext + '日</b></div>' +
+        '<div class="bbf-cal-bar"><i style="width:' + milestonePct + '%"></i><span class="bbf-cal-bar-gem">' + ico('gem', 14) + '</span></div>' +
+      '</div>' +
+    '</div>' +
+    claimHTML +
     '<div class="bbfeat-cal-tabs">' +
-    '<button type="button" class="bbfeat-chip' + (days === 7 ? ' active' : '') + '" data-cal="7">7日</button>' +
-    '<button type="button" class="bbfeat-chip' + (days === 30 ? ' active' : '') + '" data-cal="30">30日</button></div>' +
-    '<div class="bbfeat-cal' + (days === 30 ? ' cal30' : '') + '">' +
-    cells.map(function (c) {
-      return '<div class="bbfeat-cal-cell' + (c.visited ? ' visited' : '') + (c.isToday ? ' today' : '') + '">' +
-        '<small>' + c.month + '/' + c.day + '（' + dow[c.dow] + '）</small>' +
-        '<b>' + (c.visited ? '済' : '・') + '</b>' +
-        (c.isToday ? '<span>今日</span>' : '') + '</div>';
-    }).join('') + '</div>' +
-    '<p class="bbfeat-note">7日・30日の節目を楽しみに、毎日ちょっとだけ顔を出してね。</p>' +
-    '<div class="bbfeat-actions"><button type="button" class="bbfeat-btn primary" data-bbfeat-close>わかった</button></div>';
-  var back = openFeatureModal(html, { wide: days === 30 });
-  back.querySelector('[data-bbfeat-close]').addEventListener('click', closeFeatureModal);
+      '<button type="button" class="bbfeat-chip' + (days === 7 ? ' active' : '') + '" data-cal="7">7日</button>' +
+      '<button type="button" class="bbfeat-chip' + (days === 30 ? ' active' : '') + '" data-cal="30">30日</button>' +
+    '</div>' +
+    '<div class="bbfeat-cal bbf-cal-grid bbf-cal-' + days + '">' + cellsHTML + '</div>' +
+    '<div class="bbf-cal-legend"><span><i class="lg-stamp">' + ico('check', 12) + '</i>受け取り済み（ゴールド刻印）</span>' +
+     '<span><i class="lg-rare">' + ico('crown', 12) + '</i>7日ごとの節目レア枠</span></div>' +
+    '<p class="bbfeat-note">7日ごとに特別ボーナス。毎日顔を出して連続記録を伸ばそう！</p>' +
+    '<div class="bbf-cal-result-layer" id="bbfCalResult" aria-hidden="true"></div>' +
+    '<div class="bbfeat-actions"><button type="button" class="bbfeat-btn primary" data-bbfeat-close>わかった</button></div>' +
+    '</div>';
+  var back = openFeatureModal(html, { wide: days === 30, cls: 'bbf-calendar-dialog' });
+  var modal = back.querySelector('.bbfeat-modal');
+  Array.prototype.forEach.call(back.querySelectorAll('[data-bbfeat-close]'), function (b) { b.addEventListener('click', closeFeatureModal); });
   Array.prototype.forEach.call(back.querySelectorAll('[data-cal]'), function (b) {
     b.addEventListener('click', function () { openCalendar(Number(b.getAttribute('data-cal'))); });
+  });
+  function showLoginResult(res, opts) {
+    opts = opts || {};
+    var layer = back.querySelector('#bbfCalResult');
+    if (!layer) return;
+    var r = res.reward || {};
+    layer.innerHTML = '<div class="bbf-cal-res-card">' +
+      '<div class="bcr-rays" aria-hidden="true"></div>' +
+      '<div class="bcr-flash" aria-hidden="true"></div>' +
+      '<div class="bcr-stamp" id="bbfCalStamp"><span class="bcr-stamp-ring">' + ico('check', 34) + '</span><span class="bcr-stamp-txt">受取完了</span></div>' +
+      '<div class="bcr-kicker">LOGIN BONUS</div>' +
+      '<div class="bcr-title">' + esc(String(res.streak)) + '日連続ログイン！</div>' +
+      '<div class="bcr-rewards">' + rewardChipsHTML(r, true) + '</div>' +
+      '<div class="bcr-note">' + ico('flame', 15) + '連続記録が伸びたよ！' + (res.streak && res.streak % 7 === 0 ? ' 7日ごとの節目ボーナスも獲得！' : '') + '</div>' +
+      '<div class="actions"><button type="button" class="btn big green" id="bbfCalResOk">やった！</button></div>' +
+      '</div>';
+    layer.classList.add('show');
+    layer.setAttribute('aria-hidden', 'false');
+    modal.classList.add('cal-fx');
+    var stamp = layer.querySelector('#bbfCalStamp');
+    if (stamp) { stamp.classList.remove('slam'); void stamp.offsetWidth; stamp.classList.add('slam'); }
+    if (!opts.silent) {
+      confettiLite(modal, 96);
+      featureAudio('rouletteLand');
+      setTimeout(function () { featureAudio('winJingle'); }, 170);
+      if (res.streak && res.streak % 7 === 0) setTimeout(function () { featureAudio('rainbowFanfare'); }, 430);
+    }
+    setTimeout(function () { modal.classList.remove('cal-fx'); }, 950);
+    var ok = layer.querySelector('#bbfCalResOk');
+    if (ok) ok.addEventListener('click', function () {
+      layer.classList.remove('show');
+      layer.setAttribute('aria-hidden', 'true');
+      if (opts.reopen) { openCalendar(days); }
+    });
+  }
+  var claimBtn = back.querySelector('#bbfCalClaim');
+  if (claimBtn) claimBtn.addEventListener('click', function () {
+    audioUnlock();
+    var res = claimLoginBonusFromCalendar();
+    if (res) showLoginResult(res, { reopen: true });
+  });
+  var replayBtn = back.querySelector('#bbfCalReplay');
+  if (replayBtn) replayBtn.addEventListener('click', function () {
+    var p2 = getProfile() || {};
+    var st = Number(p2.bonusStreak || streak || 1);
+    audioUnlock();
+    showLoginResult({ already: true, streak: st, reward: loginBonusReward(st) }, { reopen: false });
   });
 }
 
@@ -726,9 +1029,10 @@ function missionClaimableCount() {
 function syncMissionBadges() {
   var count = missionClaimableCount();
   var targets = document.querySelectorAll(
-    '[data-act="nav"][data-arg="missions"], [data-act="mtab"][data-arg="missions"], ' +
+    '.nav-item[data-act="nav"][data-arg="missions"], .mtab-item[data-arg="missions"], ' +
     '.mchip[data-arg="missions"], .drawer-item[data-arg="missions"]');
   Array.prototype.forEach.call(targets, function (el) {
+    if (el.classList.contains('all-btn') || el.classList.contains('btn')) return;
     var own = el.querySelector('.bbfeat-badge');
     var native = el.querySelector('.badge:not(.bbfeat-badge)');
     if (count > 0 && !native) {
@@ -745,13 +1049,13 @@ function syncMissionBadges() {
   });
 }
 
-/* ================= ソロ: コンボフレーム進化＋ベスト更新演出＋リプレイ記録 ================= */
+/* ================= ソロ: コンボフレーム進化＋ベスト更新演出＋高再現リプレイ記録 ================= */
 var COLORS = ['#ef5350', '#ff9800', '#ffeb3b', '#66bb6a', '#26c6da', '#42a5f5', '#7e57c2', '#ec407a', '#8d6e63'];
 function palette() {
   var c = data().COLORS;
   return Array.isArray(c) && c.length >= 9 ? c : COLORS;
 }
-var playRun = null; /* {wrapEl, mode, bestAtStart, celebrated, steps, lastBoardKey, startedAt, score, bestCombo} */
+var playRun = null; /* {wrapEl, mode, bestAtStart, celebrated, steps, lastKey, lastBoard, baseBoard, startedAt, score, bestCombo, lastCombo, finished} */
 function boardSnapshot() {
   var board = document.getElementById('board');
   if (!board) return null;
@@ -797,26 +1101,96 @@ function readScore() {
 function isSoloLike(modeText) {
   return /ソロ|タイムアタック|カオス|ワンブロック/.test(modeText || '');
 }
+function isReplayMode(mode) {
+  return mode === 'solo' || mode === 'time' || mode === 'chaos' || mode === 'oneblock';
+}
+function currentGameBoard() {
+  var r = callHook(['getGameBoard']);
+  if (r.ok && Array.isArray(r.value) && r.value.length >= 64) {
+    return r.value.slice(0, 64).map(function (v) { return Number(v) || 0; });
+  }
+  var snap = boardSnapshot();
+  return snap || new Array(64).fill(0);
+}
 function startPlayRun(wrap, modeText) {
   var p = getProfile() || {};
+  var base = currentGameBoard();
   playRun = {
     wrapEl: wrap, mode: modeText, bestAtStart: Number(p.bestScore || 0),
-    celebrated: false, steps: [], lastKey: '', startedAt: Date.now(),
-    score: 0, bestCombo: 0, finished: false
+    celebrated: false, steps: [], lastKey: base.join(','), lastBoard: base.slice(),
+    baseBoard: base.slice(), startedAt: Date.now(),
+    score: 0, bestCombo: 0, lastCombo: 0, finished: false
   };
-  var snap = boardSnapshot();
-  if (snap) {
-    playRun.lastKey = snap.join(',');
-    playRun.steps.push({ t: 0, score: 0, board: snap });
+}
+function trimReplayRun(run) {
+  var MAX = 400;
+  while (run.steps.length > MAX) {
+    var first = run.steps.shift();
+    var nb = run.baseBoard.slice();
+    applyReplayChange(nb, first.chg);
+    run.baseBoard = nb;
   }
 }
+/* 1手ぶんの軽量差分（変化したマスだけ：[index, color] の配列）を記録する */
+function pushReplayStep(run, detail) {
+  if (!run || run.finished) return;
+  detail = detail || {};
+  var board = Array.isArray(detail.board) ? detail.board : null;
+  if (!board) return;
+  var prev = run.lastBoard || new Array(64).fill(0);
+  var chg = [];
+  for (var i = 0; i < 64; i++) {
+    var nv = Number(board[i]) || 0, ov = Number(prev[i]) || 0;
+    if (nv !== ov) chg.push([i, nv]);
+  }
+  var lines = Number(detail.lines) || 0;
+  if (!chg.length && !lines) return;
+  run.lastBoard = board.slice();
+  run.lastKey = board.join(',');
+  var score = Number(detail.score);
+  if (!isFinite(score)) score = run.score;
+  run.score = Math.max(run.score, score);
+  var combo = detail.combo != null ? (Number(detail.combo) || 0) : (run.lastCombo || 0);
+  run.lastCombo = combo;
+  run.bestCombo = Math.max(run.bestCombo, combo);
+  run.steps.push({
+    t: Math.max(0, Date.now() - run.startedAt),
+    score: score,
+    combo: combo,
+    pts: Math.max(0, Number(detail.points) || 0),
+    lines: lines,
+    rows: Array.isArray(detail.rows) ? detail.rows.map(Number) : [],
+    cols: Array.isArray(detail.cols) ? detail.cols.map(Number) : [],
+    allClear: !!detail.allClear,
+    chg: chg
+  });
+  trimReplayRun(run);
+}
+/* app.js の doPlace が発火する正確な手番イベント（盤面・ライン・スコア・コンボ） */
+document.addEventListener('bb:placed', function (ev) {
+  var d = ev && ev.detail;
+  if (!d || !playRun || playRun.finished) return;
+  if (!isReplayMode(d.mode)) return;
+  pushReplayStep(playRun, d);
+});
 function finishPlayRun() {
   if (!playRun || playRun.finished) return;
-  playRun.finished = true;
-  if (isSoloLike(playRun.mode) && playRun.steps.length >= 3) {
+  var run = playRun;
+  if (isSoloLike(run.mode)) {
+    var finalBoard = currentGameBoard();
+    if (finalBoard && finalBoard.join(',') !== run.lastKey) {
+      pushReplayStep(run, { board: finalBoard, score: Math.max(run.score, readScore()), combo: run.lastCombo || 0 });
+    }
+  }
+  run.finished = true;
+  if (isSoloLike(run.mode) && run.steps.length >= 1) {
+    trimReplayRun(run);
     S.replay = {
-      date: dateStr(), mode: playRun.mode, score: playRun.score,
-      bestCombo: playRun.bestCombo, steps: playRun.steps.slice(-300)
+      v: 2, date: dateStr(), mode: run.mode,
+      score: Math.max(run.score, readScore()),
+      bestCombo: run.bestCombo,
+      base: run.baseBoard.slice(0, 64),
+      steps: run.steps.slice(-400)
     };
     saveStateNow();
   }
@@ -854,6 +1228,7 @@ function tickPlay() {
   playRun.score = Math.max(playRun.score, score);
   var combo = readCombo();
   playRun.bestCombo = Math.max(playRun.bestCombo, combo);
+  if (combo) playRun.lastCombo = combo;
   /* コンボフレーム進化 */
   var tier = comboTier(combo);
   for (var t = 1; t <= 5; t++) wrap.classList.toggle('bbfeat-combo-' + t, tier === t);
@@ -876,272 +1251,243 @@ function tickPlay() {
     celebrateBest(score);
     emit('best', { score: score, best: playRun.bestAtStart });
   }
-  /* リプレイ記録（盤面スナップショットの差分） */
-  if (isSoloLike(modeText)) {
+  /* リプレイ記録のフォールバック（イベントが来ない変化も盤面差分で拾う） */
+  if (isSoloLike(modeText) && playRun) {
     var snap = boardSnapshot();
     if (snap) {
       var key = snap.join(',');
-      if (key !== playRun.lastKey) {
-        var prev = playRun.steps.length ? playRun.steps[playRun.steps.length - 1].board : [];
-        var added = [];
-        for (var i = 0; i < 64; i++) if (snap[i] && !prev[i]) added.push(i);
-        playRun.steps.push({
-          t: Date.now() - playRun.startedAt, score: score, combo: combo,
-          added: added, board: snap
-        });
-        if (playRun.steps.length > 320) playRun.steps.splice(1, playRun.steps.length - 320);
-        playRun.lastKey = key;
-      }
+      if (key !== playRun.lastKey) pushReplayStep(playRun, { board: snap, score: score, combo: combo });
     }
   }
   safe(function () { tickDungeon(); }, 'dungeon');
 }
 
-/* ================= ソロ: リプレイ再生 ================= */
+/* ================= ソロ: リプレイ再生（v36 高再現ビュー） ================= */
 var replayTimer = null;
-function miniBoardHTML(board, added) {
-  var pal = palette();
-  var addedSet = {};
-  (added || []).forEach(function (i) { addedSet[i] = 1; });
-  var html = '<div class="bbfeat-mini-board">';
-  for (var i = 0; i < 64; i++) {
-    var v = board ? Number(board[i] || 0) : 0;
-    html += '<i class="' + (addedSet[i] ? 'added' : '') + '"' +
-      (v ? ' style="background:' + esc(pal[(v - 1) % pal.length]) + '"' : '') + '></i>';
+function arrNum(a) {
+  if (!Array.isArray(a)) return [];
+  return a.map(function (v) { return Number(v) || 0; });
+}
+function normalizeReplay(rep) {
+  if (!rep || !Array.isArray(rep.steps) || !rep.steps.length) return null;
+  if (Number(rep.v) === 2 && Array.isArray(rep.base)) {
+    return {
+      date: rep.date || '', mode: rep.mode || 'ソロ', score: Number(rep.score) || 0,
+      bestCombo: Number(rep.bestCombo) || 0, base: arrNum(rep.base).slice(0, 64),
+      steps: rep.steps.map(function (st) {
+        return {
+          t: Number(st.t) || 0, score: Number(st.score) || 0, combo: Number(st.combo) || 0,
+          pts: Number(st.pts) || 0, lines: Number(st.lines) || 0,
+          rows: arrNum(st.rows), cols: arrNum(st.cols), allClear: !!st.allClear,
+          chg: Array.isArray(st.chg) ? st.chg.map(function (p) { return [Number(p[0]) || 0, Number(p[1]) || 0]; }) : []
+        };
+      })
+    };
   }
-  return html + '</div>';
+  /* 旧形式（boardスナップショット）もそのまま再生できるように変換 */
+  var base = null, prev = null, steps = [];
+  (rep.steps || []).forEach(function (st) {
+    var b = Array.isArray(st.board) ? arrNum(st.board).slice(0, 64) : null;
+    if (!b) return;
+    while (b.length < 64) b.push(0);
+    if (!prev) { prev = b.slice(); base = b.slice(); return; }
+    var chg = [];
+    for (var i = 0; i < 64; i++) if (b[i] !== prev[i]) chg.push([i, b[i]]);
+    var rows = [], cols = [];
+    for (var y = 0; y < 8; y++) {
+      var e = true, had = false;
+      for (var x = 0; x < 8; x++) { if (b[y * 8 + x]) { e = false; break; } if (prev[y * 8 + x]) had = true; }
+      if (e && had) rows.push(y);
+    }
+    for (var x2 = 0; x2 < 8; x2++) {
+      var e2 = true, had2 = false;
+      for (var y2 = 0; y2 < 8; y2++) { if (b[y2 * 8 + x2]) { e2 = false; break; } if (prev[y2 * 8 + x2]) had2 = true; }
+      if (e2 && had2) cols.push(x2);
+    }
+    var allClear = b.every(function (v) { return !v; });
+    if (chg.length || rows.length || cols.length) {
+      steps.push({ t: Number(st.t) || 0, score: Number(st.score) || 0, combo: Number(st.combo) || 0, pts: 0,
+        lines: rows.length + cols.length, rows: rows, cols: cols, allClear: allClear, chg: chg });
+    }
+    prev = b.slice();
+  });
+  if (!base) base = new Array(64).fill(0);
+  return { date: rep.date || '', mode: rep.mode || 'ソロ', score: Number(rep.score) || 0,
+    bestCombo: Number(rep.bestCombo) || 0, base: base, steps: steps };
+}
+function replayBoards(norm) {
+  var boards = [norm.base.slice(0, 64)];
+  for (var i = 0; i < norm.steps.length; i++) {
+    var nb = boards[i].slice();
+    applyReplayChange(nb, norm.steps[i].chg);
+    boards.push(nb);
+  }
+  return boards;
 }
 function openReplay() {
-  var rep = S.replay;
-  if (!rep || !rep.steps || rep.steps.length < 2) {
+  var norm = normalizeReplay(S.replay);
+  if (!norm || !norm.steps.length) {
     toast('まだリプレイがないよ。ソロを1回遊ぶと記録されるよ');
     return;
   }
-  var idx = 0;
-  var back = openFeatureModal(
-    '<h2 class="bbfeat-h">' + ico('play', 24) + 'リプレイ再生</h2>' +
-    '<p class="bbfeat-sub">' + esc(rep.date || '') + '・' + esc(rep.mode || 'ソロ') +
-    '・スコア' + fmt(rep.score) + '・最大' + fmt(rep.bestCombo) + 'コンボ</p>' +
-    '<div id="bbfeatReplayBoard"></div>' +
-    '<div class="bbfeat-replay-meta" id="bbfeatReplayMeta"></div>' +
-    '<input type="range" class="bbfeat-range" id="bbfeatReplayRange" min="0" max="' + (rep.steps.length - 1) + '" value="0">' +
-    '<div class="bbfeat-actions">' +
-    '<button type="button" class="bbfeat-btn ghost" id="bbfeatReplayPrev">前へ</button>' +
-    '<button type="button" class="bbfeat-btn primary" id="bbfeatReplayPlay">再生</button>' +
-    '<button type="button" class="bbfeat-btn ghost" id="bbfeatReplayNext">次へ</button>' +
-    '<button type="button" class="bbfeat-btn ghost" data-bbfeat-close>閉じる</button></div>');
-  var boardHost = back.querySelector('#bbfeatReplayBoard');
-  var meta = back.querySelector('#bbfeatReplayMeta');
-  var range = back.querySelector('#bbfeatReplayRange');
-  var playBtn = back.querySelector('#bbfeatReplayPlay');
-  function render() {
-    var step = rep.steps[idx];
-    boardHost.innerHTML = miniBoardHTML(step.board, step.added);
-    meta.textContent = (idx + 1) + ' / ' + rep.steps.length + ' 手目・スコア ' + fmt(step.score) +
-      (step.combo ? '・' + step.combo + 'コンボ' : '') +
-      '・' + (Math.round((step.t || 0) / 100) / 10) + '秒';
-    range.value = String(idx);
-  }
-  function stop() {
-    if (replayTimer) { clearInterval(replayTimer); replayTimer = null; }
-    playBtn.textContent = '再生';
-  }
-  back.querySelector('[data-bbfeat-close]').addEventListener('click', closeFeatureModal);
-  back.querySelector('#bbfeatReplayPrev').addEventListener('click', function () { stop(); idx = Math.max(0, idx - 1); render(); });
-  back.querySelector('#bbfeatReplayNext').addEventListener('click', function () { stop(); idx = Math.min(rep.steps.length - 1, idx + 1); render(); });
-  range.addEventListener('input', function () { stop(); idx = Number(range.value) || 0; render(); });
-  playBtn.addEventListener('click', function () {
-    if (replayTimer) { stop(); return; }
-    if (idx >= rep.steps.length - 1) idx = 0;
-    playBtn.textContent = '止める';
-    replayTimer = setInterval(function () {
-      idx++;
-      if (idx >= rep.steps.length - 1) { idx = rep.steps.length - 1; render(); stop(); return; }
-      render();
-    }, reducedMotion() ? 700 : 420);
-  });
-  render();
-}
-
-/* ================= ソロ: 今日の盤面（全員同じ配牌・遊べるミニ盤面） ================= */
-var FALLBACK_SHAPES = {
-  single: [[0, 0]], domino_h: [[0, 0], [1, 0]], domino_v: [[0, 0], [0, 1]],
-  line3_h: [[0, 0], [1, 0], [2, 0]], line3_v: [[0, 0], [0, 1], [0, 2]],
-  line4_h: [[0, 0], [1, 0], [2, 0], [3, 0]], line4_v: [[0, 0], [0, 1], [0, 2], [0, 3]],
-  line5_h: [[0, 0], [1, 0], [2, 0], [3, 0], [4, 0]], line5_v: [[0, 0], [0, 1], [0, 2], [0, 3], [0, 4]],
-  square2: [[0, 0], [1, 0], [0, 1], [1, 1]],
-  rect3x2: [[0, 0], [1, 0], [2, 0], [0, 1], [1, 1], [2, 1]],
-  rect2x3: [[0, 0], [1, 0], [0, 1], [1, 1], [0, 2], [1, 2]],
-  square3: [[0, 0], [1, 0], [2, 0], [0, 1], [1, 1], [2, 1], [0, 2], [1, 2], [2, 2]],
-  corner_a: [[0, 0], [0, 1], [1, 1]], corner_b: [[0, 0], [1, 0], [0, 1]],
-  corner_c: [[0, 0], [1, 0], [1, 1]], corner_d: [[1, 0], [0, 1], [1, 1]],
-  bigL_a: [[0, 0], [0, 1], [0, 2], [1, 2], [2, 2]], bigL_b: [[0, 0], [1, 0], [2, 0], [0, 1], [0, 2]],
-  bigL_c: [[0, 0], [1, 0], [2, 0], [2, 1], [2, 2]], bigL_d: [[2, 0], [2, 1], [0, 2], [1, 2], [2, 2]],
-  midL_a: [[0, 0], [0, 1], [0, 2], [1, 2]], midL_b: [[0, 1], [1, 1], [2, 0], [2, 1]],
-  midL_c: [[0, 0], [1, 0], [1, 1], [1, 2]], midL_d: [[0, 0], [0, 1], [1, 0], [2, 0]],
-  midJ_a: [[0, 0], [1, 0], [2, 0], [2, 1]], midJ_b: [[0, 0], [0, 1], [0, 2], [1, 0]],
-  midJ_c: [[0, 0], [0, 1], [1, 1], [2, 1]], midJ_d: [[0, 2], [1, 0], [1, 1], [1, 2]],
-  tee_a: [[0, 0], [1, 0], [2, 0], [1, 1]], tee_b: [[1, 0], [0, 1], [1, 1], [2, 1]],
-  tee_c: [[0, 0], [0, 1], [1, 1], [0, 2]], tee_d: [[1, 0], [0, 1], [1, 1], [1, 2]],
-  zig_h_a: [[1, 0], [2, 0], [0, 1], [1, 1]], zig_h_b: [[0, 0], [1, 0], [1, 1], [2, 1]],
-  zig_v_a: [[0, 0], [0, 1], [1, 1], [1, 2]], zig_v_b: [[1, 0], [0, 1], [1, 1], [0, 2]],
-  diag_a: [[0, 1], [1, 0]], diag_b: [[0, 0], [1, 1]]
-};
-function shapeCellsOf(shapeId) {
-  var shapes = data().SHAPES || [];
-  for (var i = 0; i < shapes.length; i++) {
-    if (String(shapes[i].id) === String(shapeId) && Array.isArray(shapes[i].cells)) return shapes[i].cells;
-  }
-  return FALLBACK_SHAPES[shapeId] || [[0, 0]];
-}
-function openDailyBoard() {
-  var today = dateStr();
-  var sequence = dailyTraySequence(today, 120);
-  var game = {
-    board: new Array(64).fill(0), trayIndex: 0,
-    tray: sequence[0].slice(), score: 0, combo: 0, grace: 3,
-    lines: 0, over: false, selected: 0
-  };
-  var back = openFeatureModal(
-    '<h2 class="bbfeat-h">' + ico('board', 24) + '今日の盤面</h2>' +
-    '<p class="bbfeat-sub">' + today + ' の配牌は全員同じ。ピースを選んで、置きたい場所をタップしてね。</p>' +
-    '<div class="bbfeat-daily-hud"><span>スコア <b id="bbfeatDailyScore">0</b></span>' +
-    '<span id="bbfeatDailyCombo">ラインを消してコンボを繋ごう</span>' +
-    '<span>今日のベスト <b>' + fmt(S.dailyBoard.date === today ? S.dailyBoard.best : 0) + '</b></span></div>' +
-    '<div class="bbfeat-daily-board" id="bbfeatDailyBoard"></div>' +
-    '<div class="bbfeat-daily-tray" id="bbfeatDailyTray"></div>' +
-    '<div class="bbfeat-daily-msg" id="bbfeatDailyMsg"></div>' +
-    '<div class="bbfeat-actions">' +
-    '<button type="button" class="bbfeat-btn ghost" id="bbfeatDailyRetry">最初から</button>' +
-    '<button type="button" class="bbfeat-btn primary" data-bbfeat-close>閉じる</button></div>',
-    { wide: true });
-  var boardEl = back.querySelector('#bbfeatDailyBoard');
-  var trayEl = back.querySelector('#bbfeatDailyTray');
-  var msgEl = back.querySelector('#bbfeatDailyMsg');
   var pal = palette();
-  function canPlace(cells, ax, ay) {
-    for (var i = 0; i < cells.length; i++) {
-      var x = ax + cells[i][0], y = ay + cells[i][1];
-      if (x < 0 || x > 7 || y < 0 || y > 7 || game.board[y * 8 + x]) return false;
+  var boards = replayBoards(norm);
+  var N = norm.steps.length;
+  var cur = 0, speed = 1, playing = false;
+  var back = openFeatureModal(
+    '<div class="bbf-rp-modal">' +
+    '<div class="bbf-rp-head">' +
+      '<div class="bbf-rp-titlewrap"><span class="bbf-rp-kicker">REPLAY</span><h2 class="bbfeat-h bbf-rp-title">' + ico('play', 24) + 'リプレイ再生</h2></div>' +
+      '<div class="bbf-rp-meta"><span class="bbf-rp-mode">' + esc(norm.mode || 'ソロ') + '</span><span class="bbf-rp-date">' + ico('calendar', 13) + esc(norm.date || '') + '</span></div>' +
+    '</div>' +
+    '<div class="bbf-rp-stage">' +
+      '<div class="bbf-rp-boardwrap">' +
+        '<div class="bbf-rp-board" id="bbfRpBoard" role="img" aria-label="リプレイ盤面"></div>' +
+        '<div class="bbf-rp-banner" id="bbfRpBanner"></div>' +
+      '</div>' +
+      '<div class="bbf-rp-side">' +
+        '<div class="bbf-rp-stat score"><small>スコア</small><b id="bbfRpScore">0</b><span class="bbf-rp-pts" id="bbfRpPts"></span></div>' +
+        '<div class="bbf-rp-stat combo"><small>コンボ</small><b id="bbfRpCombo">0</b><span class="bbf-rp-combo-x">COMBO</span></div>' +
+        '<div class="bbf-rp-stat step"><small>手番</small><b id="bbfRpStep">0 / ' + N + '</b></div>' +
+        '<div class="bbf-rp-stat lines"><small>消したライン</small><b id="bbfRpLines">0</b></div>' +
+        '<div class="bbf-rp-final"><small>最終スコア</small><b>' + fmt(norm.score) + '</b><span>' + ico('trophy', 14) + 'ベスト</span></div>' +
+      '</div>' +
+    '</div>' +
+    '<div class="bbf-rp-timeline">' +
+      '<input type="range" class="bbf-rp-range" id="bbfRpRange" min="0" max="' + N + '" value="0" step="1" aria-label="手番シーク">' +
+      '<div class="bbf-rp-ticks"><span>開始</span><span id="bbfRpTime">0.0秒</span><span id="bbfRpProgress">0 / ' + N + ' 手</span></div>' +
+    '</div>' +
+    '<div class="bbf-rp-controls">' +
+      '<div class="bbf-rp-nav">' +
+        '<button type="button" class="bbf-rp-btn" id="bbfRpHead" aria-label="最初へ">' + ico('back', 18) + '<span>最初へ</span></button>' +
+        '<button type="button" class="bbf-rp-btn" id="bbfRpPrev" aria-label="前の手へ">' + ico('chev', 18) + '<span>前へ</span></button>' +
+        '<button type="button" class="bbf-rp-btn primary" id="bbfRpPlay">' + ico('play', 20) + '<span>再生</span></button>' +
+        '<button type="button" class="bbf-rp-btn" id="bbfRpNext" aria-label="次の手へ"><span>次へ</span>' + ico('chev', 18) + '</button>' +
+      '</div>' +
+      '<div class="bbf-rp-speedwrap"><span>速度</span>' +
+        [1, 2, 4].map(function (v) { return '<button type="button" class="bbf-rp-speed' + (v === 1 ? ' active' : '') + '" data-speed="' + v + '">' + v + 'x</button>'; }).join('') +
+      '</div>' +
+    '</div>' +
+    '<p class="bbfeat-note bbf-rp-note">' + ico('sparkle', 14) + '実際の手番・色・ライン消去・スコアをそのまま再現しているよ</p>' +
+    '<div class="bbfeat-actions"><button type="button" class="bbfeat-btn ghost" data-bbfeat-close>閉じる</button></div>' +
+    '</div>',
+    { wide: true, cls: 'bbf-replay-dialog' });
+  var modal = back.querySelector('.bbfeat-modal');
+  var boardEl = back.querySelector('#bbfRpBoard');
+  var scoreEl = back.querySelector('#bbfRpScore');
+  var comboEl = back.querySelector('#bbfRpCombo');
+  var stepEl = back.querySelector('#bbfRpStep');
+  var linesEl = back.querySelector('#bbfRpLines');
+  var range = back.querySelector('#bbfRpRange');
+  var timeEl = back.querySelector('#bbfRpTime');
+  var progEl = back.querySelector('#bbfRpProgress');
+  var ptsEl = back.querySelector('#bbfRpPts');
+  var bannerEl = back.querySelector('#bbfRpBanner');
+  var playBtn = back.querySelector('#bbfRpPlay');
+  boardEl.innerHTML = new Array(65).join('<i class="bbf-rp-cell"></i>');
+  var cellEls = Array.prototype.slice.call(boardEl.querySelectorAll('.bbf-rp-cell'));
+  function cellColor(v) {
+    v = Number(v) || 0;
+    if (!v) return '';
+    if (v > 9) return '#8d97a8';
+    return pal[(v - 1) % pal.length];
+  }
+  function paint(idx, animate) {
+    var board = boards[idx];
+    var step = idx > 0 ? norm.steps[idx - 1] : null;
+    var prev = idx > 0 ? boards[idx - 1] : null;
+    var cleared = {}, added = {};
+    if (step) {
+      (step.rows || []).forEach(function (r) { for (var x = 0; x < 8; x++) cleared[r * 8 + x] = 1; });
+      (step.cols || []).forEach(function (c) { for (var y = 0; y < 8; y++) cleared[y * 8 + c] = 1; });
+      if (prev) for (var i = 64 - 1; i >= 0; i--) if (board[i] && !prev[i]) added[i] = 1;
     }
-    return true;
+    for (var k = 0; k < 64; k++) {
+      var el = cellEls[k], v = Number(board[k]) || 0;
+      el.style.background = cellColor(v);
+      var cls = 'bbf-rp-cell' + (v ? ' filled' : '');
+      if (animate && added[k]) cls += ' just-added';
+      if (animate && cleared[k]) cls += ' clearing';
+      el.className = cls;
+    }
   }
-  function anyPlaceable(piece) {
-    if (!piece) return false;
-    var cells = shapeCellsOf(piece.shapeId);
-    for (var y = 0; y < 8; y++) for (var x = 0; x < 8; x++) if (canPlace(cells, x, y)) return true;
-    return false;
+  function updatePlayBtn() {
+    if (!playBtn) return;
+    playBtn.innerHTML = playing ? ico('pause', 20) + '<span>一時停止</span>'
+      : ico('play', 20) + '<span>' + (cur >= N ? 'もう一度再生' : '再生') + '</span>';
+    playBtn.classList.toggle('playing', playing);
   }
-  function render() {
-    boardEl.innerHTML = game.board.map(function (v, i) {
-      return '<button type="button" class="bbfeat-daily-cell" data-cell="' + i + '"' +
-        (v ? ' style="background:' + esc(pal[(v - 1) % pal.length]) + '"' : '') +
-        ' aria-label="' + (i % 8 + 1) + '列' + (Math.floor(i / 8) + 1) + '行"></button>';
-    }).join('');
-    trayEl.innerHTML = game.tray.map(function (piece, idx) {
-      if (!piece) return '<div class="bbfeat-daily-slot empty"></div>';
-      var cells = shapeCellsOf(piece.shapeId);
-      var maxX = 0, maxY = 0;
-      cells.forEach(function (c) { maxX = Math.max(maxX, c[0]); maxY = Math.max(maxY, c[1]); });
-      var dots = cells.map(function (c) {
-        return '<i style="left:' + (c[0] * 18) + 'px;top:' + (c[1] * 18) + 'px;background:' +
-          esc(pal[(piece.color - 1) % pal.length]) + '"></i>';
-      }).join('');
-      return '<button type="button" class="bbfeat-daily-slot' + (game.selected === idx ? ' selected' : '') +
-        (anyPlaceable(piece) ? '' : ' unplaceable') + '" data-piece="' + idx + '">' +
-        '<span class="bbfeat-daily-piece" style="width:' + ((maxX + 1) * 18) + 'px;height:' + ((maxY + 1) * 18) + 'px">' +
-        dots + '</span></button>';
-    }).join('');
-    back.querySelector('#bbfeatDailyScore').textContent = fmt(game.score);
-    back.querySelector('#bbfeatDailyCombo').textContent = game.combo > 0
-      ? game.combo + 'コンボ・あと' + (game.grace + 1) + '回セーフ' : 'ラインを消してコンボを繋ごう';
-    Array.prototype.forEach.call(trayEl.querySelectorAll('[data-piece]'), function (b) {
-      b.addEventListener('click', function () {
-        game.selected = Number(b.getAttribute('data-piece'));
-        render();
-      });
+  function render(idx, opts) {
+    opts = opts || {};
+    idx = Math.max(0, Math.min(N, idx));
+    cur = idx;
+    var step = idx > 0 ? norm.steps[idx - 1] : null;
+    paint(idx, !!opts.animate);
+    var sc = step ? (Number(step.score) || 0) : 0;
+    var prevSc = idx > 1 ? (Number(norm.steps[idx - 2].score) || 0) : 0;
+    scoreEl.textContent = fmt(sc);
+    var combo = step ? (Number(step.combo) || 0) : 0;
+    comboEl.textContent = String(combo);
+    var comboBox = comboEl.parentNode;
+    if (comboBox) comboBox.classList.toggle('hot', combo >= 3);
+    stepEl.textContent = idx + ' / ' + N;
+    var cumLines = 0;
+    for (var i = 0; i < idx; i++) cumLines += Math.max(0, Number(norm.steps[i].lines) || 0);
+    linesEl.textContent = String(cumLines);
+    range.value = String(idx);
+    timeEl.textContent = ((step ? (Number(step.t) || 0) : 0) / 1000).toFixed(1) + '秒';
+    progEl.textContent = idx + ' / ' + N + ' 手';
+    var dpts = step ? (Number(step.pts) || (sc - prevSc)) : 0;
+    if (step && dpts > 0) {
+      ptsEl.textContent = '+' + fmt(dpts);
+      ptsEl.classList.remove('pop'); void ptsEl.offsetWidth; ptsEl.classList.add('pop');
+    } else {
+      ptsEl.textContent = '';
+    }
+    if (step && (step.lines > 0 || step.allClear)) {
+      bannerEl.textContent = step.allClear ? 'ALL CLEAR!!' : (step.lines + ' LINE' + (step.lines > 1 ? 'S' : '') + ' CLEAR!');
+      bannerEl.className = 'bbf-rp-banner show' + (step.allClear ? ' allclear' : '');
+      void bannerEl.offsetWidth;
+      if (opts.sound) featureAudio(step.allClear ? 'allClear' : 'clear', step.lines, combo);
+    } else {
+      bannerEl.className = 'bbf-rp-banner';
+      if (opts.sound && step) featureAudio('place', 1);
+    }
+    updatePlayBtn();
+  }
+  function stopPlay() {
+    playing = false;
+    if (replayTimer) { clearInterval(replayTimer); replayTimer = null; }
+    updatePlayBtn();
+  }
+  function stepOnce() {
+    if (cur >= N) { stopPlay(); return; }
+    render(cur + 1, { animate: true, sound: true });
+    if (cur >= N) stopPlay();
+  }
+  function startPlay() {
+    if (cur >= N) render(0, { animate: false, sound: false });
+    playing = true;
+    updatePlayBtn();
+    if (replayTimer) clearInterval(replayTimer);
+    replayTimer = setInterval(stepOnce, Math.round(820 / speed));
+  }
+  playBtn.addEventListener('click', function () { if (playing) stopPlay(); else startPlay(); });
+  back.querySelector('#bbfRpHead').addEventListener('click', function () { stopPlay(); render(0, { animate: false }); });
+  back.querySelector('#bbfRpPrev').addEventListener('click', function () { stopPlay(); render(cur - 1, { animate: true }); });
+  back.querySelector('#bbfRpNext').addEventListener('click', function () { stopPlay(); render(cur + 1, { animate: true, sound: true }); });
+  range.addEventListener('input', function () { stopPlay(); render(Number(range.value) || 0, { animate: false }); });
+  Array.prototype.forEach.call(back.querySelectorAll('.bbf-rp-speed'), function (b) {
+    b.addEventListener('click', function () {
+      speed = Number(b.getAttribute('data-speed')) || 1;
+      Array.prototype.forEach.call(back.querySelectorAll('.bbf-rp-speed'), function (x) { x.classList.toggle('active', x === b); });
+      if (playing) { if (replayTimer) clearInterval(replayTimer); replayTimer = setInterval(stepOnce, Math.round(820 / speed)); }
     });
-    Array.prototype.forEach.call(boardEl.querySelectorAll('[data-cell]'), function (b) {
-      b.addEventListener('click', function () { placeAt(Number(b.getAttribute('data-cell'))); });
-    });
-  }
-  function finish() {
-    game.over = true;
-    var isBest = false;
-    if (S.dailyBoard.date !== today) { S.dailyBoard.date = today; S.dailyBoard.best = 0; S.dailyBoard.plays = 0; }
-    S.dailyBoard.plays++;
-    if (game.score > S.dailyBoard.best) { S.dailyBoard.best = game.score; isBest = true; }
-    var reward = null;
-    if (S.dailyBoard.rewardDate !== today && game.score > 0) {
-      S.dailyBoard.rewardDate = today;
-      reward = { coin: Math.min(600, 100 + Math.floor(game.score / 50)), gem: game.score >= 8000 ? 3 : 1 };
-      grantReward(reward);
-    }
-    saveStateNow();
-    msgEl.innerHTML = '<b>終了！スコア ' + fmt(game.score) + '</b>' +
-      (isBest ? '・今日のベスト更新！' : '') +
-      (reward ? '<br>初回報酬：' + esc(rewardText(reward)) : '<br>また明日、同じ配牌で挑戦できるよ。');
-    confettiLite(back.querySelector('.bbfeat-modal'), 36);
-    refreshHomePanel();
-  }
-  function placeAt(cellIndex) {
-    if (game.over) return;
-    var piece = game.tray[game.selected];
-    if (!piece) { msgEl.textContent = '先にピースを選んでね。'; return; }
-    var cells = shapeCellsOf(piece.shapeId);
-    var tx = cellIndex % 8, ty = Math.floor(cellIndex / 8);
-    /* タップしたマスをピースのどこかで覆う置き方を優先して探す */
-    var candidates = [];
-    cells.forEach(function (c) { candidates.push([tx - c[0], ty - c[1]]); });
-    candidates.push([tx, ty]);
-    var anchor = null;
-    for (var i = 0; i < candidates.length; i++) {
-      if (canPlace(cells, candidates[i][0], candidates[i][1])) { anchor = candidates[i]; break; }
-    }
-    if (!anchor) { msgEl.textContent = 'そこには置けないよ。別の場所をタップしてね。'; return; }
-    cells.forEach(function (c) {
-      game.board[(anchor[1] + c[1]) * 8 + (anchor[0] + c[0])] = piece.color;
-    });
-    game.tray[game.selected] = null;
-    /* ライン消去 */
-    var rows = [], cols = [], x, y;
-    for (y = 0; y < 8; y++) {
-      var fullR = true;
-      for (x = 0; x < 8; x++) if (!game.board[y * 8 + x]) fullR = false;
-      if (fullR) rows.push(y);
-    }
-    for (x = 0; x < 8; x++) {
-      var fullC = true;
-      for (y = 0; y < 8; y++) if (!game.board[y * 8 + x]) fullC = false;
-      if (fullC) cols.push(x);
-    }
-    var lines = rows.length + cols.length;
-    rows.forEach(function (r) { for (var xx = 0; xx < 8; xx++) game.board[r * 8 + xx] = 0; });
-    cols.forEach(function (c) { for (var yy = 0; yy < 8; yy++) game.board[yy * 8 + c] = 0; });
-    var allClear = game.board.every(function (v) { return !v; });
-    if (lines > 0) {
-      game.combo++;
-      game.grace = 3;
-      game.lines += lines;
-    } else if (game.combo > 0) {
-      game.grace--;
-      if (game.grace < 0) { game.combo = 0; game.grace = 3; }
-    }
-    var base = cells.length * 22 + 30 + lines * 110 + lines * lines * 52 + (allClear ? 1900 : 0);
-    game.score += Math.round(base * (1 + game.combo * 0.4));
-    msgEl.textContent = allClear ? '全消し！すごい！' : lines ? lines + 'ライン消去！' : '';
-    if (game.tray.every(function (p) { return !p; })) {
-      game.trayIndex++;
-      game.tray = (sequence[game.trayIndex % sequence.length] || []).slice();
-    }
-    var nextSel = game.tray.findIndex(function (p) { return !!p; });
-    if (nextSel >= 0) game.selected = nextSel;
-    render();
-    if (!game.tray.some(function (p) { return p && anyPlaceable(p); })) finish();
-  }
-  back.querySelector('[data-bbfeat-close]').addEventListener('click', closeFeatureModal);
-  back.querySelector('#bbfeatDailyRetry').addEventListener('click', function () { openDailyBoard(); });
-  render();
+  });
+  Array.prototype.forEach.call(back.querySelectorAll('[data-bbfeat-close]'), function (b) {
+    b.addEventListener('click', function () { stopPlay(); closeFeatureModal(); });
+  });
+  render(0, { animate: false });
 }
 
 /* ================= 対戦: フレンドコード＋再戦／観戦／ブラケット／結果カード／シーズン ================= */
@@ -1694,100 +2040,6 @@ function openOutfits() {
     });
   });
 }
-/* 装備確認の受信箱: 所持品の差分で新規入手を拾う */
-function ownedKeySet(p) {
-  var set = {};
-  CATS.forEach(function (c) {
-    ((p && p.owned && p.owned[c.key]) || []).forEach(function (id) {
-      set[c.key + ':' + id] = 1;
-    });
-  });
-  return set;
-}
-function tickInbox() {
-  var p = getProfile();
-  if (!p || !p.owned) return;
-  var now = ownedKeySet(p);
-  if (!S.knownOwned) {
-    /* 初回は今の所持品を基準にして、過去分で受信箱を埋めない */
-    S.knownOwned = Object.keys(now);
-    saveStateNow();
-    return;
-  }
-  var known = {};
-  S.knownOwned.forEach(function (k) { known[k] = 1; });
-  var changed = false;
-  Object.keys(now).forEach(function (key) {
-    if (known[key]) return;
-    var sep = key.indexOf(':');
-    var cat = key.slice(0, sep), id = key.slice(sep + 1);
-    var already = (S.inbox || []).some(function (e) { return e.cat === cat && String(e.id) === id; });
-    if (!already) {
-      S.inbox = (S.inbox || []).concat([{ cat: cat, id: id, at: Date.now() }]).slice(-60);
-      changed = true;
-    }
-  });
-  /* すでに装備している物は受信箱から外す（本体の「今すぐ使う？」で着た分） */
-  var before = (S.inbox || []).length;
-  S.inbox = (S.inbox || []).filter(function (e) {
-    return !(p.equipped && String(p.equipped[e.cat]) === String(e.id));
-  });
-  if (S.inbox.length !== before) changed = true;
-  var nowKeys = Object.keys(now);
-  if (nowKeys.length !== S.knownOwned.length || changed) {
-    S.knownOwned = nowKeys;
-    saveState();
-    if (changed) refreshHomePanel();
-  }
-}
-function openInbox() {
-  var list = S.inbox || [];
-  var back = openFeatureModal(
-    '<h2 class="bbfeat-h">' + ico('gift', 24) + '装備確認の受信箱</h2>' +
-    '<p class="bbfeat-sub">新しく手に入れた装備だよ。今すぐ着るか、あとで決めるか選んでね。</p>' +
-    '<div class="bbfeat-list">' + (list.length ? list.map(function (e, i) {
-      var it = itemName(e.cat, e.id);
-      var cat = CATS.filter(function (c) { return c.key === e.cat; })[0];
-      return '<div class="bbfeat-list-row"><b>' + esc(it ? it.name : e.id) + '</b>' +
-        '<span>' + esc(cat ? cat.label : e.cat) + (it && it.rarity ? '・' + esc(it.rarity) : '') + '</span>' +
-        '<span class="bbfeat-row-btns">' +
-        '<button type="button" class="bbfeat-btn small primary" data-equip="' + i + '">今すぐ使う</button>' +
-        '<button type="button" class="bbfeat-btn small ghost" data-later="' + i + '">あとで</button></span></div>';
-    }).join('') : '<p class="bbfeat-note">受信箱は空っぽだよ。ガチャやショップで新しい装備を手に入れると、ここに届くよ。</p>') +
-    '</div>' +
-    '<div class="bbfeat-actions">' +
-    (list.length ? '<button type="button" class="bbfeat-btn ghost" id="bbfeatInboxClear">全部あとで</button>' : '') +
-    '<button type="button" class="bbfeat-btn primary" data-bbfeat-close>閉じる</button></div>');
-  back.querySelector('[data-bbfeat-close]').addEventListener('click', closeFeatureModal);
-  var clear = back.querySelector('#bbfeatInboxClear');
-  if (clear) clear.addEventListener('click', function () {
-    S.inbox = [];
-    saveStateNow();
-    refreshHomePanel();
-    closeFeatureModal();
-  });
-  Array.prototype.forEach.call(back.querySelectorAll('[data-equip]'), function (b) {
-    b.addEventListener('click', function () {
-      var e = S.inbox[Number(b.getAttribute('data-equip'))];
-      if (!e) return;
-      var set = {};
-      set[e.cat] = e.id;
-      if (applyEquippedSet(set)) toast('装備したよ');
-      S.inbox = S.inbox.filter(function (x) { return x !== e; });
-      saveStateNow();
-      refreshHomePanel();
-      openInbox();
-    });
-  });
-  Array.prototype.forEach.call(back.querySelectorAll('[data-later]'), function (b) {
-    b.addEventListener('click', function () {
-      S.inbox.splice(Number(b.getAttribute('data-later')), 1);
-      saveStateNow();
-      refreshHomePanel();
-      openInbox();
-    });
-  });
-}
 function shopPanelHTML() {
   var prog = collectionProgress();
   var ready = claimableMilestones().length;
@@ -1803,11 +2055,6 @@ function shopPanelHTML() {
     '<button type="button" class="bbfeat-home-btn" data-bbfeat="outfits">' +
     '<span class="bbfeat-home-ico">' + ico('frame', 22) + '</span>' +
     '<span class="bbfeat-home-txt"><b>着せ替えセット</b><small>保存 ' + (S.outfits || []).length + ' / 6</small></span></button>' +
-    '<button type="button" class="bbfeat-home-btn" data-bbfeat="inbox">' +
-    '<span class="bbfeat-home-ico">' + ico('gift', 22) + '</span>' +
-    '<span class="bbfeat-home-txt"><b>装備の受信箱</b><small>' +
-    (inboxCount() ? inboxCount() + '件の新しい装備' : '新しい装備はここに届くよ') + '</small></span>' +
-    (inboxCount() ? '<span class="bbfeat-badge">' + inboxCount() + '</span>' : '') + '</button>' +
     '</div></div>';
 }
 function injectShopPanel() {
@@ -1829,7 +2076,7 @@ function refreshShopPanel() {
   panel.parentNode.replaceChild(wrap.firstChild, panel);
 }
 
-/* ================= ダンジョン: 分岐マップ＋ボス図鑑 ================= */
+/* ================= ダンジョン: 分岐マップ ================= */
 function dungeonFloor() {
   var m = hudModeText().match(/地下\s*(\d+)\s*階/);
   if (m) return Number(m[1]);
@@ -1840,49 +2087,6 @@ function dungeonFloor() {
   }
   var p = getProfile() || {};
   return p.dungeonSave && p.dungeonSave.floor ? Number(p.dungeonSave.floor) : 0;
-}
-function recordBossEncounter(floor, defeated) {
-  var boss = bossForFloor(floor);
-  if (!boss) return;
-  var rec = S.dungeon.bosses[boss.name] || { seen: 0, defeated: 0, bestFloor: 0 };
-  if (defeated) {
-    if (rec._lastDefeatFloor !== floor || Date.now() - (rec._lastDefeatAt || 0) > 60000) {
-      rec.defeated++;
-      rec._lastDefeatFloor = floor;
-      rec._lastDefeatAt = Date.now();
-    }
-  } else if (rec._lastSeenFloor !== floor || Date.now() - (rec._lastSeenAt || 0) > 60000) {
-    rec.seen++;
-    rec._lastSeenFloor = floor;
-    rec._lastSeenAt = Date.now();
-  }
-  rec.bestFloor = Math.max(rec.bestFloor || 0, floor);
-  S.dungeon.bosses[boss.name] = rec;
-  saveState();
-}
-function openBossCatalog() {
-  var p = getProfile() || {};
-  var best = Math.max(Number(p.dungeonBest || 0),
-    p.dungeonSave && p.dungeonSave.floor ? Number(p.dungeonSave.floor) : 0);
-  var cards = DUNGEON_BOSSES.map(function (boss, i) {
-    var firstFloor = (i + 1) * 5;
-    var rec = S.dungeon.bosses[boss.name] || { seen: 0, defeated: 0 };
-    var encountered = rec.seen > 0 || rec.defeated > 0 || best >= firstFloor;
-    return '<div class="bbfeat-boss-card' + (encountered ? '' : ' unseen') + '">' +
-      '<div class="bbfeat-boss-ico">' + (encountered ? ico('crown', 40) : '<span class="bbfeat-boss-q">?</span>') + '</div>' +
-      '<b>' + (encountered ? esc(boss.name) : '？？？') + '</b>' +
-      '<small>' + (encountered ? esc(boss.quirk) : '地下' + firstFloor + '階で出会えるかも') + '</small>' +
-      '<span>' + (encountered
-        ? '遭遇 ' + fmt(rec.seen) + '回・撃破 ' + fmt(rec.defeated) + '回'
-        : '未遭遇') + '</span></div>';
-  }).join('');
-  var back = openFeatureModal(
-    '<h2 class="bbfeat-h">' + ico('crown', 24) + 'ボス図鑑</h2>' +
-    '<p class="bbfeat-sub">ダンジョンの5階ごとに現れるボスたち。全員に会えるかな？</p>' +
-    '<div class="bbfeat-boss-grid">' + cards + '</div>' +
-    '<div class="bbfeat-actions"><button type="button" class="bbfeat-btn primary" data-bbfeat-close>閉じる</button></div>',
-    { wide: true });
-  back.querySelector('[data-bbfeat-close]').addEventListener('click', closeFeatureModal);
 }
 function chooseBranch(route, nextFloor) {
   S.dungeon.routeForFloor = nextFloor;
@@ -1938,7 +2142,6 @@ function tickDungeon() {
   var inDungeon = /ダンジョン/.test(mode) || !!document.getElementById('dgHud');
   if (!inDungeon) return;
   var floor = dungeonFloor();
-  if (floor > 0) recordBossEncounter(floor, false);
   /* HUDの隣に常設バー（dgHud自体は本体が描き直すので外側に置く） */
   var hud = document.getElementById('dgHud');
   if (hud && !document.querySelector('[data-bbfeat-panel="dungeon"]')) {
@@ -1948,8 +2151,7 @@ function tickDungeon() {
     var mod = S.dungeon.modifier;
     bar.innerHTML = '<b>' + ico('map', 16) + '分岐マップ</b>' +
       (mod && mod.floor === floor ? '<span class="bbfeat-note-inline">' + esc(mod.name) + 'で進行中</span>' : '') +
-      '<button type="button" class="bbfeat-btn small" data-bbfeat="branch">次の階のルートを選ぶ</button>' +
-      '<button type="button" class="bbfeat-btn small ghost" data-bbfeat="bosses">ボス図鑑</button>';
+      '<button type="button" class="bbfeat-btn small" data-bbfeat="branch">次の階のルートを選ぶ</button>';
     hud.parentNode.insertBefore(bar, hud.nextSibling);
   }
   /* 階クリアのモーダルに分岐カードを差し込む */
@@ -1957,7 +2159,6 @@ function tickDungeon() {
   if (root && root.querySelector('[data-act="dungeon-next"]') &&
       !root.querySelector('[data-bbfeat-panel="branch"]')) {
     var nextFloor = floor + 1;
-    if (/ボス撃破/.test(root.textContent || '')) recordBossEncounter(floor, true);
     var actions = root.querySelector('.actions');
     if (actions) {
       var wrap = document.createElement('div');
@@ -2036,11 +2237,7 @@ document.addEventListener('click', function (ev) {
     switch (act) {
       case 'roulette': openRoulette(); break;
       case 'calendar': openCalendar(7); break;
-      case 'daily-board': openDailyBoard(); break;
       case 'replay': openReplay(); break;
-      case 'missions': navigate('missions'); break;
-      case 'inbox': openInbox(); break;
-      case 'bosses': openBossCatalog(); break;
       case 'season': openSeason(); break;
       case 'bracket': openBracket(); break;
       case 'result-card': openResultCard(); break;
@@ -2080,7 +2277,8 @@ document.addEventListener('click', function (ev) {
 
 /* ================= 監視ループ ================= */
 function refreshInjections() {
-  safe(injectHomePanel, 'home');
+  safe(injectHomeShortcuts, 'home-shortcuts');
+  safe(injectStatsPanel, 'stats-panel');
   safe(injectVersusPanel, 'versus');
   safe(injectTournamentButton, 'tournament');
   safe(injectPityBar, 'pity');
@@ -2100,8 +2298,8 @@ function boot() {
   loadState();
   safe(trackVisit, 'visit');
   safe(tickSeason, 'season');
-  safe(tickInbox, 'inbox');
   refreshInjections();
+  safe(updateRouletteBadges, 'roulette-badge');
   if (typeof MutationObserver !== 'undefined') {
     var observer = new MutationObserver(function (mutations) {
       var relevant = false;
@@ -2117,11 +2315,11 @@ function boot() {
   }
   setInterval(function () {
     safe(tickPlay, 'play');
-    safe(tickInbox, 'inbox');
     safe(tickSeason, 'season');
     safe(syncMissionBadges, 'mission-badge');
     safe(tickResultModal, 'result-modal');
     safe(maybeWelcomeBack, 'welcome');
+    safe(updateRouletteBadges, 'roulette-badge');
   }, 450);
   /* おかえりボーナスは本体のデイリーボーナスの後に */
   setTimeout(function () { safe(maybeWelcomeBack, 'welcome'); }, 1800);

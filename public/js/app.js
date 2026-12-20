@@ -19,7 +19,7 @@ function inviteCodeFromURL() {
 }
 var inviteCode = inviteCodeFromURL();
 /* v28: アプリのバージョン（サーバーの latestVersion と不一致なら強制更新） */
-var APP_VERSION = 'v35';
+var APP_VERSION = 'v36';
 function isChromebookDevice() {
  try { return /CrOS/i.test(String(navigator.userAgent || '')); } catch (e) { return false; }
 }
@@ -1338,6 +1338,26 @@ function claimBurst(el) {
   setTimeout(function () { if (b.remove) b.remove(); }, 720);
  } catch (e) { /* noop */ }
 }
+/* ミッション受け取り時の気持ちいい演出（光の輪＋浮かぶ報酬表示＋紙吹雪） */
+function missionClaimFx(el, m, kind) {
+ if (!el || effectScale() === 0) return;
+ try {
+  var r = el.getBoundingClientRect();
+  var cx = r.left + r.width / 2, cy = r.top + r.height / 2;
+  var fx = document.createElement('div');
+  fx.className = 'mission-claim-fx';
+  fx.style.left = cx + 'px';
+  fx.style.top = cy + 'px';
+  var rw = missionReward(m);
+  var txt = [rw.coin ? 'コイン +' + fmt(rw.coin) : '', rw.gem ? 'ジェム +' + fmt(rw.gem) : '', rw.exp ? '経験値 +' + fmt(rw.exp) : ''].filter(Boolean).join('　');
+  fx.innerHTML = '<span class="mcf-ring"></span><span class="mcf-ring r2"></span><span class="mcf-pop">' + ico('sparkle', 18) + esc(txt || '受け取った！') + '</span>';
+  document.body.appendChild(fx);
+  claimBurst(el);
+  confetti(28);
+  vibrate([18, 30, 40]);
+  setTimeout(function () { if (fx.parentNode) fx.parentNode.removeChild(fx); }, 1050);
+ } catch (e) { /* noop */ }
+}
 function setForDate(d) {
  var sets = arr(D.SETS);
  if (!sets.length) return null;
@@ -2028,6 +2048,8 @@ function updateClaimAllUI() {
    if (b) b.textContent = n + '件';
   }
  }
+ var mhB = document.querySelector('.mh-claim-btn b');
+ if (mhB) mhB.textContent = n + '件';
  $$('[data-act="claim-all-home"]').forEach(function (btn) {
   if (!homeN) btn.remove();
   else btn.textContent = '一括受け取り！（' + homeN + '件）';
@@ -2436,11 +2458,11 @@ function homeStatsCardHTML() {
  var maxCombo = Math.max(Number(P.bestCombo || 0), Number(s.bestCombo || 0));
  var streak = Number(P.bonusStreak || 0);
  var tiles = [
-  ['medal', esc(rankOf(P.rating)) + '<small class="hs-unit">' + fmt(P.rating) + '</small>', '今のレート'],
+  ['medal', '<span class="hs-rank-main">' + esc(rankOf(P.rating)) + '</span><small class="hs-unit hs-rank-rate">' + fmt(P.rating) + '</small>', '今のレート'],
   ['flame', fmt(maxCombo), '最大コンボ数'],
   ['calendar', streak + '<small class="hs-unit">日</small>', '連続ログイン'],
   ['crown', fmt(Math.max(Number(P.bestScore || 0), Number(s.maxScore || 0))), '最大スコア'],
-  ['coin', fmt(s.coinsEarned || 0) + '<small class="hs-unit">/' + fmt(s.gemsEarned || 0) + gemIco(11) + '</small>', '累計コイン・ジェム'],
+  ['coin', fmt(s.coinsEarned || 0) + '<small class="hs-unit hs-coin-rate">/' + fmt(s.gemsEarned || 0) + gemIco(11) + '</small>', '累計報酬'],
   ['map', fmt(cleared) + '<small class="hs-unit">/300</small>', 'ステージ到達']
  ];
  var html = '<div class="home-stats-card" data-tour="home-stats"><div class="hs-head">' +
@@ -2501,9 +2523,14 @@ function fitHomeStats() {
   return h;
  }
  card.className = card.className.replace(/\s*hs-tight/g, '').replace(/\s*hs-hide-vs/g, '');
- if (naturalHeight() > boxH + 1) {
+ function tooTall() {
+  /* レイアウト側の !important で高さが固定されている場合もあるため、
+     実測の naturalHeight に加えて scrollHeight（はみ出した中身の高さ）でも判定する */
+  return naturalHeight() > boxH + 1 || card.scrollHeight > boxH + 2;
+ }
+ if (tooTall()) {
   card.className += ' hs-tight';
-  if (naturalHeight() > boxH + 1) card.className += ' hs-hide-vs';
+  if (tooTall()) card.className += ' hs-hide-vs';
  }
 }
 /* プレイヤーカードのランク表示（「ブロンズ」〜最長「レジェンド」＋レート）を
@@ -2536,6 +2563,8 @@ function fitRankStats() {
 }
 function afterRenderHome() {
  fitHomeStats();
+ /* Webフォント読み込み後に文字の高さが変わっても自動で収め直す */
+ try { if (document.fonts && document.fonts.ready) document.fonts.ready.then(function () { if (screen === 'home') fitHomeStats(); }); } catch (eFont) { /* noop */ }
  fitRankStats();
  paintRanking();
  refreshRankings();
@@ -6811,6 +6840,14 @@ function doPlace(idx, gx, gy) {
   if (cOps.gravity) applyChaosGravity(side.board, cOps.gravity === 'up');
   updateBoardUI();
  }
+ /* v36: リプレイ用の手番スナップショット（features.js が聞いて軽量差分で記録する） */
+ try {
+  if (side === G.me) document.dispatchEvent(new CustomEvent('bb:placed', { detail: {
+   mode: G.mode, board: side.board.slice(), score: side.score, combo: side.combo, points: points,
+   lines: sim.lines, rows: sim.fullRows || [], cols: sim.fullCols || [], cleared: sim.clearedCells || [],
+   allClear: !!sim.allClear, pieceCells: piece.cells, gx: gx, gy: gy, color: piece.color
+  } }));
+ } catch (eReplayEv) { /* noop */ }
  /* トレイ補充 */
  var trayEmpty = side.tray.every(function (p) { return !p; });
  if (trayEmpty) {
@@ -10917,78 +10954,195 @@ function rerollDailySet() {
  refreshDailySetCard();
 }
 
-/* ================= ミッション画面 ================= */
-var missionTab = 'daily';
+/* ================= ミッション画面（v36 豪華版） ================= */
+var missionTab = 'all';     /* all | claimable | daily | weekly | ach */
 var achShown = 60;
 var achFilter = 'all';
+var MISSION_KIND_LABEL = { daily: 'デイリー', weekly: 'ウィークリー', ach: '実績' };
+function missionKindIcon(kind) { return kind === 'weekly' ? 'calendar' : (kind === 'ach' ? 'trophy' : 'flag'); }
+function missionKindRank(kind) { return kind === 'daily' ? 0 : (kind === 'weekly' ? 1 : 2); }
+function missionRewardChipsHTML(r) {
+ var out = '';
+ if (r && r.coin) out += '<span class="mi-rchip coin">' + coinIco(15) + '<b>+' + fmt(r.coin) + '</b></span>';
+ if (r && r.gem) out += '<span class="mi-rchip gem">' + gemIco(15) + '<b>+' + fmt(r.gem) + '</b></span>';
+ if (r && r.exp) out += '<span class="mi-rchip exp">' + ico('chart', 14) + '<b>+' + fmt(r.exp) + '</b></span>';
+ return out || '<span class="mi-rchip plain"><b>報酬</b></span>';
+}
+function missionRemainText(m, kind) {
+ var target = missionTarget(m);
+ var prog = Math.min(missionProgress(m, kind), target);
+ if (missionClaimed(m, kind)) return '受け取り済み';
+ var remain = Math.max(0, target - prog);
+ if (remain <= 0) return '達成！受け取れるよ';
+ return 'あと ' + fmt(remain) + ' 必要';
+}
 function missionItemHTML(m, kind) {
  var target = missionTarget(m);
  var prog = Math.min(missionProgress(m, kind), target);
  var claimed = missionClaimed(m, kind);
  var done = missionDone(m, kind);
+ var claimable = done && !claimed;
  var r = missionReward(m);
- var reward = [r.coin ? 'コイン'+ fmt(r.coin) : '', r.gem ? 'ジェム'+ fmt(r.gem) : ''].filter(Boolean).join(' ');
- return '<div class="mission-item'+ (claimed ? ' claimed': '') + '">'+
-  '<div class="mi-top"><div class="mi-name">'+ esc(m.name) + '</div>'+
-  '<div class="mi-reward">'+ esc(reward) + '</div></div>'+
-  (m.desc && kind === 'ach' ? '<div class="mi-desc">'+ esc(m.desc) + '</div>': '') +
-  '<div class="mi-bar-row"><div class="progress '+ (kind === 'weekly' ? 'weekly-bar' : 'mission-bar') + '"><i style="width:'+ clamp(prog / target * 100, 0, 100) + '%"></i></div>'+
-  '<span class="mi-count">'+ fmt(prog) + '/'+ fmt(target) + '</span>'+
-  (claimed ? '<button class="btn small claim-btn" disabled>受取済</button>'
-   : '<button class="btn small claim-btn'+ (done ? ' ready' : '') + '" data-act="claim-mission" data-arg="'+ kind + ':'+ esc(m.id) + '" '+ (done ? '' : 'disabled') + '>受け取る</button>') +
+ var pct = clamp(prog / target * 100, 0, 100);
+ var cls = 'mission-item kind-' + kind + (claimed ? ' claimed' : '') + (claimable ? ' claimable' : '') + (done ? ' done' : '');
+ return '<div class="' + cls + '">' +
+  '<div class="mi-ico kind-' + kind + '">' + ico(missionKindIcon(kind), 24) + '</div>' +
+  '<div class="mi-main">' +
+   '<div class="mi-top"><div class="mi-name-wrap">' +
+    '<span class="mi-kind-tag kind-' + kind + '">' + MISSION_KIND_LABEL[kind] + '</span>' +
+    '<div class="mi-name">' + esc(m.name) + '</div></div>' +
+    '<div class="mi-reward">' + missionRewardChipsHTML(r) + '</div></div>' +
+   (m.desc ? '<div class="mi-desc">' + esc(m.desc) + '</div>' : '') +
+   '<div class="mi-bar-row">' +
+    '<div class="mi-progress-wrap">' +
+     '<div class="progress ' + (kind === 'weekly' ? 'weekly-bar' : 'mission-bar') + '"><i style="width:' + pct.toFixed(1) + '%"></i></div>' +
+     '<div class="mi-counts"><span class="mi-count">' + fmt(prog) + ' / ' + fmt(target) + '</span>' +
+     '<span class="mi-remain' + (claimable ? ' ready' : '') + '">' + missionRemainText(m, kind) + '</span></div>' +
+    '</div>' +
+    (claimed
+     ? '<span class="mi-done-stamp">' + ico('check', 15) + '受取済</span>'
+     : '<button class="btn small claim-btn' + (claimable ? ' ready' : '') + '" data-act="claim-mission" data-arg="' + kind + ':' + esc(m.id) + '" ' + (claimable ? '' : 'disabled') + '>受け取る</button>') +
+   '</div>' +
   '</div></div>';
+}
+function missionSectionHead(icon, cls, title, chipCls, chip, sub) {
+ return '<div class="mission-sec-head"><span class="ms-ico ' + cls + '">' + ico(icon, 22) + '</span>' +
+  '<span class="ms-title">' + title + '</span>' +
+  (chip ? '<span class="ms-chip ' + chipCls + '">' + chip + '</span>' : '') +
+  '<span class="ms-sub">' + sub + '</span></div>';
+}
+function renderMissionList(list, style) {
+ return '<div class="mission-list' + (style ? ' ' + style : '') + '">' + list.map(function (e) {
+  return missionItemHTML(e.m, e.kind);
+ }).join('') + '</div>';
 }
 function renderMissions() {
  ensureMissions();
  var html = topbar(ico('flag', 26) + 'ミッション');
- var claimable = claimableCount();
- var achReady = claimableAchievementCount();
- var claimAllN = claimable + achReady;
  var dowNames = ['日曜', '月曜', '火曜', '水曜', '木曜', '金曜', '土曜'];
  var daily = currentMissions('daily');
- var dailyClaimed = daily.filter(function (m) { return missionClaimed(m, 'daily'); }).length;
- html += '<div class="mission-sec-head"><span class="ms-ico daily">'+ ico('flag', 22) + '</span>'+
-  '<span class="ms-title">デイリーミッション</span>'+
-  '<span class="ms-chip orange">今日は'+ dowNames[new Date().getDay()] + '</span>'+
-  '<span class="ms-sub">受取済み'+ dailyClaimed + '/'+ daily.length + '・毎日0時に日替わり</span></div>';
- /* 受け取れる報酬があるときは、デイリー欄のすぐ上に一括受け取りボタンを出す */
- if (claimAllN) {
-  html += '<div class="claim-all-band">' +
-   '<button class="claim-all-btn" data-act="claim-all-missions">' +
-   ico('gift', 26) + '<span>受け取れる報酬をまとめて受け取る</span><b>' + claimAllN + '件</b></button>' +
-   '<div class="claim-all-note">デイリー・ウィークリー・実績で受け取れる分をまとめて受け取れるよ</div></div>';
- }
- html += '<div class="mission-list">'+ daily.map(function (m) { return missionItemHTML(m, 'daily'); }).join('') + '</div>';
  var weekly = currentMissions('weekly');
- var weeklyClaimed = weekly.filter(function (m) { return missionClaimed(m, 'weekly'); }).length;
- html += '<div class="mission-sec-head"><span class="ms-ico weekly">'+ ico('calendar', 22) + '</span>'+
-  '<span class="ms-title">ウィークリーミッション</span>'+
-  '<span class="ms-chip teal">全'+ weekly.length + '種</span>'+
-  '<span class="ms-sub">受取済み'+ weeklyClaimed + '/'+ weekly.length + '・毎週月曜リセット・報酬大きめ</span></div>';
- html += '<div class="mission-list">'+ weekly.map(function (m) { return missionItemHTML(m, 'weekly'); }).join('') + '</div>';
- var all = currentMissions('ach');
- var achClaimed = all.filter(function (m) { return missionClaimed(m, 'ach'); }).length;
- var achClaimable = all.filter(function (m) { return !missionClaimed(m, 'ach') && missionDone(m, 'ach'); }).length;
- html += '<div class="mission-sec-head"><span class="ms-ico ach">'+ ico('trophy', 22) + '</span>'+
-  '<span class="ms-title">実績</span>'+
-  '<span class="ms-chip purple">全'+ all.length + '種</span>'+
-  '<span class="ms-sub">達成 '+ achClaimed + '/'+ all.length + (achClaimable ? '・受け取り可能 '+ achClaimable + '件' : '') + '</span></div>';
- html += '<div class="row wrap" style="margin-bottom:10px">'+ [['all', 'すべて'], ['claimable', '受け取り可能'], ['todo', '未達成'], ['claimed', '受取済']].map(function (f) {
-  return '<button class="tab-btn'+ (achFilter === f[0] ? ' active': '') + '" data-act="ach-filter" data-arg="'+ f[0] + '">'+ f[1] + '</button>';
- }).join(' ') + '</div>';
- var filtered = all.filter(function (m) {
-  if (achFilter === 'claimable') return !missionClaimed(m, 'ach') && missionDone(m, 'ach');
-  if (achFilter === 'todo') return !missionClaimed(m, 'ach') && !missionDone(m, 'ach');
-  if (achFilter === 'claimed') return missionClaimed(m, 'ach');
-  return true;
+ var ach = currentMissions('ach');
+ var entries = [];
+ daily.forEach(function (m) { entries.push({ m: m, kind: 'daily' }); });
+ weekly.forEach(function (m) { entries.push({ m: m, kind: 'weekly' }); });
+ ach.forEach(function (m) { entries.push({ m: m, kind: 'ach' }); });
+ var claimables = entries.filter(function (e) { return !missionClaimed(e.m, e.kind) && missionDone(e.m, e.kind); });
+ claimables.sort(function (x, y) {
+  var rx = missionReward(x.m), ry = missionReward(y.m);
+  return (missionKindRank(x.kind) - missionKindRank(y.kind)) || ((ry.coin + ry.gem * 100) - (rx.coin + rx.gem * 100));
  });
- html += '<div class="mission-list">'+ filtered.slice(0, achShown).map(function (m) {
-  return missionItemHTML(m, 'ach');
+ var claimTotal = { coin: 0, gem: 0, exp: 0 };
+ claimables.forEach(function (e) { var r = missionReward(e.m); claimTotal.coin += r.coin; claimTotal.gem += r.gem; claimTotal.exp += r.exp; });
+ function countClaim(kind) { return entries.filter(function (e) { return e.kind === kind && !missionClaimed(e.m, e.kind) && missionDone(e.m, e.kind); }).length; }
+ var dailyClaimN = countClaim('daily'), weeklyClaimN = countClaim('weekly'), achClaimN = countClaim('ach');
+ var dailyDone = daily.filter(function (m) { return missionDone(m, 'daily'); }).length;
+ var dailyClaimed = daily.filter(function (m) { return missionClaimed(m, 'daily'); }).length;
+ var weeklyDone = weekly.filter(function (m) { return missionDone(m, 'weekly'); }).length;
+ var weeklyClaimed = weekly.filter(function (m) { return missionClaimed(m, 'weekly'); }).length;
+ var achClaimed = ach.filter(function (m) { return missionClaimed(m, 'ach'); }).length;
+ var claimAllN = claimables.length;
+ var dailyPct = daily.length ? Math.round(dailyDone / daily.length * 100) : 0;
+ var weeklyPct = weekly.length ? Math.round(weeklyDone / weekly.length * 100) : 0;
+ var ringR = 30, ringC = 2 * Math.PI * ringR;
+ var dash = ringC * clamp(dailyPct, 0, 100) / 100;
+
+ /* ヒーローヘッダー: 達成進捗ゲージ・受取可能報酬プレビュー・一括受け取り */
+ html += '<div class="mission-hero' + (claimAllN ? ' has-claim' : '') + '">' +
+  '<div class="mh-glow" aria-hidden="true"></div>' +
+  '<div class="mh-top">' +
+   '<div class="mh-ring-wrap"><svg class="mh-ring" viewBox="0 0 76 76" role="img" aria-label="デイリー達成率 ' + dailyPct + '%">' +
+    '<defs><linearGradient id="mhRingGrad" x1="0" y1="0" x2="1" y2="1">' +
+     '<stop offset="0" stop-color="#ffd83d"/><stop offset="0.55" stop-color="#ff8a3d"/><stop offset="1" stop-color="#ff4fa3"/></linearGradient></defs>' +
+    '<circle cx="38" cy="38" r="' + ringR + '" fill="none" stroke="rgba(255,255,255,.16)" stroke-width="8"/>' +
+    '<circle class="mh-ring-fg" cx="38" cy="38" r="' + ringR + '" fill="none" stroke="url(#mhRingGrad)" stroke-width="8" stroke-linecap="round" ' +
+     'stroke-dasharray="' + dash.toFixed(1) + ' ' + ringC.toFixed(1) + '" transform="rotate(-90 38 38)"/>' +
+    '</svg><div class="mh-ring-txt"><b>' + dailyPct + '<small>%</small></b><small>デイリー</small></div></div>' +
+   '<div class="mh-head">' +
+    '<div class="mh-title">' + ico('sparkle', 22) + '今日のミッション達成</div>' +
+    '<div class="mh-sub">' + dowNames[new Date().getDay()] + '・デイリー ' + dailyClaimed + '/' + daily.length + ' 受取済み・ウィークリー ' + weeklyClaimed + '/' + weekly.length + '・実績 ' + achClaimed + '/' + ach.length + '</div>' +
+    '<div class="mh-bars">' +
+     '<div class="mh-bar-row"><span class="mh-bar-lbl">デイリー</span><div class="progress"><i style="width:' + dailyPct + '%"></i></div><b>' + dailyDone + '/' + daily.length + '</b></div>' +
+     '<div class="mh-bar-row weekly"><span class="mh-bar-lbl">ウィークリー</span><div class="progress weekly"><i style="width:' + weeklyPct + '%"></i></div><b>' + weeklyDone + '/' + weekly.length + '</b></div>' +
+    '</div>' +
+   '</div>' +
+  '</div>' +
+  '<div class="mh-mid">' +
+   '<div class="mh-preview' + (claimAllN ? ' ready' : '') + '">' +
+    '<span class="mh-pv-label">' + ico('gift', 16) + '受取可能 <b>' + claimAllN + '</b>件' + (claimAllN ? 'の合計報酬' : '') + '</span>' +
+    '<div class="mh-pv-chips">' + (claimAllN ? missionRewardChipsHTML(claimTotal) : '<span class="mh-pv-none">いまは受け取れる報酬はないよ。ミッションを進めよう！</span>') + '</div>' +
+   '</div>' +
+   '<button class="claim-all-btn mh-claim-btn" data-act="claim-all-missions"' + (claimAllN ? '' : ' disabled') + '>' +
+    ico('gift', 26) + '<span>' + (claimAllN ? '受け取れる報酬をまとめて受け取る' : '受け取れる報酬はないよ') + '</span>' +
+    (claimAllN ? '<b>' + claimAllN + '件</b>' : '') + '</button>' +
+  '</div>' +
+ '</div>';
+
+ /* カテゴリ・絞り込みタブ */
+ var tabs = [
+  ['all', 'すべて', 0],
+  ['claimable', '受取可能', claimAllN],
+  ['daily', 'デイリー', dailyClaimN],
+  ['weekly', 'ウィークリー', weeklyClaimN],
+  ['ach', '実績', achClaimN]
+ ];
+ html += '<div class="mission-tabs" role="tablist">' + tabs.map(function (t) {
+  var n = t[0] === 'all' ? 0 : t[2];
+  return '<button type="button" role="tab" class="mission-tab' + (missionTab === t[0] ? ' active' : '') +
+   (t[0] === 'claimable' && claimAllN ? ' hot' : '') + '" data-act="mission-tab" data-arg="' + t[0] + '"' +
+   (missionTab === t[0] ? ' aria-selected="true"' : ' aria-selected="false"') + '>' + t[1] +
+   (n ? '<span class="mt-badge">' + n + '</span>' : '') + '</button>';
  }).join('') + '</div>';
- if (filtered.length > achShown) {
-  html += '<div class="center" style="margin-top:14px"><button class="btn blue" data-act="ach-more">もっと見る（残り'+ (filtered.length - achShown) + '件）</button></div>';
+
+ if (missionTab === 'claimable') {
+  if (claimables.length) {
+   html += missionSectionHead('gift', 'claim', '受け取れるミッション', 'gold', claimAllN + '件', '達成済み！忘れずに受け取ろう') +
+    renderMissionList(claimables, 'claim-first');
+  } else {
+   html += '<div class="mission-empty"><div class="me-ico">' + ico('gift', 44) + '</div>' +
+    '<b>いまは受け取れる報酬はないよ</b><small>デイリーや実績を達成すると、ここに受け取れる報酬が並ぶよ。</small>' +
+    '<button class="btn orange" data-act="mission-tab" data-arg="all">ミッション一覧へ</button></div>';
+  }
+ } else if (missionTab === 'daily') {
+  html += missionSectionHead('flag', 'daily', 'デイリーミッション', 'orange', '今日は' + dowNames[new Date().getDay()], '受取済み' + dailyClaimed + '/' + daily.length + '・毎日0時に日替わり') +
+   renderMissionList(daily.map(function (m) { return { m: m, kind: 'daily' }; }));
+ } else if (missionTab === 'weekly') {
+  html += missionSectionHead('calendar', 'weekly', 'ウィークリーミッション', 'teal', '全' + weekly.length + '種', '受取済み' + weeklyClaimed + '/' + weekly.length + '・毎週月曜リセット・報酬大きめ') +
+   renderMissionList(weekly.map(function (m) { return { m: m, kind: 'weekly' }; }));
+ } else if (missionTab === 'ach') {
+  var filtered = ach.filter(function (m) {
+   if (achFilter === 'claimable') return !missionClaimed(m, 'ach') && missionDone(m, 'ach');
+   if (achFilter === 'todo') return !missionClaimed(m, 'ach') && !missionDone(m, 'ach');
+   if (achFilter === 'claimed') return missionClaimed(m, 'ach');
+   return true;
+  });
+  html += missionSectionHead('trophy', 'ach', '実績', 'purple', '全' + ach.length + '種', '達成 ' + achClaimed + '/' + ach.length + (achClaimN ? '・受け取り可能 ' + achClaimN + '件' : '')) +
+   '<div class="mission-subtabs">' + [['all', 'すべて'], ['claimable', '受取可能'], ['todo', '未達成'], ['claimed', '受取済']].map(function (f) {
+    return '<button type="button" class="mission-subtab' + (achFilter === f[0] ? ' active' : '') + '" data-act="ach-filter" data-arg="' + f[0] + '">' + f[1] + '</button>';
+   }).join('') + '</div>' +
+   renderMissionList(filtered.slice(0, achShown).map(function (m) { return { m: m, kind: 'ach' }; })) +
+   (filtered.length > achShown ? '<div class="center" style="margin-top:14px"><button class="btn blue" data-act="ach-more">もっと見る（残り' + (filtered.length - achShown) + '件）</button></div>' : '') +
+   (!filtered.length ? '<div class="mission-empty"><div class="me-ico">' + ico('trophy', 44) + '</div><b>ここには何もないよ</b><small>別の絞り込みに切り替えてみてね。</small></div>' : '');
+ } else {
+  /* すべて: 受け取り可能を最上位に強調表示 → デイリー → ウィークリー → 実績 */
+  if (claimables.length) {
+   html += missionSectionHead('gift', 'claim', '受け取れるミッション', 'gold', claimAllN + '件', '優先して受け取ろう！') +
+    renderMissionList(claimables, 'claim-first');
+  }
+  html += missionSectionHead('flag', 'daily', 'デイリーミッション', 'orange', '今日は' + dowNames[new Date().getDay()], '受取済み' + dailyClaimed + '/' + daily.length + '・毎日0時に日替わり') +
+   renderMissionList(daily.map(function (m) { return { m: m, kind: 'daily' }; }));
+  html += missionSectionHead('calendar', 'weekly', 'ウィークリーミッション', 'teal', '全' + weekly.length + '種', '受取済み' + weeklyClaimed + '/' + weekly.length + '・毎週月曜リセット') +
+   renderMissionList(weekly.map(function (m) { return { m: m, kind: 'weekly' }; }));
+  var achAllSorted = ach.map(function (m) { return { m: m, kind: 'ach' }; });
+  achAllSorted.sort(function (x, y) {
+   var ax = missionClaimed(x.m, 'ach') ? 2 : (missionDone(x.m, 'ach') ? 0 : 1);
+   var ay = missionClaimed(y.m, 'ach') ? 2 : (missionDone(y.m, 'ach') ? 0 : 1);
+   return ax - ay;
+  });
+  html += missionSectionHead('trophy', 'ach', '実績', 'purple', '全' + ach.length + '種', '達成 ' + achClaimed + '/' + ach.length + (achClaimN ? '・受け取り可能 ' + achClaimN + '件' : '')) +
+   renderMissionList(achAllSorted.slice(0, achShown)) +
+   (achAllSorted.length > achShown ? '<div class="center" style="margin-top:14px"><button class="btn blue" data-act="ach-more">もっと見る（残り' + (achAllSorted.length - achShown) + '件）</button></div>' : '');
  }
- if (!filtered.length) html += '<div class="card center" style="font-weight:800">ここには何もないよ</div>';
  return html;
 }
 
@@ -12691,6 +12845,7 @@ document.addEventListener('click', function (ev) {
   case 'rank-reward-claim': claimRankReward(); break;
   case 'open-redeem': closeDrawer(); openRedeemModal(); break;
   case 'redeem-submit': submitRedeem(); break;
+  case 'redeem-retry': openRedeemModal(); break;
   case 'review-star': submitReviewStars(Number(arg)); break;
   case 'review-send': submitReviewReason(); break;
   case 'review-submit': submitReviewReason(); break;
@@ -12712,6 +12867,11 @@ document.addEventListener('click', function (ev) {
    if (claimAllMissions(['daily', 'weekly', 'ach'])) {
     $$('[data-act="claim-mission"]').forEach(markMissionClaimedUI);
     updateClaimAllUI();
+    var mhBtn = document.querySelector('.mh-claim-btn');
+    if (mhBtn) claimBurst(mhBtn);
+    flashScreen();
+    confetti(70);
+    setTimeout(function () { if (screen === 'missions') show('missions'); }, 820);
    }
    break;
   case 'claim-mission': {
@@ -12721,8 +12881,10 @@ document.addEventListener('click', function (ev) {
    currentMissions(kind).forEach(function (m) { if (String(m.id) === mid) mission = m; });
    if (mission && claimMission(mission, kind)) {
     save();
+    missionClaimFx(el, mission, kind);
     markMissionClaimedUI(el);
     updateClaimAllUI();
+    setTimeout(function () { if (screen === 'missions') show('missions'); }, 900);
    }
    break;
   }
@@ -13565,39 +13727,102 @@ function setRankingMode(mode) {
 }
 
 /* ---------------- 引換コード（細かく設定可能） ---------------- */
+var lastRedeemCode = '';
+function redeemCodeChipHTML(code) {
+ return '<div class="redeem-code-chip"><span class="rc-label">' + ico('key', 14) + 'コード</span><b>' + esc(code) + '</b></div>';
+}
 function openRedeemModal() {
- openModal('<h2>' + ico('gift', 24) + '引換コード</h2>' +
-  '<p class="center muted" style="font-weight:800;line-height:1.7">コードを入力して、コイン・ジェム・レアアイテムなどの報酬をもらおう！</p>' +
-  '<div class="redeem-row"><input type="text" id="redeemInput" maxlength="64" placeholder="コードを入力" autocomplete="off" autocapitalize="characters">' +
+ openModal('<div class="redeem-head">' +
+  '<div class="redeem-head-ico">' + ico('gift', 34) + '</div>' +
+  '<h2>' + ico('gift', 24) + '引換コード</h2>' +
+  '<p class="center muted redeem-lead">コードを入力して、コイン・ジェム・レアアイテムなどの報酬をもらおう！</p></div>' +
+  '<div class="redeem-input-card">' +
+  '<label class="redeem-label" for="redeemInput">' + ico('key', 16) + '引換コード</label>' +
+  '<div class="redeem-row"><input type="text" id="redeemInput" maxlength="64" placeholder="ここにコードを入力" autocomplete="off" autocapitalize="characters">' +
   '<button class="btn orange" id="redeemBtn" data-act="redeem-submit">引き換える</button></div>' +
-  '<div id="redeemMsg" class="redeem-msg"></div>' +
+  '<div id="redeemMsg" class="redeem-msg"></div></div>' +
   '<div class="actions"><button class="btn ghost" data-act="modal-close">閉じる</button></div>');
  setTimeout(function () {
   var inp = document.getElementById('redeemInput');
   if (inp) {
+   if (lastRedeemCode) { inp.value = lastRedeemCode; try { inp.select(); } catch (eSel) { /* noop */ } }
    inp.focus();
    inp.addEventListener('keydown', function (ev) { if (ev.key === 'Enter') { ev.preventDefault(); submitRedeem(); } });
   }
  }, 60);
 }
+/* 交換中の専用オーバーレイ画面（照合→準備→反映のステップ表示＋アニメーション） */
+function redeemCheckingHTML(code) {
+ return '<div class="redeem-flow redeem-checking" id="redeemFlow">' +
+  '<div class="rf-bg" aria-hidden="true"></div>' +
+  '<div class="rf-top">' +
+   '<div class="rf-orb"><span class="rf-ring r1"></span><span class="rf-ring r2"></span><span class="rf-ring r3"></span>' +
+    '<span class="rf-orb-core">' + ico('gift', 42) + '</span></div>' +
+   '<div class="rf-kicker">REDEEM</div>' +
+   '<div class="rf-title">引換コードを確認・適用しています…</div>' +
+  '</div>' +
+  redeemCodeChipHTML(code) +
+  '<div class="rf-steps">' +
+   '<div class="rf-step on" data-step="0"><span class="rfs-dot">' + ico('key', 17) + '</span><span class="rfs-lbl">コードを照合中</span><span class="rfs-mark">' + ico('check', 14) + '</span></div>' +
+   '<div class="rf-step" data-step="1"><span class="rfs-dot">' + ico('gift', 17) + '</span><span class="rfs-lbl">特典を準備中</span><span class="rfs-mark">' + ico('check', 14) + '</span></div>' +
+   '<div class="rf-step" data-step="2"><span class="rfs-dot">' + ico('sparkle', 17) + '</span><span class="rfs-lbl">アカウントへ反映中</span><span class="rfs-mark">' + ico('check', 14) + '</span></div>' +
+  '</div>' +
+  '<div class="rf-bar"><i id="redeemProgress"></i></div>' +
+  '<div class="rf-note">' + ico('shield', 15) + '通信中はこのまま少しお待ちください</div>' +
+ '</div>';
+}
+function startRedeemProgress() {
+ var step = 0;
+ var timer = setInterval(function () {
+  var flow = document.getElementById('redeemFlow');
+  if (!flow || !flow.classList.contains('redeem-checking')) { clearInterval(timer); return; }
+  step++;
+  var steps = flow.querySelectorAll('.rf-step');
+  if (steps.length) {
+   var cur = Math.min(step, steps.length - 1);
+   Array.prototype.forEach.call(steps, function (el, i) {
+    el.classList.toggle('on', i === cur);
+    el.classList.toggle('done', i < cur);
+   });
+  }
+  var bar = document.getElementById('redeemProgress');
+  if (bar) bar.style.width = Math.min(88, 32 + step * 24) + '%';
+ }, 380);
+ return timer;
+}
 function submitRedeem() {
  var inp = document.getElementById('redeemInput');
  var code = inp ? inp.value.trim() : '';
  if (!code) { toast('コードを入力してね'); audioCall('error'); return; }
- var msg = document.getElementById('redeemMsg');
- if (msg) { msg.className = 'redeem-msg'; msg.textContent = '確認中…'; }
- var btn = document.getElementById('redeemBtn');
- if (btn) btn.disabled = true;
+ lastRedeemCode = code;
+ audioCall('uiConfirm');
+ openModal(redeemCheckingHTML(code.toUpperCase()), { sticky: true });
+ var progTimer = startRedeemProgress();
  api('/api/redeem', { playerId: playerId, code: code }).then(function (res) {
-  if (btn) btn.disabled = false;
-  applyRedeemRewards(res.rewards || [], res.code || code);
+  clearInterval(progTimer);
+  var bar = document.getElementById('redeemProgress');
+  if (bar) bar.style.width = '100%';
+  audioCall('buy');
+  setTimeout(function () { applyRedeemRewards(res.rewards || [], res.code || code); }, 260);
  }).catch(function (err) {
-  if (btn) btn.disabled = false;
+  clearInterval(progTimer);
   var m = (err && err.message) ? err.message : '通信エラー';
-  if (msg) { msg.className = 'redeem-msg ng'; msg.textContent = m; }
-  toast('引き換えできなかったよ（' + esc(m) + '）');
+  openRedeemErrorModal(code.toUpperCase(), m);
   audioCall('error');
+  vibrate([45, 40, 90]);
  });
+}
+/* 交換失敗時の案内画面 */
+function openRedeemErrorModal(code, message) {
+ openModal('<div class="redeem-flow redeem-error" id="redeemFlow">' +
+  '<div class="rf-err-ico">' + ico('close', 36) + '</div>' +
+  '<div class="rf-kicker">REDEEM ERROR</div>' +
+  '<h2 class="rf-err-title">引き換えできなかったよ</h2>' +
+  '<div class="rf-err-msg">' + esc(message) + '</div>' +
+  redeemCodeChipHTML(code) +
+  '<div class="rf-err-hint">' + ico('help', 15) + '<span>コードのつづり・期限・使用回数・入力間違いがないか確認してね</span></div>' +
+  '<div class="actions"><button class="btn orange" data-act="redeem-retry">コードを打ち直す</button>' +
+  '<button class="btn ghost" data-act="modal-close">閉じる</button></div></div>', { sticky: true });
 }
 function redeemKindToCat(kind) {
  var k = String(kind || '').toLowerCase();
@@ -13612,19 +13837,19 @@ function applyRedeemRewards(rewards, code) {
   var amount = Math.max(0, Number(r && r.amount != null ? r.amount : 1) || 0);
   if (kind === 'coin') {
    var c = amount || 0;
-   if (c > 0) { P.coins += c; track('coinsEarned', c); got.push({ label: 'コイン +' + fmt(c), icon: 'coin' }); }
+   if (c > 0) { P.coins += c; track('coinsEarned', c); got.push({ label: 'コイン +' + fmt(c), icon: 'coin', tone: 'coin' }); }
   } else if (kind === 'gem') {
    var g = amount || 0;
-   if (g > 0) { P.gems += g; track('gemsEarned', g); got.push({ label: 'ジェム +' + fmt(g), icon: 'gem' }); }
+   if (g > 0) { P.gems += g; track('gemsEarned', g); got.push({ label: 'ジェム +' + fmt(g), icon: 'gem', tone: 'gem' }); }
   } else if (kind === 'exp') {
-   if (amount > 0) { gainExp(amount, true); got.push({ label: '経験値 +' + fmt(amount), icon: 'chart' }); }
+   if (amount > 0) { gainExp(amount, true); got.push({ label: '経験値 +' + fmt(amount), icon: 'chart', tone: 'exp' }); }
   } else if (kind === 'item') {
    var it = null;
    it = consumableById(r.id);
    if (it) {
     var n = amount || 1;
     P.items[it.id] = Number(P.items[it.id] || 0) + n;
-    got.push({ label: itemDisplayName(it) + ' ×' + n, icon: itemIconName(it) });
+    got.push({ label: itemDisplayName(it) + ' ×' + n, icon: itemIconName(it), tone: 'item' });
    }
   } else {
    var cat = redeemKindToCat(kind);
@@ -13636,14 +13861,14 @@ function applyRedeemRewards(rewards, code) {
     if (found.cat === 'item') {
      var n2 = amount || 1;
      P.items[found.item.id] = Number(P.items[found.item.id] || 0) + n2;
-     got.push({ label: itemDisplayName(found.item) + ' ×' + n2, icon: itemIconName(found.item) });
+     got.push({ label: itemDisplayName(found.item) + ' ×' + n2, icon: itemIconName(found.item), tone: 'item' });
     } else if (isOwned(found.cat, found.item.id)) {
      var dc = RARITY_COIN[rarityOf(found.item)] || 0;
      if (dc) P.coins += dc;
-     got.push({ label: found.item.name + '（所持済み→コイン+' + fmt(dc) + '）', icon: itemIconName(found.item) });
+     got.push({ label: found.item.name + '（所持済み→コイン+' + fmt(dc) + '）', icon: itemIconName(found.item), tone: 'item' });
     } else {
      P.owned[found.cat].push(found.item.id);
-     got.push({ label: (CAT_BY_KEY[found.cat] ? CAT_BY_KEY[found.cat].label : '') + '「' + found.item.name + '」', icon: itemIconName(found.item) });
+     got.push({ label: (CAT_BY_KEY[found.cat] ? CAT_BY_KEY[found.cat].label : '') + '「' + found.item.name + '」', icon: itemIconName(found.item), tone: 'item' });
     }
    }
   }
@@ -13651,17 +13876,22 @@ function applyRedeemRewards(rewards, code) {
  save();
  /* v34: 引換コードの報酬は D1（共通データベース）へすぐ反映する（2秒待たずに送る） */
  try { syncProfile(); } catch (eSync) { /* noop */ }
- confetti(120);
+ confetti(140);
  flashScreen();
  audioCall('allClear');
  vibrate([40, 30, 80, 30, 120]);
- openModal('<div class="redeem-reveal"><div class="rr-rays" aria-hidden="true"></div>' +
+ openModal('<div class="redeem-reveal redeem-result">' +
+  '<div class="rr-rays" aria-hidden="true"></div>' +
+  '<div class="rr-flash" aria-hidden="true"></div>' +
+  '<div class="rr-stamp">' + ico('check', 18) + '引換完了</div>' +
   '<h2>コード「' + esc(code) + '」引き換え成功！</h2>' +
+  redeemCodeChipHTML(code) +
   '<div class="rr-list">' + (got.length ? got.map(function (g) {
-   return '<div class="rr-item"><span class="rr-ico">' + ico(g.icon, 30) + '</span><b>' + esc(g.label) + '</b></div>';
-  }).join('') : '<div class="rr-item"><b>報酬をうけとったよ！</b></div>') + '</div>' +
+   return '<div class="rr-item tone-' + esc(g.tone || 'item') + '"><span class="rr-ico">' + ico(g.icon, 30) + '</span><b>' + esc(g.label) + '</b></div>';
+  }).join('') : '<div class="rr-item"><span class="rr-ico">' + ico('gift', 30) + '</span><b>報酬をうけとったよ！</b></div>') + '</div>' +
+  '<div class="rr-note">' + ico('sparkle', 15) + '報酬はすぐにセーブされたよ</div>' +
   '<div class="actions"><button class="btn big green" data-act="modal-close">やった！</button></div></div>', { sticky: true });
- setTimeout(function () { confetti(80); }, 350);
+ setTimeout(function () { confetti(90); }, 350);
 }
 
 /* ---------------- 対戦相手カード（アイコン・フレーム・ネームプレート・称号・エフェクト） ---------------- */
@@ -14245,7 +14475,9 @@ window.BB_APP = {
   save();
   return true;
  },
- getScreen: function () { return screen; }
+ getScreen: function () { return screen; },
+ getGameBoard: function () { try { return (typeof activeSide === 'function' && G) ? activeSide().board.slice() : null; } catch (e) { return null; } },
+ getGameInfo: function () { try { return (typeof G === 'object' && G) ? { mode: G.mode, over: !!G.over, score: activeSide().score, combo: activeSide().combo } : null; } catch (e) { return null; } }
 };
 function boot() {
  document.title = 'Goblockogle';

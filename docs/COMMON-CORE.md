@@ -19,7 +19,7 @@ GAS版を壊すリスクが高い。
 
 | 区分 | 例 | 置き場所 |
 | --- | --- | --- |
-| 共通コア | `APP_VERSION`、TTL・上限の定数、`CODE_CHARS`、`ACTION_TYPES`、`clampInt`、`normalizeName`、`dailyBoardSeed`、`makePlayer`、`makeRoomState`、`parseRewards`、`rankRewardForRank` など | 生成物 |
+| 共通コア | `APP_VERSION`、TTL・上限の定数、`CODE_CHARS`、`ACTION_TYPES`、`clampInt`、`normalizeName`、`makePlayer`、`makeRoomState`、`parseRewards`、`rankRewardForRank` など | 生成物 |
 | Cloudflare専用 | D1クエリ、楽観ロック、`Response` 生成、`HttpError` | `src/index.js` |
 | GAS専用 | Sheets読み書き、`CacheService`、`LockService`、`ContentService` | `Code.gs` |
 
