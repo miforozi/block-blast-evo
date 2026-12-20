@@ -1,0 +1,324 @@
+/* ============================================================
+   polish.css — Goblockogle 読みやすさ＋アニメーション上書き層
+   style.css / features.css の後に読み込む前提。既存クラス名だけを
+   対象にし、レイアウト計算（盤面サイズ・HUD実測）に触れる寸法は
+   変えない。アニメーションは transform / opacity のみ。
+   gacha-fx.js が生成する .bbfx-* 要素の見た目もここに集約する。
+   絵文字なし。
+   ============================================================ */
+
+:root{
+  /* 薄い文字のコントラスト底上げ（変数経由で全体に効く） */
+  --ink-dim:rgba(255,255,255,.88);
+  --polish-ease:cubic-bezier(.22,1,.36,1);
+  --polish-pop:cubic-bezier(.2,1.45,.4,1);
+  --polish-focus:#ffe066;
+}
+
+/* ---------- 基本の読みやすさ ---------- */
+body{line-height:1.5;text-rendering:optimizeLegibility}
+.card,.bbfeat-panel,.modal,.bbfeat-modal{line-height:1.55}
+p,.muted,.bbfeat-note,.bbfeat-sub,.gacha-note,.setting-row .sub,
+.mission-item .mi-desc,.missions-head .m-sub{line-height:1.6}
+.muted{font-size:13.5px}
+.page-title,.topbar .title,.section-title,.modal h2,.bbfeat-h{
+  line-height:1.3;overflow-wrap:anywhere;text-wrap:balance;
+}
+.section-title{margin-top:20px}
+.card{padding:16px}
+img,svg{max-width:100%}
+.row>*,.spread>*,.setting-row>div,.mission-item .mi-main,
+.bbfeat-list-row>*,.cpu-row-main,.drawer-item>div{min-width:0}
+.drawer-name,.mission-item .mi-name,.cpu-row-name,.rc-name,
+.bbfeat-home-txt b,.play-btn,.gacha-pull-btn{overflow-wrap:anywhere}
+input,select,textarea{font-size:16px} /* iOSの自動ズーム防止 */
+::placeholder{opacity:1}
+
+/* モーダルが画面からはみ出さない・中身だけスクロール */
+.modal,.bbfeat-modal{max-height:calc(100dvh - 32px);overflow-y:auto;overscroll-behavior:contain}
+.modal .actions,.bbfeat-actions{flex-wrap:wrap}
+.toast{overflow-wrap:anywhere}
+
+/* ---------- タップ領域 44px 以上 ---------- */
+.btn{min-height:48px}
+.btn.small{min-height:44px;padding-top:10px;padding-bottom:10px}
+.bbfeat-btn{min-height:48px}
+.bbfeat-btn.small{min-height:44px;padding-top:10px;padding-bottom:10px}
+.bbfeat-chip{min-height:44px}
+.bbfeat-input{min-height:48px}
+.nav-item{min-height:44px}
+.mtab-item{min-height:52px}
+.currency-chip,.m-cur-chip,.chip{min-height:44px}
+.modal-x,.bbfeat-modal-close{width:44px;height:44px;min-width:44px;min-height:44px}
+.pause-btn,.gadget-btn{min-width:44px;min-height:44px}
+.coll-tab,.tab-btn,.segment,.cat-chip,.m-cat,.cpu-filter,.gacha-opt{min-height:44px}
+.claim-btn,.buy-btn,.equip-btn,.item-btn,.missions-head .all-btn{min-height:44px}
+.cd-skip{min-height:48px;min-width:96px}
+.switch{width:64px;height:40px;min-height:40px;max-height:40px;flex:0 0 64px}
+.switch::after{width:30px;height:30px;margin-top:-15px;left:4px}
+.switch.on::after{left:calc(100% - 34px)}
+.sfx-toggle .switch{width:56px;height:36px;min-height:36px;max-height:36px;flex:0 0 56px}
+.sfx-toggle .switch::after{width:26px;height:26px;margin-top:-13px;left:4px}
+.sfx-toggle .switch.on::after{left:calc(100% - 30px)}
+@media (max-width:520px){
+  .switch{width:60px;flex-basis:60px}
+  .card{padding:14px}
+}
+
+/* ---------- フォーカス表示（キーボード操作） ---------- */
+button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,
+textarea:focus-visible,[tabindex]:focus-visible,[data-act]:focus-visible{
+  outline:3px solid var(--polish-focus);outline-offset:2px;
+}
+
+/* ============================================================
+   アニメーション（transform / opacity のみ）
+   ============================================================ */
+@keyframes polishFadeUp{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}
+@keyframes polishPop{from{opacity:0;transform:scale(.92) translateY(8px)}to{opacity:1;transform:none}}
+@keyframes polishCardIn{from{opacity:0;transform:translateY(14px) scale(.97)}to{opacity:1;transform:none}}
+@keyframes polishModalIn{from{opacity:0;transform:scale(.94) translateY(16px)}to{opacity:1;transform:none}}
+@keyframes polishToastIn{from{opacity:0;transform:translateY(-10px) scale(.95)}to{opacity:1;transform:none}}
+@keyframes polishNavPop{0%{transform:scale(1)}45%{transform:scale(1.12)}100%{transform:scale(1)}}
+@keyframes polishPulse{0%,100%{transform:scale(1)}50%{transform:scale(1.06)}}
+@keyframes polishBadgePulse{0%,100%{transform:scale(1)}50%{transform:scale(1.25)}}
+@keyframes polishCounterPop{0%{transform:scale(1)}40%{transform:scale(1.18)}100%{transform:scale(1)}}
+@keyframes polishCellHit{0%{transform:scale(1)}35%{transform:scale(1.14)}70%{transform:scale(.96)}100%{transform:scale(1)}}
+@keyframes polishBoardPulse{0%{transform:scale(1)}40%{transform:scale(1.012)}100%{transform:scale(1)}}
+@keyframes polishTitleGlow{0%,100%{transform:scale(1);opacity:1}50%{transform:scale(1.045);opacity:.94}}
+@keyframes polishFloatY{0%,100%{transform:translateY(0)}50%{transform:translateY(-5px)}}
+@keyframes polishSpinSlow{to{transform:rotate(360deg)}}
+@keyframes polishShake{
+  0%,100%{transform:translate(0,0)}15%{transform:translate(-7px,3px) rotate(-.6deg)}
+  30%{transform:translate(6px,-4px) rotate(.6deg)}45%{transform:translate(-5px,-3px)}
+  60%{transform:translate(5px,3px)}75%{transform:translate(-3px,2px)}90%{transform:translate(2px,-1px)}
+}
+@keyframes polishFlash{from{opacity:var(--bbfx-flash,.75)}to{opacity:0}}
+@keyframes polishParticle{
+  0%{opacity:1;transform:translate(0,0) scale(1) rotate(0deg)}
+  100%{opacity:0;transform:translate(var(--bbfx-dx,0px),var(--bbfx-dy,-120px)) scale(.35) rotate(var(--bbfx-rot,240deg))}
+}
+@keyframes polishConfettiFall{
+  0%{opacity:1;transform:translate3d(0,-4vh,0) rotate(0deg)}
+  100%{opacity:0;transform:translate3d(var(--bbfx-sway,0px),104vh,0) rotate(var(--bbfx-rot,720deg))}
+}
+@keyframes polishCutin{
+  0%{opacity:0;transform:translateX(-46vw) skewX(-12deg) scale(1.15)}
+  16%{opacity:1;transform:translateX(0) skewX(-6deg) scale(1)}
+  78%{opacity:1;transform:translateX(0) skewX(-6deg) scale(1.02)}
+  100%{opacity:0;transform:translateX(40vw) skewX(-12deg) scale(1.05)}
+}
+@keyframes polishSpeedLine{
+  0%{opacity:0;transform:translateX(30vw) scaleX(.4)}
+  25%{opacity:.9}
+  100%{opacity:0;transform:translateX(-70vw) scaleX(1.15)}
+}
+@keyframes polishRing{
+  0%{opacity:.95;transform:translate(-50%,-50%) scale(.15)}
+  100%{opacity:0;transform:translate(-50%,-50%) scale(1)}
+}
+@keyframes polishDarken{from{opacity:0}to{opacity:1}}
+@keyframes polishStageFlash{0%{opacity:0;transform:scale(.96)}35%{opacity:1}100%{opacity:0;transform:scale(1.05)}}
+@keyframes polishBestFanfare{
+  0%{opacity:0;transform:translateY(18px) scale(.8)}
+  18%{opacity:1;transform:translateY(0) scale(1.08)}
+  30%{transform:scale(1)}
+  82%{opacity:1}
+  100%{opacity:0;transform:translateY(-14px) scale(1.02)}
+}
+@keyframes polishComboPop{0%{transform:scale(1)}45%{transform:scale(1.22) rotate(-2deg)}100%{transform:scale(1)}}
+
+/* 画面遷移（プレイ画面はドラッグ座標に触れないよう除外） */
+#app>*:not(.play):not(.topnav):not(.m-topbar):not(.mtab-bar){
+  animation:polishFadeUp .34s var(--polish-ease) both;
+}
+#mScroll>*{animation:polishFadeUp .34s var(--polish-ease) both}
+.page-title,.topbar{animation:polishFadeUp .3s var(--polish-ease) both}
+
+/* カード・リストの入場＋スタッガー */
+.card,.bbfeat-panel,.missions-card,.mission-item,.cpu-row,.shop-card,
+.banner-card,.stage-cell,.result-card,.bbfeat-list-row,.bbfeat-home-btn{
+  animation:polishCardIn .38s var(--polish-ease) both;
+}
+.play-btn,.play-sub-btn,.drawer-item,.gacha-pull-btn{animation:polishCardIn .4s var(--polish-pop) both}
+.mission-list>*:nth-child(2),.collection-grid>*:nth-child(2),.shop-grid>*:nth-child(2),
+.cpu-list>*:nth-child(2),.gacha-results>*:nth-child(2),.bbfeat-list>*:nth-child(2),
+.drawer-items>*:nth-child(2){animation-delay:.035s}
+.mission-list>*:nth-child(3),.collection-grid>*:nth-child(3),.shop-grid>*:nth-child(3),
+.cpu-list>*:nth-child(3),.gacha-results>*:nth-child(3),.bbfeat-list>*:nth-child(3),
+.drawer-items>*:nth-child(3){animation-delay:.07s}
+.mission-list>*:nth-child(4),.collection-grid>*:nth-child(4),.shop-grid>*:nth-child(4),
+.cpu-list>*:nth-child(4),.gacha-results>*:nth-child(4),.bbfeat-list>*:nth-child(4),
+.drawer-items>*:nth-child(4){animation-delay:.105s}
+.mission-list>*:nth-child(5),.collection-grid>*:nth-child(5),.shop-grid>*:nth-child(5),
+.cpu-list>*:nth-child(5),.gacha-results>*:nth-child(5),.bbfeat-list>*:nth-child(5),
+.drawer-items>*:nth-child(5){animation-delay:.14s}
+.mission-list>*:nth-child(6),.collection-grid>*:nth-child(6),.shop-grid>*:nth-child(6),
+.cpu-list>*:nth-child(6),.gacha-results>*:nth-child(6),.bbfeat-list>*:nth-child(6),
+.drawer-items>*:nth-child(6){animation-delay:.175s}
+.mission-list>*:nth-child(7),.collection-grid>*:nth-child(7),.shop-grid>*:nth-child(7),
+.cpu-list>*:nth-child(7),.gacha-results>*:nth-child(7),.bbfeat-list>*:nth-child(7),
+.drawer-items>*:nth-child(7){animation-delay:.21s}
+.mission-list>*:nth-child(8),.collection-grid>*:nth-child(8),.shop-grid>*:nth-child(8),
+.cpu-list>*:nth-child(8),.gacha-results>*:nth-child(8),.bbfeat-list>*:nth-child(8),
+.drawer-items>*:nth-child(8){animation-delay:.245s}
+.mission-list>*:nth-child(n+9),.collection-grid>*:nth-child(n+9),.shop-grid>*:nth-child(n+9),
+.cpu-list>*:nth-child(n+9),.gacha-results>*:nth-child(n+9),.bbfeat-list>*:nth-child(n+9),
+.drawer-items>*:nth-child(n+9){animation-delay:.28s}
+
+/* ボタン全般の手触り */
+button,.btn,.bbfeat-btn,.play-btn,.play-sub-btn,.nav-item,.mtab-item,
+.coll-tab,.tab-btn,.segment,.cat-chip,.m-cat,.drawer-item,.gacha-pull-btn,
+.claim-btn,.buy-btn,.equip-btn,.item-btn,.bbfeat-home-btn,.bbfeat-chip,
+.currency-chip,.m-cur-chip,.switch{
+  transition:transform .13s var(--polish-ease),opacity .15s ease;
+}
+button:active,.btn:active,.bbfeat-btn:active,.play-btn:active,.play-sub-btn:active,
+.gacha-pull-btn:active,.claim-btn:active,.buy-btn:active,.equip-btn:active,
+.item-btn:active,.bbfeat-home-btn:active,.bbfeat-chip:active,
+.currency-chip:active,.m-cur-chip:active,.drawer-item:active{
+  transform:translateY(2px) scale(.975);
+}
+button:disabled,.btn:disabled{transform:none}
+@media (hover:hover) and (pointer:fine){
+  .btn:hover:not(:disabled),.bbfeat-btn:hover:not(:disabled),.claim-btn:hover,
+  .buy-btn:hover,.equip-btn:hover,.gacha-pull-btn:hover:not(:disabled){
+    transform:translateY(-2px) scale(1.02);
+  }
+  .play-btn:hover,.play-sub-btn:hover,.drawer-item:hover,.bbfeat-home-btn:hover,
+  .shop-card:hover,.banner-card:hover,.cpu-row:hover,.mission-item:hover{
+    transform:translateY(-3px) scale(1.012);
+  }
+  .nav-item:hover,.mtab-item:hover,.coll-tab:hover,.tab-btn:hover,.m-cat:hover{
+    transform:translateY(-1px);
+  }
+  .result-card:hover{transform:translateY(-4px) scale(1.03) rotate(-.5deg)}
+  .tray-piece:hover{transform:translateY(-3px) scale(1.04)}
+}
+.tray-piece{transition:transform .15s var(--polish-ease)}
+
+/* ナビ・バッジ・カウンタ */
+.nav-item.active,.mtab-item.active{animation:polishNavPop .32s var(--polish-pop)}
+.badge,.bbfeat-badge,.mtab-badge{animation:polishBadgePulse 1.6s ease-in-out infinite}
+.currency-chip.bbfx-count-pop,.m-cur-chip.bbfx-count-pop,
+.score-big.bbfx-count-pop,.combo-best.bbfx-count-pop{
+  animation:polishCounterPop .42s var(--polish-pop);
+}
+.combo-best.bbfx-combo-pop,.status-line.bbfx-combo-pop{animation:polishComboPop .45s var(--polish-pop)}
+
+/* モーダル・トースト・ドロワー */
+.modal,.bbfeat-modal{animation:polishModalIn .3s var(--polish-pop) both}
+.toast,.bbfeat-toast{animation:polishToastIn .26s var(--polish-pop) both}
+.drawer-item{animation-delay:0s}
+
+/* 結果・ガチャ結果 */
+.result-modal{animation:polishModalIn .36s var(--polish-pop) both}
+.result-score{animation:polishPop .55s var(--polish-pop) both}
+.gacha-result-title.ssr,.gacha-result-title.ur{
+  animation:polishTitleGlow 1.15s ease-in-out infinite;
+}
+.gacha-result-title.sr{animation:polishTitleGlow 1.6s ease-in-out infinite}
+.result-card .new-badge{animation:polishPulse 1s ease-in-out infinite}
+.progress>i,.bbfeat-progress i{transition:transform .45s var(--polish-ease),opacity .3s ease}
+
+/* 盤面まわり（gacha-fx.js がクラスを付ける） */
+.board-wrap.bbfx-board-pulse{animation:polishBoardPulse .3s var(--polish-ease)}
+.board-wrap.bbfx-board-shake{animation:polishShake .45s ease-out}
+.cell.bbfx-cell-hit{animation:polishCellHit .34s var(--polish-pop)}
+.cell.filled{transition:transform .14s var(--polish-ease)}
+.combo-bar>i{transition:transform .35s var(--polish-ease),opacity .25s ease}
+
+/* ============================================================
+   gacha-fx.js 生成要素（.bbfx-*）— すべて操作を妨げない
+   ============================================================ */
+.bbfx-layer{
+  position:fixed;inset:0;z-index:1400;pointer-events:none;overflow:hidden;
+}
+.bbfx-darken{
+  position:absolute;inset:0;background:radial-gradient(ellipse at 50% 42%,rgba(2,8,32,.25),rgba(1,4,20,.88) 78%);
+  animation:polishDarken .45s ease both;
+}
+.bbfx-darken.out{opacity:0;transition:opacity .3s ease}
+.bbfx-speedline{
+  position:absolute;left:0;width:46vw;height:3px;border-radius:999px;
+  background:linear-gradient(90deg,transparent,var(--bbfx-color,#fff),transparent);
+  opacity:0;animation:polishSpeedLine .55s ease-out both;
+}
+.bbfx-stage-flash{
+  position:absolute;inset:0;background:radial-gradient(circle at 50% 45%,var(--bbfx-color,#fff),transparent 62%);
+  opacity:0;animation:polishStageFlash .6s ease-out both;
+}
+.bbfx-flash{position:absolute;inset:0;background:#fff;opacity:0;animation:polishFlash .38s ease-out both}
+.bbfx-particle{
+  position:absolute;width:var(--bbfx-size,9px);height:var(--bbfx-size,9px);
+  border-radius:3px;background:var(--bbfx-color,#ffd83d);
+  animation:polishParticle var(--bbfx-dur,.9s) cubic-bezier(.15,.8,.35,1) both;
+}
+.bbfx-particle.round{border-radius:50%}
+.bbfx-confetti{
+  position:absolute;top:0;width:var(--bbfx-size,9px);height:calc(var(--bbfx-size,9px)*1.5);
+  border-radius:2px;background:var(--bbfx-color,#ffd83d);
+  animation:polishConfettiFall var(--bbfx-dur,2.2s) ease-in both;
+}
+.bbfx-ring{
+  position:absolute;left:50%;top:44%;width:min(88vw,560px);aspect-ratio:1;border-radius:50%;
+  border:6px solid var(--bbfx-color,#ffd83d);opacity:0;
+  animation:polishRing .85s var(--polish-ease) both;
+}
+.bbfx-cutin{
+  position:absolute;left:0;right:0;top:36%;padding:16px 10px;text-align:center;
+  background:linear-gradient(90deg,transparent,var(--bbfx-color,#ffb703) 18%,var(--bbfx-color,#ffb703) 82%,transparent);
+  color:#fff;font-weight:900;font-size:clamp(34px,9vw,64px);letter-spacing:.08em;line-height:1.15;
+  text-shadow:0 3px 0 rgba(60,30,0,.55),0 6px 22px rgba(0,0,0,.5);
+  animation:polishCutin 1.5s var(--polish-ease) both;
+}
+.bbfx-cutin small{display:block;font-size:clamp(13px,3.6vw,19px);letter-spacing:.3em;font-weight:800}
+.bbfx-best{
+  position:absolute;left:50%;top:30%;transform:translateX(-50%);text-align:center;
+  color:#ffd83d;font-weight:900;font-size:clamp(30px,8vw,52px);letter-spacing:.06em;line-height:1.2;
+  text-shadow:0 3px 0 rgba(90,50,0,.6),0 8px 28px rgba(0,0,0,.55);white-space:nowrap;
+  animation:polishBestFanfare 1.9s var(--polish-ease) both;
+}
+.bbfx-skip{
+  position:absolute;right:14px;bottom:calc(14px + env(safe-area-inset-bottom));
+  pointer-events:auto;min-width:112px;min-height:52px;padding:12px 22px;border-radius:999px;
+  background:rgba(6,26,66,.88);color:#fff;font-weight:900;font-size:16px;
+  border:2px solid rgba(255,255,255,.65);box-shadow:0 8px 24px rgba(0,0,0,.45);
+  animation:polishPop .25s var(--polish-pop) both;
+}
+.bbfx-skip:active{transform:scale(.95)}
+html.bbfx-shaking body{animation:polishShake .5s ease-out}
+html.no-shake.bbfx-shaking body{animation:none}
+
+/* PCでは少し余白と文字を大きく */
+@media (min-width:900px){
+  .card{padding:18px}
+  .section-title{font-size:21px}
+  .modal h2{font-size:25px}
+  .bbfeat-note,.gacha-note{font-size:14px}
+}
+
+/* ---------- 動きを減らす設定 ---------- */
+@media (prefers-reduced-motion:reduce){
+  #app>*:not(.play):not(.topnav):not(.m-topbar):not(.mtab-bar),#mScroll>*,
+  .page-title,.topbar,.card,.bbfeat-panel,.missions-card,.mission-item,.cpu-row,
+  .shop-card,.banner-card,.stage-cell,.result-card,.bbfeat-list-row,
+  .bbfeat-home-btn,.play-btn,.play-sub-btn,.drawer-item,.gacha-pull-btn,
+  .nav-item.active,.mtab-item.active,.badge,.bbfeat-badge,.mtab-badge,
+  .modal,.bbfeat-modal,.result-modal,.result-score,.toast,.bbfeat-toast,
+  .gacha-result-title.ssr,.gacha-result-title.ur,.gacha-result-title.sr,
+  .result-card .new-badge,.board-wrap.bbfx-board-pulse,.board-wrap.bbfx-board-shake,
+  .cell.bbfx-cell-hit,.bbfx-count-pop,.bbfx-combo-pop,
+  html.bbfx-shaking body{
+    animation:none!important;
+  }
+  button,.btn,.bbfeat-btn,.play-btn,.play-sub-btn,.nav-item,.mtab-item,
+  .coll-tab,.tab-btn,.segment,.cat-chip,.m-cat,.drawer-item,.gacha-pull-btn,
+  .claim-btn,.buy-btn,.equip-btn,.item-btn,.bbfeat-home-btn,.bbfeat-chip,
+  .currency-chip,.m-cur-chip,.switch,.tray-piece,.cell.filled{
+    transition:none!important;
+  }
+  button:active,.btn:active,.bbfeat-btn:active,.play-btn:active,
+  .gacha-pull-btn:active,.drawer-item:active{transform:none}
+  .bbfx-layer{display:none!important}
+}

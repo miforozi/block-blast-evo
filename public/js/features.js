@@ -167,7 +167,7 @@ function defaultState() {
     collectionClaimed: {}, outfits: [],
     replay: null,
     dungeon: { routeForFloor: 0, modifier: null },
-    lastResult: null, friendCodeSeen: ''
+    lastResult: null
   };
 }
 var S = defaultState();
@@ -310,12 +310,6 @@ function navigate(screenName) {
   emit('navigate', { screen: screenName });
   return false;
 }
-function clickAct(act, arg) {
-  var sel = '[data-act="' + act + '"]' + (arg != null ? '[data-arg="' + arg + '"]' : '');
-  var btn = document.querySelector(sel);
-  if (btn) { btn.click(); return true; }
-  return false;
-}
 function copyText(text, label) {
   function done() { toast((label || 'テキスト') + 'をコピーしたよ'); }
   function fallback() {
@@ -339,7 +333,7 @@ function shareText(text, title) {
     navigator.share({ title: title || 'Goblockogle', text: text }).catch(function () { /* キャンセルは無視 */ });
     return true;
   }
-  copyText(text, '招待文');
+  copyText(text, '共有文');
   return false;
 }
 function reducedMotion() {
@@ -2010,73 +2004,26 @@ function openReplay() {
   render(0, { animate: false });
 }
 
-/* ================= 対戦: フレンドコード＋再戦／観戦（観戦は対戦画面のいちばん下の別セクション） ================= */
-function roomCodeFromDOM() {
-  var el = document.querySelector('.room-code');
-  if (el) {
-    var m = String(el.textContent || '').match(/[A-Za-z0-9]{6}/);
-    if (m) return m[0].toUpperCase();
-  }
-  var input = document.getElementById('joinCode');
-  if (input && /^[A-Za-z0-9]{6}$/.test(input.value.trim())) return input.value.trim().toUpperCase();
-  return S.friendCodeSeen || '';
-}
-function inviteText(code) {
-  var url = '';
-  try { url = location.origin + location.pathname + '?code=' + encodeURIComponent(code); } catch (e) { url = ''; }
-  return 'Goblockogleで対戦しよう！ルームコードは「' + code + '」だよ。' + (url ? '\n' + url : '');
-}
-function versusPanelHTML() {
-  var code = roomCodeFromDOM();
-  return '<div class="bbfeat-panel" data-bbfeat-panel="versus">' +
-    '<div class="bbfeat-panel-head"><b>' + ico('people', 18) + 'フレンド対戦</b></div>' +
-    '<div class="bbfeat-versus-row">' +
-    (code
-      ? '<span class="bbfeat-code-chip">コード <b>' + esc(code) + '</b></span>' +
-        '<button type="button" class="bbfeat-btn small" data-bbfeat="copy-code">コードをコピー</button>' +
-        '<button type="button" class="bbfeat-btn small" data-bbfeat="share-invite">招待文を送る</button>'
-      : '<span class="bbfeat-note-inline">ルームを作ると、ここにフレンドコードと招待ボタンが出るよ。</span>' +
-        '<button type="button" class="bbfeat-btn small" data-bbfeat="create-room">ルーム作成</button>') +
-    '</div></div>';
-}
+/* ================= 対戦: 観戦（対戦画面のいちばん下の別セクション。再戦は結果モーダル側） ================= */
 function spectatePanelHTML() {
   return '<div class="bbfeat-panel bbfeat-spectate-panel" data-bbfeat-panel="spectate">' +
     '<div class="bbfeat-panel-head"><b>' + ico('globe', 18) + '観戦モード</b>' +
     '<span class="bbfeat-note-inline">操作なしで対戦をのぞき見</span></div>' +
-    '<p class="bbfeat-note bbfeat-spec-lead">友達のルームコードを入れると、いまの盤面とスコアをリアルタイムで見られるよ。</p>' +
+    '<p class="bbfeat-note bbfeat-spec-lead">対戦のルームコードを入れると、いまの盤面とスコアをリアルタイムで見られるよ。</p>' +
     '<div class="bbfeat-versus-row">' +
     '<input type="text" class="bbfeat-input" id="bbfeatSpectateCode" maxlength="6" placeholder="観戦コード" autocomplete="off">' +
     '<button type="button" class="bbfeat-btn small" data-bbfeat="spectate">観戦する</button>' +
     '</div></div>';
 }
-function versusAnchor() {
-  return document.querySelector('.versus-explain') ||
-    document.querySelector('.card.center') || document.querySelector('#app .card');
-}
-function injectVersusPanel() {
-  var screen = currentScreen();
-  if (screen !== 'versus' && screen !== 'onlineWait') return;
-  if (!document.querySelector('[data-bbfeat-panel="versus"]')) {
-    var anchor = versusAnchor();
-    if (anchor && anchor.parentNode) {
-      var wrap = document.createElement('div');
-      wrap.innerHTML = versusPanelHTML();
-      anchor.parentNode.insertBefore(wrap.firstChild, anchor.nextSibling);
-    }
-  }
-  /* 観戦モードは対戦画面のいちばん下に、フレンド対戦とは別セクションとして置く */
-  if (screen === 'versus' && !document.querySelector('[data-bbfeat-panel="spectate"]')) {
-    var host = document.getElementById('mScroll') || document.getElementById('app');
-    if (host) {
-      var sp = document.createElement('div');
-      sp.innerHTML = spectatePanelHTML();
-      host.appendChild(sp.firstChild);
-    }
-  }
-  var codeEl = document.querySelector('.room-code');
-  if (codeEl) {
-    var code = roomCodeFromDOM();
-    if (code && S.friendCodeSeen !== code) { S.friendCodeSeen = code; saveState(); }
+function injectSpectatePanel() {
+  if (currentScreen() !== 'versus') return;
+  /* 観戦モードは対戦画面のいちばん下に別セクションとして置く */
+  if (document.querySelector('[data-bbfeat-panel="spectate"]')) return;
+  var host = document.getElementById('mScroll') || document.getElementById('app');
+  if (host) {
+    var sp = document.createElement('div');
+    sp.innerHTML = spectatePanelHTML();
+    host.appendChild(sp.firstChild);
   }
 }
 /* 観戦: サーバーの spectator 対応を前提に、複数経路を順に試す */
@@ -2142,7 +2089,7 @@ function openSpectate(code) {
   back.querySelector('[data-bbfeat-close]').addEventListener('click', closeFeatureModal);
   if (!/^[A-Z0-9]{6}$/.test(code)) {
     back.querySelector('#bbfeatSpecBody').innerHTML =
-      '<p class="bbfeat-note">6文字のルームコードを入力してね。対戦する友達にコードを教えてもらおう。</p>';
+      '<p class="bbfeat-note">6文字のルームコードを入力してね。対戦する人にコードを教えてもらおう。</p>';
     return;
   }
   var body = back.querySelector('#bbfeatSpecBody');
@@ -2252,15 +2199,15 @@ function openResultCard() {
       var file = null;
       try { file = new File([blob], 'goblockogle-result.png', { type: 'image/png' }); } catch (e) { file = null; }
       if (file && navigator.share && navigator.canShare && navigator.canShare({ files: [file] })) {
-        navigator.share({ title: 'Goblockogle 結果カード', text: inviteTextSafe(result), files: [file] })
+        navigator.share({ title: 'Goblockogle 結果カード', text: resultShareText(result), files: [file] })
           .catch(function () { /* キャンセル無視 */ });
       } else {
-        shareText(inviteTextSafe(result), 'Goblockogle 結果');
+        shareText(resultShareText(result), 'Goblockogle 結果');
       }
     }, 'image/png');
   });
 }
-function inviteTextSafe(result) {
+function resultShareText(result) {
   return 'Goblockogle ' + (result.mode || '') + 'で' + fmt(result.score) + '点！' + (result.title || '');
 }
 /* 結果モーダルへの注入（再戦・結果カード・リプレイ）＋結果の記録 */
@@ -2641,21 +2588,6 @@ document.addEventListener('click', function (ev) {
       case 'collection-rewards': openCollectionRewards(); break;
       case 'outfits': openOutfits(); break;
       case 'branch': openBranchMap(dungeonFloor() + 1); break;
-      case 'copy-code': {
-        var code = roomCodeFromDOM();
-        if (code) copyText(code, 'ルームコード');
-        else toast('まだコードがないよ。ルームを作成してね');
-        break;
-      }
-      case 'share-invite': {
-        var code2 = roomCodeFromDOM();
-        if (code2) shareText(inviteText(code2), 'Goblockogle 対戦招待');
-        else toast('まだコードがないよ。ルームを作成してね');
-        break;
-      }
-      case 'create-room':
-        if (!clickAct('online-create')) toast('オンライン対戦のルーム作成を押してね');
-        break;
       case 'spectate': {
         var input = document.getElementById('bbfeatSpectateCode');
         openSpectate(input ? input.value : '');
@@ -2677,7 +2609,7 @@ function refreshInjections() {
   if (tabBlocked()) return;
   safe(injectHomeShortcuts, 'home-shortcuts');
   safe(injectStatsPanel, 'stats-panel');
-  safe(injectVersusPanel, 'versus');
+  safe(injectSpectatePanel, 'spectate');
   safe(injectPityBar, 'pity');
   safe(injectShopPanel, 'shop');
   safe(syncMissionBadges, 'mission-badge');
