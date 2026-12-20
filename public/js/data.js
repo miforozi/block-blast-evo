@@ -548,6 +548,210 @@
     item('item_mega_bomb', 'メガボム', 'SSR', G(80), '盤面のブロックを半分まとめて消し去る。', 'bomb', ['solo', 'stage', 'cpu', 'online', 'timeattack'])
   ];
 
+  // ---------- ブロパス（ブロックブラストパス）限定アイテム ----------
+  // 1ヶ月シーズン・50レベル・月替わりテーマ12種。報酬は全部ブロパス
+  // オリジナルで、ガチャ・ショップには出ない:
+  //   - price:null なのでショップ購入不可・日替わりセット（purchasable）対象外
+  //   - passOnly:true / source:'buropasu' / gachaSources:[] で明示
+  //   - app.js の gachaPool は全カタログから引くため、buropasu.js が
+  //     ガチャ画面表示中だけカタログ配列から一時的に外して混入を防ぐ
+  //     （本体側で passOnly を除外する1行が入ればそのガードは不要になる）
+  // 無料枠は SR まで（種類盛りだくさん＋時々コイン/ジェム/消費アイテム）、
+  // プレミアム枠は5レベルごとに SSR、10レベルごとに UR、それ以外は
+  // コイン/ジェム（buropasu.js の rewardTable がこのスロット定義から組む）。
+  var BUROPASU_EPOCH = '2026-12'; // 最初のシーズン（これより前のテーマは未公開扱い）
+  var BUROPASU_THEMES = [
+    { month: 1, key: 'yukiakari', name: 'ゆきあかり', short: 'ゆきあかり', icon: 'snow', c1: '#a5f3ff', c2: '#0277bd', fam: 'crystal', particle: 'snow', desc: '雪明かりに包まれる、静かで澄んだ1ヶ月。' },
+    { month: 2, key: 'choco', name: 'あまいチョコ', short: 'あまいチョコ', icon: 'candy', c1: '#ff80ab', c2: '#6d4c41', fam: 'jelly', particle: 'candy', desc: '甘い香りいっぱい、とろけるチョコの1ヶ月。' },
+    { month: 3, key: 'sakura', name: 'さくらさく', short: 'さくらさく', icon: 'flower', c1: '#f8bbd0', c2: '#ec407a', fam: 'washi', particle: 'petal', desc: '桜吹雪が舞う、春のはじまりの1ヶ月。' },
+    { month: 4, key: 'picnic', name: 'はるいろピクニック', short: 'はるいろ', icon: 'leaf', c1: '#a5d6a7', c2: '#f9a825', fam: 'soft', particle: 'leaf', desc: '春色の風に誘われて出かけたくなる1ヶ月。' },
+    { month: 5, key: 'forest', name: 'しんりょくフォレスト', short: 'しんりょく', icon: 'tree', c1: '#66bb6a', c2: '#1b5e20', fam: 'washi', particle: 'leaf', desc: '新緑の森で深呼吸。生命力あふれる1ヶ月。' },
+    { month: 6, key: 'rainbow', name: 'あめあがりレインボー', short: 'あめあがり', icon: 'rainbow', c1: '#4dd0e1', c2: '#ab47bc', fam: 'holo', particle: 'sparkle', desc: '雨上がりの空に虹がかかる、きらめく1ヶ月。' },
+    { month: 7, key: 'beach', name: 'なつぞらビーチ', short: 'なつぞら', icon: 'beach', c1: '#29b6f6', c2: '#ffb300', fam: 'aqua', particle: 'bubble', desc: '青い海と白い砂浜、夏本番の1ヶ月。' },
+    { month: 8, key: 'sunflower', name: 'ひまわりサマー', short: 'ひまわり', icon: 'sun', c1: '#ffd54f', c2: '#ff8f00', fam: 'radiant', particle: 'sparkle', desc: 'ひまわりみたいに元気いっぱいの1ヶ月。' },
+    { month: 9, key: 'moon', name: 'つきみナイト', short: 'つきみ', icon: 'moon', c1: '#b39ddb', c2: '#311b92', fam: 'cosmic', particle: 'star', desc: '満月の夜空を見上げる、幻想的な1ヶ月。' },
+    { month: 10, key: 'ghost', name: 'おばけナイト', short: 'おばけ', icon: 'ghost', c1: '#ff9800', c2: '#4a148c', fam: 'obsidian', particle: 'sparkle', desc: 'おばけたちが騒ぎ出す、ドキドキの1ヶ月。' },
+    { month: 11, key: 'momiji', name: 'もみじオータム', short: 'もみじ', icon: 'leaf', c1: '#ff7043', c2: '#b71c1c', fam: 'ember', particle: 'leaf', desc: '紅葉に染まる山々、秋深まる1ヶ月。' },
+    { month: 12, key: 'starwinter', name: 'ほしふるウィンター', short: 'ほしふる', icon: 'star', c1: '#ffe082', c2: '#1a237e', fam: 'cosmic', particle: 'star', desc: '星降る冬の夜、きらめきに包まれる1ヶ月。' }
+  ];
+  // 無料枠スロット（レベル→報酬）。item はカタログ品（SRまで）、
+  // coin/gem は通貨、consumable は既存の消費アイテム。
+  var BUROPASU_FREE_SLOTS = {
+    1: { type: 'item', kind: 'icon', rarity: 'N' },
+    2: { type: 'consumable', itemId: 'item_hammer', amount: 2 },
+    3: { type: 'coin', amount: 400 },
+    4: { type: 'item', kind: 'title', rarity: 'N' },
+    5: { type: 'item', kind: 'frame', rarity: 'N' },
+    6: { type: 'consumable', itemId: 'item_shuffle', amount: 2 },
+    7: { type: 'gem', amount: 3 },
+    8: { type: 'item', kind: 'background', rarity: 'N' },
+    9: { type: 'consumable', itemId: 'item_bomb', amount: 1 },
+    10: { type: 'item', kind: 'nameplate', rarity: 'R' },
+    11: { type: 'coin', amount: 700 },
+    12: { type: 'item', kind: 'effect', rarity: 'R' },
+    13: { type: 'consumable', itemId: 'item_rotate', amount: 2 },
+    14: { type: 'gem', amount: 5 },
+    15: { type: 'item', kind: 'boardframe', rarity: 'R' },
+    16: { type: 'item', kind: 'skin', rarity: 'R' },
+    17: { type: 'consumable', itemId: 'item_hammer', amount: 3 },
+    18: { type: 'coin', amount: 1000 },
+    19: { type: 'item', kind: 'title', rarity: 'R' },
+    20: { type: 'item', kind: 'icon', rarity: 'SR' },
+    21: { type: 'consumable', itemId: 'item_junk_cleaner', amount: 1 },
+    22: { type: 'gem', amount: 6 },
+    23: { type: 'item', kind: 'background', rarity: 'R' },
+    24: { type: 'item', kind: 'frame', rarity: 'R' },
+    25: { type: 'consumable', itemId: 'item_combo_potion', amount: 1 },
+    26: { type: 'coin', amount: 1400 },
+    27: { type: 'item', kind: 'effect', rarity: 'SR' },
+    28: { type: 'consumable', itemId: 'item_bomb', amount: 2 },
+    29: { type: 'gem', amount: 8 },
+    30: { type: 'item', kind: 'nameplate', rarity: 'SR' },
+    31: { type: 'item', kind: 'skin', rarity: 'SR' },
+    32: { type: 'consumable', itemId: 'item_laser', amount: 1 },
+    33: { type: 'coin', amount: 1800 },
+    34: { type: 'item', kind: 'boardframe', rarity: 'SR' },
+    35: { type: 'item', kind: 'icon', rarity: 'SR' },
+    36: { type: 'consumable', itemId: 'item_revive_feather', amount: 1 },
+    37: { type: 'gem', amount: 10 },
+    38: { type: 'item', kind: 'title', rarity: 'SR' },
+    39: { type: 'consumable', itemId: 'item_mega_bomb', amount: 1 },
+    40: { type: 'item', kind: 'frame', rarity: 'SR' },
+    41: { type: 'coin', amount: 2400 },
+    42: { type: 'item', kind: 'background', rarity: 'SR' },
+    43: { type: 'consumable', itemId: 'item_score_drink', amount: 1 },
+    44: { type: 'gem', amount: 12 },
+    45: { type: 'item', kind: 'effect', rarity: 'SR' },
+    46: { type: 'consumable', itemId: 'item_bomb', amount: 3 },
+    47: { type: 'coin', amount: 3200 },
+    48: { type: 'consumable', itemId: 'item_mega_bomb', amount: 2 },
+    49: { type: 'gem', amount: 15 },
+    50: { type: 'item', kind: 'skin', rarity: 'SR' }
+  };
+  // プレミアム枠アイテムスロット（5レベルごと SSR / 10レベルごと UR）。
+  // それ以外のレベルは buropasu.js がコイン/ジェムで埋める。
+  var BUROPASU_PREMIUM_ITEMS = {
+    5: { kind: 'frame', rarity: 'SSR' },
+    10: { kind: 'skin', rarity: 'UR' },
+    15: { kind: 'background', rarity: 'SSR' },
+    20: { kind: 'icon', rarity: 'UR' },
+    25: { kind: 'nameplate', rarity: 'SSR' },
+    30: { kind: 'effect', rarity: 'UR' },
+    35: { kind: 'title', rarity: 'SSR' },
+    40: { kind: 'boardframe', rarity: 'UR' },
+    45: { kind: 'icon', rarity: 'SSR' },
+    50: { kind: 'skin', rarity: 'UR' }
+  };
+  var BUROPASU_KIND_SUFFIX = {
+    skin: ['ブロック', 'キューブ', 'ピース', 'キングブロック', 'レジェンドブロック'],
+    background: ['の空', 'の景色', 'の世界', 'レジェンドの空'],
+    title: ['の使者', 'の旅人', 'の守護者', 'の王者', 'の覇者'],
+    icon: ['キューブ', 'エンブレム', 'バッジ', 'レジェンドキューブ', 'クラウンキューブ'],
+    frame: ['フレーム', 'リング', 'オーラフレーム', 'レジェンドフレーム'],
+    nameplate: ['プレート', 'ネームプレート', 'レジェンドプレート'],
+    effect: ['エフェクト', 'バースト', 'レジェンドエフェクト'],
+    boardframe: ['盤面フレーム', 'ボードフレーム', 'レジェンド盤面']
+  };
+  var BUROPASU_SKIN_EFFECTS = [
+    ['score_up', 0.08, 'ratio', '装備中スコア+8%'],
+    ['coin_up', 0.10, 'ratio', '装備中コイン獲得+10%'],
+    ['exp_up', 0.12, 'ratio', '装備中経験値+12%'],
+    ['clear_bonus', 0.10, 'ratio', 'ライン消去ボーナス+10%']
+  ];
+  function buropasuItemId(themeKey, slot) { return 'bp_' + themeKey + '_' + slot; }
+  (function buildBuropasuItems() {
+    var kindCount = {}; // themeKey+kind -> 何個目か（名前のバリエーション用）
+    function nextSuffix(theme, kind) {
+      var k = theme.key + ':' + kind;
+      var n = kindCount[k] || 0;
+      kindCount[k] = n + 1;
+      var list = BUROPASU_KIND_SUFFIX[kind] || ['アイテム'];
+      return list[Math.min(n, list.length - 1)];
+    }
+    function passExtra(theme, slot, track) {
+      return {
+        passOnly: true, source: 'buropasu', gachaOnly: false, gachaSources: [],
+        passTheme: theme.key, passMonth: theme.month, passSlot: slot, passTrack: track,
+        obtainLabel: 'ブロパス限定（' + theme.month + '月テーマ「' + theme.name + '」）'
+      };
+    }
+    function makeItem(theme, slot, track, kind, rarity, nameOverride) {
+      var id = buropasuItemId(theme.key, slot);
+      var name = nameOverride || (theme.short + nextSuffix(theme, kind));
+      var desc = 'ブロパス限定。' + theme.month + '月テーマ「' + theme.name + '」の' +
+        (track === 'premium' ? 'プレミアム報酬' : track === 'stamp' ? '参加記念' :
+         track === 'proof' ? 'プレミアム解放の証' : '無料報酬') + '。';
+      var extra = passExtra(theme, slot, track);
+      var grad = 'linear-gradient(150deg,' + theme.c1 + ',' + theme.c2 + ')';
+      var o = null;
+      if (kind === 'skin') {
+        var eff = null;
+        if (RARITY_ORDER[rarity] >= RARITY_ORDER.SR) {
+          var e = BUROPASU_SKIN_EFFECTS[(theme.month + RARITY_ORDER[rarity]) % BUROPASU_SKIN_EFFECTS.length];
+          var mul = rarity === 'UR' ? 2.2 : rarity === 'SSR' ? 1.6 : 1;
+          eff = [e[0], Math.round(e[1] * mul * 100) / 100, e[2],
+            e[3].replace(/\+(\d+)%/, function (m, n) { return '+' + Math.round(Number(n) * mul) + '%'; })];
+        }
+        o = skin(id, name, rarity, null, desc, theme.icon,
+          eff ? eff[0] : null, eff ? eff[1] : 0, eff ? eff[2] : '', eff ? eff[3] : '',
+          [theme.c1, theme.c2], extra);
+        SKIN_FX[id] = { fam: theme.fam, a: theme.c1, b: theme.c2, glow: theme.c1 + '88' };
+        o.fx = SKIN_FX[id];
+        o.seId = skinSeOf(id);
+        SKINS.push(o);
+      } else if (kind === 'background') {
+        o = bg(id, name, rarity, null, desc, theme.icon, grad, true, extra);
+        BACKGROUNDS.push(o);
+      } else if (kind === 'title') {
+        o = title(id, name, rarity, null, desc, theme.c1, extra);
+        TITLES.push(o);
+      } else if (kind === 'icon') {
+        o = it(id, name, rarity, null, desc, { icon: theme.icon });
+        for (var k1 in extra) o[k1] = extra[k1];
+        ICONS.push(o);
+      } else if (kind === 'frame') {
+        extra.gradient = 'radial-gradient(circle at 40% 30%,' + theme.c1 + ',' + theme.c2 + ')';
+        extra.glow = theme.c1;
+        o = frameLike(id, name, rarity, null, desc, theme.icon, theme.c1,
+          (rarity === 'UR' ? '5px' : '4px') + ' solid ' + theme.c1, extra);
+        FRAMES.push(o);
+      } else if (kind === 'nameplate') {
+        o = plate(id, name, rarity, null, desc, theme.icon,
+          'linear-gradient(90deg,' + theme.c1 + ',' + theme.c2 + ')', extra);
+        NAMEPLATES.push(o);
+      } else if (kind === 'effect') {
+        o = effectItem(id, name, rarity, null, desc, theme.icon, theme.particle,
+          [theme.c1, theme.c2, '#ffffff'], extra);
+        EFFECTS.push(o);
+      } else if (kind === 'boardframe') {
+        extra.gradient = grad;
+        extra.glow = theme.c1;
+        o = frameLike(id, name, rarity, null, desc, theme.icon, theme.c1,
+          (rarity === 'UR' ? '6px' : '5px') + ' solid ' + theme.c1, extra);
+        BOARDFRAMES.push(o);
+      }
+      return o;
+    }
+    BUROPASU_THEMES.forEach(function (theme) {
+      var lv;
+      for (lv = 1; lv <= 50; lv++) {
+        var free = BUROPASU_FREE_SLOTS[lv];
+        if (free && free.type === 'item') makeItem(theme, 'f' + lv, 'free', free.kind, free.rarity);
+        var prem = BUROPASU_PREMIUM_ITEMS[lv];
+        if (prem) makeItem(theme, 'p' + lv, 'premium', prem.kind, prem.rarity);
+      }
+      // シーズン参加記念スタンプ称号（全員に配布）とプレミアム解放の証
+      makeItem(theme, 'stamp', 'stamp', 'title', 'R', theme.short + '参加の証');
+      makeItem(theme, 'proof_frame', 'proof', 'frame', 'SSR', theme.short + 'プレミアムフレーム');
+      makeItem(theme, 'proof_title', 'proof', 'title', 'SSR', theme.short + 'プレミアムの証');
+    });
+  })();
+  var BUROPASU = {
+    EPOCH: BUROPASU_EPOCH, THEMES: BUROPASU_THEMES,
+    FREE_SLOTS: BUROPASU_FREE_SLOTS, PREMIUM_ITEMS: BUROPASU_PREMIUM_ITEMS,
+    itemId: buropasuItemId
+  };
+
   // ---------- カタログ一覧メタデータ（ショップタブ用） ----------
   var CATALOGS = [
     { kind: 'skin', key: 'SKINS', label: 'スキン', icon: 'brick', items: SKINS },
@@ -1398,7 +1602,8 @@
     seasonForDate: seasonForDate, SEASON_NAMES: SEASON_NAMES,
     SEASONAL_PRESET: SEASONAL_PRESET, SEASONAL_ORDER: SEASONAL_ORDER,
     applySeasonalSeason: applySeasonalSeason,
-    DEFAULT_EQUIPMENT: DEFAULT_EQUIPMENT
+    DEFAULT_EQUIPMENT: DEFAULT_EQUIPMENT,
+    BUROPASU: BUROPASU
   };
 
   // 互換用の別名（正規名 -> 別名）。app.js が使う getItem / ratesForLevel を含め、
