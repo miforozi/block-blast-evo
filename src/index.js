@@ -2396,6 +2396,7 @@ async function handleRematchRespond(env, request) {
     started: state.status === "playing",
     state,
     version: Number(result.state.version) || 0,
+    serverNow: Date.now(),
   });
 }
 
