@@ -1112,6 +1112,9 @@
   function renderBoard(el, board, opts) {
     if (!el || typeof document === 'undefined') return;
     opts = opts || {};
+    /* v38: 盤面サイズを指定できる（既定は従来どおり 8x8、巨大盤面は 16x16） */
+    var SIZE_N = (typeof opts.size === 'number' && opts.size > 0) ? Math.floor(opts.size) : SIZE;
+    var CELLS_N = SIZE_N * SIZE_N;
     var palette = getColors(opts.palette || opts.skinPalette);
     var gap = (typeof opts.gap === 'number') ? opts.gap : 2;
     var cellSize = (typeof opts.cellSize === 'number' && opts.cellSize > 0)
@@ -1127,7 +1130,7 @@
       if (gm) {
         gm.cells.forEach(function (c) {
           var gx = opts.ghost.x + c[0], gy = opts.ghost.y + c[1];
-          if (gx >= 0 && gx < SIZE && gy >= 0 && gy < SIZE) ghostSet[idx(gx, gy)] = true;
+          if (gx >= 0 && gx < SIZE_N && gy >= 0 && gy < SIZE_N) ghostSet[gy * SIZE_N + gx] = true;
         });
       }
       if (typeof opts.ghost.colorIdx === 'number') ghostColor = opts.ghost.colorIdx;
@@ -1141,27 +1144,27 @@
     (opts.highlightCols || []).forEach(function (c) { hlCols[c] = true; });
 
     // グリッド構築（初回 or サイズ変更時）
-    var layoutKey = (cellSize || 'fr') + '/' + gap;
+    var layoutKey = (cellSize || 'fr') + '/' + gap + '/' + SIZE_N;
     if (!el._bbCells || el._bbLayoutKey !== layoutKey) {
       el.innerHTML = '';
       el.classList.add('bb-board');
       el.style.display = 'grid';
       el.style.gridTemplateColumns = cellSize
-        ? 'repeat(8, ' + cellSize + 'px)'
-        : 'repeat(8, 1fr)';
+        ? 'repeat(' + SIZE_N + ', ' + cellSize + 'px)'
+        : 'repeat(' + SIZE_N + ', 1fr)';
       el.style.gridTemplateRows = cellSize
-        ? 'repeat(8, ' + cellSize + 'px)'
-        : 'repeat(8, 1fr)';
+        ? 'repeat(' + SIZE_N + ', ' + cellSize + 'px)'
+        : 'repeat(' + SIZE_N + ', 1fr)';
       el.style.gap = gap + 'px';
       if (!cellSize) el.style.aspectRatio = '1 / 1';
       el._bbCells = [];
       el._bbSigs = [];
-      for (var i = 0; i < CELLS; i++) {
+      for (var i = 0; i < CELLS_N; i++) {
         var cell = document.createElement('div');
         cell.className = 'bb-cell';
         cell.dataset.index = String(i);
-        cell.dataset.x = String(i % SIZE);
-        cell.dataset.y = String(Math.floor(i / SIZE));
+        cell.dataset.x = String(i % SIZE_N);
+        cell.dataset.y = String(Math.floor(i / SIZE_N));
         cell.style.position = 'relative';
         cell.style.borderRadius = '18%';
         cell.style.overflow = 'hidden';
@@ -1174,8 +1177,8 @@
 
     var paletteKey = palette.join(',');
     var skinId = opts.skin || currentSkin;
-    for (var j = 0; j < CELLS; j++) {
-      var x = j % SIZE, y = Math.floor(j / SIZE);
+    for (var j = 0; j < CELLS_N; j++) {
+      var x = j % SIZE_N, y = Math.floor(j / SIZE_N);
       var value = board ? (board[j] | 0) : 0;
       var isGhost = !!ghostSet[j] && value === 0;
       var highlighted = !!(hlRows[y] || hlCols[x]);

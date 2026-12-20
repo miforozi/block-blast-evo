@@ -286,3 +286,64 @@ body.bbm2-lock{overflow:hidden}
   .bbm2-overlay,.bbm2-result,.bbm2-cell.flash{animation:none !important}
   .bbm2-mode-card,.bbm2-slot,.bbm2-btn,.bbm2-progress i,.bbm2-hpbar i{transition:none !important}
 }
+
+/* ===== v38: 逆転モード・巨大盤面・協力プレイを本体 .play 画面に統合したときのHUD ===== */
+.rev-hud, .giant-hud {
+  display: flex; flex-wrap: wrap; align-items: center; justify-content: center;
+  gap: 6px; margin: 3px auto 2px; padding: 0 6px; width: 100%; max-width: 720px;
+}
+.rev-chip, .giant-chip {
+  flex: 0 0 auto; display: inline-flex; align-items: center; gap: 4px;
+  padding: 3px 10px; border-radius: 999px;
+  background: rgba(16, 32, 64, 0.72); color: #eaf4ff;
+  font-size: 12px; font-weight: 800; white-space: nowrap;
+  border: 1px solid rgba(160, 210, 255, 0.35);
+}
+.rev-chip.big, .giant-chip.big { font-size: 13px; background: rgba(28, 74, 150, 0.85); }
+.rev-chip b, .giant-chip b { color: #ffd83d; font-size: 15px; }
+.rev-chip.gold { background: rgba(122, 84, 0, 0.78); border-color: rgba(255, 216, 61, 0.6); color: #ffe98a; }
+.rev-progress {
+  position: relative; flex: 1 1 140px; min-width: 120px; height: 14px;
+  border-radius: 999px; background: rgba(0, 0, 0, 0.35); overflow: hidden;
+}
+.rev-progress i { position: absolute; left: 0; top: 0; bottom: 0; background: linear-gradient(90deg, #4fd8ff, #7dff9c); transition: width 0.3s ease; }
+.rev-progress span { position: relative; display: block; text-align: center; font-size: 10px; font-weight: 800; line-height: 14px; color: #fff; text-shadow: 0 1px 2px rgba(0,0,0,.7); }
+
+#coopPanel { width: 100%; margin: 2px 0 6px; }
+.coop-panel {
+  display: flex; flex-direction: column; gap: 5px;
+  background: rgba(8, 20, 42, 0.55); border: 1px solid rgba(140, 200, 255, 0.25);
+  border-radius: 12px; padding: 6px 7px;
+}
+.coop-team-bars { display: flex; flex-direction: column; gap: 3px; }
+.coop-team-bar { display: flex; align-items: center; gap: 6px; font-size: 11px; font-weight: 800; color: #e8f2ff; }
+.coop-team-bar span { flex: 0 0 auto; white-space: nowrap; }
+.coop-team-bar span b { color: #ffd83d; }
+.coop-hpbar { flex: 1 1 auto; height: 8px; border-radius: 999px; background: rgba(0, 0, 0, 0.4); overflow: hidden; }
+.coop-hpbar.big { height: 10px; }
+.coop-hpbar i { display: block; height: 100%; border-radius: 999px; background: linear-gradient(90deg, #3ddc84, #7dffb0); transition: width 0.25s ease; }
+.coop-hpbar.red i { background: linear-gradient(90deg, #ff5d6c, #ff9a5d); }
+.coop-minis { display: flex; gap: 5px; justify-content: stretch; }
+.coop-mini {
+  flex: 1 1 0; min-width: 0; background: rgba(0, 0, 0, 0.28);
+  border-radius: 9px; padding: 3px 4px 4px; border: 1px solid transparent;
+}
+.coop-mini.ko { opacity: 0.45; }
+.coop-mini-head { display: flex; align-items: center; gap: 3px; font-size: 10px; font-weight: 800; color: #eaf4ff; overflow: hidden; }
+.coop-mini-head b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: 1 1 auto; min-width: 0; }
+.coop-tag { flex: 0 0 auto; font-size: 9px; padding: 1px 5px; border-radius: 999px; background: rgba(255, 120, 120, 0.35); color: #ffd7d7; }
+.coop-tag.ally { background: rgba(80, 220, 140, 0.35); color: #d8ffe8; }
+.coop-mini-board { width: min(100%, 96px); aspect-ratio: 1 / 1; margin: 3px auto; border-radius: 6px; overflow: hidden; }
+.coop-mini-board .bb-cell { border-radius: 18%; }
+.coop-mini .coop-hpbar { height: 5px; margin: 2px 0; }
+.coop-mini-status { font-size: 9px; font-weight: 700; color: #bcd8f5; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.coop-log { margin: 1px 0 0; font-size: 11px; font-weight: 800; color: #ffe98a; text-align: center; min-height: 14px; }
+@media (max-width: 760px) {
+  .coop-mini-board { width: 100%; }
+  #coopPanel { margin-bottom: 4px; }
+}
+
+@media (max-width: 760px) {
+  .rev-hud .rev-progress { flex-basis: 100%; }
+  .coop-mini-board { width: min(100%, 76px); }
+}

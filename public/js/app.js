@@ -262,7 +262,7 @@ function inviteCodeFromURL() {
 }
 var inviteCode = inviteCodeFromURL();
 /* v28: アプリのバージョン（サーバーの latestVersion と不一致なら強制更新） */
-var APP_VERSION = 'v38';
+var APP_VERSION = 'v39';
 function isChromebookDevice() {
  try { return /CrOS/i.test(String(navigator.userAgent || '')); } catch (e) { return false; }
 }
@@ -479,6 +479,7 @@ function defaultProfile() {
    coinsEarned: 0, gemsEarned: 0, itemsUsed: 0, timeBest: 0, damage: 0, junk: 0,
    purchases: 0, revives: 0, dailyBonus: 0, winStreak: 0, bestWinStreak: 0, soloGames: 0, timeGames: 0,
    onlineWinStreak: 0, bestOnlineWinStreak: 0, chaosGames: 0, chaosBest: 0, oneBlockGames: 0, oneBlockBest: 0,
+   giantBest: 0, giantGames: 0, reversalBestMoves: 0, reversalGames: 0,
    scoreHistory: []
   },
   missions: {
@@ -496,7 +497,7 @@ function defaultProfile() {
    gachaSkip: false, gachaAutoTen: false,
    se: { game: true, ui: true, gacha: true },
    panicKey: '', panicUrl: 'https://www.google.com', panicShow: true },
-  rating: 1000, soloSave: null, stageResume: null, dungeonSave: null, oneblockSave: null, chaosSave: null, timeSave: null, tourDone: false, updatedAt: 0,
+  rating: 1000, soloSave: null, stageResume: null, dungeonSave: null, oneblockSave: null, chaosSave: null, timeSave: null, giantSave: null, reversalSave: null, tourDone: false, updatedAt: 0,
   seenGimmicks: {}, review: { lastAskAt: 0, stars: 0, gemDone: false },
   /* v21: コレクション強化・アイテム初回サービス・レビュー回数（日付ごと） */
   upgrades: {}, itemFirstBonus: {}, reviewDays: { date: '', count: 0 },
@@ -2881,6 +2882,22 @@ function mobileResumeCardsHTML() {
     '<span class="m-resume-go">' + ico('play', 20) + '</span></button>' +
    '<button type="button" class="m-resume-alt" data-act="play-time">最初から</button></div>';
  }
+ if (P.giantSave) {
+  html += '<div class="m-resume-box">' +
+   '<button type="button" class="m-resume" data-act="giant-resume">' +
+    '<span class="m-resume-ico">' + ico('board', 23) + '</span>' +
+    '<span class="m-resume-txt"><b>巨大盤面のつづき</b><small>スコア ' + fmt(P.giantSave.score || 0) + '</small></span>' +
+    '<span class="m-resume-go">' + ico('play', 20) + '</span></button>' +
+   '<button type="button" class="m-resume-alt" data-act="play-giant">最初から</button></div>';
+ }
+ if (P.reversalSave) {
+  html += '<div class="m-resume-box">' +
+   '<button type="button" class="m-resume" data-act="reversal-resume">' +
+    '<span class="m-resume-ico">' + ico('swap', 23) + '</span>' +
+    '<span class="m-resume-txt"><b>逆転モードのつづき</b><small>のこり ' + (function () { var f = 0; arr(P.reversalSave.board).forEach(function (v) { if (v) f++; }); return f; })() + ' マス・' + (P.reversalSave.movesCount || 0) + ' 手</small></span>' +
+    '<span class="m-resume-go">' + ico('play', 20) + '</span></button>' +
+   '<button type="button" class="m-resume-alt" data-act="play-reversal">最初から</button></div>';
+ }
  if (P.stageResume) {
   var srStageHome = null;
   try { allStages().forEach(function (s) { if (Number(s.id) === Number(P.stageResume.stageId)) srStageHome = s; }); } catch (e) { srStageHome = null; }
@@ -3088,6 +3105,20 @@ function renderHome() {
    '<div class="resume-actions"><button class="btn green" data-act="time-resume">つづきから</button>'+
    '<button class="btn ghost" data-act="play-time">最初から</button></div></div>';
  }
+ if (P.giantSave) {
+  html += '<div class="banner-card resume"><div class="b-head"><div style="flex:1;min-width:0">'+
+   '<div class="b-title">巨大盤面のつづきがあるよ！</div>'+
+   '<div class="b-sub">スコア '+ fmt(P.giantSave.score || 0) +'から再開できるよ</div></div></div>'+
+   '<div class="resume-actions"><button class="btn green" data-act="giant-resume">つづきから</button>'+
+   '<button class="btn ghost" data-act="play-giant">最初から</button></div></div>';
+ }
+ if (P.reversalSave) {
+  html += '<div class="banner-card resume"><div class="b-head"><div style="flex:1;min-width:0">'+
+   '<div class="b-title">逆転モードのつづきがあるよ！</div>'+
+   '<div class="b-sub">' + (P.reversalSave.movesCount || 0) + ' 手から再開できるよ</div></div></div>'+
+   '<div class="resume-actions"><button class="btn green" data-act="reversal-resume">つづきから</button>'+
+   '<button class="btn ghost" data-act="play-reversal">最初から</button></div></div>';
+ }
  if (P.dungeonSave && P.dungeonSave.floor && featureUnlocked('dungeon')) {
   html += '<div class="banner-card resume dg-resume"><div class="b-head"><div style="flex:1;min-width:0">'+
    '<div class="b-title">ダンジョンのつづきがあるよ！</div>'+
@@ -3197,22 +3228,29 @@ function checkDailyBonus(onDone) {
 
 /* ================= 盤面エンジン層（BB_ENGINE 契約への適応） ================= */
 var JUNK = 10;
-function flatBoard(b) {
- if (!b) return new Array(64).fill(0);
- if (Array.isArray(b) && b.length === 8 && Array.isArray(b[0])) {
+/* v38: 盤面サイズ（既定 8x8、巨大盤面モードは 16x16）。G.size を各モードが持つ */
+function boardSize() { return (typeof G !== 'undefined' && G && G.size) ? G.size : 8; }
+function boardCellTotal() { var n = boardSize(); return n * n; }
+function flatBoard(b, size) {
+ var n = size || boardSize();
+ var total = n * n;
+ if (!b) return new Array(total).fill(0);
+ if (Array.isArray(b) && b.length && Array.isArray(b[0])) {
   var out = [];
   b.forEach(function (row) { row.forEach(function (v) { out.push(Number(v) || 0); }); });
-  return out.slice(0, 64);
+  while (out.length < total) out.push(0);
+  return out.slice(0, total);
  }
  var flat = arr(b).map(function (v) { return Number(v) || 0; });
- while (flat.length < 64) flat.push(0);
- return flat.slice(0, 64);
+ while (flat.length < total) flat.push(0);
+ return flat.slice(0, total);
 }
-function emptyBoard() {
- if (typeof E.createBoard === 'function') {
-  try { return flatBoard(E.createBoard()); } catch (e) { /* fallthrough */ }
+function emptyBoard(size) {
+ var n = size || boardSize();
+ if (n === 8 && typeof E.createBoard === 'function') {
+  try { return flatBoard(E.createBoard(), 8); } catch (e) { /* fallthrough */ }
  }
- return new Array(64).fill(0);
+ return new Array(n * n).fill(0);
 }
 function shapeCells(shape) {
  var cells = null;
@@ -3308,6 +3346,11 @@ function dealTray(board, side) {
  if (typeof G !== 'undefined' && G && G.oneShape && side && side === G.me && G.mode === 'oneblock') {
   return oneBlockTray(G.oneShape);
  }
+ /* v38: 逆転モード・巨大盤面は本体と同じ SHAPES から、そのモード用に配る */
+ if (typeof G !== 'undefined' && G && side && side === G.me) {
+  if (G.mode === 'reversal') return dealReversalTray(board);
+  if (G.mode === 'giant') return dealGiantTray(board);
+ }
  /* side.randomTurnsLeft >0 の間は探索なしの完全ランダム配布。1回配るごとに減らす。 */
  var forceRandom = !!(side && side.randomTurnsLeft > 0);
  var scoreNow = (side && typeof side.score === 'number') ? side.score : 0;
@@ -3330,17 +3373,21 @@ function dealTray(board, side) {
  return out.slice(0, 3);
 }
 function canPlaceAt(board, piece, gx, gy) {
+ var N = boardSize();
+ var isRev = !!(typeof G !== 'undefined' && G && G.mode === 'reversal');
  for (var i = 0; i < piece.cells.length; i++) {
   var x = gx + piece.cells[i][0], y = gy + piece.cells[i][1];
-  if (x < 0 || x >7 || y < 0 || y >7) return false;
-  if (board[y * 8 + x] !== 0) return false;
+  if (x < 0 || x >= N || y < 0 || y >= N) return false;
+  /* v38逆転ルール: 盤内であればどこにでも置ける（満タン盤面もOK。置いたマスは反転する） */
+  if (!isRev && board[y * N + x] !== 0) return false;
  }
  return true;
 }
 function piecePlaceable(board, piece) {
  if (!piece) return false;
- for (var y = 0; y <= 8 - piece.h; y++)
-  for (var x = 0; x <= 8 - piece.w; x++)
+ var N = boardSize();
+ for (var y = 0; y <= N - piece.h; y++)
+  for (var x = 0; x <= N - piece.w; x++)
    if (canPlaceAt(board, piece, x, y)) return true;
  return false;
 }
@@ -3348,23 +3395,47 @@ function anyPlaceable(board, tray) {
  return tray.some(function (p) { return p && piecePlaceable(board, p); });
 }
 /* 配置シミュレーション（消去ライン・セル・全消しを自前で確定させる）
-   ステージギミック（氷・爆弾・コイン・2倍マス）もここで処理する。 */
+   ステージギミック（氷・爆弾・コイン・2倍マス）もここで処理する。
+   v38: 盤面サイズ可変（G.size）・逆転モード（置いたマスを消す）対応。 */
 function simulatePlace(board, piece, gx, gy) {
+ var N = boardSize();
  var next = board.slice();
- piece.cells.forEach(function (c) { next[(gy + c[1]) * 8 + (gx + c[0])] = piece.color; });
+ var placedCells = piece.cells.map(function (c) { return [gx + c[0], gy + c[1]]; });
+ var isRev = !!(typeof G !== 'undefined' && G && G.mode === 'reversal');
+ if (isRev) {
+  /* v38逆転ルール: 置いた位置のマスを反転する（ブロックがあれば消す／空きマスなら置く）。 */
+  var revPlaced = [], erasedCells = [], erasedIdx = [];
+  placedCells.forEach(function (c) {
+   var i = c[1] * N + c[0];
+   if (next[i]) { next[i] = 0; erasedCells.push(c); erasedIdx.push(i); }
+   else { next[i] = piece.color; revPlaced.push(c); }
+  });
+  var remaining = 0;
+  for (var ri = 0; ri < next.length; ri++) if (next[ri]) remaining++;
+  return {
+   board: next, lines: 0, fullRows: [], fullCols: [],
+   clearedCells: erasedCells, erasedCells: erasedCells, erasedIdx: erasedIdx, erased: erasedIdx.length,
+   placedCells: revPlaced, allClear: remaining === 0, remaining: remaining,
+   iceHits: [], iceBroken: [], bombs: [], boomCells: [],
+   coinHits: 0, x2Hits: 0, colorHits: {}, rockHits: []
+  };
+ }
+ placedCells.forEach(function (c) {
+  var i = c[1] * N + c[0];
+  next[i] = piece.color;
+ });
  var fullRows = [], fullCols = [], x, y;
- for (y = 0; y < 8; y++) { var fr = true; for (x = 0; x < 8; x++) if (!next[y * 8 + x]) { fr = false; break; } if (fr) fullRows.push(y); }
- for (x = 0; x < 8; x++) { var fc = true; for (y = 0; y < 8; y++) if (!next[y * 8 + x]) { fc = false; break; } if (fc) fullCols.push(x); }
+ for (y = 0; y < N; y++) { var fr = true; for (x = 0; x < N; x++) if (!next[y * N + x]) { fr = false; break; } if (fr) fullRows.push(y); }
+ for (x = 0; x < N; x++) { var fc = true; for (y = 0; y < N; y++) if (!next[y * N + x]) { fc = false; break; } if (fc) fullCols.push(x); }
  var clearedCells = [], seen = {}, lineCells = [];
- fullRows.forEach(function (ry) { for (var cx = 0; cx < 8; cx++) { var k = ry * 8 + cx; lineCells.push([cx, ry]); if (!seen[k]) { seen[k] = 1; clearedCells.push([cx, ry]); } } });
- fullCols.forEach(function (cx2) { for (var cy = 0; cy < 8; cy++) { var k2 = cy * 8 + cx2; lineCells.push([cx2, cy]); if (!seen[k2]) { seen[k2] = 1; clearedCells.push([cx2, cy]); } } });
+ fullRows.forEach(function (ry) { for (var cx = 0; cx < N; cx++) { var k = ry * N + cx; lineCells.push([cx, ry]); if (!seen[k]) { seen[k] = 1; clearedCells.push([cx, ry]); } } });
+ fullCols.forEach(function (cx2) { for (var cy = 0; cy < N; cy++) { var k2 = cy * N + cx2; lineCells.push([cx2, cy]); if (!seen[k2]) { seen[k2] = 1; clearedCells.push([cx2, cy]); } } });
  var iceHits = [], iceBroken = [], bombs = [], coinHits = 0, x2Hits = 0, colorHits = {}, rockHits = [];
  clearedCells.forEach(function (c) {
-  var i = c[1] * 8 + c[0];
+  var i = c[1] * N + c[0];
   var v = next[i];
   if (v === CELL_ICE) { next[i] = CELL_ICE2; iceHits.push(i); return; }
   if (v === CELL_ICE2) iceBroken.push(i);
-  /* 岩盤（ダンジョンのギミック）はラインでは消えない */
   if (v === CELL_ROCK) { rockHits.push(i); return; }
   next[i] = 0;
   if (v === CELL_BOMB) bombs.push(i);
@@ -3372,14 +3443,13 @@ function simulatePlace(board, piece, gx, gy) {
   else if (v === CELL_X2) x2Hits++;
   else if (v > 0 && v < 10) colorHits[v] = (colorHits[v] || 0) + 1;
  });
- /* 爆弾は周囲3x3も消す（氷も碎ける） */
  var boomCells = [];
  bombs.forEach(function (i) {
-  var bx = i % 8, by = Math.floor(i / 8);
+  var bx = i % N, by = Math.floor(i / N);
   for (var dy = -1; dy <= 1; dy++) for (var dx = -1; dx <= 1; dx++) {
    var nx = bx + dx, ny = by + dy;
-   if (nx < 0 || nx > 7 || ny < 0 || ny > 7) continue;
-   var k3 = ny * 8 + nx;
+   if (nx < 0 || nx >= N || ny < 0 || ny >= N) continue;
+   var k3 = ny * N + nx;
    if (next[k3]) { next[k3] = 0; boomCells.push([nx, ny]); }
   }
  });
@@ -3387,27 +3457,88 @@ function simulatePlace(board, piece, gx, gy) {
  return {
   board: next, lines: fullRows.length + fullCols.length,
   fullRows: fullRows, fullCols: fullCols, clearedCells: clearedCells, allClear: allClear,
+  placedCells: placedCells,
   iceHits: iceHits, iceBroken: iceBroken, bombs: bombs, boomCells: boomCells,
   coinHits: coinHits, x2Hits: x2Hits, colorHits: colorHits, rockHits: rockHits
  };
 }
 function enginePlace(board, piece, gx, gy, sim) {
- if (typeof E.place === 'function') {
+ if (boardSize() === 8 && typeof E.place === 'function') {
   try {
    var res = E.place(board.slice(), piece.shape, gx, gy, piece.color - 1); /* engine は colorIdx 0始まり */
-   var nb = res && (res.board || res.newBoard) ? flatBoard(res.board || res.newBoard) : null;
+   var nb = res && (res.board || res.newBoard) ? flatBoard(res.board || res.newBoard, 8) : null;
    /* エンジン結果が自前シミュレーションと食い違う場合はシミュレーションを信じる（演出・スコア整合のため） */
    if (nb && nb.join(',') === sim.board.join(',')) return nb;
   } catch (e) { /* fallthrough */ }
  }
  return sim.board;
 }
+/* ---- v38: 逆転モード・巨大盤面の配布（本体と同じ D.SHAPES を使う） ---- */
+function shapeSizeOf(shape) {
+ var cells = shape && shape.cells ? shape.cells : null;
+ if (!cells || !cells.length) return 0;
+ return cells.length;
+}
+function reversalBestEraseAt(board, N, shape) {
+ var cells = shape && shape.cells ? shape.cells : [];
+ if (!cells.length) return 0;
+ var minX = 99, minY = 99, maxX = -9, maxY = -9;
+ cells.forEach(function (c) { if (c[0] < minX) minX = c[0]; if (c[1] < minY) minY = c[1]; if (c[0] > maxX) maxX = c[0]; if (c[1] > maxY) maxY = c[1]; });
+ var w = maxX - minX + 1, h = maxY - minY + 1, best = 0;
+ for (var y = 0; y + h <= N; y++) for (var x = 0; x + w <= N; x++) {
+  var n = 0;
+  for (var i = 0; i < cells.length; i++) if (board[(y + cells[i][1] - minY) * N + (x + cells[i][0] - minX)]) n++;
+  if (n > best) best = n;
+ }
+ return best;
+}
+function dealReversalTray(board) {
+ var N = boardSize();
+ var shapes = arr(D.SHAPES).filter(function (s) { return s && s.id && s.cells && s.cells.length; });
+ if (!shapes.length) return [];
+ var remaining = 0; board.forEach(function (v) { if (v) remaining++; });
+ var cands = shapes.map(function (s) { return { shape: s, size: shapeSizeOf(s), best: reversalBestEraseAt(board, N, s) }; });
+ var useful = cands.filter(function (c) { return c.best > 0; });
+ var pool = (remaining > 0 && useful.length) ? useful : cands;
+ var out = [];
+ var guard = 0;
+ while (out.length < 3 && guard++ < 200) {
+  var weights = pool.map(function (c) {
+   var w = 1 + c.best * c.best * 2;
+   if (remaining > 0 && remaining <= 12) {
+    if (c.size <= remaining) w *= 2.2; else w *= 0.35;
+    if (c.best === remaining) w *= 3;
+   }
+   out.forEach(function (o) { if (o.shapeId === c.shape.id) w *= 0.45; });
+   return w;
+  });
+  var total = weights.reduce(function (a, b) { return a + b; }, 0);
+  var roll = Math.random() * total, pickC = pool[pool.length - 1];
+  for (var i = 0; i < pool.length; i++) { roll -= weights[i]; if (roll <= 0) { pickC = pool[i]; break; } }
+  out.push(normalizePiece({ shape: pickC.shape, color: 1 + Math.floor(Math.random() * 9) }));
+ }
+ return out;
+}
+function dealGiantTray(board) {
+ var N = boardSize();
+ var shapes = arr(D.SHAPES).filter(function (s) { return s && s.id && s.cells && s.cells.length; });
+ if (!shapes.length) return [];
+ function randPiece() { return normalizePiece({ shape: pick(shapes), color: 1 + Math.floor(Math.random() * 9) }); }
+ var out = [randPiece(), randPiece(), randPiece()];
+ if (!anyPlaceable(board, out)) {
+  var placeable = shapes.filter(function (s) { return piecePlaceable(board, normalizePiece({ shape: s, color: 1 })); });
+  if (placeable.length) out[0] = normalizePiece({ shape: pick(placeable), color: 1 + Math.floor(Math.random() * 9) });
+ }
+ return out;
+}
 /* 描画: BB_ENGINE.renderBoard に統一（おじゃまも灰色ベベルで描く） */
 function ownBoardHTML(board) {
  var palette = boardPalette();
  var fxNow = equippedSkinFx();
- var html = '<div class="board-grid'+ skinEffectClass(equippedSkinId()) +'" data-fx="'+ fxNow.fam +'">';
- for (var i = 0; i < 64; i++) {
+ var N = boardSize();
+ var total = N * N;
+ var html = '<div class="board-grid'+ skinEffectClass(equippedSkinId()) +'" data-fx="'+ fxNow.fam +'" style="--bb-n:'+ N +'">';
+ for (var i = 0; i < total; i++) {
   var v = board[i];
   if (v === JUNK) html += '<div class="cell filled junk" data-i="'+ i + '"></div>';
   else if (v >= CELL_ICE) html += '<div class="cell filled gim-cell gim-'+ gimmickKind(v) +'" data-i="'+ i + '">'+ gimmickCellHTML(v, i) +'</div>';
@@ -3444,7 +3575,8 @@ function paintGimmicks(el, board) {
  var cells = el.querySelectorAll('.bb-cell');
  if (!cells.length) return;
  var painted = el._gimPainted || (el._gimPainted = {});
- for (var i = 0; i < 64; i++) {
+ var lim = Math.min(64, cells.length, board.length);
+ for (var i = 0; i < lim; i++) {
   var v = board[i] | 0;
   var cell = cells[i];
   if (!cell) continue;
@@ -3477,16 +3609,18 @@ function resetBoardEl(el) {
 function renderBoardInto(el, board, mini) {
  if (!el) return;
  var palette = boardPalette();
+ var N = boardSize();
  if (typeof E.renderBoard === 'function') {
   try {
    /* エンジン描画は差分更新なので innerHTML を消さない（消すとセルキャッシュと
       実DOMがずれて盤面が消える）。方式が変わった時だけリセットする */
-   if (el.dataset.renderMode !== 'engine') {
+   if (el.dataset.renderMode !== 'engine' || (el.dataset.renderSize && Number(el.dataset.renderSize) !== N)) {
     resetBoardEl(el);
     el.dataset.renderMode = 'engine';
+    el.dataset.renderSize = String(N);
    }
-   E.renderBoard(el, board.slice(), { mini: !!mini, palette: palette, skin: equippedSkinId() });
-   if (el.children.length > 0) { paintGimmicks(el, board); return; }
+   E.renderBoard(el, board.slice(), { mini: !!mini, palette: palette, skin: equippedSkinId(), size: N });
+   if (el.children.length > 0) { if (N === 8) paintGimmicks(el, board); return; }
    resetBoardEl(el);
    el.dataset.renderMode = 'own';
   } catch (e) {
@@ -3541,10 +3675,10 @@ var SCORE_LINE_SQ = 52;      /* ライン数の2乗ボーナス（v21で70→52�
 var SCORE_COMBO_STEP = 0.4;  /* コンボ1あたりの倍率アップ（旧0.2） */
 var SCORE_ALL_CLEAR = 1900;  /* 全消しボーナス（v21で2500→1900） */
 var ONE_BLOCK_GOAL = 15000; /* ワンブロックモードの目標スコア（v21のスコア調整に合わせて20,000→15,000） */
-function newSide(name, icon, mods) {
+function newSide(name, icon, mods, size) {
  return {
   name: name, icon: icon || 'cube_classic',
-  board: emptyBoard(), tray: null, score: 0, combo: 0, grace: 3,
+  board: emptyBoard(size || 8), tray: null, score: 0, combo: 0, grace: 3,
   pendingJunk: 0, junkCut: mods && mods.junkCut ? mods.junkCut : 0,
   riseCount: 0,
   /* 全消し直後〜2ターンは完全ランダム配布（開始直後も同じ）。 */
@@ -3563,9 +3697,10 @@ function startGame(mode, opts) {
  }
  var fair = (mode === 'local') || (mode === 'online'&& opts.onlineMode === 'gachi');
  var mods = skinMods(fair);
+ var bsize = (mode === 'giant') ? 16 : 8;
  G = {
-  mode: mode, fair: fair, mods: mods, over: false, paused: false, finished: false, daily: opts.daily || null,
-  me: newSide(P.name, (equippedItem('icon') || {}).icon || 'cube_classic', mods),
+  mode: mode, size: bsize, fair: fair, mods: mods, over: false, paused: false, finished: false, daily: opts.daily || null,
+  me: newSide(P.name, (equippedItem('icon') || {}).icon || 'cube_classic', mods, bsize),
   opp: null, linesTotal: 0, placements: 0, bestComboRun: 0, clearsTotal: 0,
   startAt: Date.now(), usedRevive: false, scoreBoost: 1, comboProtect: false,
   targeting: null, stage: opts.stage || null, timeLeft: mode === 'time'? 30 : null,
@@ -3588,6 +3723,22 @@ function startGame(mode, opts) {
   });
  }
  G.me.tray = G.oneShape ? oneBlockTray(G.oneShape) : dealTray(G.me.board, G.me);
+ if (mode === 'reversal') {
+  /* v38: 逆転モードは満タン盤面（1〜9のブロック）からスタート */
+  G.me.board = new Array(64);
+  for (var rvi = 0; rvi < 64; rvi++) G.me.board[rvi] = 1 + Math.floor(Math.random() * 9);
+  G.me.tray = dealReversalTray(G.me.board);
+  track('reversalGames', 1);
+ }
+ if (mode === 'giant') {
+  G.me.board = emptyBoard(16);
+  G.me.tray = dealGiantTray(G.me.board);
+  track('giantGames', 1);
+ }
+ if (mode === 'coop') {
+  G.me.tray = dealTray(G.me.board, G.me);
+  initCoopGame(opts.coopDiff || 'normal');
+ }
  if (mode === 'cpu'&& G.cpu) {
   var cpuPs = cpuPersonaOf(G.cpu);
   var cpuMods = { junkCut: cpuPs.key === 'guard' ? 1 : 0 };
@@ -3617,6 +3768,7 @@ function startGame(mode, opts) {
  if (mode === 'time') track('timeGames', 1);
  save();
  show('play');
+ if (mode === 'coop') startCoopLoop();
  if (mode === 'cpu') { startCpuLoop(); /* v37: クセはVS全画面紹介（showVersusIntro）で案内する */ }
  if (mode === 'dungeon') dungeonOnEnterPlay();
  if (mode === 'time') startTimeLoop();
@@ -6049,8 +6201,63 @@ function modeTitle() {
   case 'local': return 'ローカル対戦 '+ activeSide().name + '（ターン制・公平ルール）';
   case 'online': return (G.onlineMode === 'gachi' || (ON && ON.mode === 'gachi')) ? 'ガチマッチ・同時対戦（公平ルール）' : 'オンライン対戦・同時対戦';
   case 'dungeon': return 'ダンジョン 地下' + (G.dungeon ? G.dungeon.floor : 1) + '階';
+  case 'reversal': return '逆転モード';
+  case 'giant': return '巨大盤面 16×16';
+  case 'coop': return '協力プレイ 2対2';
  }
  return '';
+}
+/* v38: 逆転モード・巨大盤面・協力プレイのHUD（通常の.play画面内に表示） */
+function reversalHudHTML() {
+ if (!G) return '';
+ var N = boardSize(), filled = 0;
+ (G.me.board || []).forEach(function (v) { if (v) filled++; });
+ var total = N * N;
+ var pct = Math.round((total - filled) / total * 100);
+ var moves = G.movesCount || 0;
+ var best = Number((P && P.stats && P.stats.reversalBestMoves) || 0);
+ return '<span class="rev-chip big">のこり <b>' + filled + '</b> マス</span>' +
+  '<span class="rev-chip">' + moves + ' 手</span>' +
+  (best ? '<span class="rev-chip gold">ベスト ' + best + ' 手</span>' : '') +
+  '<div class="rev-progress"><i style="width:' + pct + '%"></i><span>' + pct + '% 消えた</span></div>';
+}
+function giantHudHTML() {
+ if (!G) return '';
+ var best = Number((P && P.stats && P.stats.giantBest) || 0);
+ return '<span class="giant-chip big">巨大盤面 <b>16×16</b></span>' +
+  '<span class="giant-chip">ベスト ' + fmt(Math.max(best, G.me.score || 0)) + '</span>' +
+  '<span class="giant-chip">ライン ' + (G.linesTotal || 0) + '本</span>';
+}
+function coopTeamHp(team) {
+ if (!G || !G.coop || !G.coop.cpus) return 0;
+ return coopTeamHpApp(team);
+}
+function coopMemberHp(m) {
+ if (!m || m.alive === false) return 0;
+ var filled = 0;
+ (m.board || []).forEach(function (v) { if (v) filled++; });
+ return clamp(100 - Math.round(filled / 64 * 100), 0, 100);
+}
+function coopMiniHTML(key) {
+ var m = G.coop && G.coop.cpus ? G.coop.cpus[key] : null;
+ if (!m) return '';
+ return '<div class="coop-mini' + (m.alive ? '' : ' ko') + '" data-coop-mini="' + key + '">' +
+  '<div class="coop-mini-head">' + ico(m.icon, 14) + '<b>' + esc(m.name) + '</b>' +
+  '<span class="coop-tag' + (m.team === 0 ? ' ally' : '') + '">' + (m.team === 0 ? '味方' : '相手') + '</span></div>' +
+  '<div class="coop-mini-board mini-board" data-coop-board="' + key + '"></div>' +
+  '<div class="coop-hpbar"><i style="width:' + coopMemberHp(m) + '%"></i></div>' +
+  '<div class="coop-mini-status" data-coop-status="' + key + '"></div></div>';
+}
+function coopPanelHTML() {
+ var a = coopTeamHp(0), b = coopTeamHp(1);
+ return '<div class="coop-panel">' +
+  '<div class="coop-team-bars">' +
+   '<div class="coop-team-bar a"><span>あなたのチーム HP <b>' + a + '</b></span><div class="coop-hpbar big"><i style="width:' + a + '%"></i></div></div>' +
+   '<div class="coop-team-bar b"><span>相手チーム HP <b>' + b + '</b></span><div class="coop-hpbar big red"><i style="width:' + b + '%"></i></div></div>' +
+  '</div>' +
+  '<div class="coop-minis">' + coopMiniHTML('ally') + coopMiniHTML('opp1') + coopMiniHTML('opp2') + '</div>' +
+  '<p class="coop-log" data-coop-log>' + esc((G.coop && G.coop.log) || 'バトル開始！ラインを消しておじゃまを送ろう') + '</p>' +
+ '</div>';
 }
 
 function sideDangerPct(side) {
@@ -6109,6 +6316,8 @@ function renderPlayScreen() {
     '<div class="ob-bar"><i id="obBar"></i><span id="obNum">0 / ' + fmt(ONE_BLOCK_GOAL) + '</span></div>';
   }
   if (G.mode === 'time') html += '<div class="timer-big" id="timerBig">2:00</div>';
+  if (G.mode === 'reversal') html += '<div class="rev-hud" id="revHud">' + reversalHudHTML() + '</div>';
+  if (G.mode === 'giant') html += '<div class="giant-hud" id="giantHud">' + giantHudHTML() + '</div>';
   if (skinTxt) html += '<div class="skin-chip-row"><span class="skin-chip">'+ esc(skinTxt) + '</span></div>';
  } else {
   if (G.mode === 'local') html += '<div class="turn-line" id="turnBanner"></div>';
@@ -6131,6 +6340,7 @@ function renderPlayScreen() {
  html += '</div>';
  html += '<div class="play-rail">';
  html += '<div class="rail-fill rail-fill-top"></div>';
+ if (G.mode === 'coop') html += '<div id="coopPanel">' + coopPanelHTML() + '</div>';
  html += '<div class="rail-group">';
  if (versus) html += '<div class="battle-log" id="battleLog"></div>';
  html += '<aside class="board-side" id="boardSide" style="display:none"></aside>';
@@ -6196,6 +6406,7 @@ function afterRenderPlay() {
  updateHudUI();
  updateSideUI();
  if (G && G.mode === 'dungeon') updateDungeonHud();
+ if (G && G.mode === 'coop') updateCoopUI(true);
  updateItemBarUI();
  bindBoardTap();
  if (G && G.mode === 'time') updateTimerUI();
@@ -6209,8 +6420,9 @@ function updateBoardUI(popCells) {
   renderBoardInto(el, activeSide().board, false);
   if (popCells && popCells.length) {
    var cells = el.querySelectorAll('.cell, .bb-cell');
+   var Npop = boardSize();
    popCells.forEach(function (c) {
-    var cell = cells[c[1] * 8 + c[0]];
+    var cell = cells[c[1] * Npop + c[0]];
     if (cell) cell.classList.add('pop-in');
    });
   }
@@ -6361,6 +6573,14 @@ function updateHudUI() {
   var obNum = $('#obNum');
   if (obNum) obNum.textContent = fmt(side.score) + ' / ' + fmt(ONE_BLOCK_GOAL);
  }
+ if (G.mode === 'reversal') {
+  var revEl = $('#revHud');
+  if (revEl) setHTMLIfChanged(revEl, reversalHudHTML());
+ }
+ if (G.mode === 'giant') {
+  var giantEl = $('#giantHud');
+  if (giantEl) setHTMLIfChanged(giantEl, giantHudHTML());
+ }
  var wrap = $('#boardWrap');
  if (wrap) {
   wrap.classList.toggle('combo-aura', side.combo >0);
@@ -6374,7 +6594,9 @@ function updateHudUI() {
  var status = $('#statusLine');
  var graceMax = 3 + G.mods.graceBonus;
  if (status) {
-  if (G.mode === 'stage'&& G.stage) status.textContent = '目標：'+ stageGoalText(G.stage) + '（現在 '+ stageProgressText() + '）';
+  if (G.mode === 'reversal') status.textContent = '置いたマスは反転：ブロックがあれば消える／空きマスなら置かれる。全部消したらクリア！';
+  else if (G.mode === 'giant') status.textContent = 'いつもの2倍、16×16の巨大盤面！ラインをそろえて消そう';
+  else if (G.mode === 'stage'&& G.stage) status.textContent = '目標：'+ stageGoalText(G.stage) + '（現在 '+ stageProgressText() + '）';
   else if (side.combo <= 0) status.textContent = 'ラインを消してコンボを繋ごう';
   else if (side.grace >= graceMax) status.textContent = side.combo === 1 ? 'コンボ開始・次も消そう' : 'コンボ ' + side.combo;
   else status.textContent = 'コンボ ' + side.combo + '・あと'+ (side.grace + 1) + '回セーフ';
@@ -6643,7 +6865,7 @@ function onPieceDown(ev, el) {
   var boardEl = $('#board');
   if (!boardEl) return;
   var rect = boardEl.getBoundingClientRect();
-  var cell = rect.width / 8;
+  var cell = rect.width / boardSize();
   var clone = pieceEl(piece, cell);
   clone.classList.add('drag-piece');
   /* pieceElement のインライン position:relative が .drag-piece の fixed を上書きし、
@@ -6682,7 +6904,8 @@ function onPieceDown(ev, el) {
 function dragCellFromEvent(ev) {
  var boardEl = $('#board');
  var rect = boardEl.getBoundingClientRect(); /* 盤面そのものの位置・大きさを毎回実測 */
- var cell = rect.width / 8;
+ var N = boardSize();
+ var cell = rect.width / N;
  drag.cell = cell;
  var lift = P.settings.dragLift;
  if (G && G.mode === 'chaos') {
@@ -6697,7 +6920,7 @@ function dragCellFromEvent(ev) {
  var gx = Math.round((left - rect.left) / cell);
  var gy = Math.round((top - rect.top) / cell);
  if (G && G.mode === 'chaos' && chaosOps().invertDrag) {
-  gy = 7 - gy;
+  gy = (N - 1) - gy;
   top = rect.top + (gy) * cell - (drag.piece.h * cell) / 2 + cell / 2;
  }
  return { gx: gx, gy: gy, left: left, top: top, rect: rect, cell: cell };
@@ -6735,20 +6958,25 @@ function renderGhost(gx, gy, valid) {
  drag.ghostKey = ghostKey;
  var palette = skinPalette();
  var html = '';
+ var N = boardSize();
+ var pct = 100 / N;
+ var gapPx = 2;
+ var cellGapTotal = gapPx * (N - 1) / N;
+ var cellGapPer = gapPx / N;
  if (valid) {
   var sim = simulatePlace(side.board, drag.piece, gx, gy);
   sim.fullRows.forEach(function (ry) {
-   html += '<div class="line-hl" style="left:0;top:'+ (ry * 12.5) + '%;width:100%;height:12.5%"></div>';
+   html += '<div class="line-hl" style="left:0;top:'+ (ry * pct) + '%;width:100%;height:'+ pct +'%"></div>';
   });
   sim.fullCols.forEach(function (cx) {
-   html += '<div class="line-hl" style="left:'+ (cx * 12.5) + '%;top:0;width:12.5%;height:100%"></div>';
+   html += '<div class="line-hl" style="left:'+ (cx * pct) + '%;top:0;width:'+ pct +'%;height:100%"></div>';
   });
  }
  drag.piece.cells.forEach(function (c) {
   var x = gx + c[0], y = gy + c[1];
-  if (x < 0 || x >7 || y < 0 || y >7) return;
-  html += '<div class="ghost-cell'+ (valid ? '': ' invalid') + '" style="left:calc('+ (x * 12.5) + '% + '+ (x * 0.25) + 'px);top:calc('+ (y * 12.5) +
-   '% + '+ (y * 0.25) + 'px);width:calc(12.5% - 1.75px);height:calc(12.5% - 1.75px);background:'+ esc(palette[(drag.piece.color - 1) % 9]) + '"></div>';
+  if (x < 0 || x >= N || y < 0 || y >= N) return;
+  html += '<div class="ghost-cell'+ (valid ? '': ' invalid') + '" style="left:calc('+ (x * pct) + '% + '+ (x * cellGapPer) + 'px);top:calc('+ (y * pct) +
+   '% + '+ (y * cellGapPer) + 'px);width:calc('+ pct + '% - '+ cellGapTotal + 'px);height:calc('+ pct + '% - '+ cellGapTotal + 'px);background:'+ esc(palette[(drag.piece.color - 1) % 9]) + '"></div>';
  });
  layer.innerHTML = html;
 }
@@ -6857,11 +7085,12 @@ function bindBoardTap() {
   recoverStuckPause();
   if (G.paused) return;
   var rect = $('#board').getBoundingClientRect();
-  var cell = rect.width / 8;
+  var N = boardSize();
+  var cell = rect.width / N;
   var x = Math.floor((ev.clientX - rect.left) / cell);
   var y = Math.floor((ev.clientY - rect.top) / cell);
   if (G.targeting && G.targetingMode === 'cell') {
-   if (x >= 0 && x < 8 && y >= 0 && y < 8) applyCellItem(x, y);
+   if (x >= 0 && x < N && y >= 0 && y < N) applyCellItem(x, y);
    return;
   }
   if (selectedPieceIdx != null) {
@@ -6900,15 +7129,16 @@ function bindBoardTap() {
 /* ================= 配置・コンボ・演出 ================= */
 /* --- ドーパミン演出ヘルパー（SVG/CSS/Canvasのみ・絵文字なし・effectScale連動） --- */
 function boardPoint(px, py) {
- /* 盤面座標(0〜8)を boardWrap 内のCSS pxに変換 */
+ /* 盤面座標(0〜N)を boardWrap 内のCSS pxに変換 */
  var wrap = $('#boardWrap');
  var board = $('#board');
  if (!wrap || !board) return null;
+ var N = boardSize();
  var wr = wrap.getBoundingClientRect(), br = board.getBoundingClientRect();
  return {
   wrap: wrap,
-  x: (br.left - wr.left) + (px + 0.5) * br.width / 8,
-  y: (br.top - wr.top) + (py + 0.5) * br.height / 8
+  x: (br.left - wr.left) + (px + 0.5) * br.width / N,
+  y: (br.top - wr.top) + (py + 0.5) * br.height / N
  };
 }
 function clearBurstParticles(sim) {
@@ -6993,11 +7223,12 @@ function levelUpBand() {
 function fxAtCell(x, y, html) {
  var layer = $('#fxLayer');
  if (!layer) return;
+ var pct = 100 / boardSize();
  var wrap = document.createElement('div');
  wrap.innerHTML = html;
  var el = wrap.firstChild;
- el.style.left = ((x + 0.5) * 12.5) + '%';
- el.style.top = ((y + 0.5) * 12.5) + '%';
+ el.style.left = ((x + 0.5) * pct) + '%';
+ el.style.top = ((y + 0.5) * pct) + '%';
  layer.appendChild(el);
  setTimeout(function () { el.remove(); }, 1100);
 }
@@ -7005,39 +7236,40 @@ function placementEffects(piece, gx, gy, sim, points) {
  var scale = effectScale();
  var layer = $('#fxLayer');
  if (!layer) return;
+ var pct = 100 / boardSize();
  /* 配置ポップ */
  piece.cells.forEach(function (c) {
   var ring = document.createElement('div');
   ring.className = 'pop-ring';
-  ring.style.left = ((gx + c[0]) * 12.5) + '%';
-  ring.style.top = ((gy + c[1]) * 12.5) + '%';
-  ring.style.width = '12.5%'; ring.style.height = '12.5%';
+  ring.style.left = ((gx + c[0]) * pct) + '%';
+  ring.style.top = ((gy + c[1]) * pct) + '%';
+  ring.style.width = pct + '%'; ring.style.height = pct + '%';
   layer.appendChild(ring);
   setTimeout(function () { ring.remove(); }, 420);
  });
- if (sim.lines >0 && scale >0) {
+ var hasFx = sim.lines > 0 || (sim.erasedCells && sim.erasedCells.length > 0);
+ if (hasFx && scale >0) {
   flashScreen();
   /* 光の柱 */
   sim.fullRows.forEach(function (ry) {
    var p = document.createElement('div');
    p.className = 'pillar h';
    p.style.left = '0'; p.style.width = '100%';
-   p.style.top = (ry * 12.5) + '%'; p.style.height = '12.5%';
+   p.style.top = (ry * pct) + '%'; p.style.height = pct + '%';
    layer.appendChild(p); setTimeout(function () { p.remove(); }, 540);
   });
   sim.fullCols.forEach(function (cx) {
    var p = document.createElement('div');
    p.className = 'pillar';
    p.style.top = '0'; p.style.height = '100%';
-   p.style.left = (cx * 12.5) + '%'; p.style.width = '12.5%';
+   p.style.left = (cx * pct) + '%'; p.style.width = pct + '%';
    layer.appendChild(p); setTimeout(function () { p.remove(); }, 540);
   });
   /* 粒子・マズルフラッシュ・薬莢・トレーサー（単発の重い一発の演出） */
   var palette = skinPalette();
   clearBurstParticles(sim);
   var center = sim.clearedCells[Math.floor(sim.clearedCells.length / 2)] || [gx, gy];
-  fxAtCell(center[0], center[1], '<div class="muzzle"></div>');
-  var particleCount = Math.round((14 + sim.lines * 10) * scale);
+  fxAtCell(center[0], center[1], '<div class="muzzle"></div>');  var particleCount = Math.round((14 + sim.lines * 10) * scale);
   for (var i = 0; i < particleCount; i++) {
    var c = pick(sim.clearedCells);
    var star = Math.random() < 0.35;
@@ -7049,8 +7281,8 @@ function placementEffects(piece, gx, gy, sim, points) {
    el.style.fontSize = size + 'px';
    el.style.width = size + 'px'; el.style.height = size + 'px';
    el.style.background = star ? 'transparent': palette[Math.floor(Math.random() * 9)];
-   el.style.left = ((c[0] + 0.5) * 12.5) + '%';
-   el.style.top = ((c[1] + 0.5) * 12.5) + '%';
+   el.style.left = ((c[0] + 0.5) * pct) + '%';
+   el.style.top = ((c[1] + 0.5) * pct) + '%';
    el.style.setProperty('--dx', (Math.cos(ang) * dist) + 'px');
    el.style.setProperty('--dy', (Math.sin(ang) * dist - 26) + 'px');
    layer.appendChild(el);
@@ -7059,8 +7291,8 @@ function placementEffects(piece, gx, gy, sim, points) {
   for (var s = 0; s < Math.min(3 + sim.lines, 7); s++) {
    var shell = document.createElement('div');
    shell.className = 'shell';
-   shell.style.left = ((center[0] + 0.5) * 12.5) + '%';
-   shell.style.top = ((center[1] + 0.5) * 12.5) + '%';
+   shell.style.left = ((center[0] + 0.5) * pct) + '%';
+   shell.style.top = ((center[1] + 0.5) * pct) + '%';
    shell.style.setProperty('--dx', (40 + Math.random() * 90) + 'px');
    shell.style.setProperty('--dy', (60 + Math.random() * 90) + 'px');
    layer.appendChild(shell);
@@ -7069,7 +7301,7 @@ function placementEffects(piece, gx, gy, sim, points) {
   var tracer = document.createElement('div');
   tracer.className = 'tracer';
   tracer.style.left = '4%';
-  tracer.style.top = ((center[1] + 0.5) * 12.5) + '%';
+  tracer.style.top = ((center[1] + 0.5) * pct) + '%';
   tracer.style.width = '92%';
   tracer.style.setProperty('--ang', (Math.random() * 14 - 7) + 'deg');
   layer.appendChild(tracer);
@@ -7078,13 +7310,13 @@ function placementEffects(piece, gx, gy, sim, points) {
   if (wrap) { wrap.classList.remove('recoil'); void wrap.offsetWidth; wrap.classList.add('recoil'); }
   confetti(sim.allClear ? 90 : 55);
  }
- if (sim.lines >0 && sim.clearedCells) {
+ if (hasFx && sim.clearedCells) {
   sim.clearedCells.forEach(function (c, i) {
    var g = document.createElement('div');
    g.className = 'clear-ghost blk';
-   g.style.left = (c[0] * 12.5) + '%';
-   g.style.top = (c[1] * 12.5) + '%';
-   g.style.width = '12.5%'; g.style.height = '12.5%';
+   g.style.left = (c[0] * pct) + '%';
+   g.style.top = (c[1] * pct) + '%';
+   g.style.width = pct + '%'; g.style.height = pct + '%';
    g.style.setProperty('--c', (sim._clearedColors && sim._clearedColors[i]) || '#ffffff');
    g.style.animationDelay = (Math.abs(c[0] - gx) + Math.abs(c[1] - gy)) * 22 + 'ms';
    layer.appendChild(g);
@@ -7095,8 +7327,8 @@ function placementEffects(piece, gx, gy, sim, points) {
   var fs = document.createElement('div');
   fs.className = 'float-score';
   fs.textContent = '+'+ fmt(points);
-  fs.style.left = ((gx + piece.w / 2) * 12.5) + '%';
-  fs.style.top = ((gy + piece.h / 2) * 12.5) + '%';
+  fs.style.left = ((gx + piece.w / 2) * pct) + '%';
+  fs.style.top = ((gy + piece.h / 2) * pct) + '%';
   layer.appendChild(fs);
   setTimeout(function () { fs.remove(); }, 1050);
  }
@@ -7108,8 +7340,7 @@ function placementEffects(piece, gx, gy, sim, points) {
   audioCall('comboUp', sim.comboAfter);
  } else if (sim.lines >= 3) bigPop('Amazing!');
  else if (sim.lines === 2) bigPop('Great!');
-}
-function doPlace(idx, gx, gy) {
+}function doPlace(idx, gx, gy) {
  if (!G || G.over || G.paused || G.onlineFrozen) return;
  var side = activeSide();
  var piece = side.tray[idx];
@@ -7117,14 +7348,16 @@ function doPlace(idx, gx, gy) {
  G.lastInputAt = Date.now();
  var sim = simulatePlace(side.board, piece, gx, gy);
  var paletteBefore = skinPalette();
+ var Nplace = boardSize();
  sim._clearedColors = (sim.clearedCells || []).map(function (c) {
-  var v = side.board[c[1] * 8 + c[0]];
+  var v = side.board[c[1] * Nplace + c[0]];
   return v ? paletteBefore[(v - 1) % 9] : paletteBefore[(piece.color - 1) % 9];
  });
  var scoreBefore = side.score;
  side.board = enginePlace(side.board, piece, gx, gy, sim);
  side.tray[idx] = null;
  G.placements++;
+ if (G.mode === 'reversal') G.movesCount = (G.movesCount || 0) + 1;
  track('placements', 1);
  /* コンボ: 消去で +ライン数＆猶予回復。消去なし3回までセーフ、4回目で途切れる */
  var graceMax = 3 + G.mods.graceBonus;
@@ -7203,12 +7436,17 @@ function doPlace(idx, gx, gy) {
  track('totalScore', points);
  track('maxScore', side.score, true);
  /* 音・振動 */
- if (sim.allClear) { audioCall('allClear'); vibrate([60, 50, 90, 50, 140]); }
+ if (G.mode === 'reversal') {
+  if (sim.allClear) { audioCall('allClear'); vibrate([60, 50, 90, 50, 140]); }
+  else if (sim.erased > 0) { audioCall('clear', 1, side.combo || 1); vibrate([35, 30, 55]); }
+  else { audioCall('place', piece.cells.length); vibrate(18); }
+ } else if (sim.allClear) { audioCall('allClear'); vibrate([60, 50, 90, 50, 140]); }
  else if (sim.lines >0) { audioCall('clear', sim.lines, side.combo); vibrate(sim.lines >= 2 ? [45, 40, 80] : [35, 30, 55]); }
  else { audioCall('place', piece.cells.length); vibrate(18); }
  if (sim.allClear) toast('全消しボーナス +' + fmt(Math.round(allClearBonus * comboMul * G.mods.scoreMul * eventMul * boost * chaosScoreMul)) + '！', 2200);
  updateBoardUI(piece.cells.map(function (c) { return [gx + c[0], gy + c[1]]; }));
  placementEffects(piece, gx, gy, sim, points);
+ if (G.mode === 'reversal' && sim.allClear) { updateHudUI(); updateTrayUI(); updateSideUI(); reversalGameOver(); return; }
  /* ステージギミック：爆弾のカウントダウンとおじゃま降り */
  if (G.mode === 'stage' && !G.finished) {
   var boomNow = false;
@@ -7261,6 +7499,8 @@ function doPlace(idx, gx, gy) {
    toast('おじゃまブロック×' + atk.junk + 'を送った！', 1500);
   }
  }
+ /* 協力プレイ: ライン消去で相手チームへおじゃまを分配 */
+ if (G.mode === 'coop' && sim.lines > 0) coopPlayerLines(sim, side);
  /* カオス: 配置後に発動する効果 */
  if (G.mode === 'chaos') {
   var cOps = chaosOps();
@@ -7313,6 +7553,8 @@ function doPlace(idx, gx, gy) {
  /* モード別フック */
  if (G.mode === 'solo') saveSolo(true);
  if (G.mode === 'stage') saveStage(true);
+ if (G.mode === 'giant') saveGiant(true);
+ if (G.mode === 'reversal') saveReversal(true);
  if (G.mode === 'online') onlineSendUpdate();
  if (G.mode === 'stage'&& G.movesLeft != null) G.movesLeft = Math.max(0, G.movesLeft - 1);
  if (G.mode === 'stage'&& checkStageGoal()) return;
@@ -7341,8 +7583,7 @@ function doPlace(idx, gx, gy) {
  /* 詰み判定 */
  if (!anyPlaceable(side.board, side.tray)) handleJam();
  save();
-}
-function updateVersusBgm() {
+}function updateVersusBgm() {
  if (!G || G.over) return;
  if (G.mode === 'cpu') {
   var dg = sideDangerPct(G.me);
@@ -7843,6 +8084,9 @@ function gameOverJam() {
  }
  if (G.mode === 'dungeon') { dungeonGameOver(); return; }
  if (G.mode === 'solo') { soloGameOver(); return; }
+ if (G.mode === 'giant') { giantGameOver(); return; }
+ if (G.mode === 'reversal') { reversalGameOver(); return; }
+ if (G.mode === 'coop') { handleCoopPlayerJam(); return; }
  if (G.mode === 'chaos') { chaosGameOver(); return; }
  if (G.mode === 'oneblock') { oneBlockGameOver(); return; }
  if (G.mode === 'stage') { stageFail(); return; }
@@ -8041,26 +8285,27 @@ function applyCellItem(x, y) {
  if (!itemsUnlocked() || !itemsAllowed()) { G.targeting = null; updateItemBarUI(); return; }
  var kind = itemKind(item);
  var side = activeSide();
+ var NI = boardSize();
  if (kind === 'hammer') {
-  if (!side.board[y * 8 + x]) { toast('そこは空っぽだよ'); audioCall('error'); return; }
-  side.board[y * 8 + x] = 0;
+  if (!side.board[y * NI + x]) { toast('そこは空っぽだよ'); audioCall('error'); return; }
+  side.board[y * NI + x] = 0;
   fxAtCell(x, y, '<div class="muzzle"></div>');
  } else if (kind === 'bomb') {
   for (var dy = -1; dy <= 1; dy++) for (var dx = -1; dx <= 1; dx++) {
    var nx = x + dx, ny = y + dy;
-   if (nx >= 0 && nx < 8 && ny >= 0 && ny < 8) side.board[ny * 8 + nx] = 0;
+   if (nx >= 0 && nx < NI && ny >= 0 && ny < NI) side.board[ny * NI + nx] = 0;
   }
   fxAtCell(x, y, '<div class="muzzle"></div>');
   flashScreen();
   vibrate([50, 40, 80]);
  } else if (kind === 'laser') {
-  for (var lx = 0; lx < 8; lx++) side.board[y * 8 + lx] = 0;
+  for (var lx = 0; lx < NI; lx++) side.board[y * NI + lx] = 0;
   fxAtCell(x, y, '<div class="muzzle"></div>');
   flashScreen();
   vibrate([50, 40, 80]);
   toast('ヨコ1ライン消したよ！');
  } else if (kind === 'laser_v') {
-  for (var ly = 0; ly < 8; ly++) side.board[ly * 8 + x] = 0;
+  for (var ly = 0; ly < NI; ly++) side.board[ly * NI + x] = 0;
   fxAtCell(x, y, '<div class="muzzle v"></div>');
   flashScreen();
   vibrate([50, 40, 80]);
@@ -8070,6 +8315,8 @@ function applyCellItem(x, y) {
  consumeItem(item);
  updateBoardUI(); updateTrayUI(); updateItemBarUI();
  if (G.mode === 'solo') saveSolo();
+ if (G.mode === 'giant') saveGiant();
+ if (G.mode === 'reversal') { saveReversal(); if (G.me.board.every(function (v) { return !v; })) { reversalGameOver(); return; } }
  if (G.mode === 'online') onlineSendUpdate();
 }
 function applyRotateItem(idx) {
@@ -8550,12 +8797,16 @@ function doPauseRestart() {
  var mode = G ? G.mode : '';
  var stageId = (G && G.stage) ? G.stage.id : null;
  var wasDaily = !!(G && G.daily);
+ var coopDiff = (G && G.coop && G.coop.diffKey) || 'normal';
  closeModal(true);
  if (G) G.paused = false;
  if (mode === 'solo') { P.soloSave = null; save(); startGame('solo'); }
  else if (mode === 'time') startGame('time');
  else if (mode === 'chaos') startGame('chaos');
  else if (mode === 'oneblock') oneBlockRoulette(function (shape) { startGame('oneblock', { oneShape: shape }); });
+ else if (mode === 'giant') { P.giantSave = null; save(); startGame('giant'); }
+ else if (mode === 'reversal') { P.reversalSave = null; save(); startGame('reversal'); }
+ else if (mode === 'coop') startGame('coop', { coopDiff: coopDiff });
  else if (mode === 'stage') {
   if (wasDaily) startDaily();
   else if (stageId != null) { clearStageResume(stageId); playStage(stageId); }
@@ -8574,6 +8825,9 @@ function doPauseQuitHome() {
  if (quitMode === 'oneblock' && P.oneblockSave) { P.oneblockSave = null; save(); }
  if (quitMode === 'chaos' && P.chaosSave) { P.chaosSave = null; save(); }
  if (quitMode === 'time' && P.timeSave) { P.timeSave = null; save(); }
+ if (quitMode === 'giant' && P.giantSave) { P.giantSave = null; save(); }
+ if (quitMode === 'reversal' && P.reversalSave) { P.reversalSave = null; save(); }
+ if (quitMode === 'coop') { try { stopCoopTimers(); } catch (eCt) { /* noop */ } }
  if (G) G.paused = false;
  show('home');
  toast('今回のプレイを終了してホームに戻ったよ');
@@ -8604,6 +8858,10 @@ function openPause() {
   html += '<button class="btn big green pause-main pause-save" data-act="chaos-save-home">' + ico('pause', 20) + '中断して保存（あとで続きから）</button>';
  } else if (G.mode === 'time') {
   html += '<button class="btn big green pause-main pause-save" data-act="time-save-home">' + ico('pause', 20) + '中断して保存（あとで続きから）</button>';
+ } else if (G.mode === 'giant') {
+  html += '<button class="btn big green pause-main pause-save" data-act="giant-save-home">' + ico('pause', 20) + '中断して保存（あとで続きから）</button>';
+ } else if (G.mode === 'reversal') {
+  html += '<button class="btn big green pause-main pause-save" data-act="reversal-save-home">' + ico('pause', 20) + '中断して保存（あとで続きから）</button>';
  }
  if (G.mode === 'stage' || G.mode === 'dungeon') {
   var pauseGtKey = 'junk';
@@ -8614,7 +8872,7 @@ function openPause() {
   html += '<button class="btn small teal pause-guide-btn" data-act="gimmick-guide" data-arg="' + pauseGtKey + '">' + ico('puzzle', 16) + 'ギミックの動く説明を見る</button>';
  }
  /* 小さめのボタン: 「最初からやりなおす」と「ホームに戻る」を1行に2つ横並び */
- if (G.mode === 'solo' || G.mode === 'time' || G.mode === 'stage' || G.mode === 'chaos' || G.mode === 'oneblock' || G.mode === 'dungeon') {
+ if (G.mode === 'solo' || G.mode === 'time' || G.mode === 'stage' || G.mode === 'chaos' || G.mode === 'oneblock' || G.mode === 'dungeon' || G.mode === 'giant' || G.mode === 'reversal' || G.mode === 'coop') {
   html += '<div class="pause-sub-actions">' +
    '<button class="btn small blue pause-sub" data-act="pause-restart-ask">最初からやりなおす</button>' +
    '<button class="btn small red pause-sub" data-act="pause-quit-ask">' + ico('home', 16) + 'ホームに戻る</button>' +
@@ -13916,6 +14174,27 @@ document.addEventListener('click', function (ev) {
   case 'time-resume': resumeTime(); break;
   case 'time-save-home': if (G) { recordScoreHistory('time', G.me.score); saveTime(); } closeModal(true); if (G) G.paused = false; show('home'); toast('タイムアタックを中断して保存したよ。ホームから再開できるよ'); break;
   case 'oneblock-save-home': if (G) { recordScoreHistory('oneblock', G.me.score); saveOneBlock(); } closeModal(true); if (G) G.paused = false; show('home'); toast('ワンブロックを中断して保存したよ。ホームから再開できるよ'); break;
+  case 'giant-save-home': if (G) { recordScoreHistory('giant', G.me.score); saveGiant(); } closeModal(true); if (G) G.paused = false; show('home'); toast('巨大盤面を中断して保存したよ。ホームから再開できるよ'); break;
+  case 'reversal-save-home': if (G) { recordScoreHistory('reversal', G.me.score); saveReversal(); } closeModal(true); if (G) G.paused = false; show('home'); toast('逆転モードを中断して保存したよ。ホームから再開できるよ'); break;
+  case 'giant-resume': closeModal(true); resumeGiant(); break;
+  case 'reversal-resume': closeModal(true); resumeReversal(); break;
+  case 'play-giant':
+   closeModal(true); if (G) G.paused = false;
+   if (P.giantSave) {
+    confirmModal('最初から始める？', '巨大盤面のつづき（スコア '+ fmt(P.giantSave.score || 0) +'）は消えちゃうよ。本当にいい？', '最初から始める', function () {
+     P.giantSave = null; save(); startGame('giant');
+    });
+   } else startGame('giant');
+   break;
+  case 'play-reversal':
+   closeModal(true); if (G) G.paused = false;
+   if (P.reversalSave) {
+    confirmModal('最初から始める？', '逆転モードのつづき（' + (P.reversalSave.movesCount || 0) + ' 手）は消えちゃうよ。本当にいい？', '最初から始める', function () {
+     P.reversalSave = null; save(); startGame('reversal');
+    });
+   } else startGame('reversal');
+   break;
+  case 'play-coop': closeModal(true); if (G) G.paused = false; startGame('coop'); break;
   case 'daily-retry': closeModal(true); startDaily(); break;
   case 'pause': openPause(); break;
   case 'pause-resume': closePause(); break;
@@ -15062,24 +15341,26 @@ function useGadget() {
  var board = side.board;
  var cleared = 0;
  var msg = '';
+ var NG = boardSize();
+ var NGCELLS = NG * NG;
  function clearIdx(i) { if (board[i]) { board[i] = 0; cleared++; } }
- function filledIdx() { var out = []; for (var i = 0; i < 64; i++) if (board[i]) out.push(i); return out; }
- function densestRow() { var best = 0, bi = 0; for (var y = 0; y < 8; y++) { var c = 0; for (var x = 0; x < 8; x++) if (board[y * 8 + x]) c++; if (c > best) { best = c; bi = y; } } return bi; }
- function densestCol() { var best = 0, bi = 0; for (var x = 0; x < 8; x++) { var c = 0; for (var y = 0; y < 8; y++) if (board[y * 8 + x]) c++; if (c > best) { best = c; bi = x; } } return bi; }
+ function filledIdx() { var out = []; for (var i = 0; i < NGCELLS; i++) if (board[i]) out.push(i); return out; }
+ function densestRow() { var best = 0, bi = 0; for (var y = 0; y < NG; y++) { var c = 0; for (var x = 0; x < NG; x++) if (board[y * NG + x]) c++; if (c > best) { best = c; bi = y; } } return bi; }
+ function densestCol() { var best = 0, bi = 0; for (var x = 0; x < NG; x++) { var c = 0; for (var y = 0; y < NG; y++) if (board[y * NG + x]) c++; if (c > best) { best = c; bi = x; } } return bi; }
  var eff = def.effect;
  if (eff === 'cross') {
   var ry = densestRow(), cx = densestCol();
-  for (var x1 = 0; x1 < 8; x1++) clearIdx(ry * 8 + x1);
-  for (var y1 = 0; y1 < 8; y1++) clearIdx(y1 * 8 + cx);
+  for (var x1 = 0; x1 < NG; x1++) clearIdx(ry * NG + x1);
+  for (var y1 = 0; y1 < NG; y1++) clearIdx(y1 * NG + cx);
   msg = def.name + '！' + cleared + 'マス消した！';
  } else if (eff === 'bomb3') {
   var bestB = -1, bx = 3, by = 3;
-  for (var y2 = 1; y2 < 7; y2++) for (var x2 = 1; x2 < 7; x2++) {
+  for (var y2 = 1; y2 < NG - 1; y2++) for (var x2 = 1; x2 < NG - 1; x2++) {
    var cnt = 0;
-   for (var dy = -1; dy <= 1; dy++) for (var dx = -1; dx <= 1; dx++) if (board[(y2 + dy) * 8 + (x2 + dx)]) cnt++;
+   for (var dy = -1; dy <= 1; dy++) for (var dx = -1; dx <= 1; dx++) if (board[(y2 + dy) * NG + (x2 + dx)]) cnt++;
    if (cnt > bestB) { bestB = cnt; bx = x2; by = y2; }
   }
-  for (var dy2 = -1; dy2 <= 1; dy2++) for (var dx2 = -1; dx2 <= 1; dx2++) clearIdx((by + dy2) * 8 + (bx + dx2));
+  for (var dy2 = -1; dy2 <= 1; dy2++) for (var dx2 = -1; dx2 <= 1; dx2++) clearIdx((by + dy2) * NG + (bx + dx2));
   msg = def.name + '！' + cleared + 'マス吹き飛ばした！';
  } else if (eff === 'redeal') {
   side.tray = dealTray(side.board, side);
@@ -15114,12 +15395,12 @@ function useGadget() {
    }
   } else {
    var ry3 = densestRow();
-   for (var x3 = 0; x3 < 8; x3++) clearIdx(ry3 * 8 + x3);
+   for (var x3 = 0; x3 < NG; x3++) clearIdx(ry3 * NG + x3);
    msg = def.name + '！' + cleared + 'マス消した！';
   }
  } else if (eff === 'clean') {
   board = side.board;
-  for (var i4 = 0; i4 < 64; i4++) if (board[i4] === JUNK) clearIdx(i4);
+  for (var i4 = 0; i4 < NGCELLS; i4++) if (board[i4] === JUNK) clearIdx(i4);
   var fi = filledIdx(); shuffle(fi);
   fi.slice(0, 8).forEach(function (i) { clearIdx(i); });
   msg = def.name + '！' + cleared + 'マスきれいにした！';
@@ -15129,8 +15410,8 @@ function useGadget() {
   msg = def.name + '！' + cleared + 'マス消した！';
  } else if (eff === 'lines2') {
   for (var k5 = 0; k5 < 2; k5++) {
-   if (Math.random() < 0.5) { var ry5 = Math.floor(Math.random() * 8); for (var x5 = 0; x5 < 8; x5++) clearIdx(ry5 * 8 + x5); }
-   else { var cx5 = Math.floor(Math.random() * 8); for (var y5 = 0; y5 < 8; y5++) clearIdx(y5 * 8 + cx5); }
+   if (Math.random() < 0.5) { var ry5 = Math.floor(Math.random() * NG); for (var x5 = 0; x5 < NG; x5++) clearIdx(ry5 * NG + x5); }
+   else { var cx5 = Math.floor(Math.random() * NG); for (var y5 = 0; y5 < NG; y5++) clearIdx(y5 * NG + cx5); }
   }
   msg = def.name + '！' + cleared + 'マス消した！';
  } else if (eff === 'king') {
@@ -15152,8 +15433,16 @@ function useGadget() {
  updateBoardUI(); updateTrayUI(); updateHudUI(); updateSideUI(); updateGadgetUI();
  if (G.mode === 'solo') saveSolo(true);
  if (G.mode === 'stage') saveStage(true);
+ if (G.mode === 'giant') saveGiant(true);
+ if (G.mode === 'reversal') saveReversal(true);
  if (G.mode === 'online') onlineSendUpdate();
  save();
+ if (G.mode === 'reversal' && G.me.board.every(function (v) { return !v; })) { reversalGameOver(); return; }
+ if (G.mode === 'coop') {
+  if (!anyPlaceable(side.board, side.tray)) handleCoopPlayerJam();
+  else updateCoopUI();
+  return;
+ }
  if (isVersus()) {
   if (G.mode === 'local') {
    if (!anyPlaceable(activeSide().board, activeSide().tray)) stuckLose(activeSide());
@@ -15552,10 +15841,11 @@ function gachaPunchFx() {
 function snapPlacement(board, piece, gx, gy, ev, rect, cell) {
  if (!piece) return { gx: gx, gy: gy, valid: false };
  if (canPlaceAt(board, piece, gx, gy)) return { gx: gx, gy: gy, valid: true };
+ var N = boardSize();
  var best = null, bestD = 1e9;
  function tryPos(nx, ny) {
   if (!isFinite(nx) || !isFinite(ny)) return;
-  if (nx < -2 || ny < -2 || nx > 9 || ny > 9) return;
+  if (nx < -2 || ny < -2 || nx > N + 1 || ny > N + 1) return;
   if (!canPlaceAt(board, piece, nx, ny)) return;
   var d = Math.abs(nx - gx) + Math.abs(ny - gy);
   if (d < bestD) { bestD = d; best = { gx: nx, gy: ny, valid: true }; }
@@ -15565,7 +15855,7 @@ function snapPlacement(board, piece, gx, gy, ev, rect, cell) {
  if (ev && typeof ev.clientX === 'number' && isFinite(ev.clientX) && rect && cell) {
   var px = ev.clientX, py = ev.clientY;
   var col = Math.floor((px - rect.left) / cell), row = Math.floor((py - rect.top) / cell);
-  if (col >= 0 && col < 8 && row >= 0 && row < 8) {
+  if (col >= 0 && col < N && row >= 0 && row < N) {
    for (i = 0; i < piece.cells.length; i++) tryPos(col - piece.cells[i][0], row - piece.cells[i][1]);
    if (best && bestD <= 2) return best;
   }
@@ -15579,6 +15869,350 @@ function snapPlacement(board, piece, gx, gy, ev, rect, cell) {
   }
  }
  return best || { gx: gx, gy: gy, valid: false };
+}
+
+/* ================= v38: 逆転モード・巨大盤面・協力プレイ（本体 .play エンジン共通） =================
+   逆転モード（満タンスタート、置いたマスは反転）・巨大盤面16×16・協力プレイ2対2。
+   UI・HUD・ブロック・スキン・ドラッグ・効果音・ポーズ・リザルトはすべてソロと同じ本体経路。 */
+function playModeSaveKey(mode) { return mode === 'giant' ? 'giantSave' : mode === 'reversal' ? 'reversalSave' : null; }
+function saveGiant(deferSave) {
+ if (!G || G.mode !== 'giant' || G.over) return;
+ var snap = playSnapshot();
+ snap.savedAt = Date.now();
+ P.giantSave = snap;
+ if (!deferSave) save();
+}
+function saveReversal(deferSave) {
+ if (!G || G.mode !== 'reversal' || G.over) return;
+ var snap = playSnapshot();
+ snap.movesCount = G.movesCount || 0;
+ snap.savedAt = Date.now();
+ P.reversalSave = snap;
+ if (!deferSave) save();
+}
+function applyPlaySnapshotToG(s) {
+ G.me.board = flatBoard(s.board, boardSize());
+ G.me.tray = arr(s.tray).map(function (p) { return p ? normalizePiece(p) : null; });
+ while (G.me.tray.length < 3) G.me.tray.push(null);
+ if (G.me.tray.every(function (p) { return !p; })) G.me.tray = dealTray(G.me.board, G.me);
+ G.me.score = s.score || 0;
+ G.me.combo = s.combo || 0;
+ G.me.grace = s.grace != null ? s.grace : 3;
+ G.me.randomTurnsLeft = s.randomTurnsLeft != null ? s.randomTurnsLeft : 0;
+ G.linesTotal = s.linesTotal || 0;
+ G.placements = s.placements || 0;
+ G.bestComboRun = s.bestComboRun || 0;
+ if (s.movesCount != null) G.movesCount = s.movesCount;
+ G._trayPop = true;
+ updateBoardUI(); updateTrayUI(); updateHudUI(); updateSideUI();
+}
+function resumeGiant() {
+ var s = P.giantSave;
+ if (!s) { startGame('giant'); return; }
+ startGame('giant');
+ applyPlaySnapshotToG(s);
+ toast('巨大盤面のつづきから再開したよ');
+}
+function resumeReversal() {
+ var s = P.reversalSave;
+ if (!s) { startGame('reversal'); return; }
+ startGame('reversal');
+ applyPlaySnapshotToG(s);
+ toast('逆転モードのつづきから再開したよ');
+}
+function giantGameOver() {
+ if (!G || G.finished) return;
+ G.over = true; G.finished = true;
+ P.giantSave = null;
+ stopDrag();
+ var isBest = G.me.score > Number((P.stats && P.stats.giantBest) || 0);
+ if (isBest && G.me.score > 0) P.stats.giantBest = G.me.score;
+ recordScoreHistory('giant', G.me.score);
+ updateBest();
+ var gem = G.me.score >= 60000 ? 8 : G.me.score >= 40000 ? 6 : G.me.score >= 25000 ? 4 : G.me.score >= 15000 ? 3 : G.me.score >= 8000 ? 2 : G.me.score >= 4000 ? 1 : 0;
+ var reward = finishRewards(Math.floor(G.me.score / 80), gem, 20 + Math.floor(G.me.score / 500));
+ save();
+ audioCall('dryFire');
+ vibrate([100, 60, 140]);
+ setBgmScene('home');
+ var body = resultModalHTML({
+  title: '巨大盤面 ゲームオーバー',
+  stamp: isBest ? '<div class="rv-stamp">NEW RECORD!!</div>' : '',
+  score: G.me.score,
+  rowsAfter: '<div class="rv-row">最大コンボ ' + G.bestComboRun + '・ライン ' + G.linesTotal + '本</div>' +
+   '<div class="rv-row">巨大盤面のベスト ' + fmt(Number((P.stats && P.stats.giantBest) || 0)) + '</div>',
+  reward: reward,
+  actions: '<button class="btn big" data-act="play-giant">もう一回</button>' +
+   '<button class="btn blue" data-act="nav" data-arg="home">ホームへ戻る</button>'
+ });
+ showVerdict('finish', { label: 'GAME OVER', sub: '巨大盤面終了', detail: 'スコア ' + fmt(G.me.score), onDone: function () {
+  openModal(body, { sticky: true });
+  startResultAnims();
+ } });
+}
+function reversalGameOver() {
+ if (!G || G.finished) return;
+ G.over = true; G.finished = true;
+ P.reversalSave = null;
+ stopDrag();
+ var moves = G.movesCount || 1;
+ var prevBest = Number((P.stats && P.stats.reversalBestMoves) || 0);
+ var isBest = !prevBest || moves < prevBest;
+ if (isBest) P.stats.reversalBestMoves = moves;
+ recordScoreHistory('reversal', G.me.score);
+ updateBest();
+ var gem = moves <= 12 ? 6 : moves <= 16 ? 4 : moves <= 22 ? 3 : moves <= 30 ? 2 : 1;
+ var reward = finishRewards(Math.max(150, 900 - moves * 22), gem, 20 + Math.floor(G.me.score / 400));
+ save();
+ audioCall('winJingle');
+ confetti(100);
+ vibrate([60, 50, 90, 50, 140]);
+ setBgmScene('home');
+ var body = resultModalHTML({
+  title: '全部消えた！クリア！',
+  stamp: isBest ? '<div class="rv-stamp">BEST ' + moves + ' 手!</div>' : '',
+  score: G.me.score,
+  rowsAfter: '<div class="rv-row">' + moves + ' 手で消し切ったよ' + (isBest ? '（ベスト更新！）' : '') + '</div>',
+  reward: reward,
+  actions: '<button class="btn big" data-act="play-reversal">もう一回</button>' +
+   '<button class="btn blue" data-act="nav" data-arg="home">ホームへ戻る</button>'
+ });
+ showVerdict('clear', { label: 'ALL CLEAR!!', sub: '逆転モードクリア！', detail: moves + ' 手で全部消した！', onDone: function () {
+  openModal(body, { sticky: true });
+  startResultAnims();
+ } });
+}
+/* ---- 協力プレイ 2対2（あなた＋CPU味方 vs CPU2人。全員別盤面・8x8・本体エンジン） ---- */
+var COOP_DIFFS_APP = [
+ { key: 'easy', label: 'かんたん', allySkill: 0.78, allyMs: 2300, oppSkill: 0.42, oppMs: 3400, allyBand: [25, 45], oppBand: [3, 25] },
+ { key: 'normal', label: 'ふつう', allySkill: 0.72, allyMs: 2500, oppSkill: 0.60, oppMs: 2900, allyBand: [40, 60], oppBand: [28, 50] },
+ { key: 'hard', label: 'つよい', allySkill: 0.72, allyMs: 2400, oppSkill: 0.76, oppMs: 2400, allyBand: [55, 75], oppBand: [52, 72] },
+ { key: 'oni', label: '鬼', allySkill: 0.78, allyMs: 2300, oppSkill: 0.88, oppMs: 1950, allyBand: [70, 90], oppBand: [74, 100] }
+];
+function coopPure() { try { return (window.BB_MODES2 && window.BB_MODES2.pure) || null; } catch (e) { return null; } }
+function coopPickCpu(band, usedIds) {
+ var chars = arr(D.CPU_CHARS);
+ var pool = chars.filter(function (c) { return Number(c.no) >= band[0] && Number(c.no) <= band[1] && usedIds.indexOf(c.id) < 0; });
+ if (!pool.length) pool = chars.filter(function (c) { return usedIds.indexOf(c.id) < 0; });
+ if (!pool.length) return null;
+ var c = pool[Math.floor(Math.random() * pool.length)];
+ usedIds.push(c.id);
+ return c;
+}
+function coopShapeMap() {
+ var map = {};
+ arr(D.SHAPES).forEach(function (s) { if (s && s.id) map[s.id] = s; });
+ return map;
+}
+function initCoopGame(diffArg) {
+ var diffKey = diffArg || (G && G.coop && G.coop.diffKey) || 'normal';
+ var diff = COOP_DIFFS_APP.filter(function (d) { return d.key === diffKey; })[0] || COOP_DIFFS_APP[1];
+ var used = [];
+ var allyCpu = coopPickCpu(diff.allyBand, used);
+ var opp1Cpu = coopPickCpu(diff.oppBand, used);
+ var opp2Cpu = coopPickCpu(diff.oppBand, used);
+ function mk(key, name, icon, team, skill, ms) {
+  return { key: key, name: name, icon: icon || 'robot', team: team, isPlayer: false, board: emptyBoard(8), tray: [], score: 0, combo: 0, grace: 3, alive: true, skill: skill, ms: ms, lines: 0, junkSent: 0, timer: null, flash: [] };
+ }
+ var cpus = {
+  ally: mk('ally', allyCpu ? allyCpu.name : '味方CPU', allyCpu ? allyCpu.icon : 'robot', 0, diff.allySkill, diff.allyMs),
+  opp1: mk('opp1', opp1Cpu ? opp1Cpu.name : '相手CPU1', opp1Cpu ? opp1Cpu.icon : 'robot', 1, diff.oppSkill, diff.oppMs),
+  opp2: mk('opp2', opp2Cpu ? opp2Cpu.name : '相手CPU2', opp2Cpu ? opp2Cpu.icon : 'robot', 1, diff.oppSkill, Math.round(diff.oppMs * 1.08))
+ };
+ Object.keys(cpus).forEach(function (k) { cpus[k].tray = dealTray(cpus[k].board, cpus[k]); });
+ G.coop = { diffKey: diff.key, diff: diff, cpus: cpus, log: 'バトル開始！ラインを消しておじゃまを送ろう', over: false, rewarded: false };
+}
+function coopMembersByTeam(team) {
+ var out = [];
+ if (!G || !G.coop) return out;
+ if (team === 0) out.push({ key: 'me', name: P.name || 'あなた', team: 0, alive: true, board: G.me.board, score: G.me.score, lines: G.linesTotal, combo: G.me.combo });
+ Object.keys(G.coop.cpus).forEach(function (k) { var m = G.coop.cpus[k]; if (m.team === team) out.push(m); });
+ return out;
+}
+function coopTeamHpApp(team) {
+ var ms = coopMembersByTeam(team);
+ if (!ms.length) return 0;
+ var sum = ms.reduce(function (a, m) {
+  if (!m.alive) return a;
+  var filled = 0; (m.board || []).forEach(function (v) { if (v) filled++; });
+  return a + clamp(100 - Math.round(filled / 64 * 100), 0, 100);
+ }, 0);
+ return Math.round(sum / ms.length);
+}
+function coopMemberHpOf(m) {
+ if (!m || m.alive === false) return 0;
+ var filled = 0; (m.board || []).forEach(function (v) { if (v) filled++; });
+ return clamp(100 - Math.round(filled / 64 * 100), 0, 100);
+}
+function updateCoopUI(full) {
+ if (!G || G.mode !== 'coop' || !G.coop) return;
+ var host = $('#coopPanel');
+ if (!host) return;
+ var logEl = host.querySelector('[data-coop-log]');
+ if (logEl) logEl.textContent = G.coop.log || '';
+ var a = coopTeamHpApp(0), b = coopTeamHpApp(1);
+ var bars = host.querySelectorAll('.coop-team-bar');
+ if (bars[0]) { var ai = bars[0].querySelector('.coop-hpbar i'); if (ai) ai.style.width = a + '%'; var ab = bars[0].querySelector('span b'); if (ab) ab.textContent = a; }
+ if (bars[1]) { var bi = bars[1].querySelector('.coop-hpbar i'); if (bi) bi.style.width = b + '%'; var bb = bars[1].querySelector('span b'); if (bb) bb.textContent = b; }
+ ['ally', 'opp1', 'opp2'].forEach(function (key) {
+  var m = G.coop.cpus[key];
+  var box = host.querySelector('[data-coop-mini="' + key + '"]');
+  if (!box || !m) return;
+  box.classList.toggle('ko', !m.alive);
+  var bEl = box.querySelector('[data-coop-board="' + key + '"]');
+  if (bEl) {
+   var palette = boardPalette();
+   if (typeof E.renderBoard === 'function') {
+    try { E.renderBoard(bEl, m.board.slice(), { mini: true, palette: palette, skin: equippedSkinId(), size: 8 }); }
+    catch (e) { /* noop */ }
+   }
+  }
+  var bar = box.querySelector('.coop-hpbar i');
+  if (bar) bar.style.width = coopMemberHpOf(m) + '%';
+  var st = box.querySelector('[data-coop-status]');
+  if (st) st.textContent = !m.alive ? 'KO' : 'HP ' + coopMemberHpOf(m) + (m.combo > 0 ? '・' + m.combo + 'コンボ' : '') + '・' + fmt(m.score) + '点';
+ });
+}
+function stopCoopTimers() {
+ if (!G || !G.coop) return;
+ Object.keys(G.coop.cpus).forEach(function (k) { var m = G.coop.cpus[k]; if (m.timer) { clearTimeout(m.timer); m.timer = null; } });
+}
+function startCoopLoop() {
+ if (!G || G.mode !== 'coop' || !G.coop) return;
+ Object.keys(G.coop.cpus).forEach(function (k) { scheduleCoopCpu(G.coop.cpus[k], 900 + Math.random() * 700); });
+ onCleanup(function () { stopCoopTimers(); });
+}
+function scheduleCoopCpu(m, delay) {
+ if (!G || !G.coop || G.coop.over || !m.alive) return;
+ m.timer = setTimeout(function () {
+  m.timer = null;
+  if (!G || G.mode !== 'coop' || !G.coop || G.coop.over || G.over || !m.alive) return;
+  if (G.paused || $('#modalRoot').innerHTML) { scheduleCoopCpu(m, 600); return; }
+  var moved = coopCpuMove(m);
+  if (!moved) { coopKoCpu(m); updateCoopUI(); return; }
+  if (G.coop && !G.coop.over && m.alive) scheduleCoopCpu(m, m.ms * (0.85 + Math.random() * 0.3));
+ }, delay);
+}
+function coopCpuMove(m) {
+ var map = coopShapeMap();
+ var best = null;
+ (m.tray || []).forEach(function (piece, pi) {
+  if (!piece) return;
+  for (var y = 0; y <= 8 - piece.h; y++) for (var x = 0; x <= 8 - piece.w; x++) {
+   if (!canPlaceAt(m.board, piece, x, y)) continue;
+   var sim = simulatePlace(m.board, piece, x, y);
+   var filled = 0; sim.board.forEach(function (v) { if (v) filled++; });
+   var val = sim.lines * 130 + (sim.allClear ? 400 : 0) - filled * 1.6 + piece.cells.length * 2 + Math.random() * (1 - m.skill) * 260;
+   if (!best || val > best.val) best = { pi: pi, x: x, y: y, sim: sim, val: val };
+  }
+ });
+ if (!best) return false;
+ var piece = m.tray[best.pi];
+ var sim = best.sim;
+ m.board = sim.board;
+ m.tray[best.pi] = null;
+ m.lines += sim.lines;
+ m.score += Math.round(piece.cells.length * SCORE_PLACE_CELL + SCORE_PLACE_BONUS + sim.lines * SCORE_LINE_BASE + sim.lines * sim.lines * SCORE_LINE_SQ + (sim.allClear ? SCORE_ALL_CLEAR : 0));
+ m.flash = piece.cells.map(function (c) { return [best.x + c[0], best.y + c[1]]; });
+ if (sim.lines > 0) {
+  var pure = coopPure();
+  var junk = pure ? pure.junkFor(sim.lines, m.combo, sim.allClear) : Math.max(1, (sim.lines >= 2 ? (sim.lines - 1) * 2 : 0) + 1);
+  m.combo += sim.lines;
+  var targets = coopMembersByTeam(1 - m.team).filter(function (t) { return t.alive !== false; });
+  var amounts = pure ? pure.distributeJunk(junk, targets.map(function (t) { var f = 0; t.board.forEach(function (v) { if (v) f++; }); return { alive: true, filled: f }; })) : targets.map(function () { return Math.ceil(junk / Math.max(1, targets.length)); });
+  var sent = 0;
+  targets.forEach(function (t, i) {
+   if (!amounts[i]) return;
+   var applied = pure ? pure.applyJunk(t.board, 8, amounts[i], Math.random) : null;
+   if (applied) { var nb = applied.board; for (var bi = 0; bi < 64; bi++) t.board[bi] = nb[bi]; sent += applied.placed; }
+  });
+  m.junkSent += sent;
+  if (G.coop) G.coop.log = m.name + ' が' + sim.lines + 'ライン消去！おじゃま' + sent + '個送った';
+  targets.forEach(function (t) { if (t.key && G.coop && G.coop.cpus[t.key]) coopCheckCpuAlive(G.coop.cpus[t.key]); });
+  if (targets.some(function (t) { return t.key === 'me'; })) {
+   updateBoardUI(); updateTrayUI();
+   if (G && G.mode === 'coop' && !G.over && !anyPlaceable(G.me.board, G.me.tray)) handleJam();
+  }
+ }
+ if (m.tray.every(function (p) { return !p; })) m.tray = dealTray(m.board, m);
+ updateCoopUI();
+ coopCheckCpuAlive(m);
+ checkCoopEnd();
+ return true;
+}
+function coopCheckCpuAlive(m) {
+ if (!m.alive || !G || !G.coop || G.coop.over) return;
+ if (!anyPlaceable(m.board, m.tray)) coopKoCpu(m);
+}
+function coopKoCpu(m) {
+ if (!m.alive) return;
+ m.alive = false;
+ if (m.timer) { clearTimeout(m.timer); m.timer = null; }
+ if (G && G.coop) G.coop.log = m.name + ' はKO！' + (m.team === 0 ? '残りのメンバーでがんばろう' : 'あと少し！');
+ checkCoopEnd();
+}
+function checkCoopEnd() {
+ if (!G || G.mode !== 'coop' || !G.coop || G.coop.over) return;
+ var aAlive = (G.coop.playerAlive !== false) || coopMembersByTeam(0).some(function (m) { return m.alive !== false; });
+ var bAlive = coopMembersByTeam(1).some(function (m) { return m.alive !== false; });
+ if (!bAlive) coopGameOver(true);
+ else if (!aAlive) coopGameOver(false);
+}
+function coopPlayerLines(sim, side) {
+ if (!G || !G.coop) return;
+ var pure = coopPure();
+ var junk = pure ? pure.junkFor(sim.lines, side.combo, sim.allClear) : Math.max(1, (sim.lines >= 2 ? (sim.lines - 1) * 2 : 0) + 1);
+ var targets = coopMembersByTeam(1).filter(function (t) { return t.alive !== false; });
+ var amounts = pure ? pure.distributeJunk(junk, targets.map(function (t) { var f = 0; t.board.forEach(function (v) { if (v) f++; }); return { alive: true, filled: f }; })) : targets.map(function () { return Math.ceil(junk / Math.max(1, targets.length)); });
+ var sent = 0;
+ targets.forEach(function (t, i) {
+  if (!amounts[i]) return;
+  var applied = pure ? pure.applyJunk(t.board, 8, amounts[i], Math.random) : null;
+  if (applied) { var nb = applied.board; for (var bi = 0; bi < 64; bi++) t.board[bi] = nb[bi]; sent += applied.placed; }
+ });
+ G.coop.log = 'あなた が' + sim.lines + 'ライン消去！おじゃま' + sent + '個を送った';
+ targets.forEach(function (t) { if (t.key && G.coop.cpus[t.key]) coopCheckCpuAlive(G.coop.cpus[t.key]); });
+ updateCoopUI();
+ checkCoopEnd();
+}
+function handleCoopPlayerJam() {
+ if (!G || G.mode !== 'coop' || !G.coop || G.coop.over) return;
+ G.coop.log = 'あなたは置ける場所がなくなった…味方を応援中！';
+ G.coop.playerAlive = false;
+ updateCoopUI();
+ checkCoopEnd();
+}
+function coopGameOver(win) {
+ if (!G || G.finished) return;
+ G.over = true; G.finished = true;
+ stopDrag();
+ stopCoopTimers();
+ if (G.coop) G.coop.over = true;
+ var diff = (G.coop && G.coop.diff) || COOP_DIFFS_APP[1];
+ var pure = coopPure();
+ var rw = pure ? pure.coopReward(!!win, diff.key, G.me.score) : { coin: win ? 600 : 130, gem: win ? 3 : 0 };
+ var reward = finishRewards(rw.coin, rw.gem, 25 + Math.floor(G.me.score / 500));
+ recordScoreHistory('coop', G.me.score);
+ updateBest();
+ try { if (window.BB_MODES2 && typeof window.BB_MODES2.recordHistory === 'function') window.BB_MODES2.recordHistory({ mode: '協力プレイ（' + diff.label + '）', opponent: (G.coop.cpus.opp1.name + '・' + G.coop.cpus.opp2.name), result: win ? 'win' : 'lose', score: G.me.score, oppScore: G.coop.cpus.opp1.score + G.coop.cpus.opp2.score }); } catch (eH) { /* noop */ }
+ save();
+ if (win) { audioCall('winJingle'); audioCall('allClear'); confetti(100); vibrate([60, 50, 90, 50, 160]); }
+ else { audioCall('dryFire'); vibrate([100, 60, 140]); }
+ setBgmScene('home');
+ var body = resultModalHTML({
+  title: win ? '協力勝利！' : '敗北…',
+  stamp: win ? '<div class="rv-stamp">TEAM WIN!</div>' : '',
+  score: G.me.score,
+  rowsAfter: '<div class="rv-row">あなたのライン ' + G.linesTotal + '本・おじゃま送信 ' + (G.coop ? G.coop.cpus.opp1.junkSent + G.coop.cpus.opp2.junkSent : 0) + '個</div>' +
+   '<div class="rv-row">味方 ' + esc(G.coop.cpus.ally.name) + ' ' + fmt(G.coop.cpus.ally.score) + '点 ／ 相手 ' + fmt(G.coop.cpus.opp1.score + G.coop.cpus.opp2.score) + '点</div>',
+  reward: reward,
+  actions: '<button class="btn big" data-act="play-coop">もう一回</button>' +
+   '<button class="btn blue" data-act="nav" data-arg="home">ホームへ戻る</button>'
+ });
+ showVerdict(win ? 'win' : 'finish', { label: win ? 'WIN!!' : 'GAME OVER', sub: win ? '相手チーム全員KO！協力勝利！' : 'あなたのチームは全員KO…', detail: 'スコア ' + fmt(G.me.score), onDone: function () {
+  openModal(body, { sticky: true });
+  startResultAnims();
+ } });
 }
 
 /* ================= 起動 ================= */
@@ -15721,8 +16355,9 @@ window.BB_APP = {
   return true;
  },
  getScreen: function () { return screen; },
+ startGame: function (mode, opts) { startGame(mode, opts || {}); return true; },
  getGameBoard: function () { try { return (typeof activeSide === 'function' && G) ? activeSide().board.slice() : null; } catch (e) { return null; } },
- getGameInfo: function () { try { return (typeof G === 'object' && G) ? { mode: G.mode, over: !!G.over, score: activeSide().score, combo: activeSide().combo } : null; } catch (e) { return null; } }
+ getGameInfo: function () { try { return (typeof G === 'object' && G) ? { mode: G.mode, over: !!G.over, score: activeSide().score, combo: activeSide().combo, size: G.size || 8 } : null; } catch (e) { return null; } }
 };
 function boot() {
  document.title = 'Goblockogle';

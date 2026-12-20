@@ -525,6 +525,15 @@ function saveState() {
 
 /* ================= 本体との連携（features.js と同じ流儀） ================= */
 function app() { return (typeof window !== 'undefined' && window.BB_APP) || null; }
+/* v38: 逆転モード・巨大盤面・協力プレイは本体の .play エンジン（app.js）で動かす。
+   旧オーバーレイ実装は BB_APP が無いときのフォールバックとして残す。 */
+function openViaApp(mode, opts) {
+ var a = app();
+ if (a && typeof a.startGame === 'function') {
+  try { a.startGame(mode, opts || {}); return true; } catch (e) { /* fallback */ }
+ }
+ return false;
+}
 function callHook(names, args) {
   var a = app(); if (!a) return { ok: false };
   for (var i = 0; i < names.length; i++) {
@@ -930,6 +939,7 @@ function rewardHTML(reward) {
    盤面は最初から満タン。置くとそのマスが消える。ライン消去・スコア・
    コンボなし。消えたマスの上にも置けるので詰みはない。全部消したら勝ち。 */
 function openReversal() {
+  if (openViaApp('reversal')) return;
   var ov = openOverlay('逆転モード', 'swap');
   var size = 8;
   var game = null;
@@ -1043,6 +1053,7 @@ function openReversal() {
    16x16（8x8の2倍）。形は通常と同じ。ライン消去・スコア・コンボ
    （猶予3回）は本体と同じ式。ベストスコア保存。 */
 function openGiant() {
+  if (openViaApp('giant')) return;
   var ov = openOverlay('巨大盤面 16×16', 'board');
   var size = 16;
   var game = null;
@@ -1199,6 +1210,7 @@ function pickCpu(band, usedIds) {
   return c;
 }
 function openCoop() {
+  if (openViaApp('coop')) return;
   var ov = openOverlay('協力プレイ 2対2', 'people');
   var size = 8;
   var diff = COOP_DIFFS[1];
@@ -1745,6 +1757,7 @@ window.BB_MODES2 = {
   openGiant: openGiant,
   openHistory: openHistory,
   close: closeOverlay,
+  recordHistory: recordHistory,
   getHistory: function () { return S.history.slice(); },
   pure: PURE
 };

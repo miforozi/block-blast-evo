@@ -110,6 +110,7 @@
   display:grid;grid-template-columns:52px 1fr 1fr;gap:10px;align-items:stretch;
 }
 .bp-track-head{font-weight:900;font-size:13.5px;color:#cfe8ff;padding:0 2px 8px;text-align:center}
+.bp-track-head span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .bp-track-head .prem{color:#ffe98a}
 .bp-track{display:flex;flex-direction:column;gap:8px}
 .bp-row-level{
@@ -262,7 +263,8 @@
   .bp-title{font-size:21px}
   .bp-head{padding:14px}
   .bp-head-side{align-items:flex-start;text-align:left}
-  .bp-track-head,.bp-row{grid-template-columns:38px 1fr 1fr;gap:7px}
+  .bp-track-head,.bp-row{grid-template-columns:44px 1fr 1fr;gap:7px}
+  .bp-track-head{font-size:12.5px}
   .bp-cell{padding:9px 5px;min-height:108px}
   .bp-cell-name{font-size:12px}
   .bp-banner-title{font-size:15px}
@@ -270,4 +272,11 @@
 }
 @media (prefers-reduced-motion:reduce){
   .bp-screen,.bp-modal,.bp-double,.bp-unlock-rays{animation:none;transition:none}
+}
+
+/* v38: スマホのボトムタブにブロパスを追加したとき、ラベルが隣とぶつからないよう配分を調整 */
+@media (max-width:760px){
+  #mobileTabbar .mtab-item[data-bp-nav="mobile"]{flex:1.15 1 0}
+  #mobileTabbar .mtab-item[data-arg="collection"]{flex:1.55 1 0}
+  #mobileTabbar .mtab-label{font-size:.9em;letter-spacing:-.3px}
 }
