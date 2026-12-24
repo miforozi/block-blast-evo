@@ -1,4 +1,4 @@
-/* Goblockogle 追加機能（features.js）
+/* ブラストパズル 追加機能（features.js）
    既存ファイルには触れず、DOM注入＋window.BB_APP フック（あれば）＋
    localStorage の bbe_profile 読み取りで動く。Cloudflare版が本命で、
    GAS版でも壊れないよう、通信が要る機能は失敗時に静かに案内だけ出す。
@@ -330,7 +330,7 @@ function copyText(text, label) {
 }
 function shareText(text, title) {
   if (navigator.share) {
-    navigator.share({ title: title || 'Goblockogle', text: text }).catch(function () { /* キャンセルは無視 */ });
+    navigator.share({ title: title || 'ブラストパズル', text: text }).catch(function () { /* キャンセルは無視 */ });
     return true;
   }
   copyText(text, '共有文');
@@ -409,7 +409,18 @@ function closeFeatureModal() {
   if (replayTimer) { clearInterval(replayTimer); replayTimer = null; }
 }
 document.addEventListener('keydown', function (ev) {
-  if (ev.key === 'Escape' && modalStack.length) closeFeatureModal();
+  if (ev.key === 'Escape' && modalStack.length) {
+    /* v41: デイリーハブが開いていたら状態も片付けて完了コールバックを呼ぶ */
+    var hs = hubState;
+    if (hs && hs.back && modalStack[modalStack.length - 1] === hs.back) {
+      hubState = null;
+      closeFeatureModal();
+      if (typeof hs.onDone === 'function') { try { hs.onDone(); } catch (eHd) { /* noop */ } }
+      try { updateRouletteBadges(); } catch (eRb) { /* noop */ }
+      return;
+    }
+    closeFeatureModal();
+  }
 });
 function rewardText(r) {
   var parts = [];
@@ -1437,7 +1448,7 @@ function drawReplayExportFrame(ctx, norm, boards, pal, meta, deco, t, plan) {
 
   ctx.textAlign = 'left'; ctx.textBaseline = 'alphabetic';
   ctx.fillStyle = '#9adcff'; ctx.font = rpExFont(34, 800);
-  ctx.fillText('Goblockogle', 48, 76);
+  ctx.fillText('ブラストパズル', 48, 76);
   ctx.textAlign = 'right'; ctx.fillStyle = '#ffd83d'; ctx.font = rpExFont(26, 900);
   ctx.fillText('REPLAY', W - 48, 76);
   ctx.textAlign = 'left'; ctx.fillStyle = '#dcefff'; ctx.font = rpExFont(24, 800);
@@ -1546,12 +1557,12 @@ function drawReplayExportFrame(ctx, norm, boards, pal, meta, deco, t, plan) {
     ctx.fillStyle = '#dcefff'; ctx.font = rpExFont(28, 800);
     ctx.fillText('最大コンボ ' + fmt(norm.bestCombo || 0) + ' ・ 消したライン ' + cumLines, W / 2, 1188);
     ctx.fillStyle = '#9adcff'; ctx.font = rpExFont(22, 800);
-    ctx.fillText('Goblockogle Replay', W / 2, 1236);
+    ctx.fillText('ブラストパズル Replay', W / 2, 1236);
   } else {
     ctx.fillStyle = '#b9d6f5'; ctx.font = rpExFont(24, 800);
     ctx.fillText('最大コンボ ' + fmt(Math.max(norm.bestCombo || 0, combo)) + ' ・ ' + String(mode), W / 2, 1100);
     ctx.fillStyle = 'rgba(185,214,245,0.75)'; ctx.font = rpExFont(20, 800);
-    ctx.fillText('Goblockogle Replay', W / 2, 1150);
+    ctx.fillText('ブラストパズル Replay', W / 2, 1150);
   }
 
   if (introA > 0.01) {
@@ -1565,7 +1576,7 @@ function drawReplayExportFrame(ctx, norm, boards, pal, meta, deco, t, plan) {
     ctx.fillStyle = '#ffffff'; ctx.font = rpExFont(34, 800);
     ctx.fillText(String(mode) + '  ' + String(norm.date || ''), W / 2, 650);
     ctx.fillStyle = '#9adcff'; ctx.font = rpExFont(26, 800);
-    ctx.fillText('Goblockogle', W / 2, 720);
+    ctx.fillText('ブラストパズル', W / 2, 720);
     ctx.restore();
   }
 }
@@ -2151,7 +2162,7 @@ function drawResultCard(result) {
   ctx.textAlign = 'center';
   ctx.fillStyle = '#9adcff';
   ctx.font = '800 30px "M PLUS Rounded 1c", sans-serif';
-  ctx.fillText('Goblockogle', 450, 125);
+  ctx.fillText('ブラストパズル', 450, 125);
   ctx.fillStyle = '#ffffff';
   ctx.font = '800 54px "M PLUS Rounded 1c", sans-serif';
   ctx.fillText(String(result.title || '結果'), 450, 195);
@@ -2199,16 +2210,16 @@ function openResultCard() {
       var file = null;
       try { file = new File([blob], 'goblockogle-result.png', { type: 'image/png' }); } catch (e) { file = null; }
       if (file && navigator.share && navigator.canShare && navigator.canShare({ files: [file] })) {
-        navigator.share({ title: 'Goblockogle 結果カード', text: resultShareText(result), files: [file] })
+        navigator.share({ title: 'ブラストパズル 結果カード', text: resultShareText(result), files: [file] })
           .catch(function () { /* キャンセル無視 */ });
       } else {
-        shareText(resultShareText(result), 'Goblockogle 結果');
+        shareText(resultShareText(result), 'ブラストパズル 結果');
       }
     }, 'image/png');
   });
 }
 function resultShareText(result) {
-  return 'Goblockogle ' + (result.mode || '') + 'で' + fmt(result.score) + '点！' + (result.title || '');
+  return 'ブラストパズル ' + (result.mode || '') + 'で' + fmt(result.score) + '点！' + (result.title || '');
 }
 /* 結果モーダルへの注入（再戦・結果カード・リプレイ）＋結果の記録 */
 var lastModalSignature = '';
@@ -2574,6 +2585,670 @@ function trackVisit() {
   S.lastVisit = today;
   saveStateNow();
 }
+/* ================= v41: まとめてデイリーハブ =================
+   「連続ログイン日数バッジ＋ログインカレンダー＋本日報酬」を1画面にまとめ、
+   そのまま「今日のルーレット」→「今日のイベント報酬＋獲得まとめ」まで
+   1つのモーダルで続けて楽しむドパドパ演出フロー。絵文字なし・SVG/CSS/WebAudioのみ。 */
+var hubState = null;
+var HUB_GOLD = ['#ffd83d', '#ffe98a', '#ffb03a', '#fff6c2', '#ff8a3d'];
+var HUB_RAINBOW = ['#ff5f6d', '#ffb03a', '#ffe066', '#3ddc84', '#38bdf8', '#a78bfa', '#ff7ad9'];
+var HUB_BLUE = ['#38bdf8', '#22d3ee', '#7dd3fc', '#0284c7', '#bae6fd'];
+function hubColors(kind) { return kind === 'rainbow' ? HUB_RAINBOW : kind === 'blue' ? HUB_BLUE : HUB_GOLD; }
+
+function hubDopaLayer(host) {
+  if (!host) return null;
+  var layer = host.querySelector('.bbf-hub-dopa');
+  if (!layer) {
+    layer = document.createElement('div');
+    layer.className = 'bbf-hub-dopa';
+    layer.setAttribute('aria-hidden', 'true');
+    host.appendChild(layer);
+  }
+  return layer;
+}
+function hubBurst(host, opts) {
+  opts = opts || {};
+  if (!host || reducedMotion()) return;
+  var layer = hubDopaLayer(host); if (!layer) return;
+  var colors = opts.colors || HUB_GOLD;
+  var n = opts.count || 26;
+  var wrap = document.createElement('div');
+  wrap.className = 'bbf-dopa-burst' + (opts.big ? ' big' : '');
+  wrap.style.left = (opts.xPct == null ? 50 : opts.xPct) + '%';
+  wrap.style.top = (opts.yPct == null ? 44 : opts.yPct) + '%';
+  var html = '<span class="bbf-dopa-ring"></span><span class="bbf-dopa-ring d2"></span>';
+  for (var i = 0; i < n; i++) {
+    var ang = (Math.PI * 2 * i / n) + Math.random() * 0.5;
+    var dist = (opts.dist || 96) + Math.random() * (opts.spread || 124);
+    var sz = (opts.big ? 6 : 5) + Math.random() * 7;
+    html += '<i style="--dx:' + (Math.cos(ang) * dist).toFixed(1) + 'px;--dy:' + (Math.sin(ang) * dist).toFixed(1) +
+      'px;--c:' + colors[i % colors.length] + ';--sz:' + sz.toFixed(0) + 'px;--d:' + (Math.random() * 0.12).toFixed(2) + 's"></i>';
+  }
+  wrap.innerHTML = html;
+  layer.appendChild(wrap);
+  setTimeout(function () { if (wrap.parentNode) wrap.parentNode.removeChild(wrap); }, 1150);
+}
+function hubConfetti(host, n, colors) {
+  if (!host || reducedMotion()) return;
+  var layer = hubDopaLayer(host); if (!layer) return;
+  var cols = colors || HUB_RAINBOW;
+  var wrap = document.createElement('div');
+  wrap.className = 'bbf-dopa-confetti';
+  var html = '';
+  for (var i = 0; i < (n || 48); i++) {
+    var w = 6 + Math.random() * 6, h = 9 + Math.random() * 9;
+    html += '<i style="left:' + (Math.random() * 100).toFixed(1) + '%;--c:' + cols[i % cols.length] +
+      ';--d:' + (Math.random() * 0.4).toFixed(2) + 's;--dur:' + (1.5 + Math.random() * 0.9).toFixed(2) +
+      's;--r:' + Math.floor(Math.random() * 360) + 'deg;width:' + w.toFixed(0) + 'px;height:' + h.toFixed(0) + 'px"></i>';
+  }
+  wrap.innerHTML = html;
+  layer.appendChild(wrap);
+  setTimeout(function () { if (wrap.parentNode) wrap.parentNode.removeChild(wrap); }, 2900);
+}
+function hubRays(host, tint, ms) {
+  if (!host || reducedMotion()) return;
+  var layer = hubDopaLayer(host); if (!layer) return;
+  var el = document.createElement('div');
+  el.className = 'bbf-dopa-rays ' + (tint || 'gold');
+  layer.appendChild(el);
+  setTimeout(function () { if (el.parentNode) el.parentNode.removeChild(el); }, ms || 1500);
+}
+function hubCelebrate(host, opts) {
+  opts = opts || {};
+  if (!host) return;
+  hubBurst(host, opts);
+  hubConfetti(host, opts.confetti == null ? 46 : opts.confetti, opts.colors);
+  if (opts.rays !== false) hubRays(host, opts.tint || 'gold', opts.raysMs || 1500);
+}
+function hubCountUp(scope) {
+  if (!scope || !scope.querySelectorAll) return;
+  Array.prototype.forEach.call(scope.querySelectorAll('[data-countup]'), function (el) {
+    var to = Number(el.getAttribute('data-countup')) || 0;
+    if (reducedMotion() || to <= 0) { el.textContent = fmt(to); return; }
+    var t0 = (window.performance && performance.now) ? performance.now() : Date.now();
+    var dur = 560;
+    function step(now) {
+      if (!el.parentNode) return;
+      var p = Math.min(1, (now - t0) / dur);
+      var e = 1 - Math.pow(1 - p, 3);
+      el.textContent = fmt(Math.round(to * e));
+      if (p < 1) {
+        if (window.requestAnimationFrame) requestAnimationFrame(step);
+        else setTimeout(function () { step((window.performance && performance.now) ? performance.now() : Date.now()); }, 16);
+      } else {
+        el.textContent = fmt(to);
+        el.classList.remove('pop'); void el.offsetWidth; el.classList.add('pop');
+      }
+    }
+    if (window.requestAnimationFrame) requestAnimationFrame(step); else step(t0 + dur);
+  });
+}
+function hubRewardChipsHTML(r, big) {
+  var cls = big ? 'bbf-reward-chip big bbf-pop-in' : 'bbf-reward-chip bbf-pop-in';
+  var out = '';
+  if (r && r.coin) out += '<span class="' + cls + ' coin" style="--d:.05s">' + ico('coin', big ? 24 : 17) + '<b>+<span data-countup="' + r.coin + '">0</span></b></span>';
+  if (r && r.gem) out += '<span class="' + cls + ' gem" style="--d:.18s">' + ico('gem', big ? 24 : 17) + '<b>+<span data-countup="' + r.gem + '">0</span></b></span>';
+  return out;
+}
+function hubLoginInfo() {
+  var today = dateStr();
+  var p = getProfile() || {};
+  var claimed = p.dailyBonusDate === today;
+  var streak = currentStreak(today);
+  if (claimed) streak = Math.max(streak, Number(p.bonusStreak || 0));
+  var previewStreak = claimed ? Number(p.bonusStreak || streak || 1)
+    : ((p.dailyBonusDate === addDaysStr(today, -1)) ? Number(p.bonusStreak || 0) + 1 : 1);
+  if (!streak) streak = previewStreak;
+  var reward = loginBonusReward(claimed ? Number(p.bonusStreak || streak || 1) : previewStreak);
+  return { claimed: claimed, streak: streak, previewStreak: previewStreak, reward: reward };
+}
+function hubEventInfo() {
+  var r = callHook(['getTodayEvent']);
+  if (r.ok && r.value && typeof r.value === 'object') return r.value;
+  var d = data();
+  if (typeof d.eventSummaryForDate === 'function') {
+    try {
+      var sm = d.eventSummaryForDate(new Date());
+      var ev = (sm.events && sm.events[0]) || {};
+      return { name: ev.name || '今日のイベント', desc: ev.desc || '', scoreMul: Number(sm.scoreMultiplier || 1),
+        coinMul: Number(sm.coinMultiplier || 1), gachaDiscount: Number(sm.gachaDiscount || 0), gemGift: Number(sm.gemGift || 0) };
+    } catch (e) { /* noop */ }
+  }
+  return { name: '今日のイベント', desc: '', scoreMul: 1, coinMul: 1, gachaDiscount: 0, gemGift: 0 };
+}
+function hubCalCellsHTML(days) {
+  var today = dateStr();
+  var p = getProfile() || {};
+  var todayClaimed = p.dailyBonusDate === today;
+  var runs = calendarDayRuns(S.visitDays);
+  var cells = calendarDays(S.visitDays, today, days, Number(p.bonusStreak || 0), p.dailyBonusDate || '');
+  var dow = ['日', '月', '火', '水', '木', '金', '土'];
+  return cells.map(function (c) {
+    var run = runs[c.date] || 0;
+    var milestone = c.visited && run > 0 && (run % 7 === 0);
+    var isToday = c.isToday;
+    var cls = 'bbf-cal-cell' + (c.visited ? ' visited' : '') + (isToday ? ' today' : '') +
+      (milestone ? ' milestone' : '') + (isToday && todayClaimed ? ' claimed' : '') + (isToday && !todayClaimed ? ' claimable' : '');
+    var body = '';
+    if (isToday && !todayClaimed) body = '<span class="bc-gift">' + ico('gift', 22) + '</span><span class="bc-tag">受取る!</span>';
+    else if (milestone) body = '<span class="bc-stamp rare">' + ico('crown', 18) + '</span><span class="bc-tag">' + run + '日目</span>';
+    else if (c.visited) body = '<span class="bc-stamp">' + ico('check', 16) + '</span><span class="bc-tag">' + run + '日目</span>';
+    else body = '<span class="bc-empty"></span>';
+    return '<div class="' + cls + '">' +
+      '<small class="bc-date">' + c.month + '/' + c.day + '<span>(' + dow[c.dow] + ')</span></small>' +
+      body + (isToday ? '<span class="bc-today-tag">今日</span>' : '') + '</div>';
+  }).join('');
+}
+function hubLoginHTML() {
+  var st = hubState;
+  var today = dateStr();
+  var p = getProfile() || {};
+  var lg = st.login;
+  var claimed = lg.claimed || p.dailyBonusDate === today;
+  var streak = Math.max(1, Number(lg.streak) || 1);
+  var nextM = nextLoginMilestone(streak);
+  var toNext = Math.max(0, nextM - streak);
+  var cyclePos = streak % 7;
+  var milestonePct = (streak > 0 && cyclePos === 0) ? 100 : Math.round(cyclePos / 7 * 100);
+  var r = lg.reward || loginBonusReward(streak);
+  var todayBtn = claimed
+    ? '<span class="bbf-hub-stamp" id="bbfHubStamp"><span class="bbf-hub-stamp-ring">' + ico('check', 24) + '</span><span>受取完了</span></span>'
+    : '<button type="button" class="bbfeat-btn primary big bbf-hub-claim-btn dopa" data-hub-act="claim-login">' + ico('gift', 20) + '<span>受け取る</span></button>';
+  return '<div class="bbf-hub-stage bbf-hub-login">' +
+    '<section class="bbf-hub-hero">' +
+      '<div class="bbf-hub-hero-rays" aria-hidden="true"></div>' +
+      '<div class="bbf-hub-streak-badge">' +
+        '<span class="bbf-hub-flame">' + ico('flame', 34) + '</span>' +
+        '<span class="bbf-hub-streak-main"><b class="bbf-hub-streak-num">' + streak + '</b><span class="bbf-hub-streak-unit">日連続ログイン！</span></span>' +
+        '<span class="bbf-hub-streak-rec">' + ico('sparkle', 13) + (streak > 1 ? '連続記録を更新中' : '今日からスタート！') + '</span>' +
+      '</div>' +
+      '<div class="bbf-hub-ms">' +
+        '<span class="bbf-hub-ms-txt">' + ico('gift', 14) + '次の節目ボーナス <b>' + nextM + '日目</b> まであと <b>' + toNext + '日</b></span>' +
+        '<div class="bbf-hub-bar"><i style="width:' + milestonePct + '%"></i><span class="bbf-hub-bar-gem">' + ico('gem', 14) + '</span></div>' +
+      '</div>' +
+    '</section>' +
+    '<section class="bbf-hub-today' + (claimed ? ' claimed' : '') + '" id="bbfHubToday">' +
+      '<div class="bbf-hub-today-kicker">' + ico('gift', 15) + '本日のログインボーナス' + (claimed ? '・受取済み' : '') + '</div>' +
+      '<div class="bbf-hub-today-main">' +
+        '<div class="bbf-hub-today-streak">' + streak + '<small>日目</small></div>' +
+        '<div class="bbf-hub-today-chips">' + hubRewardChipsHTML(r, true) + '</div>' +
+        todayBtn +
+      '</div>' +
+      (claimed && streak % 7 === 0 ? '<div class="bbf-hub-ms-hit">' + ico('crown', 15) + '7日ごとの節目ボーナスも獲得！</div>' : '') +
+    '</section>' +
+    '<section class="bbf-hub-cal-sec">' +
+      '<div class="bbf-hub-cal-head"><span>' + ico('calendar', 16) + 'ログインカレンダー</span>' +
+        '<span class="bbf-hub-cal-tabs">' +
+          '<button type="button" class="bbfeat-chip' + (st.days === 7 ? ' active' : '') + '" data-hub-act="cal-days" data-hub-arg="7">7日</button>' +
+          '<button type="button" class="bbfeat-chip' + (st.days === 30 ? ' active' : '') + '" data-hub-act="cal-days" data-hub-arg="30">30日</button>' +
+        '</span></div>' +
+      '<div class="bbfeat-cal bbf-cal-grid bbf-hub-cal bbf-cal-' + st.days + '">' + hubCalCellsHTML(st.days) + '</div>' +
+      '<div class="bbf-cal-legend"><span><i class="lg-stamp">' + ico('check', 12) + '</i>受け取り済み</span>' +
+        '<span><i class="lg-rare">' + ico('crown', 12) + '</i>7日ごとの節目レア枠</span></div>' +
+    '</section>' +
+  '</div>';
+}
+function wheelPointerHTML() {
+  return '<div class="bbf-pointer" aria-hidden="true">' +
+    '<svg viewBox="0 0 60 80"><defs><linearGradient id="bbfPtrG" x1="0" y1="0" x2="0" y2="1">' +
+    '<stop offset="0" stop-color="#fff6c2"/><stop offset=".45" stop-color="#ffd83d"/><stop offset="1" stop-color="#e08a00"/></linearGradient></defs>' +
+    '<path d="M30 78 4 30 14 8h32l10 22z" fill="url(#bbfPtrG)" stroke="#fff3b0" stroke-width="3"/>' +
+    '<path d="M30 78 14 34h32z" fill="#b35a00" opacity=".5"/><circle cx="30" cy="24" r="7" fill="#fff6c2" opacity=".85"/></svg>' +
+    '</div>';
+}
+function hubWheelStageHTML() {
+  return '<div class="bbf-hub-roulette">' +
+    '<div class="bbf-hub-rl-head"><span class="bbf-hub-rl-kicker">' + ico('dice', 15) + '1日1回・はずれなし</span>' +
+      '<h3 class="bbf-hub-rl-title">今日のルーレット</h3></div>' +
+    '<div class="bbf-wheel-stage">' +
+      '<div class="bbf-wheel-aura" aria-hidden="true"></div>' +
+      '<div class="bbf-wheel-frame" id="bbfeatFrame">' +
+        '<div class="bbf-bulbs" aria-hidden="true">' + wheelBulbsHTML(28) + '</div>' +
+        '<div class="bbf-wheel" id="bbfeatWheel" style="background:' + rouletteSegGradient() + '">' +
+          wheelLabelsHTML() +
+          '<div class="bbf-wheel-sheen" aria-hidden="true"></div>' +
+          '<div class="bbf-wheel-hub">' + ico('cube_classic', 30) + '<span>GO</span></div>' +
+        '</div>' +
+        wheelPointerHTML() +
+      '</div>' +
+      '<div class="bbf-wheel-flash" id="bbfeatWheelFlash" aria-hidden="true"></div>' +
+    '</div>' +
+    '<div class="bbf-wheel-result" id="bbfeatWheelResult"></div>' +
+  '</div>';
+}
+function hubRouletteResultInner(index) {
+  var s = ROULETTE_SEGMENTS[index];
+  if (!s) return '';
+  var jackpot = s.kind === 'coin' ? s.amount >= 1000 : (s.kind === 'gem' ? s.amount >= 5 : false);
+  var chip = s.kind === 'coin'
+    ? '<span class="bbf-reward-chip big coin bbf-pop-in">' + ico('coin', 24) + '<b>+<span data-countup="' + s.amount + '">0</span></b></span>'
+    : s.kind === 'gem'
+    ? '<span class="bbf-reward-chip big gem bbf-pop-in">' + ico('gem', 24) + '<b>+<span data-countup="' + s.amount + '">0</span></b></span>'
+    : '<span class="bbf-reward-chip big item bbf-pop-in">' + ico('hammer', 24) + '<b>' + esc(s.label) + '</b></span>';
+  return '<div class="bbf-result-card' + (jackpot ? ' jackpot' : '') + '">' +
+    '<div class="bbf-res-rays" aria-hidden="true"></div>' +
+    '<div class="bbf-res-kicker">' + (jackpot ? 'JACKPOT!!' : 'あたり！') + '</div>' +
+    '<div class="bbf-res-ico">' + ico(rouletteItemIcon(s), 48) + '</div>' +
+    '<div class="bbf-res-label">' + esc(s.label) + '</div>' +
+    '<div class="bbf-hub-res-chips">' + chip + '</div>' +
+    '<div class="bbf-res-note">' + ico('calendar', 14) + '次のルーレットは明日また回せるよ</div>' +
+    '</div>';
+}
+function hubSummaryHTML() {
+  var st = hubState;
+  var rows = [];
+  var lg = st.login;
+  var r = lg.reward || {};
+  var totalCoin = Number(r.coin || 0), totalGem = Number(r.gem || 0);
+  rows.push({ kind: 'login', label: 'ログインボーナス', sub: lg.streak + '日連続・' + (lg.claimed ? '受取済み' : '受け取り待ち'), coin: Number(r.coin || 0), gem: Number(r.gem || 0) });
+  if (st.roulette && st.roulette.index >= 0) {
+    var rs = ROULETTE_SEGMENTS[st.roulette.index];
+    if (rs) {
+      if (rs.kind === 'coin') totalCoin += rs.amount;
+      if (rs.kind === 'gem') totalGem += rs.amount;
+      rows.push({ kind: 'roulette', label: 'ルーレット：' + rs.label, sub: 'あたり！',
+        coin: rs.kind === 'coin' ? rs.amount : 0, gem: rs.kind === 'gem' ? rs.amount : 0,
+        item: rs.kind === 'item' ? rs.label : '' });
+    }
+  }
+  var ev = st.event.info || hubEventInfo();
+  if (ev.gemGift > 0) {
+    if (st.event.gemClaimed) totalGem += ev.gemGift;
+    rows.push({ kind: 'event', label: 'イベント報酬', sub: ev.name + '・' + (st.event.gemClaimed ? '受取済み' : '受け取り待ち'),
+      coin: 0, gem: st.event.gemClaimed ? ev.gemGift : 0 });
+  }
+  if (st.login.streak % 7 === 0) {
+    rows.push({ kind: 'milestone', label: '7日ごとの節目ボーナス', sub: '連続' + st.login.streak + '日達成！', note: '達成' });
+  }
+  var list = rows.map(function (row) {
+    var iconName = row.kind === 'login' ? 'calendar' : row.kind === 'roulette' ? 'dice' : row.kind === 'event' ? 'gift' : 'crown';
+    return '<div class="bbf-hub-sum-row ' + row.kind + '">' +
+      '<span class="bbf-hub-sum-ico">' + ico(iconName, 18) + '</span>' +
+      '<span class="bbf-hub-sum-main"><b>' + esc(row.label) + '</b><small>' + esc(row.sub || '') + '</small></span>' +
+      '<span class="bbf-hub-sum-val">' +
+        (row.coin ? '<span class="sv coin">' + ico('coin', 14) + '+' + fmt(row.coin) + '</span>' : '') +
+        (row.gem ? '<span class="sv gem">' + ico('gem', 14) + '+' + fmt(row.gem) + '</span>' : '') +
+        (row.item ? '<span class="sv item">' + ico('hammer', 14) + esc(row.item) + '</span>' : '') +
+        (row.note ? '<span class="sv note">' + esc(row.note) + '</span>' : '') +
+      '</span></div>';
+  }).join('');
+  return '<section class="bbf-hub-summary" id="bbfHubSummary">' +
+    '<div class="bbf-hub-sum-head"><span class="bbf-hub-sum-title">' + ico('sparkle', 17) + '今日の獲得まとめ</span>' +
+      '<span class="bbf-hub-sum-total">' +
+        '<span class="coin">' + ico('coin', 15) + '+<b data-countup="' + totalCoin + '">0</b></span>' +
+        '<span class="gem">' + ico('gem', 15) + '+<b data-countup="' + totalGem + '">0</b></span>' +
+      '</span></div>' +
+    '<div class="bbf-hub-sum-list">' + list + '</div>' +
+  '</section>';
+}
+function hubEventHTML() {
+  var st = hubState;
+  var ev = st.event.info || hubEventInfo();
+  function mulText(v) { return String(Math.round(Number(v) * 100) / 100); }
+  var chips = '';
+  if (ev.scoreMul > 1) chips += '<span class="bbf-hub-ev-chip score">' + ico('flame', 13) + 'スコア' + mulText(ev.scoreMul) + '倍</span>';
+  if (ev.coinMul > 1) chips += '<span class="bbf-hub-ev-chip coin">' + ico('coin', 13) + 'コイン' + mulText(ev.coinMul) + '倍</span>';
+  if (ev.gachaDiscount > 0) chips += '<span class="bbf-hub-ev-chip gacha">' + ico('dice', 13) + 'ガチャ' + Math.round(ev.gachaDiscount * 100) + '%OFF</span>';
+  var giftHTML;
+  if (ev.gemGift > 0) {
+    giftHTML = '<div class="bbf-hub-ev-gift' + (st.event.gemClaimed ? ' claimed' : '') + '">' +
+      '<div class="bbf-hub-ev-gift-ico">' + ico('gem', 34) + '</div>' +
+      '<div class="bbf-hub-ev-gift-main"><b>今日のイベント報酬</b><small>' + (st.event.gemClaimed ? 'ジェム+' + ev.gemGift + ' を受け取ったよ！' : 'ジェム+' + ev.gemGift + ' をプレゼント！') + '</small></div>' +
+      '<span class="bbf-reward-chip big gem bbf-pop-in">' + ico('gem', 24) + '<b>+<span data-countup="' + ev.gemGift + '">0</span></b></span>' +
+    '</div>';
+  } else {
+    giftHTML = '<div class="bbf-hub-ev-gift bonus-only">' +
+      '<div class="bbf-hub-ev-gift-ico">' + ico('sparkle', 32) + '</div>' +
+      '<div class="bbf-hub-ev-gift-main"><b>今日のイベントはボーナスデー</b><small>上の倍率ボーナスを活かして遊ぼう！</small></div></div>';
+  }
+  return '<div class="bbf-hub-stage bbf-hub-event">' +
+    '<section class="bbf-hub-ev-hero">' +
+      '<div class="bbf-hub-ev-rays" aria-hidden="true"></div>' +
+      '<div class="bbf-hub-ev-kicker">' + ico('calendar', 15) + '今日のイベント</div>' +
+      '<h3 class="bbf-hub-ev-name">' + esc(ev.name) + '</h3>' +
+      ((ev.names && ev.names.length > 1) ? '<div class="bbf-hub-ev-names">' + ico('sparkle', 12) + '同時開催：' + esc(ev.names.join('・')) + '</div>' : '') +
+      '<p class="bbf-hub-ev-desc">' + esc(ev.desc || '') + '</p>' +
+      '<div class="bbf-hub-ev-chips">' + chips + '</div>' +
+    '</section>' +
+    giftHTML + hubSummaryHTML() +
+  '</div>';
+}
+function hubLoginActionsHTML() {
+  var rAvail = rouletteAvailable();
+  return '<button type="button" class="bbfeat-btn primary big bbf-hub-next dopa" id="bbfHubNext" data-hub-act="' + (rAvail ? 'next-roulette' : 'next-event') + '">' +
+    ico(rAvail ? 'dice' : 'gift', 22) + '<span>' + (rAvail ? 'つぎへ：ルーレットをまわす！' : 'つぎへ：イベント報酬！') + '</span>' + ico('chev', 18) + '</button>' +
+    '<button type="button" class="bbfeat-btn ghost bbf-hub-close" data-hub-act="close">あとで</button>';
+}
+function hubRouletteActionsHTML() {
+  if (hubState && hubState.spinning) {
+    return '<button type="button" class="bbfeat-btn primary big bbf-hub-next" disabled>' + ico('dice', 22) + '<span>ルーレット回転中…</span></button>';
+  }
+  return '<button type="button" class="bbfeat-btn primary big bbf-hub-next dopa" id="bbfHubNext" data-hub-act="next-event">' +
+    ico('gift', 22) + '<span>つぎへ：イベント報酬！</span>' + ico('chev', 18) + '</button>' +
+    '<button type="button" class="bbfeat-btn ghost bbf-hub-close" data-hub-act="close">閉じる</button>';
+}
+function hubEventActionsHTML() {
+  return '<button type="button" class="bbfeat-btn primary big bbf-hub-next dopa" id="bbfHubDone" data-hub-act="close">' +
+    ico('check', 22) + '<span>うけとって閉じる！</span></button>';
+}
+function hubShellHTML() {
+  return '<div class="bbf-hub" data-hub-stage="login">' +
+    '<div class="bbf-hub-head">' +
+      '<h2 class="bbfeat-h bbf-hub-title">' + ico('gift', 25) + '今日のボーナス</h2>' +
+      '<div class="bbf-hub-steps" aria-label="進行">' +
+        '<span class="bbf-hub-step" data-step="login"><i>1</i><span>ログイン</span></span>' +
+        '<span class="bbf-hub-step" data-step="roulette"><i>2</i><span>ルーレット</span></span>' +
+        '<span class="bbf-hub-step" data-step="event"><i>3</i><span>イベント報酬</span></span>' +
+      '</div>' +
+    '</div>' +
+    '<div class="bbf-hub-body" id="bbfHubBody"></div>' +
+    '<div class="bbf-hub-actions" id="bbfHubActions"></div>' +
+    '<div class="bbf-hub-dopa" aria-hidden="true"></div>' +
+  '</div>';
+}
+function updateHubSteps() {
+  var st = hubState; if (!st || !st.back) return;
+  var order = { login: 0, roulette: 1, event: 2 };
+  var cur = order[st.stage] == null ? 0 : order[st.stage];
+  Array.prototype.forEach.call(st.back.querySelectorAll('.bbf-hub-step'), function (el) {
+    var s = order[el.getAttribute('data-step')] == null ? 0 : order[el.getAttribute('data-step')];
+    el.classList.toggle('active', s === cur);
+    el.classList.toggle('done', s < cur);
+  });
+}
+function renderHubActionsOnly() {
+  var st = hubState; if (!st || !st.back) return;
+  var acts = st.back.querySelector('#bbfHubActions');
+  if (!acts) return;
+  if (st.stage === 'roulette') acts.innerHTML = hubRouletteActionsHTML();
+  else if (st.stage === 'event') acts.innerHTML = hubEventActionsHTML();
+  else acts.innerHTML = hubLoginActionsHTML();
+}
+function renderHubStage() {
+  var st = hubState; if (!st || !st.back) return;
+  var body = st.back.querySelector('#bbfHubBody');
+  var acts = st.back.querySelector('#bbfHubActions');
+  var modal = st.modal;
+  if (modal) {
+    modal.setAttribute('data-hub-stage', st.stage);
+    var wide = (st.days === 30) && (window.innerWidth || 1024) >= 760;
+    modal.classList.toggle('wide', wide);
+  }
+  var hubEl = st.back.querySelector('.bbf-hub');
+  if (hubEl) hubEl.setAttribute('data-hub-stage', st.stage);
+  updateHubSteps();
+  if (st.stage === 'roulette') { body.innerHTML = hubWheelStageHTML(); acts.innerHTML = hubRouletteActionsHTML(); }
+  else if (st.stage === 'event') { body.innerHTML = hubEventHTML(); acts.innerHTML = hubEventActionsHTML(); }
+  else { body.innerHTML = hubLoginHTML(); acts.innerHTML = hubLoginActionsHTML(); }
+  hubCountUp(body);
+  if (modal) { try { modal.scrollTop = 0; } catch (e) { /* noop */ } }
+}
+function paintHubRouletteResult(index, opts) {
+  var st = hubState; if (!st || !st.back) return;
+  var frameEl = st.back.querySelector('#bbfeatFrame');
+  var resultEl = st.back.querySelector('#bbfeatWheelResult');
+  if (resultEl) { resultEl.innerHTML = hubRouletteResultInner(index); resultEl.classList.add('show'); }
+  if (frameEl) frameEl.classList.add('won');
+  if (st.modal) st.modal.classList.add('landed');
+  hubCountUp(resultEl);
+  if (!opts || !opts.silent) {
+    var flashEl = st.back.querySelector('#bbfeatWheelFlash');
+    if (flashEl) { flashEl.classList.remove('go'); void flashEl.offsetWidth; flashEl.classList.add('go'); }
+    hubCelebrate(st.back.querySelector('.bbf-hub') || st.back, { colors: HUB_GOLD, count: 30, confetti: 68, tint: 'gold' });
+    try { if (navigator && typeof navigator.vibrate === 'function') navigator.vibrate([30, 40, 80, 40, 120]); } catch (eV) { /* noop */ }
+  }
+}
+function hubRouletteFromIndex(index, granted) {
+  var s = ROULETTE_SEGMENTS[index];
+  return { index: index, granted: !!granted, label: s ? s.label : '' };
+}
+function startHubRouletteStage() {
+  var st = hubState; if (!st || !st.back) return;
+  var today = dateStr();
+  var frameEl = st.back.querySelector('#bbfeatFrame');
+  var wheel = st.back.querySelector('#bbfeatWheel');
+  var resultEl = st.back.querySelector('#bbfeatWheelResult');
+  var segCount = ROULETTE_SEGMENTS.length, seg = 360 / segCount;
+  var done = S.roulette.date === today && S.roulette.granted && S.roulette.index >= 0;
+  var pending = S.roulette.date === today && !S.roulette.granted && S.roulette.index >= 0;
+  if (wheel) {
+    var rot = done ? ((360 - (S.roulette.index * seg + seg / 2)) % 360) : 0;
+    wheel.style.transform = 'rotate(' + rot + 'deg)';
+  }
+  if (done) {
+    st.roulette = hubRouletteFromIndex(S.roulette.index, true);
+    paintHubRouletteResult(S.roulette.index, { silent: true });
+    var sub = st.back.querySelector('.bbf-hub-rl-head');
+    if (sub) sub.classList.add('done');
+    return;
+  }
+  if (pending) {
+    grantRouletteResult();
+    st.roulette = hubRouletteFromIndex(S.roulette.index, true);
+    paintHubRouletteResult(S.roulette.index, { silent: false });
+    featureAudio('rouletteLand');
+    return;
+  }
+  if (st.spinning) return;
+  st.spinning = true;
+  var acts = st.back.querySelector('#bbfHubActions');
+  if (acts) acts.innerHTML = hubRouletteActionsHTML();
+  setTimeout(function () {
+    if (hubState !== st) return;
+    runHubSpin();
+  }, 420);
+}
+function runHubSpin() {
+  var st = hubState; if (!st || !st.back) return;
+  var back = st.back, modal = st.modal;
+  var frameEl = back.querySelector('#bbfeatFrame');
+  var wheel = back.querySelector('#bbfeatWheel');
+  var resultEl = back.querySelector('#bbfeatWheelResult');
+  if (!wheel || !frameEl) return;
+  audioUnlock();
+  var today = dateStr();
+  var segCount = ROULETTE_SEGMENTS.length, seg = 360 / segCount;
+  var index = roulettePick(Math.random());
+  S.roulette = { date: today, index: index, granted: false };
+  saveStateNow();
+  updateRouletteBadges();
+  var targetCenter = index * seg + seg / 2;
+  var startRot = 0;
+  var delta = ((360 - targetCenter) - startRot) % 360;
+  if (delta < 0) delta += 360;
+  delta += 360 * (reducedMotion() ? 0 : 6);
+  var dur = reducedMotion() ? 140 : 4300;
+  var t0 = (window.performance && performance.now) ? performance.now() : Date.now();
+  frameEl.classList.add('spinning');
+  if (modal) modal.classList.add('spinning');
+  if (resultEl) { resultEl.textContent = '回転中…'; resultEl.classList.remove('show'); }
+  var lastSeg = -1;
+  var s0 = ROULETTE_SEGMENTS[index];
+  var jack = s0 && ((s0.kind === 'coin' && s0.amount >= 1000) || (s0.kind === 'gem' && s0.amount >= 5));
+  function ease(t) { return 1 - Math.pow(1 - t, 5); }
+  function getNow() { return (window.performance && performance.now) ? performance.now() : Date.now(); }
+  function step(now) {
+    if (hubState !== st) return;
+    var p = Math.min(1, (now - t0) / dur);
+    var e = ease(p);
+    var ang = startRot + delta * e;
+    wheel.style.transform = 'rotate(' + ang + 'deg)';
+    var ptr = ((360 - (ang % 360)) % 360 + 360) % 360;
+    var si = Math.floor(ptr / seg) % segCount;
+    if (si !== lastSeg) {
+      lastSeg = si;
+      featureAudio('rouletteTick', Math.round(now - t0));
+      var bulbs = frameEl.querySelectorAll('.bbf-bulb');
+      var bi = Math.round(ptr / seg) % Math.max(1, bulbs.length);
+      Array.prototype.forEach.call(bulbs, function (b, k) { b.classList.toggle('hot', k === bi); });
+    }
+    if (p < 1) {
+      if (window.requestAnimationFrame) requestAnimationFrame(step);
+      else setTimeout(function () { step(getNow()); }, 16);
+    } else {
+      wheel.style.transform = 'rotate(' + ((360 - targetCenter) % 360) + 'deg)';
+      frameEl.classList.remove('spinning');
+      if (modal) modal.classList.remove('spinning');
+      grantRouletteResult();
+      st.spinning = false;
+      st.roulette = hubRouletteFromIndex(index, true);
+      featureAudio('rouletteLand');
+      if (jack) setTimeout(function () { featureAudio('rainbowFanfare'); }, 180);
+      else setTimeout(function () { featureAudio('winJingle'); }, 220);
+      paintHubRouletteResult(index, { silent: false });
+      renderHubActionsOnly();
+    }
+  }
+  if (window.requestAnimationFrame) requestAnimationFrame(step);
+  else setTimeout(function () { step(t0 + dur); }, 16);
+}
+function prepareHubEventStage() {
+  var st = hubState; if (!st || st.event.fetched) return;
+  st.event.fetched = true;
+  var ev = hubEventInfo();
+  st.event.info = ev;
+  if (ev.gemGift > 0) {
+    var r = callHook(['claimEventGift']);
+    var res = (r.ok && r.value) ? r.value : null;
+    if (!res) {
+      var p = getProfile();
+      if (p) {
+        if (!p.eventClaimed) p.eventClaimed = {};
+        var key = 'gemGift:' + dateStr();
+        if (!p.eventClaimed[key]) {
+          p.eventClaimed[key] = true;
+          p.gems = Number(p.gems || 0) + ev.gemGift;
+          if (p.stats) p.stats.gemsEarned = Number(p.stats.gemsEarned || 0) + ev.gemGift;
+          saveProfile(p);
+          res = { claimed: true, gem: ev.gemGift };
+        } else res = { claimed: false, gem: 0 };
+      }
+    }
+    if (res && res.claimed) { st.event.gemClaimed = true; st.event.gem = Number(res.gem) || ev.gemGift; }
+    else if (ev.gemClaimed) { st.event.gemClaimed = true; st.event.gem = ev.gemGift; }
+  } else if (ev.gemClaimed) {
+    st.event.gemClaimed = true;
+  }
+}
+function revealHubLoginFx() {
+  var st = hubState; if (!st || !st.back) return;
+  var host = st.back.querySelector('.bbf-hub') || st.back;
+  audioUnlock();
+  featureAudio('claimAll');
+  var stamp = st.back.querySelector('#bbfHubStamp');
+  if (stamp) { stamp.classList.remove('slam'); void stamp.offsetWidth; stamp.classList.add('slam'); }
+  hubCountUp(st.back.querySelector('#bbfHubToday'));
+  setTimeout(function () {
+    if (hubState !== st) return;
+    hubCelebrate(host, { colors: HUB_GOLD, count: 28, confetti: 54, tint: 'gold', yPct: 30 });
+    featureAudio('winJingle');
+  }, 130);
+  if (st.login.streak >= 7 && st.login.streak % 7 === 0) {
+    setTimeout(function () { if (hubState === st) featureAudio('rainbowFanfare', 4); }, 560);
+  }
+}
+function goHubStage(stage) {
+  var st = hubState; if (!st) return;
+  st.stage = stage === 'roulette' || stage === 'event' ? stage : 'login';
+  if (st.stage === 'event') prepareHubEventStage();
+  renderHubStage();
+  if (st.stage === 'roulette') startHubRouletteStage();
+  if (st.stage === 'event') {
+    setTimeout(function () {
+      if (hubState !== st || !st.back) return;
+      var host = st.back.querySelector('.bbf-hub') || st.back;
+      var ev = st.event.info || {};
+      hubCelebrate(host, { colors: hubColors(ev.gemGift > 0 ? 'rainbow' : 'gold'), count: 36, confetti: 88, tint: 'rainbow', raysMs: 1900, big: true, yPct: 36 });
+      featureAudio('rainbowFanfare', 5);
+      setTimeout(function () { if (hubState === st) featureAudio('winJingle'); }, 420);
+      try { if (navigator && typeof navigator.vibrate === 'function') navigator.vibrate([40, 40, 90, 40, 140]); } catch (eV) { /* noop */ }
+    }, 240);
+  }
+}
+function closeHub() {
+  var st = hubState; if (!st) return;
+  hubState = null;
+  if (st.back && st.back.parentNode) { try { closeFeatureModal(); } catch (e) { /* noop */ } }
+  if (typeof st.onDone === 'function') { try { st.onDone(); } catch (e2) { /* noop */ } }
+  updateRouletteBadges();
+  try {
+    var scr = callHook(['getScreen']);
+    if (scr.ok && scr.value === 'home') callHook(['navigate'], ['home']);
+  } catch (e3) { /* noop */ }
+}
+function hubAct(act, el) {
+  var st = hubState; if (!st) return;
+  if (act === 'close') { closeHub(); return; }
+  audioUnlock();
+  if (act === 'cal-days') {
+    st.days = Number(el.getAttribute('data-hub-arg')) === 30 ? 30 : 7;
+    renderHubStage();
+    return;
+  }
+  if (act === 'claim-login') {
+    var res = claimLoginBonusFromCalendar();
+    if (res && !res.already) {
+      st.login.claimed = true;
+      st.login.streak = res.streak;
+      st.login.reward = res.reward;
+      st.arrival = true;
+      renderHubStage();
+      revealHubLoginFx();
+    } else if (res) {
+      st.login.claimed = true;
+      st.login.streak = res.streak;
+      st.login.reward = res.reward;
+      renderHubStage();
+    }
+    return;
+  }
+  if (act === 'next-roulette') { featureAudio('uiSwoosh'); goHubStage('roulette'); return; }
+  if (act === 'next-event') { featureAudio('uiSwoosh'); goHubStage('event'); return; }
+}
+function openDailyHub(opts) {
+  opts = opts || {};
+  var li = hubLoginInfo();
+  var startStage = opts.stage === 'roulette' || opts.stage === 'event' ? opts.stage : 'login';
+  hubState = {
+    today: dateStr(),
+    stage: startStage,
+    days: 7,
+    arrival: !!opts.arrival,
+    onDone: (typeof opts.onDone === 'function') ? opts.onDone : null,
+    login: { streak: li.streak, previewStreak: li.previewStreak, reward: li.reward, claimed: li.claimed },
+    roulette: { index: -1, granted: false, label: '' },
+    event: { fetched: false, info: null, gemClaimed: false, gem: 0 },
+    spinning: false
+  };
+  var back = openFeatureModal(hubShellHTML(), { cls: 'bbf-hub-dialog', sticky: true, wide: false });
+  hubState.back = back;
+  hubState.modal = back.querySelector('.bbfeat-modal');
+  var modalEl = hubState.modal;
+  if (modalEl) {
+    modalEl.addEventListener('click', function (ev) {
+      var el = ev.target && ev.target.closest ? ev.target.closest('[data-hub-act]') : null;
+      if (!el) return;
+      ev.preventDefault();
+      var act = el.getAttribute('data-hub-act');
+      safe(function () { hubAct(act, el); }, 'hub:' + act);
+    });
+  }
+  var xBtn = back.querySelector('.bbfeat-modal-close');
+  if (xBtn) xBtn.addEventListener('click', function () { if (hubState) { var s2 = hubState; hubState = null; if (typeof s2.onDone === 'function') { try { s2.onDone(); } catch (e0) { /* noop */ } } updateRouletteBadges(); } });
+  if (startStage === 'event') prepareHubEventStage();
+  renderHubStage();
+  if (startStage === 'login' && opts.arrival) revealHubLoginFx();
+  if (startStage === 'roulette') startHubRouletteStage();
+  if (startStage === 'event') {
+    setTimeout(function () {
+      if (!hubState || !hubState.back) return;
+      var host = hubState.back.querySelector('.bbf-hub') || hubState.back;
+      hubCelebrate(host, { colors: HUB_RAINBOW, count: 36, confetti: 88, tint: 'rainbow', raysMs: 1900, big: true, yPct: 36 });
+      featureAudio('rainbowFanfare', 5);
+    }, 260);
+  }
+}
+
 /* ================= クリック配線（注入UI共通） ================= */
 document.addEventListener('click', function (ev) {
   var el = ev.target && ev.target.closest ? ev.target.closest('[data-bbfeat]') : null;
@@ -2581,8 +3256,8 @@ document.addEventListener('click', function (ev) {
   var act = el.getAttribute('data-bbfeat');
   safe(function () {
     switch (act) {
-      case 'roulette': openRoulette(); break;
-      case 'calendar': openCalendar(7); break;
+      case 'roulette': openDailyHub({ stage: 'roulette' }); break;
+      case 'calendar': openDailyHub({ stage: 'login' }); break;
       case 'replay': openReplay(); break;
       case 'result-card': openResultCard(); break;
       case 'collection-rewards': openCollectionRewards(); break;
@@ -2656,10 +3331,14 @@ function boot() {
     window.BB_APP.features = PURE;
   }
 }
-/* v37: ログイン時のデイリーボーナス演出（本体の checkDailyBonus から呼ぶ）。openCalendar と同じ豪華演出。 */
+/* v41: ログイン時のデイリーボーナス演出（本体の checkDailyBonus から呼ぶ）。
+   連続ログイン＋カレンダー＋本日報酬 → ルーレット → イベント報酬まで
+   まとめて楽しむデイリーハブを開く。 */
 window.BB_CALENDAR_LOGIN_ANIM = function (res, onDone) {
-  try { openCalendar(7, { arrival: res || {}, onDone: onDone }); } catch (eArr) { if (typeof onDone === 'function') { try { onDone(); } catch (e2) { /* noop */ } } }
+  try { openDailyHub({ stage: 'login', arrival: res || {}, onDone: onDone }); } catch (eArr) { if (typeof onDone === 'function') { try { onDone(); } catch (e2) { /* noop */ } } }
 };
+/* テスト・外部から開ける窓口 */
+window.BB_OPEN_DAILY_HUB = function (opts) { try { openDailyHub(opts || {}); return true; } catch (eH) { return false; } };
 
 function bbFeaturesStart() {
   if (window.BB_TAB_LOCK && typeof window.BB_TAB_LOCK.whenReady === 'function') {

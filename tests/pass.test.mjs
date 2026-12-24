@@ -118,13 +118,16 @@ test('報酬表: 全12テーマで無料SRまで・プレミアム5=SSR/10=UR・
         assert.equal(item.kind, r.kind);
       } else {
         freeCurrency++;
-        assert.ok(['coin', 'gem', 'consumable'].includes(r.type));
+        assert.ok(['coin', 'gem', 'consumable', 'ticket'].includes(r.type));
         assert.ok(r.amount > 0);
+        if (r.type === 'ticket') {
+          assert.equal(r.ticket, 'normal', '無料枠のチケットは通常ガチャチケット');
+        }
       }
     }
     assert.ok(freeItems >= 20, `${theme.key} 無料アイテム種類盛りだくさん（${freeItems}点）`);
     assert.ok(freeCurrency >= 10, `${theme.key} 無料にも時々コイン/ジェム`);
-    let premGem = 0, premCoin = 0;
+    let premGem = 0, premCoin = 0, premTicket = 0, freeTicket = 0;
     for (const r of table.premium) {
       if (r.level % 10 === 0) {
         assert.equal(r.type, 'item');
@@ -133,9 +136,11 @@ test('報酬表: 全12テーマで無料SRまで・プレミアム5=SSR/10=UR・
         assert.equal(r.type, 'item');
         assert.equal(r.rarity, 'SSR', `${theme.key} プレミアムLv.${r.level} はSSR`);
       } else {
-        assert.ok(r.type === 'coin' || r.type === 'gem',
-          `${theme.key} プレミアムLv.${r.level} はコイン/ジェム`);
-        if (r.type === 'gem') premGem += r.amount; else premCoin += r.amount;
+        assert.ok(r.type === 'coin' || r.type === 'gem' || r.type === 'ticket',
+          `${theme.key} プレミアムLv.${r.level} はコイン/ジェム/レアチケット`);
+        if (r.type === 'gem') premGem += r.amount;
+        else if (r.type === 'coin') premCoin += r.amount;
+        else { premTicket += r.amount; assert.equal(r.ticket, 'rare', 'プレミアム枠のチケットはレアガチャチケット'); }
       }
       if (r.type === 'item') {
         const item = D.findItemAnywhere(r.itemId);
@@ -146,6 +151,9 @@ test('報酬表: 全12テーマで無料SRまで・プレミアム5=SSR/10=UR・
     }
     assert.ok(premGem >= 400, `プレミアムのジェム総量 ${premGem}`);
     assert.ok(premCoin >= 40000, `プレミアムのコイン総量 ${premCoin}`);
+    assert.ok(premTicket >= 5, `プレミアムのレアチケット総量 ${premTicket}`);
+    for (const r of table.free) if (r.type === 'ticket') freeTicket += r.amount;
+    assert.ok(freeTicket >= 5, `無料の通常チケット総量 ${freeTicket}`);
   }
 });
 

@@ -1,4 +1,4 @@
-/* Goblockogle ブロパス（buropasu.css）— すべて bp- 接頭辞でスコープ。
+/* ブラストパズル ブロパス（buropasu.css）— すべて bp- 接頭辞でスコープ。
    本体の青・紺・丸みのある見た目に合わせる。絵文字なし。
    v40: 本物のバトルパス風・豪華ヒーロー／横スクロールデュアルトラック／タブ分離。 */
 
@@ -931,4 +931,166 @@
   #mobileTabbar .mtab-item[data-bp-nav="mobile"]{flex:1.15 1 0}
   #mobileTabbar .mtab-item[data-arg="collection"]{flex:1.55 1 0}
   #mobileTabbar .mtab-label{font-size:.9em;letter-spacing:-.3px}
+}
+
+/* ==========================================================================
+   v41: ガチャチケット（通常＝青→水色グラデ／レア＝虹色）＋チケットガチャ＋ブロパス磨き込み
+   絵文字なし・SVG/CSSのみ
+   ========================================================================== */
+.bp-ticket{position:relative;display:inline-flex;align-items:center;justify-content:center;flex:0 0 auto;line-height:0;overflow:hidden;border-radius:8px;filter:drop-shadow(0 4px 10px rgba(2,20,60,.45))}
+.bp-ticket .tk-svg{display:block;max-width:100%;height:auto}
+.bp-ticket .bp-ticket-sheen{position:absolute;top:-30%;left:-70%;width:45%;height:160%;background:linear-gradient(105deg,transparent,rgba(255,255,255,.82),transparent);transform:rotate(16deg);pointer-events:none}
+.bp-ticket-normal .bp-ticket-sheen{animation:bpTicketSheen 4.2s ease-in-out infinite}
+.bp-ticket-rare{filter:drop-shadow(0 0 8px rgba(255,120,217,.55)) drop-shadow(0 4px 10px rgba(2,20,60,.45))}
+.bp-ticket-rare .bp-ticket-sheen{animation:bpTicketSheen 2.8s ease-in-out infinite}
+@keyframes bpTicketSheen{0%{left:-70%}55%{left:130%}100%{left:130%}}
+
+/* チケット報酬セル */
+.bp-cell.ticket-cell.ticket-normal{background:linear-gradient(165deg,rgba(56,189,248,.34) 0%,rgba(14,116,144,.55) 46%,rgba(8,47,73,.95) 100%);border-color:rgba(125,211,252,.8);box-shadow:inset 0 1px 0 rgba(255,255,255,.5),0 4px 12px rgba(0,10,25,.45),0 0 14px rgba(56,189,248,.3)}
+.bp-cell.ticket-cell.ticket-rare{background:linear-gradient(160deg,rgba(255,95,109,.32) 0%,rgba(255,176,58,.26) 26%,rgba(61,220,132,.22) 50%,rgba(56,189,248,.26) 72%,rgba(167,139,250,.36) 100%);border-color:rgba(255,224,102,.92);box-shadow:inset 0 1px 0 rgba(255,255,255,.6),0 4px 12px rgba(0,10,25,.45),0 0 18px rgba(255,130,210,.4)}
+.bp-cell.ticket-cell.ticket-rare::after{content:'';position:absolute;inset:0;border-radius:inherit;pointer-events:none;background:linear-gradient(115deg,transparent 32%,rgba(255,255,255,.24) 47%,transparent 61%);background-size:260% 100%;animation:bpRareSweep 3.4s linear infinite;z-index:0}
+@keyframes bpRareSweep{0%{background-position:130% 0}100%{background-position:-130% 0}}
+.bp-rarity.bp-rar-ticket{font-size:8.8px;padding:1px 6px;letter-spacing:.01em}
+.bp-rarity.bp-rar-ticket.normal{background:linear-gradient(90deg,#0284c7,#22d3ee);color:#04263f;text-shadow:none}
+.bp-rarity.bp-rar-ticket.rare{background:linear-gradient(90deg,#ff5f6d,#ffb03a 30%,#3ddc84 60%,#38bdf8 82%,#a78bfa);color:#1c0f3a;text-shadow:none}
+.bp-cell .bp-ticket{max-width:56px}
+.bp-detail-ticket-wrap{display:flex;align-items:center;justify-content:center;width:124px;min-height:82px}
+
+/* ヒーロー磨き込み：光のビーム・プラン表示・XP目盛り・チケット行 */
+.bp-hero-beam{position:absolute;top:-20%;left:-40%;width:32%;height:140%;background:linear-gradient(100deg,transparent,rgba(255,255,255,.2),transparent);transform:rotate(14deg);pointer-events:none;animation:bpBeamSweep 7.5s ease-in-out infinite;z-index:0}
+@keyframes bpBeamSweep{0%{left:-40%}58%{left:122%}100%{left:122%}}
+.bp-hero.is-premium{border:1px solid rgba(255,214,90,.55);box-shadow:0 0 0 1px rgba(255,214,90,.22),0 16px 36px rgba(0,0,0,.4)}
+.bp-hero-brand .bp-hero-plan{display:inline-flex;align-items:center;gap:3px;font-size:9.5px;font-weight:900;letter-spacing:.04em;padding:1px 7px;border-radius:999px;margin-left:5px;white-space:nowrap}
+.bp-hero-plan.free{background:rgba(255,255,255,.18);color:#eaf7ff;border:1px solid rgba(255,255,255,.35)}
+.bp-hero-plan.premium{background:linear-gradient(90deg,#ffe98a,#ffb03a);color:#4a2a00;border:1px solid #fff3b0;box-shadow:0 0 10px rgba(255,200,60,.5)}
+.bp-xp-bar{position:relative;overflow:visible}
+.bp-xp-bar i{box-shadow:0 0 12px rgba(125,255,224,.7)}
+.bp-xp-tick{position:absolute;top:-2px;bottom:-2px;width:2px;background:rgba(255,255,255,.4);border-radius:2px;pointer-events:none;z-index:2}
+.bp-xp-tick.t25{left:25%}.bp-xp-tick.t50{left:50%}.bp-xp-tick.t75{left:75%}
+.bp-hero-tickets{position:relative;z-index:1;display:flex;gap:6px;margin-top:7px;flex-wrap:wrap}
+.bp-ht-chip{display:flex;align-items:center;gap:6px;min-width:0;flex:1 1 150px;padding:4px 8px 4px 5px;border-radius:12px;background:rgba(6,20,48,.44);border:1px solid rgba(255,255,255,.2)}
+.bp-ht-chip.normal{border-color:rgba(125,211,252,.55)}
+.bp-ht-chip.rare{border-color:rgba(255,214,90,.66);background:linear-gradient(100deg,rgba(60,10,70,.52),rgba(20,20,80,.46))}
+.bp-ht-txt{display:flex;flex-direction:column;min-width:0;line-height:1.22;text-align:left}
+.bp-ht-txt b{font-size:11px;font-weight:900;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.bp-ht-txt small{font-size:9.5px;font-weight:800;opacity:.9;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+
+/* レベルレールの節目クラウン */
+.bp-col.milestone .bp-rail-badge{border-color:rgba(255,224,102,.95);background:linear-gradient(160deg,#5a3a06,#8a5a12);color:#ffe9a8}
+.bp-col.milestone.reached .bp-rail-badge{background:linear-gradient(150deg,#fff3a6,#ffc93d 55%,#e08a00);color:#4a2200;border-color:#fffbe0}
+.bp-rail-crown{position:absolute;top:-13px;left:50%;transform:translateX(-50%);width:19px;height:19px;display:flex;align-items:center;justify-content:center;border-radius:50%;background:linear-gradient(160deg,#ffe98a,#ffb03a);color:#5a3400;box-shadow:0 2px 6px rgba(0,0,0,.4),0 0 0 1.5px rgba(255,246,194,.85);z-index:3;pointer-events:none}
+
+/* チケットガチャ画面 */
+.gacha-mode-tabs{display:flex;gap:8px;margin:0 0 12px;padding:4px;border-radius:999px;background:rgba(6,20,48,.5);border:1px solid rgba(154,220,255,.25);width:fit-content;max-width:100%}
+.gacha-mode-tab{display:inline-flex;align-items:center;gap:6px;border:none;border-radius:999px;padding:9px 16px;font:inherit;font-weight:900;font-size:13.5px;color:#cfe6ff;background:transparent;cursor:pointer;white-space:nowrap;transition:background .15s ease,color .15s ease,transform .1s ease}
+.gacha-mode-tab:hover{background:rgba(255,255,255,.08)}
+.gacha-mode-tab:active{transform:scale(.97)}
+.gacha-mode-tab.active{background:linear-gradient(160deg,#ffe680,#ffb03a);color:#5c3600;box-shadow:0 4px 0 rgba(2,18,48,.4)}
+.gacha-mode-tab.ticket.active{background:linear-gradient(120deg,#0284c7,#22d3ee 55%,#a5f3fc);color:#04263f}
+.gacha-mode-tab .gmt-badge{display:inline-flex;align-items:center;justify-content:center;min-width:20px;height:20px;padding:0 5px;border-radius:999px;background:#ff5f6d;color:#fff;font-size:11.5px;font-weight:900;box-shadow:0 0 0 1.5px rgba(255,255,255,.5)}
+.tkg-layout{display:block}
+.tkg-wrap{display:flex;flex-direction:column;gap:12px;max-width:960px;margin:0 auto;width:100%}
+.tkg-head{padding:12px 16px;border-radius:20px;background:linear-gradient(160deg,rgba(8,34,74,.9),rgba(10,22,52,.92));border:1.5px solid rgba(125,211,252,.4);box-shadow:0 10px 26px rgba(0,0,0,.35)}
+.tkg-head-title{display:flex;align-items:center;gap:7px;font-size:19px;font-weight:900;color:#fff}
+.tkg-head-lead{margin:4px 0 8px;font-size:12.5px;font-weight:800;line-height:1.55;color:#cfe6ff}
+.tkg-have-row{display:flex;gap:8px;flex-wrap:wrap}
+.tkg-have-pill{display:inline-flex;align-items:center;gap:7px;padding:5px 12px 5px 6px;border-radius:14px;background:rgba(255,255,255,.08);border:1.5px solid rgba(255,255,255,.2);font-size:12.5px;font-weight:900;color:#eaf7ff;white-space:nowrap}
+.tkg-have-pill b{font-size:16px;color:#ffe98a}
+.tkg-have-pill.normal{border-color:rgba(125,211,252,.65);background:linear-gradient(100deg,rgba(2,132,199,.35),rgba(34,211,238,.18))}
+.tkg-have-pill.rare{border-color:rgba(255,214,90,.72);background:linear-gradient(100deg,rgba(255,95,109,.28),rgba(167,139,250,.28))}
+.tkg-panel{position:relative;border-radius:24px;padding:16px 16px 14px;overflow:hidden;color:#fff;border:2px solid rgba(255,255,255,.28);box-shadow:0 16px 38px rgba(0,0,0,.42);isolation:isolate}
+.tkg-panel.normal{background:linear-gradient(150deg,#082f49 0%,#0c4a6e 40%,#075985 70%,#0e7490 100%);border-color:rgba(125,211,252,.82)}
+.tkg-panel.rare{background:radial-gradient(120% 130% at 12% 0%,rgba(255,95,109,.5),transparent 48%),radial-gradient(110% 120% at 92% 8%,rgba(255,224,102,.42),transparent 46%),radial-gradient(110% 120% at 86% 100%,rgba(167,139,250,.55),transparent 52%),linear-gradient(150deg,#2a0a3e 0%,#3a1054 46%,#141042 100%);border-color:rgba(255,214,90,.85)}
+.tkg-panel-bg{position:absolute;inset:0;z-index:0;pointer-events:none;background:linear-gradient(115deg,transparent 30%,rgba(255,255,255,.13) 46%,transparent 60%);background-size:250% 100%;animation:bpRareSweep 5s linear infinite}
+.tkg-watermark{position:absolute;right:-26px;bottom:-30px;z-index:0;opacity:.2;transform:rotate(-12deg);pointer-events:none;filter:saturate(1.2)}
+.tkg-panel>*:not(.tkg-panel-bg):not(.tkg-watermark){position:relative;z-index:1}
+.tkg-panel-top{display:flex;gap:14px;align-items:center}
+.tkg-art{flex:0 0 auto;display:flex;align-items:center;justify-content:center;filter:drop-shadow(0 10px 20px rgba(0,0,0,.45))}
+.tkg-info{min-width:0;flex:1 1 auto}
+.tkg-kicker{font-size:10.5px;font-weight:900;letter-spacing:.14em;opacity:.85}
+.tkg-name{margin:1px 0 3px;font-size:23px;font-weight:900;line-height:1.15;text-shadow:0 2px 6px rgba(0,0,0,.45)}
+.tkg-desc{margin:0 0 6px;font-size:12.5px;font-weight:800;line-height:1.55;color:rgba(255,255,255,.94)}
+.tkg-owned{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.tkg-owned-pill{display:inline-flex;align-items:center;gap:4px;padding:3px 10px;border-radius:999px;background:rgba(4,16,40,.55);border:1.5px solid rgba(255,255,255,.32);font-size:12px;font-weight:900}
+.tkg-owned-pill b{font-size:16px;color:#ffe98a}
+.tkg-source{font-size:11px;font-weight:800;opacity:.9}
+.tkg-guarantee{display:flex;align-items:center;gap:7px;margin-top:10px;padding:8px 12px;border-radius:14px;background:linear-gradient(100deg,rgba(2,132,199,.55),rgba(34,211,238,.3));border:1.5px solid rgba(125,211,252,.8);box-shadow:inset 0 1px 0 rgba(255,255,255,.35)}
+.tkg-guarantee b{font-size:14px;font-weight:900;white-space:nowrap}
+.tkg-guarantee small{font-size:11.5px;font-weight:800;opacity:.92;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tkg-guarantee.rainbow{background:linear-gradient(100deg,rgba(255,95,109,.55),rgba(255,176,58,.45) 28%,rgba(61,220,132,.4) 52%,rgba(56,189,248,.45) 76%,rgba(167,139,250,.55));border-color:rgba(255,246,194,.9);box-shadow:0 0 18px rgba(255,150,220,.35),inset 0 1px 0 rgba(255,255,255,.45)}
+.tkg-pickup{margin-top:10px}
+.tkg-pickup .pickup-stage{margin:0}
+.tkg-rates{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:8px}
+.tkg-note{font-size:11px;font-weight:800;opacity:.88}
+.tkg-actions{display:grid;grid-template-columns:1.15fr 1fr;gap:9px;margin-top:11px}
+.tkg-actions .gacha-pull-btn{width:100%;min-width:0}
+.tkg-actions .tkg-pull.rare{background:linear-gradient(120deg,#ff5f6d,#ffb03a 24%,#ffe066 42%,#3ddc84 60%,#38bdf8 80%,#a78bfa);box-shadow:0 0 22px rgba(255,140,220,.55),inset 0 2px 0 rgba(255,255,255,.6)}
+.tkg-actions .tkg-pull .gp-cost{display:inline-flex;align-items:center;gap:5px;justify-content:center;white-space:normal;line-height:1.25}
+.tkg-actions .tkg-bulk .gp-cost{white-space:normal;line-height:1.25}
+.tkg-panel .rate-pill{font-size:11px}
+@media (max-width:760px){
+  .gacha-mode-tabs{width:100%;justify-content:stretch}
+  .gacha-mode-tab{flex:1 1 0;justify-content:center;padding:9px 8px;font-size:12.5px}
+  .tkg-panel{padding:12px 11px 11px;border-radius:20px}
+  .tkg-panel-top{gap:9px}
+  .tkg-kicker{display:none}
+  .tkg-art .bp-ticket{max-width:88px}
+  .tkg-name{font-size:19px}
+  .tkg-desc{font-size:11.5px;line-height:1.45}
+  .tkg-actions{grid-template-columns:1fr}
+  .tkg-guarantee b{font-size:12.5px}
+  .tkg-guarantee small{font-size:10.5px}
+  .tkg-have-pill{font-size:11.5px;padding:4px 9px 4px 5px}
+  .tkg-have-pill b{font-size:14px}
+  .tkg-head{padding:10px 12px;border-radius:16px}
+  .tkg-head-title{font-size:16.5px}
+  .tkg-head-lead{font-size:11.5px}
+}
+@media (max-width:420px){
+  .tkg-guarantee small{display:none}
+  .tkg-head-lead{font-size:11px}
+  .bp-ht-chip{flex:1 1 100%}
+}
+.tkg-res-count{display:flex;align-items:center;justify-content:center;gap:8px;margin:0 auto 4px;padding:5px 14px 5px 8px;border-radius:999px;font-size:12.5px;font-weight:900;width:fit-content;max-width:100%;text-align:left}
+.tkg-res-count.normal{background:linear-gradient(100deg,rgba(2,132,199,.5),rgba(34,211,238,.28));border:1.5px solid rgba(125,211,252,.7)}
+.tkg-res-count.rare{background:linear-gradient(100deg,rgba(255,95,109,.45),rgba(255,176,58,.35) 35%,rgba(56,189,248,.35) 70%,rgba(167,139,250,.45));border:1.5px solid rgba(255,246,194,.8)}
+.tkg-res-actions{flex-wrap:wrap}
+.tkg-empty-note{display:flex;align-items:center;justify-content:center;gap:6px;width:100%;font-size:12.5px;font-weight:900;color:#ffe98a;padding:4px 0}
+
+/* v41: スマホではヒーローCTAを縦積みフル幅にして「ブロパスプレミアム解放」が切れないように */
+@media (max-width:700px){
+  .bp-hero-cta{flex-direction:column;gap:6px!important}
+  .bp-hero-cta .bp-cta{flex:1 1 auto!important;width:100%;padding:7px 11px!important;gap:8px!important}
+  .bp-hero-cta .bp-cta-txt b{font-size:13.5px!important;letter-spacing:0!important;white-space:normal!important;overflow:visible!important;text-overflow:clip!important;line-height:1.25}
+  .bp-hero-cta .bp-cta-txt small{font-size:10.5px!important;letter-spacing:0!important;white-space:normal!important;overflow:visible!important;text-overflow:clip!important;line-height:1.3}
+  .bp-hero-cta .bp-cta-ico svg{width:22px;height:22px}
+}
+
+/* チケットガチャ: コンパクトなピックアップ表示 */
+.tkg-pick{display:flex;gap:6px;flex-wrap:wrap}
+.tkg-pick-chip{display:inline-flex;align-items:center;gap:6px;min-width:0;flex:1 1 150px;padding:4px 9px 4px 5px;border-radius:12px;background:rgba(4,16,40,.5);border:1.5px solid rgba(255,255,255,.22)}
+.tkg-pick-chip.pix-sr{border-color:rgba(192,123,255,.7)}
+.tkg-pick-chip.pix-ssr{border-color:rgba(255,203,63,.8)}
+.tkg-pick-chip.pix-ur{border-color:rgba(255,95,109,.85);box-shadow:0 0 12px rgba(255,95,109,.35)}
+.tkg-pick-swatch{flex:0 0 auto;width:30px;height:30px;border-radius:9px;box-shadow:inset 0 2px 0 rgba(255,255,255,.45),0 2px 6px rgba(0,0,0,.35)}
+.tkg-pick-txt{display:flex;flex-direction:column;min-width:0;line-height:1.2;text-align:left}
+.tkg-pick-txt b{font-size:11.5px;font-weight:900;color:#fff;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tkg-pick-txt small{font-size:9.5px;font-weight:800;color:#ffe9a8;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+@media (max-width:420px){
+  .tkg-pick-chip{flex:1 1 100%;padding:3px 8px 3px 4px}
+  .tkg-pick-swatch{width:24px;height:24px;border-radius:7px}
+}
+
+/* v41: スマホ（〜560px）のホーム発表バナー: バッジが幅を取ると本文が潰れるため、
+   アイコン｜本文｜矢印 の1段目＋バッジ2段目のグリッドにして読みやすく保つ */
+@media (max-width:560px){
+  .bp-home-banner{display:grid;grid-template-columns:44px minmax(0,1fr) 22px;grid-template-areas:"ico main chev" "badge badge badge";align-items:center;column-gap:9px;row-gap:6px;padding:10px 12px;border-radius:16px;margin:0 0 9px}
+  .bp-home-banner .bp-banner-ico{grid-area:ico;width:44px;height:44px;border-radius:13px}
+  .bp-home-banner .bp-banner-ico svg{width:26px;height:26px}
+  .bp-home-banner .bp-banner-main{grid-area:main}
+  .bp-home-banner .bp-banner-chev{grid-area:chev;justify-self:end}
+  .bp-home-banner .bp-banner-badge{grid-area:badge;justify-self:start;font-size:11px;padding:3px 10px}
+  .bp-banner-kicker{font-size:11px;line-height:1.35}
+  .bp-banner-title{font-size:14px;line-height:1.28}
+  .bp-banner-sub{font-size:11px;line-height:1.35}
 }

@@ -1,4 +1,4 @@
-/* Goblockogle 追加モード（modes2.js）
+/* ブラストパズル 追加モード（modes2.js）
    協力プレイ / 逆転モード / 巨大盤面 / 対戦の履歴。
    既存ファイルには触れず、DOM注入＋window.BB_APP フック（あれば）＋
    localStorage（bb_modes2_v1）で動く。形状・色は BB_DATA、8x8の計画配布は
@@ -1682,21 +1682,9 @@ function injectCoopCard() {
     'CPUの味方と組んでCPU2人と対戦。ライン消去で相手全員におじゃま！');
   explain.parentNode.insertBefore(wrap, explain.nextSibling);
 }
-function injectHomeCards() {
-  var grid = document.querySelector('.play-buttons.mode-grid');
-  if (!grid || document.querySelector('[data-bbm2-panel="home-cards"]')) return;
-  var wrap = document.createElement('div');
-  wrap.className = 'bbm2-card-row two';
-  wrap.setAttribute('data-bbm2-panel', 'home-cards');
-  wrap.innerHTML =
-    modeCardHTML('reversal', 'swap', '逆転モード',
-      '満タンの盤面を置いて消す。全部消したらクリア' +
-      (S.reversalBestMoves ? '（ベスト' + S.reversalBestMoves + '手）' : '')) +
-    modeCardHTML('giant', 'board', '巨大盤面 16×16',
-      'いつもの2倍の盤面でライン消し' +
-      (S.giantBest ? '（ベスト' + fmt(S.giantBest) + '）' : ''));
-  grid.parentNode.insertBefore(wrap, grid.nextSibling);
-}
+/* v41: 逆転モード・巨大盤面はホームのメインモード一覧（対戦・ダンジョンの並び）へ
+   本体ボタンとして移したため、別枠カードの注入は行わない。 */
+function injectHomeCards() { /* no-op (v41) */ }
 document.addEventListener('click', function (ev) {
   var el = ev.target && ev.target.closest ? ev.target.closest('[data-bbm2-open]') : null;
   if (!el) return;

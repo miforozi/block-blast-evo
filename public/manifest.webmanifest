@@ -1,7 +1,7 @@
 {
-  "name": "Goblockogle",
-  "short_name": "Goblockogle",
-  "description": "ブロックパズルゲーム Goblockogle - ソロ・対戦・ダンジョン",
+  "name": "ブラストパズル",
+  "short_name": "ブラストパズル",
+  "description": "ブロックパズルゲーム ブラストパズル - ソロ・対戦・ダンジョン",
   "lang": "ja",
   "dir": "ltr",
   "start_url": "./",

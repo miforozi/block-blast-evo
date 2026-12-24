@@ -119,7 +119,7 @@ var BB_TAB_LOCK = (function () {
     '<rect x="25" y="25" width="33" height="27" rx="5" fill="rgba(6,30,70,.95)"/><path d="M32 34h13M32 41h10"/>' +
     '<circle cx="51" cy="13" r="7" fill="rgba(255,216,61,.22)" stroke="#ffd83d"/><path d="M51 9.5v4.5M51 16.6v.4" stroke="#ffd83d" stroke-width="3.6"/></svg></div>' +
    '<div class="bb-tablock-kicker">SINGLE TAB ONLY</div>' +
-   '<h2 id="bbTabLockTitle">すでに別のタブでGoblockogleが開かれています</h2>' +
+   '<h2 id="bbTabLockTitle">すでに別のタブでブラストパズルが開かれています</h2>' +
    '<p class="bb-tablock-lead">同じ端末で複数のタブを同時に開くと、セーブがぶつかって消えたり壊れたりすることがあります。<br>いま開いているタブでそのまま遊んでね。</p>' +
    '<div class="bb-tablock-actions">' +
     '<button type="button" class="bb-tablock-btn ghost" id="bbTabLockRecheck">状態を再確認</button>' +
@@ -262,7 +262,7 @@ function inviteCodeFromURL() {
 }
 var inviteCode = inviteCodeFromURL();
 /* v28: アプリのバージョン（サーバーの latestVersion と不一致なら強制更新） */
-var APP_VERSION = 'v40';
+var APP_VERSION = 'v41';
 function isChromebookDevice() {
  try { return /CrOS/i.test(String(navigator.userAgent || '')); } catch (e) { return false; }
 }
@@ -501,7 +501,8 @@ function defaultProfile() {
   seenGimmicks: {}, review: { lastAskAt: 0, stars: 0, gemDone: false },
   /* v21: コレクション強化・アイテム初回サービス・レビュー回数（日付ごと） */
   upgrades: {}, itemFirstBonus: {}, reviewDays: { date: '', count: 0 },
-  dungeonBest: 0, buropasu: null
+  dungeonBest: 0, buropasu: null,
+  tickets: { normal: 0, rare: 0 }
  };
 }
 /* 廃止したアイテム（チェンジ）を持っていたセーブは、コインに交換して片付ける */
@@ -542,6 +543,10 @@ function mergeProfile(raw) {
  arr(D.ITEMS).forEach(function (it, i) { if (base.items[it.id] == null) base.items[it.id] = i < 3 ? 3 : 1; });
  if (!base.seenGimmicks || typeof base.seenGimmicks !== 'object') base.seenGimmicks = {};
  if (!base.review || typeof base.review !== 'object') base.review = { lastAskAt: 0, stars: 0, gemDone: false };
+ /* v41: チケット残高（古いセーブでは未定義 → 0で補う） */
+ if (!base.tickets || typeof base.tickets !== 'object') base.tickets = { normal: 0, rare: 0 };
+ base.tickets.normal = Math.max(0, Math.floor(Number(base.tickets.normal) || 0));
+ base.tickets.rare = Math.max(0, Math.floor(Number(base.tickets.rare) || 0));
  return base;
 }
 /* 所持判定: 配列の同一性＋長さで Set をキャッシュ（push で長さが変われば作り直す） */
@@ -581,7 +586,7 @@ function writeProfileLocal() {
  try {
   localStorage.setItem('bbe_profile', JSON.stringify(P));
  } catch (e) {
-  try { console.error('[Goblockogle] セーブを保存できなかった（容量超過の可能性）', e); } catch (e2) { /* noop */ }
+  try { console.error('[ブラストパズル] セーブを保存できなかった（容量超過の可能性）', e); } catch (e2) { /* noop */ }
   if (!saveQuotaWarned) {
    saveQuotaWarned = true;
    try { toast('保存できなかったよ。端末の空き容量を確認してね', 4200); } catch (e3) { /* 起動直後はトースト不可 */ }
@@ -2190,7 +2195,7 @@ function mobileTopBarHTML(titleHtml, opts) {
  if (!primary && opts.back !== false) {
   back = '<button type="button" class="m-back" data-act="' + (opts.backAct || 'nav') + '" data-arg="' + esc(opts.backArg != null ? opts.backArg : 'home') + '" aria-label="もどる">' + ico('back', 22) + '</button>';
  }
- var title = titleHtml || 'Goblockogle';
+ var title = titleHtml || 'ブラストパズル';
  /* v32: 長い画面タイトル（デイリーチャレンジ等）は少し詰めて省略されないようにする */
  var longTitle = String(title).replace(/<[^>]*>/g, '').length >= 7 ? ' long' : '';
  return '<header class="m-topbar' + (back ? ' has-back' : '') + longTitle + '" data-tour="mobile-header">' + back +
@@ -2218,7 +2223,7 @@ function topNavHTML(opts) {
  } catch (eCb) { cbBar = ''; }
  var mobileHead = '<header class="mobile-header" data-tour="mobile-header">'+
   '<button type="button" class="mh-menu" data-act="drawer" aria-label="メニューを開く">'+ ico('menu', 26) + '</button>'+
-  '<div class="mh-logo"><span class="mh-logo-ico">'+ ico('cube_classic', 26) + '</span><span class="mh-logo-txt">Goblockogle</span></div>'+
+  '<div class="mh-logo"><span class="mh-logo-ico">'+ ico('cube_classic', 26) + '</span><span class="mh-logo-txt">ブラストパズル</span></div>'+
   (opts.currencies === false ? '<span class="mh-spacer"></span>' : '<div class="mh-cur">'+ currencyChips() + '</div>') +
   '</header>';
  return cbBar + mobileHead + '<div class="topnav" data-tour="nav">'+
@@ -2413,7 +2418,7 @@ function openDrawer() {
    '<span class="d-ico">'+ ico('gift', 30) + '</span>'+
    '<span class="d-txt"><span class="d-title">引換コード</span><span class="d-sub" style="display:block">コードを入力して報酬をもらう</span></span></button>'+
   '</div>'+
-  '<div class="drawer-foot">ブロックブラスト 超絶進化版<br>セーブデータは自動で保存されるよ</div>'+
+  '<div class="drawer-foot">ブラストパズル<br>セーブデータは自動で保存されるよ</div>'+
   '</nav>';
 }
 function closeDrawer() { $('#drawerRoot').innerHTML = ''; }
@@ -3029,6 +3034,8 @@ function renderMobileHome() {
   modeButton('local', 'nav', 'people', 'ローカル対戦', '1台で2人', 'localSetup') +
   modeButton('online', 'nav', 'globe', 'オンライン対戦', 'レート' + fmt(P.rating), 'onlineMenu') +
   modeButton('dungeon', 'play-dungeon', 'castle', 'ダンジョン', '敵とおじゃまバトル') +
+  modeButton('giant', 'play-giant', 'board', '巨大盤面', '16×16の特大盤面') +
+  modeButton('reversal', 'play-reversal', 'swap', '逆転モード', '満タンを置いて消す') +
   '</div>';
 
  /* イベントのコンパクトな帯（今日のセットは上のチップへ） */
@@ -3146,6 +3153,8 @@ function renderHome() {
   modeButton('local', 'nav', 'people', 'ローカル対戦', '1台で2人', 'localSetup') +
   modeButton('online', 'nav', 'globe', 'オンライン対戦', 'レート' + fmt(P.rating), 'onlineMenu') +
   modeButton('dungeon', 'play-dungeon', 'castle', 'ダンジョン', '敵とおじゃま対戦・無限のぼり') +
+  modeButton('giant', 'play-giant', 'board', '巨大盤面', '16×16の特大盤面') +
+  modeButton('reversal', 'play-reversal', 'swap', '逆転モード', '満タンを置いて消す') +
   modeButton('daily', 'nav', 'calendar', 'デイリー', (dailyClearedToday() ? '今日はクリア済み' : '今日の1問'), 'daily',
    dailyClearedToday() ? '' : '<span class="badge dot">!</span>') +
   '</div>'; /* play-buttons */
@@ -7768,7 +7777,7 @@ function resumePanic() {
   toast('パニックボタンで抜けたところから再開したよ', 3200);
   return true;
  } catch (e) {
-  try { console.error('[Goblockogle] panic resume failed', e); } catch (e2) { /* noop */ }
+  try { console.error('[ブラストパズル] panic resume failed', e); } catch (e2) { /* noop */ }
   return false;
  }
 }
@@ -10617,9 +10626,251 @@ function gachaOptionsHTML(tenAllowed, kind) {
    '<span class="go-box"></span><span>コインがなくなるまでずっと回す<small>10連・結果表示の約2秒後に次へ</small></span></label>' : '') +
   '</div>';
 }
+/* ================= v41: チケットガチャ（チケット専用・コイン/ジェムでは引けない） =================
+   通常ガチャチケット（青→水色グラデ）: 1枚で1回・10枚まとめ引きの10回目はR以上1個確定
+   レアガチャチケット（虹色）: 1枚で10連・SSR以上が3つ以上確定 */
+var gachaTab = 'coin';
+var TICKET_UI_ORDER = ['normal', 'rare'];
+var TICKET_BULK_CAP = { normal: 200, rare: 20 };
+function ticketDefOf(type) {
+ try { return (window.BB_TICKETS && window.BB_TICKETS.ticketDef(type)) || null; } catch (e) { return null; }
+}
+function ticketsOf(type) {
+ if (!P.tickets || typeof P.tickets !== 'object') P.tickets = { normal: 0, rare: 0 };
+ return Math.max(0, Math.floor(Number(P.tickets[type === 'rare' ? 'rare' : 'normal']) || 0));
+}
+function addTicketsToProfile(obj) {
+ if (!P || !obj) return;
+ if (!P.tickets || typeof P.tickets !== 'object') P.tickets = { normal: 0, rare: 0 };
+ ['normal', 'rare'].forEach(function (k) {
+  var add = Math.max(0, Math.floor(Number(obj[k]) || 0));
+  if (add) P.tickets[k] = Math.max(0, Math.floor(Number(P.tickets[k]) || 0)) + add;
+ });
+}
+/* ガチャ結果の付与（アイテム加算・所持済みはコイン変換）。pullGacha と共通 */
+function applyGachaResults(results) {
+ var newEquips = [], dupCoin = 0;
+ var resultInfos = results.map(function (res) {
+  if (!res) return null;
+  if (res.cat === 'item') {
+   P.items[res.item.id] = Number(P.items[res.item.id] || 0) + 1;
+   return { cat: 'item', item: res.item, isNew: false, dupCoin: 0, itemGain: 1 };
+  }
+  if (isOwned(res.cat, res.item.id)) {
+   var coin = RARITY_COIN[rarityOf(res.item)];
+   dupCoin += coin;
+   return { cat: res.cat, item: res.item, isNew: false, dupCoin: coin };
+  }
+  P.owned[res.cat].push(res.item.id);
+  newEquips.push({ cat: res.cat, item: res.item });
+  return { cat: res.cat, item: res.item, isNew: true, dupCoin: 0 };
+ }).filter(Boolean);
+ if (dupCoin) { P.coins += dupCoin; track('coinsEarned', dupCoin); }
+ return { resultInfos: resultInfos, newEquips: newEquips, dupCoin: dupCoin };
+}
+function ticketBannerRef(type) {
+ return bannerById(type === 'rare' ? 'gacha_high_rarity' : 'gacha_standard') || arr(D.GACHA_BANNERS)[0];
+}
+function ticketRatesFor(type) {
+ var def = ticketDefOf(type) || {};
+ var r = def.rates || { N: 62, R: 30, SR: 6.5, SSR: 1.4, UR: 0.1 };
+ var rates = { N: Number(r.N || 0), R: Number(r.R || 0), SR: Number(r.SR || 0), SSR: Number(r.SSR || 0), UR: Number(r.UR || 0) };
+ var sum = rates.N + rates.R + rates.SR + rates.SSR + rates.UR;
+ if (sum > 0) Object.keys(rates).forEach(function (k) { rates[k] = rates[k] / sum * 100; });
+ return rates;
+}
+function ticketRateText(r) { return Number(r || 0).toFixed(2).replace(/\.?0+$/, '') + '%'; }
+function ticketIconOf(type, size) {
+ try { if (window.BB_TICKETS && window.BB_TICKETS.ticketSVG) return window.BB_TICKETS.ticketSVG(type, size || 44); } catch (e) { /* noop */ }
+ return '';
+}
+function gachaTabsHTML() {
+ var tn = ticketsOf('normal'), tr = ticketsOf('rare');
+ var total = tn + tr;
+ return '<div class="gacha-mode-tabs" role="tablist" aria-label="ガチャの種類">' +
+  '<button type="button" class="gacha-mode-tab' + (gachaTab === 'coin' ? ' active' : '') + '" role="tab" aria-selected="' + (gachaTab === 'coin' ? 'true' : 'false') + '" data-act="gacha-tab" data-arg="coin">' +
+   ico('dice', 17) + '<span>コイン・ジェムガチャ</span></button>' +
+  '<button type="button" class="gacha-mode-tab ticket' + (gachaTab === 'ticket' ? ' active' : '') + '" role="tab" aria-selected="' + (gachaTab === 'ticket' ? 'true' : 'false') + '" data-act="gacha-tab" data-arg="ticket">' +
+   ico('ticket', 17) + '<span>チケットガチャ</span>' + (total ? '<span class="gmt-badge">' + total + '</span>' : '') + '</button>' +
+  '</div>';
+}
+function ticketPickupHTML(ref) {
+ var list = [];
+ try { list = pickupSkinList(ref).slice(0, 3); } catch (e) { list = []; }
+ if (!list.length) return '';
+ return '<div class="tkg-pick">' + list.map(function (item) {
+  var r = rarityOf(item);
+  var cols = [];
+  try { cols = skinPalette9(item); } catch (e2) { cols = ['#42a5f5', '#1565c0', '#9adcff']; }
+  return '<span class="tkg-pick-chip pix-' + String(r).toLowerCase() + '">' +
+   '<span class="tkg-pick-swatch" style="background:linear-gradient(135deg,' + esc(cols[0]) + ' 0 50%,' + esc(cols[1]) + ' 50% 100%);box-shadow:inset 0 0 0 2px ' + esc(cols[2] || '#fff') + '55"></span>' +
+   '<span class="tkg-pick-txt"><b>' + esc(item.name) + '</b><small>' + esc(r) + ' ピックアップ</small></span></span>';
+ }).join('') + '</div>';
+}
+function ticketPanelHTML(type) {
+ var def = ticketDefOf(type);
+ if (!def) return '';
+ var isRare = type === 'rare';
+ var owned = ticketsOf(type);
+ var ref = ticketBannerRef(type);
+ var rates = ticketRatesFor(type);
+ var cap = TICKET_BULK_CAP[type] || 20;
+ var allN = Math.min(owned, cap);
+ var oneArg = type + ':1';
+ var allArg = type + ':' + allN;
+ var grad = isRare
+  ? 'linear-gradient(135deg,#ff5f6d 0%,#ffb03a 20%,#ffe066 38%,#3ddc84 56%,#38bdf8 74%,#a78bfa 90%,#ff7ad9 100%)'
+  : 'linear-gradient(135deg,#0c4a6e 0%,#075985 28%,#0284c7 52%,#0ea5e9 74%,#22d3ee 100%)';
+ var rateHTML = ['N', 'R', 'SR', 'SSR', 'UR'].map(function (r) {
+  return '<span class="rate-pill ' + r + '">' + r + ' ' + ticketRateText(rates[r]) + '</span>';
+ }).join('');
+ var guarantee = isRare
+  ? '<div class="tkg-guarantee rainbow">' + ico('crown_royal', 16) + '<b>SSR以上 3つ以上確定！</b><small>1枚で10連ガチャ</small></div>'
+  : '<div class="tkg-guarantee">' + ico('star', 15) + '<b>1枚で1回ガチャ</b><small>10枚まとめ引きでR以上1個確定</small></div>';
+ var oneLabel = isRare ? '1枚で10連ガチャ！' : '1枚で1回ガチャ！';
+ var oneCost = isRare ? 'SSR以上3つ以上確定' : '10枚まとめはR以上確定';
+ var allLabel = isRare ? ('持ってる分全部（' + allN + '枚＝' + (allN * 10) + '連）') : ('持ってる分全部（' + allN + '回）');
+ var canOne = owned >= 1;
+ var canAll = allN >= 1;
+ return '<section class="tkg-panel ' + (isRare ? 'rare' : 'normal') + '" style="--tkg-grad:' + esc(grad) + '">' +
+  '<div class="tkg-panel-bg" aria-hidden="true"></div>' +
+  '<span class="tkg-watermark" aria-hidden="true">' + ticketIconOf(type, 230) + '</span>' +
+  '<div class="tkg-panel-top">' +
+   '<div class="tkg-art">' + ticketIconOf(type, 118) + '</div>' +
+   '<div class="tkg-info">' +
+    '<div class="tkg-kicker">' + (isRare ? 'RAINBOW TICKET' : 'TICKET GACHA') + '</div>' +
+    '<h2 class="tkg-name">' + esc(def.name) + '</h2>' +
+    '<p class="tkg-desc">' + esc(def.desc) + '</p>' +
+    '<div class="tkg-owned"><span class="tkg-owned-pill">' + ico('ticket', 15) + '所持 <b>' + fmt(owned) + '</b>枚</span>' +
+     '<span class="tkg-source">' + (isRare ? 'ブロパスプレミアムの報酬でもらえるよ' : '無料ブロパスの報酬でもらえるよ') + '</span></div>' +
+   '</div>' +
+  '</div>' +
+  guarantee +
+  '<div class="tkg-pickup">' + ticketPickupHTML(ref) + '</div>' +
+  '<div class="tkg-rates"><div class="rate-pills">' + rateHTML + '</div>' +
+   '<span class="tkg-note">' + (isRare ? '確定3枠はSSR以上（SSR/UR）' : '通常ガチャと同じ排出率') + '</span></div>' +
+  '<div class="tkg-actions">' +
+   '<button type="button" class="gacha-pull-btn ten tkg-pull' + (isRare ? ' rare' : '') + '" data-act="ticket-pull" data-arg="' + oneArg + '"' + (canOne ? '' : ' disabled') + '>' +
+    '<span class="gp-title">' + oneLabel + '</span>' +
+    '<span class="gp-cost">' + ticketIconOf(type, 24) + 'チケット1枚・' + oneCost + '</span>' +
+    '</button>' +
+   '<button type="button" class="gacha-pull-btn bulk tkg-bulk" data-act="ticket-pull" data-arg="' + allArg + '"' + (canAll ? '' : ' disabled') + '>' +
+    '<span class="gp-title">' + allLabel + '</span>' +
+    '<span class="gp-cost">' + (canAll ? 'チケット' + allN + '枚' : 'チケットが足りないよ') + '</span></button>' +
+  '</div>' +
+ '</section>';
+}
+function renderTicketGacha() {
+ var tn = ticketsOf('normal'), tr = ticketsOf('rare');
+ var html = topbar(ico('sparkle', 27) + 'ガチャ');
+ html += gachaTabsHTML();
+ html += '<div class="gacha-layout tkg-layout"><div class="tkg-wrap">' +
+  '<div class="tkg-head">' +
+   '<div class="tkg-head-title">' + ico('ticket', 24) + 'チケットガチャ</div>' +
+   '<p class="tkg-head-lead">チケット専用のガチャだよ。コインやジェムでは引けないよ。チケットはブロパスでもらおう！</p>' +
+   '<div class="tkg-have-row">' +
+    '<span class="tkg-have-pill normal">' + ticketIconOf('normal', 32) + '<span>通常ガチャチケット <b>' + fmt(tn) + '</b>枚</span></span>' +
+    '<span class="tkg-have-pill rare">' + ticketIconOf('rare', 32) + '<span>レアガチャチケット <b>' + fmt(tr) + '</b>枚</span></span>' +
+   '</div>' +
+  '</div>' +
+  TICKET_UI_ORDER.map(ticketPanelHTML).join('') +
+  '<p class="gacha-note">通常ガチャチケットは無料ブロパス、レアガチャチケットはブロパスプレミアムの報酬でもらえるよ。スキン・背景・称号・フォント・BGM・アイコン・フレーム・ネームプレート・演出エフェクト・盤面フレーム・アイテム・コイン・ジェムが出るよ。</p>' +
+ '</div></div>';
+ return html;
+}
+function pullTicketGacha(type, count) {
+ var def = ticketDefOf(type);
+ if (!def) return;
+ type = type === 'rare' ? 'rare' : 'normal';
+ var owned = ticketsOf(type);
+ count = Math.floor(Number(count) || 0);
+ if (count <= 0) { toast('チケットがないよ。ブロパスで集めよう！'); audioCall('error'); return; }
+ var cap = TICKET_BULK_CAP[type] || 20;
+ if (count > owned) count = owned;
+ if (count > cap) count = cap;
+ if (count <= 0) { toast('チケットが足りないよ'); audioCall('error'); return; }
+ var rarities = [];
+ try {
+  rarities = window.BB_TICKETS.rollTicketRarities(type, count, Math.random) || [];
+ } catch (eR) { rarities = []; }
+ if (!rarities.length) { toast('いまは引けないよ'); audioCall('error'); return; }
+ P.tickets[type] = Math.max(0, owned - count);
+ var ref = ticketBannerRef(type);
+ var pickupIds = arr(ref.pickup).map(function (p) { return String(p && p.id != null ? p.id : p); });
+ var results = rarities.map(function (rar) {
+  var pool = gachaPool(rar, ref);
+  if (!pool.length) pool = gachaPool('N', ref);
+  if (!pool.length) return null;
+  var chosen = null;
+  /* レアチケットの確定枠（SSR/UR）はピックアップから優先して出す */
+  if (type === 'rare' && pickupIds.length && (rar === 'SSR' || rar === 'UR') && Math.random() < 0.5) {
+   var pp = pool.filter(function (p) { return pickupIds.indexOf(String(p.item.id)) >= 0; });
+   if (pp.length) chosen = pick(pp);
+  }
+  if (!chosen) chosen = pick(pool);
+  return chosen;
+ }).filter(Boolean);
+ gachaPunchFx();
+ var applied = applyGachaResults(results);
+ track('gachaPulls', results.length);
+ gainExp(count * 2);
+ save();
+ var resultInfos = applied.resultInfos, newEquips = applied.newEquips;
+ if (P.settings.gachaSkip) {
+  setTimeout(function () { showTicketGachaResults(type, count, resultInfos, newEquips); }, 60);
+ } else {
+  var perfOpts = (type === 'rare') ? { rareTicket: true } : null;
+  gachaPerformance(resultInfos, function () {
+   showTicketGachaResults(type, count, resultInfos, newEquips);
+  }, 0, perfOpts);
+ }
+}
+function showTicketGachaResults(type, ticketsUsed, results, newEquips) {
+ var def = ticketDefOf(type) || {};
+ pendingEquipAsks = pendingEquipAsks.concat(newEquips);
+ var order = { N: 0, R: 1, SR: 2, SSR: 3, UR: 4 };
+ var best = 'N';
+ results.forEach(function (r) { if (order[rarityOf(r.item)] > order[best]) best = rarityOf(r.item); });
+ var title = best === 'UR' ? 'UR降臨！！！' : best === 'SSR' ? 'SSR降臨！！！' : best === 'SR' ? 'SRゲット！！' : 'ガチャ結果';
+ var starCount = { N: 1, R: 2, SR: 3, SSR: 4, UR: 5 };
+ var left = ticketsOf(type);
+ var subLabel = type === 'rare' ? (ticketsUsed * 10) + '連・SSR以上3つ以上確定' : (ticketsUsed + '回');
+ var againN = type === 'rare' ? 1 : Math.min(left, 10);
+ var againLabel = type === 'rare' ? 'もう1枚（10連）引く' : ('もう' + againN + '回引く');
+ openModal('<div class="gacha-res-count tkg-res-count ' + (type === 'rare' ? 'rare' : 'normal') + '">' +
+   ticketIconOf(type, 36) + '<span>' + esc(def.name || 'チケットガチャ') + '・' + subLabel + 'の結果</span></div>' +
+  '<h2 class="gacha-result-title ' + best.toLowerCase() + '">' + title + '</h2>' +
+  '<div class="gacha-results' + (results.length === 1 ? ' single' : (results.length > 10 ? ' many' : '')) + '">' +
+  results.map(function (r, i) {
+   var stars = '';
+   for (var si = 0; si < starCount[rarityOf(r.item)]; si++) stars += ico('star', 13);
+   return '<div class="result-card" style="background:' + RARITY_GRAD[rarityOf(r.item)] + ';animation-delay:' + (Math.min(i, 24) * 0.055) + 's">' +
+    (r.isNew ? '<span class="new-badge">NEW!</span>' : '') +
+    '<div class="rc-ico">' + previewIconOnly(r.cat, r.item) + '</div>' +
+    '<div class="rc-stars">' + stars + '</div>' +
+    '<div>' + rarityBadge(r.item) + '</div>' +
+    '<div class="rc-name">' + esc(r.item.name) + '</div>' +
+    '<div class="muted" style="color:rgba(255,255,255,.9);font-weight:800">' + (r.cat === 'item' ? 'アイテム' : CAT_BY_KEY[r.cat].label) + '</div>' +
+    (r.itemGain ? '<div class="dup">アイテム +1個</div>' : '') +
+    (r.dupCoin ? '<div class="dup">ダブり → コイン+' + fmt(r.dupCoin) + '</div>' : '') +
+    '</div>';
+  }).join('') + '</div>' +
+  (pendingEquipAsks.length ? '<p class="gacha-result-note">新しく手に入った' + pendingEquipAsks.length + '個、閉じたら1個ずつ「今すぐ使う？」って聞くよ！</p>' : '') +
+  '<div class="actions gacha-result-actions tkg-res-actions">' +
+  (left > 0 ? '<button class="btn" data-act="ticket-pull" data-arg="' + type + ':' + againN + '">' + againLabel + '（残り' + left + '枚）</button>'
+            : '<div class="tkg-empty-note">' + ico('ticket', 16) + 'チケットがなくなったよ。ブロパスで集めよう！</div>') +
+  '<button class="btn cream" data-act="gacha-close">閉じる</button>' +
+  '<button class="btn outline" data-act="gacha-to-shop">コレクションで確認する</button></div>',
+  { wide: true, sticky: true, onClose: function () {
+   var queue = pendingEquipAsks; pendingEquipAsks = [];
+   queueEquipAsk(queue, function () { if (screen === 'gacha') show('gacha'); });
+   if (!queue.length && screen === 'gacha') show('gacha');
+  } });
+}
 function renderGacha() {
  var list = sortedBanners();
  if (!list.length) return topbar('ガチャ') + '<div class="card">ガチャは準備中だよ</div>';
+ if (gachaTab === 'ticket') return renderTicketGacha();
  var selected = null;
  list.forEach(function (e) { if (String(e.b.id) === String(selectedBannerId)) selected = e; });
  if (!selected) selected = list[0];
@@ -10655,6 +10906,7 @@ function renderGacha() {
  var bannerSeason = kind === 'seasonal' ? activeSeason() : '';
  var seasonClass = bannerSeason ? ' season-'+ bannerSeason : '';
  var html = topbar(ico('sparkle', 27) + 'ガチャ');
+ html += gachaTabsHTML();
  html += '<div class="gacha-layout"><div class="gacha-main">';
  html += '<div class="banner-hero kind-'+ kind + (isRare ? ' rare-stage' : '') + seasonClass + '" style="--banner-grad:'+ esc(bannerGrad(b)) + '">'+
   seasonParticleHTML(bannerSeason) +
@@ -10848,24 +11100,9 @@ function pullGacha(count) {
   if (!chosen) chosen = pick(pool);
   results.push(chosen);
  }
- /* 付与 */
- var newEquips = [], dupCoin = 0;
- var resultInfos = results.map(function (res) {
-  if (!res) return null;
-  if (res.cat === 'item') {
-   P.items[res.item.id] = Number(P.items[res.item.id] || 0) + 1;
-   return { cat: 'item', item: res.item, isNew: false, dupCoin: 0, itemGain: 1 };
-  }
-  if (isOwned(res.cat, res.item.id)) {
-   var coin = RARITY_COIN[rarityOf(res.item)];
-   dupCoin += coin;
-   return { cat: res.cat, item: res.item, isNew: false, dupCoin: coin };
-  }
-  P.owned[res.cat].push(res.item.id);
-  newEquips.push({ cat: res.cat, item: res.item });
-  return { cat: res.cat, item: res.item, isNew: true, dupCoin: 0 };
- }).filter(Boolean);
- if (dupCoin) { P.coins += dupCoin; track('coinsEarned', dupCoin); }
+ /* 付与（v41: チケットガチャと共通のヘルパーへ） */
+ var applied = applyGachaResults(results);
+ var resultInfos = applied.resultInfos, newEquips = applied.newEquips;
  track('gachaPulls', count);
  P.gacha.totalPulls += count;
  var kind = bannerKind(b);
@@ -11082,6 +11319,36 @@ function urKakuteiRevealHTML(urList) {
   '<div class="urk-banner">' + ico('crown_royal', 26) + '<span>UR確定ガチャ・UR3つ確定</span></div>' +
   '</div>';
 }
+function rareTicketCardHTML(r, idx) {
+ var rar = rarityOf(r.item);
+ var stars = '';
+ for (var i = 0; i < 5; i++) stars += ico('star', 18);
+ var catLabel = r.cat === 'item' ? 'アイテム' : (CAT_BY_KEY[r.cat] ? CAT_BY_KEY[r.cat].label : '');
+ return '<div class="urk-card rare-card" data-i="' + idx + '" style="background:' + RARITY_GRAD[rar] + ';--k:' + idx + '">' +
+  '<span class="urk-card-shock" aria-hidden="true"></span>' +
+  '<span class="urk-card-sheen" aria-hidden="true"></span>' +
+  '<span class="urk-card-tag">' + esc(rar) + '確定</span>' +
+  '<div class="urk-card-ico">' + previewIconOnly(r.cat, r.item) + '</div>' +
+  '<div class="urk-card-stars">' + stars + '</div>' +
+  '<div class="urk-card-name">' + esc(r.item.name) + '</div>' +
+  '<div class="urk-card-cat">' + esc(catLabel) + '</div>' +
+  '</div>';
+}
+function rareTicketRevealHTML(list) {
+ var show = list.slice(0, 6);
+ var cards = show.map(function (r, i) { return rareTicketCardHTML(r, i); }).join('');
+ var urN = list.filter(function (r) { return rarityOf(r.item) === 'UR'; }).length;
+ return '<div class="urk-finale rare-finale" aria-hidden="true">' +
+  '<div class="urk-finale-bg"></div>' +
+  '<div class="urk-finale-rays">' + (function () { var s = ''; for (var i = 0; i < 24; i++) s += '<i style="--i:' + i + '"></i>'; return s; })() + '</div>' +
+  '<div class="urk-finale-rings"><i></i><i></i><i></i><i></i></div>' +
+  '<div class="urk-finale-bolts">' + chaosBoltHTML() + '</div>' +
+  '<div class="urk-finale-sparks">' + chaosShardHTML(64) + '</div>' +
+  '<div class="urk-title"><span class="urk-title-main">SSR以上 ' + show.length + '連 降臨！</span><span class="urk-title-sub">レアガチャチケット・SSR以上3つ以上確定' + (urN ? '・UR ' + urN + 'つ' : '') + '</span></div>' +
+  '<div class="urk-cards count-' + show.length + '">' + cards + '</div>' +
+  '<div class="urk-banner">' + ico('crown_royal', 26) + '<span>レアガチャチケット・虹色の大連勝</span></div>' +
+  '</div>';
+}
 function chaosDropPerformance(results, onDone, holdAtMs, opts) {
  opts = opts || {};
  var order = { N: 0, R: 1, SR: 2, SSR: 3, UR: 4 };
@@ -11090,13 +11357,17 @@ function chaosDropPerformance(results, onDone, holdAtMs, opts) {
  var urList = [];
  if (opts.urKakutei) results.forEach(function (r) { if (r && rarityOf(r.item) === 'UR') urList.push(r); });
  var urKakutei = !!(opts.urKakutei && urList.length);
+ /* v41: レアガチャチケット（SSR以上3つ以上確定）は虹色の大団円リビール */
+ var rareHighList = [];
+ if (opts.rareTicket) results.forEach(function (r) { if (r && (rarityOf(r.item) === 'SSR' || rarityOf(r.item) === 'UR')) rareHighList.push(r); });
+ var rareFinale = !!(opts.rareTicket && rareHighList.length >= 3);
  var pal = CHAOS_PAL[best] || CHAOS_PAL.N;
  var isHigh = (best === 'SSR' || best === 'UR');
  /* 連打の必要回数（高レアは偽のヒビ割れ→昇格の2段構え） */
  var taps = isHigh ? 16 : best === 'SR' ? 14 : 12;
  var crackAt = Math.max(0.55, (taps - 4) / taps);
  var root = document.createElement('div');
- root.className = 'chaos-fx' + (urKakutei ? ' ur-kakutei-fx' : '');
+ root.className = 'chaos-fx' + ((urKakutei || rareFinale) ? ' ur-kakutei-fx' : '') + (rareFinale ? ' rare-ticket-fx' : '');
  root.style.setProperty('--cd-1', pal[0]);
  root.style.setProperty('--cd-2', pal[1]);
  root.style.setProperty('--cd-3', pal[2]);
@@ -11113,9 +11384,9 @@ function chaosDropPerformance(results, onDone, holdAtMs, opts) {
   (urKakutei ? urKakuteiExtraHTML() : '') +
   '<div class="cd-dropwrap"><div class="cd-drop">' + chaosDropSVG() + '</div><div class="cd-halo" aria-hidden="true"></div></div>' +
   '<div class="cd-panel">' +
-   '<div class="cd-rank"><span class="cd-rank-chip">?</span><b>' + (urKakutei ? 'UR確定チャージ' : 'カオスドロップ') + '</b></div>' +
+   '<div class="cd-rank"><span class="cd-rank-chip">?</span><b>' + (urKakutei ? 'UR確定チャージ' : (rareFinale ? 'レアチケットチャージ' : 'カオスドロップ')) + '</b></div>' +
    '<div class="cd-powerbar"><i></i></div>' +
-   '<div class="cd-hint">画面を連打してパワーをためよう</div>' +
+   '<div class="cd-hint">' + (rareFinale ? '画面を連打してレアチケットを開けよう' : '画面を連打してパワーをためよう') + '</div>' +
    '<div class="cd-count"></div>' +
   '</div>' +
   '<div class="cd-shards" aria-hidden="true"></div>' +
@@ -11194,7 +11465,7 @@ function chaosDropPerformance(results, onDone, holdAtMs, opts) {
    audioCall('rainbowFanfare', isHigh ? 5 : best === 'SR' ? 4 : 3);
   }, 260);
   setTimeout(function () { flashScreen(); }, 620);
-  if (urKakutei) { startUrKakuteiFinale(); return; }
+  if (urKakutei || rareFinale) { startUrKakuteiFinale(); return; }
   setTimeout(finish, 900);
  }
  /* UR確定ガチャ専用: バースト後にURカードを3枚連続リビール→大団円 */
@@ -11203,15 +11474,16 @@ function chaosDropPerformance(results, onDone, holdAtMs, opts) {
   urKakuteiStarted = true;
   audioCall('urKakuteiBurst');
   root.classList.add('urk-finale-on');
+  var finaleList = urKakutei ? urList : rareHighList;
   var finale = document.createElement('div');
   finale.className = 'urk-finale-wrap';
-  finale.innerHTML = urKakuteiRevealHTML(urList);
+  finale.innerHTML = urKakutei ? urKakuteiRevealHTML(finaleList) : rareTicketRevealHTML(finaleList);
   root.appendChild(finale);
   vibrate([0, 60, 40, 40, 120, 40, 160]);
   root.classList.add('urk-shake');
   urkTimers.push(setTimeout(function () { root.classList.remove('urk-shake'); }, 1400));
   var cards = (root.querySelectorAll && root.querySelectorAll('.urk-card')) ? root.querySelectorAll('.urk-card') : [];
-  var cardCount = cards.length || urList.length;
+  var cardCount = cards.length || finaleList.length;
   var next = 0;
   function revealOne() {
    if (finished) return;
@@ -14295,7 +14567,7 @@ document.addEventListener('click', function (ev) {
    if (!ON || !ON.code) break;
    var iurl = inviteURL(ON.code);
    if (navigator.share) {
-    navigator.share({ title: 'ブロックブラスト 対戦のお誘い', text: '一緒にブロックブラストで対戦しよう！参加コード：'+ ON.code, url: iurl })
+    navigator.share({ title: 'ブラストパズル 対戦のお誘い', text: '一緒にブラストパズルで対戦しよう！参加コード：'+ ON.code, url: iurl })
      .catch(function () { /* キャンセルは無視 */ });
    } else copyText(iurl, '招待リンク');
    break;
@@ -14337,6 +14609,16 @@ document.addEventListener('click', function (ev) {
    break;
   }
   case 'gacha-pull': pullGacha(Number(arg)); break;
+  case 'gacha-tab':
+   gachaTab = (arg === 'ticket') ? 'ticket' : 'coin';
+   if (screen === 'gacha') show('gacha');
+   break;
+  case 'ticket-pull': {
+   closeModal(true);
+   var tparts = String(arg || '').split(':');
+   pullTicketGacha(tparts[0] === 'rare' ? 'rare' : 'normal', Number(tparts[1]) || 1);
+   break;
+  }
   case 'gacha-again': closeModal(true); pullGacha(Number(arg)); break;
   case 'gacha-close': clearGachaAuto(); closeModal(); break;
   case 'gacha-auto-off':
@@ -14465,7 +14747,10 @@ document.addEventListener('click', function (ev) {
    break;
   }
   case 'equip-ask-later': equipQueue.shift(); toast('あとでコレクションでいつでも変えられるよ'); nextEquipAsk(); break;
-  case 'equip-ask-all-later': equipQueue = []; toast('あとでコレクションでいつでも変えられるよ'); nextEquipAsk(); break;
+  case 'equip-ask-all-later': { /* v41: 残り全部あとで→完了コールバック（画面再描画）を失わないように */
+   var allLaterDone = equipQueue._onDone; equipQueue = []; if (allLaterDone) equipQueue._onDone = allLaterDone;
+   toast('あとでコレクションでいつでも変えられるよ'); nextEquipAsk(); break;
+  }
   case 'mission-tab': missionTab = arg; achShown = 60; show('missions'); break;
   case 'ach-filter': achFilter = arg; achShown = 60; show('missions'); break;
   case 'ach-more': achShown += 60; show('missions'); break;
@@ -16349,10 +16634,46 @@ window.BB_APP = {
    var n = Math.max(1, Math.floor(Number(reward.itemCount) || 1));
    P.items[reward.itemId] = Number(P.items[reward.itemId] || 0) + n;
   }
+  if (reward.tickets && typeof reward.tickets === 'object') {
+   addTicketsToProfile(reward.tickets);
+  }
   updateCurrencyUI();
   if (coin || gem) flashCurrency();
   save();
   return true;
+ },
+ addTickets: function (type, n) {
+  var out = {};
+  out[type === 'rare' ? 'rare' : 'normal'] = Math.max(0, Math.floor(Number(n) || 0));
+  addTicketsToProfile(out);
+  save();
+  return true;
+ },
+ getTickets: function () {
+  return { normal: ticketsOf('normal'), rare: ticketsOf('rare') };
+ },
+ getTodayEvent: function () {
+  var ev = todaysEvent();
+  return {
+   name: ev.name || '今日のイベント', names: arr(ev.names), desc: ev.desc || '', themeLabel: ev.themeLabel || '',
+   scoreMul: Number(ev.scoreMul || 1), coinMul: Number(ev.coinMul || 1),
+   gachaDiscount: Number(ev.gachaDiscount || 0), gemGift: Number(ev.gemGift || 0),
+   gemClaimed: !!(ev.gemGift > 0 && P && P.eventClaimed && P.eventClaimed['gemGift:' + todayStr()])
+  };
+ },
+ claimEventGift: function () {
+  var ev = todaysEvent();
+  var key = 'gemGift:' + todayStr();
+  if (ev.gemGift > 0 && P && !P.eventClaimed[key]) {
+   P.eventClaimed[key] = true;
+   P.gems += ev.gemGift;
+   track('gemsEarned', ev.gemGift);
+   updateCurrencyUI();
+   flashCurrency();
+   save();
+   return { claimed: true, gem: ev.gemGift, name: ev.name || '今日のイベント' };
+  }
+  return { claimed: false, gem: 0, name: ev.name || '今日のイベント' };
  },
  getScreen: function () { return screen; },
  startGame: function (mode, opts) { startGame(mode, opts || {}); return true; },
@@ -16360,7 +16681,7 @@ window.BB_APP = {
  getGameInfo: function () { try { return (typeof G === 'object' && G) ? { mode: G.mode, over: !!G.over, score: activeSide().score, combo: activeSide().combo, size: G.size || 8 } : null; } catch (e) { return null; } }
 };
 function boot() {
- document.title = 'Goblockogle';
+ document.title = 'ブラストパズル';
  try { registerPwa(); v29RemeasureViewport(); installViewportGuard(); installSharedSyncListeners(); } catch (ePwa) { /* noop */ }
  /* data.js が読めていないと、ガチャが「準備中」・ブロックが1マスだけ・
     フォントが欠ける、といった原因の分かりにくい壊れ方をする。
@@ -16368,7 +16689,7 @@ function boot() {
     欠けているときは、はっきり分かる画面を出す。 */
  if (window.BB_DATA && D !== window.BB_DATA) { D = window.BB_DATA; buildItemMaps(); }
  if (!D.SHAPES || !arr(D.GACHA_BANNERS).length) {
-  try { console.error('[Goblockogle] データ未読込', { shapes: !!D.SHAPES, banners: arr(D.GACHA_BANNERS).length, keys: Object.keys(D || {}).length }); } catch (e) { /* noop */ }
+  try { console.error('[ブラストパズル] データ未読込', { shapes: !!D.SHAPES, banners: arr(D.GACHA_BANNERS).length, keys: Object.keys(D || {}).length }); } catch (e) { /* noop */ }
   showDataError();
   return;
  }
