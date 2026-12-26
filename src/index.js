@@ -5,7 +5,7 @@
 // 「読み直し → 変更 → 条件付きUPDATE（state/updated_at 一致）」の
 // 楽観ロック＋リトライで行うため、両者の同時攻撃も両方適用される。
 
-const APP_VERSION = "v43"; // クライアントの APP_VERSION と一致させる（不一致なら強制更新）
+const APP_VERSION = "v44"; // クライアントの APP_VERSION と一致させる（不一致なら強制更新）
 // v34: 引換コードはスプレッドシート管理が主。Cloudflare直アクセス時も下の GAS へ
 //      シート判定を問い合わせ、シートに無いコードだけ D1 の予備コードへフォールバックする。
 const GAS_EXEC_URL = "https://script.google.com/macros/s/AKfycbxe-qs10M8v4QyAFG5BQDx0fs8ZB5WDwYW1BHyJ186H9OV520bGHOvsEAzKtnGWY76E/exec";
@@ -957,18 +957,19 @@ async function handleRankings(env, url) {
   // v37: レートシーズン廃止に伴い、シーズン用のクエリとフィールドは返さない（通算レート rating は従来どおり）。
   const stmts = [
     env.DB.prepare(
-      "SELECT name, best_score, weekly_best, rating, level, (player_id = ?) AS is_me FROM rankings " +
+      "SELECT player_id, name, best_score, weekly_best, rating, level, (player_id = ?) AS is_me FROM rankings " +
         "WHERE COALESCE(weekly_best,0) > 0 AND " + NOT_DEFAULT +
         " ORDER BY weekly_best DESC, updated_at ASC, player_id ASC LIMIT ?"
     ).bind(meId, limit),
     env.DB.prepare(
-      "SELECT name, best_score, weekly_best, rating, level, daily_best, (player_id = ?) AS is_me FROM rankings " +
+      "SELECT player_id, name, best_score, weekly_best, rating, level, daily_best, (player_id = ?) AS is_me FROM rankings " +
         "WHERE daily_date = ? AND daily_best > 0 AND " + NOT_DEFAULT +
         " ORDER BY daily_best DESC, updated_at ASC, player_id ASC LIMIT ?"
     ).bind(meId, today, limit),
   ];
   const [weeklyRows, dailyRows] = await dbBatchAll(env, stmts);
-  const toRow = (r, scoreKey) => ({
+  // v44: ゴースト対戦の相手指定用に、player_id そのものではなく一方向ハッシュの gid を添える
+  const toRow = async (r, scoreKey) => ({
     name: r.name || DEFAULT_NAME,
     score: Number(scoreKey === "daily" ? r.daily_best : r.weekly_best) || 0,
     bestScore: Number(r.best_score) || 0,
@@ -976,13 +977,14 @@ async function handleRankings(env, url) {
     rating: Number(r.rating) || 1000,
     level: Number(r.level) || 1,
     isMe: !!Number(r.is_me),
+    gid: validPlayerId(r.player_id) ? await ghostGid(r.player_id) : "",
   });
   return jsonResponse({
     ok: true,
     date: today,
     latestVersion: APP_VERSION,
-    weekly: (weeklyRows || []).map((r) => toRow(r, "weekly")),
-    daily: (dailyRows || []).map((r) => toRow(r, "daily")),
+    weekly: await Promise.all((weeklyRows || []).map((r) => toRow(r, "weekly"))),
+    daily: await Promise.all((dailyRows || []).map((r) => toRow(r, "daily"))),
   });
 }
 
@@ -1111,6 +1113,390 @@ async function handleRankRewardClaim(env, request) {
   }
   const after = await computeRankRewardInfo(env, playerId);
   return jsonResponse({ ok: true, date: after.date, granted, weekly: after.weekly, daily: after.daily });
+}
+
+// ---------------------------------------------------------------- v44: 日替わりカップ
+// 毎日JST基準で1モードを自動ローテーション（全端末・全プレイヤー共通）。
+//   CUP_MODES の並びはクライアント（app.js の CUP_MODES）と同じ順番にすること。
+const CUP_MODES = ["solo", "chaos", "oneblock", "time", "giant", "reversal"];
+const CUP_ENTRY_REWARD = { coin: 300, gem: 2, exp: 60 };
+function cupRankReward(rank) {
+  if (rank === 1) return { coin: 1000, gem: 15, exp: 100 };
+  if (rank === 2) return { coin: 600, gem: 8, exp: 60 };
+  if (rank === 3) return { coin: 400, gem: 3, exp: 40 };
+  return null;
+}
+function cupDayNumber(dateStr) {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(dateStr || ""));
+  if (!m) return 0;
+  const t = Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3]));
+  return Math.floor(t / 86400000);
+}
+function cupModeForDate(dateStr) {
+  const n = cupDayNumber(dateStr);
+  return CUP_MODES[((n % CUP_MODES.length) + CUP_MODES.length) % CUP_MODES.length];
+}
+const CUP_TABLES = [
+  "CREATE TABLE IF NOT EXISTS daily_cup_scores (player_id TEXT NOT NULL, date TEXT NOT NULL, name TEXT NOT NULL DEFAULT 'プレイヤー', " +
+    "score INTEGER NOT NULL DEFAULT 0, mode TEXT NOT NULL DEFAULT 'solo', updated_at INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (player_id, date))",
+  "CREATE INDEX IF NOT EXISTS idx_cup_scores_date_score ON daily_cup_scores(date, score DESC)",
+  "CREATE TABLE IF NOT EXISTS daily_cup_rewards (player_id TEXT NOT NULL, date TEXT NOT NULL, kind TEXT NOT NULL, " +
+    "rank INTEGER NOT NULL DEFAULT 0, reward TEXT NOT NULL DEFAULT '', claimed_at INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (player_id, date, kind))",
+  "CREATE TABLE IF NOT EXISTS ghost_replays (player_id TEXT PRIMARY KEY, gid TEXT NOT NULL DEFAULT '', name TEXT NOT NULL DEFAULT 'プレイヤー', " +
+    "score INTEGER NOT NULL DEFAULT 0, mode TEXT NOT NULL DEFAULT '', replay TEXT NOT NULL DEFAULT '', updated_at INTEGER NOT NULL DEFAULT 0)",
+  "CREATE INDEX IF NOT EXISTS idx_ghost_replays_gid ON ghost_replays(gid)",
+];
+async function ensureCupTables(env) {
+  const st = schemaState(env);
+  if (st.cup) return;
+  for (const sql of CUP_TABLES) await tryExec(env, sql);
+  st.cup = true;
+}
+
+// ゴースト対戦の相手ID（player_id を外部に出さないための一方向ハッシュ）。
+// 同じ player_id からは常に同じ gid になる（端末・時刻に依存しない）。
+async function ghostGid(playerId) {
+  const s = String(playerId == null ? "" : playerId);
+  try {
+    const data = new TextEncoder().encode("bbghost-v44|" + s);
+    const buf = await crypto.subtle.digest("SHA-256", data);
+    const bytes = new Uint8Array(buf);
+    let hex = "";
+    for (let i = 0; i < 6; i++) hex += bytes[i].toString(16).padStart(2, "0");
+    return "g" + hex;
+  } catch {
+    let h1 = 0x811c9dc5 >>> 0, h2 = 0x1b873593 >>> 0;
+    for (let i = 0; i < s.length; i++) {
+      const c = s.charCodeAt(i);
+      h1 = Math.imul(h1 ^ c, 16777619) >>> 0;
+      h2 = Math.imul(h2 ^ (c + i), 2246822519) >>> 0;
+    }
+    return "g" + h1.toString(16).padStart(8, "0") + h2.toString(16).padStart(8, "0").slice(0, 4);
+  }
+}
+
+// カップの順位計算に使う「自分より上」の人数。並び順は スコア降順 → 更新が古い順 → player_id 順。
+async function cupAheadCount(env, date, score, updatedAt, playerId) {
+  const row = await env.DB.prepare(
+    "SELECT COUNT(*) AS ahead FROM daily_cup_scores WHERE date = ? AND score > 0 " +
+      "AND TRIM(COALESCE(name, '')) NOT IN ('', 'プレイヤー') " +
+      "AND (score > ? OR (score = ? AND updated_at < ?) OR (score = ? AND updated_at = ? AND player_id < ?))"
+  )
+    .bind(date, score, score, updatedAt, score, updatedAt, playerId)
+    .first();
+  return Number(row && row.ahead) || 0;
+}
+async function cupRankOfPlayerOnDate(env, playerId, date) {
+  const row = await env.DB.prepare(
+    "SELECT name, score, updated_at FROM daily_cup_scores WHERE player_id = ? AND date = ?"
+  )
+    .bind(playerId, date)
+    .first();
+  if (!row) return { rank: 0, score: 0 };
+  const name = String(row.name == null ? "" : row.name).trim();
+  const score = Number(row.score) || 0;
+  if (score <= 0 || !name || name === DEFAULT_NAME) return { rank: 0, score };
+  const ahead = await cupAheadCount(env, date, score, Number(row.updated_at) || 0, playerId);
+  return { rank: ahead + 1, score };
+}
+
+async function buildCupStatus(env, meId) {
+  await ensureSheetTables(env);
+  const today = jstDateStr();
+  const yesterday = jstDateStr(Date.now() - 24 * 3600 * 1000);
+  const mode = cupModeForDate(today);
+  const NOT_DEFAULT = "TRIM(COALESCE(c.name, '')) NOT IN ('', 'プレイヤー')";
+  const rows = (await env.DB.prepare(
+    "SELECT c.player_id, c.name, c.score, COALESCE(r.level, 1) AS level, COALESCE(r.rating, 1000) AS rating " +
+      "FROM daily_cup_scores c LEFT JOIN rankings r ON r.player_id = c.player_id " +
+      "WHERE c.date = ? AND c.score > 0 AND " + NOT_DEFAULT +
+      " ORDER BY c.score DESC, c.updated_at ASC, c.player_id ASC LIMIT 10"
+  ).bind(today).all()).results || [];
+  const ranking = await Promise.all(rows.map(async (r) => ({
+    name: r.name || DEFAULT_NAME,
+    score: Number(r.score) || 0,
+    level: Number(r.level) || 1,
+    isMe: !!meId && r.player_id === meId,
+    gid: validPlayerId(r.player_id) ? await ghostGid(r.player_id) : "",
+  })));
+  let me = { score: 0, rank: 0, participated: false, best: 0 };
+  if (meId) {
+    const my = await cupRankOfPlayerOnDate(env, meId, today);
+    me = { score: my.score, rank: my.rank, participated: my.score > 0, best: my.score };
+  }
+  const claimedRows = meId
+    ? ((await env.DB.prepare("SELECT kind FROM daily_cup_rewards WHERE player_id = ? AND date = ?").bind(meId, today).all()).results || [])
+    : [];
+  const claimed = {};
+  for (const c of claimedRows) claimed[c.kind] = true;
+  const y = meId ? await cupRankOfPlayerOnDate(env, meId, yesterday) : { rank: 0, score: 0 };
+  const yReward = cupRankReward(y.rank);
+  return {
+    date: today,
+    yesterday,
+    mode,
+    ranking,
+    me,
+    rewards: {
+      entry: { kind: "entry", eligible: me.participated, claimed: !!claimed.entry, reward: CUP_ENTRY_REWARD },
+      rank: { kind: "rank", eligible: !!yReward, claimed: !!claimed.rank, reward: yReward || null, rank: y.rank, date: yesterday },
+    },
+  };
+}
+
+async function handleCupStatus(env, url) {
+  await ensureCupTables(env);
+  const meId = validPlayerId(url.searchParams.get("playerId")) ? url.searchParams.get("playerId") : "";
+  const status = await buildCupStatus(env, meId);
+  return jsonResponse({ ok: true, ...status });
+}
+
+async function handleCupScore(env, request) {
+  await ensureCupTables(env);
+  const body = await readJsonBody(request);
+  const playerId = requirePlayerId(body);
+  const name = validName(body.name).slice(0, 24);
+  const score = clampInt(body.score, 0, 999999999, 0);
+  const now = Date.now();
+  const today = jstDateStr(now);
+  const mode = cupModeForDate(today);
+  if (score <= 0) {
+    return jsonResponse({ ok: true, date: today, mode, saved: false, score: 0, best: 0, rank: 0 });
+  }
+  await env.DB.prepare(
+    "INSERT INTO daily_cup_scores (player_id, date, name, score, mode, updated_at) VALUES (?, ?, ?, ?, ?, ?) " +
+      "ON CONFLICT(player_id, date) DO UPDATE SET name = excluded.name, mode = excluded.mode, " +
+      "updated_at = CASE WHEN excluded.score > daily_cup_scores.score THEN excluded.updated_at ELSE daily_cup_scores.updated_at END, " +
+      "score = MAX(daily_cup_scores.score, excluded.score)"
+  )
+    .bind(playerId, today, name, score, mode, now)
+    .run();
+  const my = await cupRankOfPlayerOnDate(env, playerId, today);
+  return jsonResponse({ ok: true, date: today, mode, saved: true, score, best: my.score, rank: my.rank });
+}
+
+async function handleCupClaim(env, request) {
+  await ensureCupTables(env);
+  const body = await readJsonBody(request);
+  const playerId = requirePlayerId(body);
+  const now = Date.now();
+  const today = jstDateStr(now);
+  const yesterday = jstDateStr(now - 24 * 3600 * 1000);
+  const granted = [];
+  const my = await env.DB.prepare("SELECT score FROM daily_cup_scores WHERE player_id = ? AND date = ?")
+    .bind(playerId, today)
+    .first();
+  if (my && Number(my.score) > 0) {
+    // 主キー (player_id, date, kind) の INSERT OR IGNORE で同時リクエストでも一度だけ付与
+    const ins = await env.DB.prepare(
+      "INSERT OR IGNORE INTO daily_cup_rewards (player_id, date, kind, rank, reward, claimed_at) VALUES (?, ?, 'entry', 0, ?, ?)"
+    )
+      .bind(playerId, today, JSON.stringify(CUP_ENTRY_REWARD), now)
+      .run();
+    if (changesOf(ins) >= 1) granted.push({ kind: "entry", rank: 0, reward: CUP_ENTRY_REWARD });
+  }
+  const y = await cupRankOfPlayerOnDate(env, playerId, yesterday);
+  const yReward = cupRankReward(y.rank);
+  if (yReward) {
+    const ins = await env.DB.prepare(
+      "INSERT OR IGNORE INTO daily_cup_rewards (player_id, date, kind, rank, reward, claimed_at) VALUES (?, ?, 'rank', ?, ?, ?)"
+    )
+      .bind(playerId, today, y.rank, JSON.stringify(yReward), now)
+      .run();
+    if (changesOf(ins) >= 1) granted.push({ kind: "rank", rank: y.rank, reward: yReward });
+  }
+  if (granted.length) {
+    let addGem = 0, addCoin = 0;
+    for (const g of granted) {
+      addGem += Number(g.reward.gem) || 0;
+      addCoin += Number(g.reward.coin) || 0;
+    }
+    try {
+      await ensureProfileSchema(env);
+      for (let attempt = 0; attempt < 3; attempt++) {
+        const row = await getProfileRow(env, playerId);
+        if (!row) break;
+        const prof = JSON.parse(row.data);
+        if (!isPlainObject(prof)) break;
+        prof.gems = Math.max(0, Math.floor(Number(prof.gems) || 0)) + addGem;
+        prof.coins = Math.max(0, Math.floor(Number(prof.coins) || 0)) + addCoin;
+        prof.updatedAt = now;
+        const upd = await env.DB.prepare(
+          "UPDATE profiles SET data = ?, updated_at = ? WHERE player_id = ? AND data = ?"
+        )
+          .bind(JSON.stringify(prof), now, playerId, row.data)
+          .run();
+        if (changesOf(upd) >= 1) break;
+      }
+    } catch {
+      /* 受取記録は残っているので、クライアント側の save() で反映される */
+    }
+  }
+  const status = await buildCupStatus(env, playerId);
+  return jsonResponse({ ok: true, granted, ...status });
+}
+
+// ---------------------------------------------------------------- v44: ゴースト対戦
+// 非同期1対1。相手はランキングにいる実在プレイヤー（実リプレイ or 実スコアから推定ペース）。
+// 相手のプロフィールや通知には一切書き込まない（読み取り専用）。
+const GHOST_REPLAY_MAX_BYTES = 16000;
+const GHOST_REPLAY_MODES = ["solo", "chaos", "oneblock", "time", "giant", "reversal"];
+
+async function handleGhostSaveReplay(env, request) {
+  await ensureCupTables(env);
+  const body = await readJsonBody(request, SMALL_BODY_MAX_BYTES);
+  const playerId = requirePlayerId(body);
+  const name = validName(body.name).slice(0, 24);
+  const score = clampInt(body.score, 0, 999999999, 0);
+  const mode = String(body.mode || "").slice(0, 16);
+  const gid = await ghostGid(playerId);
+  if (!GHOST_REPLAY_MODES.includes(mode)) return errorResponse(400, "modeが不正です");
+  if (score <= 0) return jsonResponse({ ok: true, saved: false, gid, score: 0 });
+  const durationMs = clampInt(body.durationMs, 0, 600000, 0);
+  const timeline = [];
+  if (Array.isArray(body.timeline)) {
+    for (const p of body.timeline.slice(0, 48)) {
+      if (!Array.isArray(p)) continue;
+      const t = clampInt(p[0], 0, 600000, 0);
+      const s = clampInt(p[1], 0, 999999999, 0);
+      if (timeline.length && t < timeline[timeline.length - 1][0]) continue;
+      timeline.push([t, s]);
+    }
+  }
+  if (timeline.length < 2) return errorResponse(400, "タイムラインが不正です");
+  const events = [];
+  if (Array.isArray(body.events)) {
+    for (const e of body.events.slice(0, 120)) {
+      if (!Array.isArray(e)) continue;
+      events.push([clampInt(e[0], 0, 600000, 0), clampInt(e[1], 0, 20, 0), clampInt(e[2], 0, 999, 0)]);
+    }
+  }
+  const frames = [];
+  if (Array.isArray(body.frames)) {
+    for (const f of body.frames.slice(0, 24)) {
+      if (!Array.isArray(f)) continue;
+      const b = String(f[1] || "");
+      if (!/^[0-9a-z]{64}$/.test(b)) continue;
+      frames.push([clampInt(f[0], 0, 600000, 0), b]);
+    }
+  }
+  const replay = {
+    v: 1,
+    mode,
+    score,
+    bestCombo: clampInt(body.bestCombo, 0, 99999, 0),
+    durationMs,
+    timeline,
+    events,
+    frames,
+  };
+  const json = JSON.stringify(replay);
+  if (byteLength(json) > GHOST_REPLAY_MAX_BYTES) return errorResponse(413, "リプレイが大きすぎます");
+  const now = Date.now();
+  await env.DB.prepare(
+    "INSERT INTO ghost_replays (player_id, gid, name, score, mode, replay, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?) " +
+      "ON CONFLICT(player_id) DO UPDATE SET gid = excluded.gid, name = excluded.name, score = excluded.score, " +
+      "mode = excluded.mode, replay = excluded.replay, updated_at = excluded.updated_at"
+  )
+    .bind(playerId, gid, name, score, mode, json, now)
+    .run();
+  return jsonResponse({ ok: true, saved: true, gid, score, mode });
+}
+
+async function handleGhostList(env, url) {
+  await ensureCupTables(env);
+  await ensureSheetTables(env);
+  const limit = clampInt(url.searchParams.get("limit"), 1, 30, 16);
+  const meId = validPlayerId(url.searchParams.get("playerId")) ? url.searchParams.get("playerId") : "";
+  const today = jstDateStr();
+  const NOT_DEFAULT = notDefaultNameClause(env);
+  const rows = (await env.DB.prepare(
+    "SELECT r.player_id, r.name, r.weekly_best, r.daily_best, r.daily_date, r.rating, r.level, r.updated_at, " +
+      "COALESCE(g.score, 0) AS ghost_score, COALESCE(g.mode, '') AS ghost_mode, COALESCE(g.updated_at, 0) AS ghost_updated, " +
+      "LENGTH(COALESCE(g.replay, '')) AS replay_len " +
+      "FROM rankings r LEFT JOIN ghost_replays g ON g.player_id = r.player_id " +
+      "WHERE " + NOT_DEFAULT + " AND (COALESCE(r.weekly_best, 0) > 0 OR (r.daily_date = ? AND COALESCE(r.daily_best, 0) > 0) OR COALESCE(g.score, 0) > 0) " +
+      "ORDER BY r.updated_at DESC LIMIT 200"
+  ).bind(today).all()).results || [];
+  const players = [];
+  for (const r of rows) {
+    if (!validPlayerId(r.player_id)) continue;
+    if (meId && r.player_id === meId) continue;
+    const dailyBest = r.daily_date === today ? (Number(r.daily_best) || 0) : 0;
+    const rankScore = Math.max(Number(r.weekly_best) || 0, dailyBest);
+    const hasReplay = (Number(r.replay_len) || 0) > 0;
+    const ghostScore = Number(r.ghost_score) || 0;
+    const score = hasReplay && ghostScore > 0 ? ghostScore : Math.max(rankScore, ghostScore);
+    if (score <= 0) continue;
+    players.push({
+      gid: await ghostGid(r.player_id),
+      name: r.name || DEFAULT_NAME,
+      score,
+      rankScore,
+      rating: Number(r.rating) || 1000,
+      level: Number(r.level) || 1,
+      hasReplay,
+      mode: r.ghost_mode || "",
+      updatedAt: hasReplay ? (Number(r.ghost_updated) || 0) : (Number(r.updated_at) || 0),
+    });
+  }
+  players.sort((a, b) => (Number(b.hasReplay) - Number(a.hasReplay)) || (b.score - a.score) || (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
+  return jsonResponse({ ok: true, date: today, players: players.slice(0, limit) });
+}
+
+async function handleGhostOpponent(env, url) {
+  await ensureCupTables(env);
+  await ensureSheetTables(env);
+  const gid = String(url.searchParams.get("gid") || "");
+  if (!/^g[0-9a-f]{12}$/.test(gid)) return errorResponse(400, "gidが不正です");
+  let found = "";
+  const gRowDirect = await env.DB.prepare(
+    "SELECT player_id, name, score, mode, replay, updated_at FROM ghost_replays WHERE gid = ?"
+  ).bind(gid).first();
+  if (gRowDirect && validPlayerId(gRowDirect.player_id) && (await ghostGid(gRowDirect.player_id)) === gid) {
+    found = gRowDirect.player_id;
+  }
+  if (!found) {
+    const rrows = (await env.DB.prepare("SELECT player_id FROM rankings LIMIT 500").all()).results || [];
+    for (const rr of rrows) {
+      if (validPlayerId(rr.player_id) && (await ghostGid(rr.player_id)) === gid) { found = rr.player_id; break; }
+    }
+  }
+  if (!found) return errorResponse(404, "ゴーストが見つかりません");
+  const rankRow = await env.DB.prepare(
+    "SELECT name, weekly_best, daily_best, daily_date, rating, level FROM rankings WHERE player_id = ?"
+  ).bind(found).first();
+  const gRow = gRowDirect && gRowDirect.player_id === found
+    ? gRowDirect
+    : await env.DB.prepare("SELECT name, score, mode, replay, updated_at FROM ghost_replays WHERE player_id = ?").bind(found).first();
+  let replay = null;
+  let replayScore = 0;
+  if (gRow && gRow.replay) {
+    try {
+      const parsed = JSON.parse(gRow.replay);
+      if (isPlainObject(parsed) && Array.isArray(parsed.timeline)) {
+        replay = parsed;
+        replayScore = Number(parsed.score) || 0;
+      }
+    } catch { replay = null; }
+  }
+  const today = jstDateStr();
+  const dailyBest = rankRow && rankRow.daily_date === today ? (Number(rankRow.daily_best) || 0) : 0;
+  const rankScore = rankRow ? Math.max(Number(rankRow.weekly_best) || 0, dailyBest) : 0;
+  const name = (rankRow && rankRow.name) || (gRow && gRow.name) || DEFAULT_NAME;
+  return jsonResponse({
+    ok: true,
+    gid,
+    name,
+    score: replay ? replayScore : Math.max(rankScore, Number(gRow && gRow.score) || 0),
+    rankScore,
+    rating: Number((rankRow && rankRow.rating) || 1000),
+    level: Number((rankRow && rankRow.level) || 1),
+    hasReplay: !!replay,
+    mode: replay ? (replay.mode || (gRow && gRow.mode) || "") : ((gRow && gRow.mode) || ""),
+    replayScore,
+    replay,
+  });
 }
 
 // 引換コードの報酬文字列を配列へ（JSON配列 / {"coin":100} / "coin:100;gem:5;skin:skin_gold;item:item_revive_feather:2"）
@@ -2600,6 +2986,18 @@ async function handleApi(request, env, url) {
     if (method === "POST") return handleRankRewardClaim(env, request);
     return errorResponse(405, "メソッドが許可されていません");
   }
+  if (path === "/api/cup/status") {
+    if (method === "GET") return handleCupStatus(env, url);
+    return errorResponse(405, "メソッドが許可されていません");
+  }
+  if (path === "/api/ghost/list") {
+    if (method === "GET") return handleGhostList(env, url);
+    return errorResponse(405, "メソッドが許可されていません");
+  }
+  if (path === "/api/ghost/opponent") {
+    if (method === "GET") return handleGhostOpponent(env, url);
+    return errorResponse(405, "メソッドが許可されていません");
+  }
   const postRoutes = {
     "/api/transfer/peek": handleTransferPeek,
     "/api/redeem": handleRedeem,
@@ -2614,6 +3012,9 @@ async function handleApi(request, env, url) {
     "/api/room/spectate": handleRoomSpectate,
     "/api/room/action": handleRoomAction,
     "/api/rematch/respond": handleRematchRespond,
+    "/api/cup/score": handleCupScore,
+    "/api/cup/claim": handleCupClaim,
+    "/api/ghost/replay": handleGhostSaveReplay,
   };
   const handler = postRoutes[path];
   if (handler) {

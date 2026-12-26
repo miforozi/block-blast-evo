@@ -262,7 +262,10 @@ function inviteCodeFromURL() {
 }
 var inviteCode = inviteCodeFromURL();
 /* v28: アプリのバージョン（サーバーの latestVersion と不一致なら強制更新） */
-var APP_VERSION = 'v43';
+var APP_VERSION = 'v44';
+/* v44: アイコン・フレーム・称号などのコスメティック効果（ガジェット等）を一旦オフにして見た目だけにする。
+   スキンの特殊効果は従来どおり（スキンは手を付けない）。 */
+var ICON_FX_OFF = true;
 function isChromebookDevice() {
  try { return /CrOS/i.test(String(navigator.userAgent || '')); } catch (e) { return false; }
 }
@@ -887,6 +890,7 @@ function openModal(html, opts) {
  var root = $('#modalRoot');
  root.innerHTML = '<div class="modal-backdrop" data-modal-backdrop><div class="modal'+ (opts.wide ? ' wide': '') + '" role="dialog">'+ html + '</div></div>';
  modalOnClose = opts.onClose || null;
+ try { if (typeof cupPaintResultLine === 'function') cupPaintResultLine(); } catch (eCupPaint) { /* noop */ }
  if (!opts.sticky) {
   $('.modal-backdrop', root).addEventListener('pointerdown', function (ev) {
    if (ev.target === ev.currentTarget) closeModal();
@@ -2776,6 +2780,8 @@ function afterRenderHome() {
  fitRankStats();
  paintRanking();
  refreshRankings();
+ paintCupUI();
+ refreshCupStatus();
  setTimeout(maybeAskReview, 1500);
 }
 /* ================= v30: スマホ専用ホーム =================
@@ -2917,7 +2923,7 @@ function homeTipsCardHTML() {
   'コンボは続けて消すと倍率アップ。消せるラインを先に計算して置こう。',
   'おじゃまブロックはラインの一部。氷や爆弾もまとめて消すと一気に片付くよ。',
   'ガチャの天井は全ガチャ共通。50連でSSR以上が確定するよ。',
-  'ガジェットは1ゲーム2回（SSR/URフレームなら3回）使えるよ。'
+  'アイコン・フレーム・称号はいまは見た目だけ。スキル効果はスキンについているよ。'
  ];
  var tip = tips[(new Date().getDate() + new Date().getMonth()) % tips.length];
  return '<div class="tips-card home-goal-card">' +
@@ -3017,6 +3023,7 @@ function renderMobileHome() {
    modeButton('reversal', 'play-reversal', 'swap', '逆転モード', '満タンを置いて消す') +
    modeButton('daily', 'nav', 'calendar', 'デイリー', (dailyClearedToday() ? '今日はクリア済み' : '今日の1問'), 'daily',
     dailyClearedToday() ? '' : '<span class="badge dot">!</span>') +
+   modeButton('ghost', 'ghost-open', 'ghost', 'ゴースト対戦', 'ランキングの相手に挑戦') +
    '</div>';
  }
 
@@ -3024,6 +3031,7 @@ function renderMobileHome() {
  html += '<div class="mstrips">';
  html += '<div class="minfo event"><span class="mis-ico">' + ico('calendar', 22) + '</span><span class="mis-txt"><b>今日のイベント：' + esc(ev.name) + '</b><small>' + esc(evSub) + '</small></span></div>';
  html += '</div>';
+ html += '<div id="mCupCard" class="m-cup-wrap">' + cupCardInnerHTML() + '</div>';
  html += '<div class="mhome-goal">' + homeTipsCardHTML() + '</div>';
  html += '</div>'; /* mhome */
  return html;
@@ -3055,6 +3063,7 @@ function renderHome() {
   '</div></div>'+
   (canClaimGemGift ? '<button class="btn pink b-action" data-act="event-gift">ジェム'+ ev.gemGift + '個プレゼントを受け取る</button>': '') +
   '</div>';
+ html += '<div id="homeCupCard" class="home-cup-wrap">' + cupCardInnerHTML() + '</div>';
  html += '<div id="homeRanking" class="home-ranking">'+ homeRankingInnerHTML() + '</div>';
  html += '</div>'; /* home-left */
  html += '<div class="home-col home-mid">';
@@ -3713,6 +3722,8 @@ function startGame(mode, opts) {
   startAt: Date.now(), usedRevive: false, scoreBoost: 1, comboProtect: false,
   targeting: null, stage: opts.stage || null, timeLeft: (mode === 'time' || ogm === 'time') ? 30 : null,
   cpu: opts.cpu || null, online: opts.online || null, onlineMode: opts.onlineMode || null, onlineGameMode: ogm || null,
+  /* v44: 日替わりカップ（cup）・ゴースト対戦（ghost） */
+  cup: opts.cup || null, ghost: opts.ghost || null, ghostPlan: null, ghostStartAt: null, ghostEvIdx: 0, ghostFrameIdx: -1, ghostDone: false,
   onlineSeed: opts.onlineSeed || '', onlineDailyTrayCount: 0, onlineWinSent: false, battleLog: [],
   local: null, turn: 0, placedThisTurn: 0, clearedThisTurn: false, lastInputAt: Date.now(),
   colorCleared: 0, bombTurns: {}, rainCount: 0, gimBreaks: 0, sentJunk: 0
@@ -3721,7 +3732,7 @@ function startGame(mode, opts) {
  G.timeLimit = (mode === 'stage' && G.stage && G.stage.timeLimit) ? Number(G.stage.timeLimit) : 0;
  G.stageLeft = G.timeLimit || null;
  G.oneShape = opts.oneShape || null;
- G.gadget = { def: equippedGadget(), left: fair ? 0 : gadgetCharges() };
+ G.gadget = ICON_FX_OFF ? { def: null, left: 0 } : { def: equippedGadget(), left: fair ? 0 : gadgetCharges() };
  G.iceTotal = 0; G.iceBroken = 0; G.bombsTotal = 0; G.bombsCleared = 0;
  if (mode === 'stage'&& G.stage) {
   prefillStageBoard(G.me.board, G.stage);
@@ -3794,7 +3805,16 @@ function startGame(mode, opts) {
   G.opp = newSide(opts.oppName || '対戦相手', 'globe', null);
   G.oppCard = opts.oppCard || null;
  }
+ /* v44: ゴースト対戦（非同期1対1）。相手盤面は記録リプレイ（または推定ペース）で動く。通知は一切送らない。 */
+ if (mode === 'ghost' && G.ghost) {
+  var ghInfo = G.ghost;
+  G.opp = newSide(ghInfo.name || 'ゴースト', ghInfo.icon || 'ghost', null, bsize);
+  G.opp.tray = [];
+  G.oppCard = ghostOpponentCard(ghInfo);
+  G.ghostPlan = buildGhostPlan(ghInfo);
+ }
  if (mode === 'dungeon') dungeonInit(opts.resume ? P.dungeonSave : null);
+ v44GhostRecStart(mode);
  track('games', 1);
  if (mode === 'chaos') track('chaosGames', 1);
  if (mode === 'oneblock') track('oneBlockGames', 1);
@@ -3812,6 +3832,7 @@ function startGame(mode, opts) {
  if (mode === 'online' && ogm === 'chaos') chaosStart();
  if (mode === 'online' && ogm === 'time') startTimeLoop();
  if (mode === 'online') startOnlinePoll();
+ if (mode === 'ghost') startGhostLoop();
  if (mode === 'local') setTimeout(function () {
   if (G && G.mode === 'local' && !G.finished) turnCutin(activeSide().name + 'のターン！', G.turn === 0 ? 'p1' : 'p2');
  }, 280);
@@ -3886,7 +3907,7 @@ function otherSide() {
  if (G.mode === 'local') return G.local.players[1 - G.turn];
  return G.opp;
 }
-function isVersus() { return G && (G.mode === 'cpu'|| G.mode === 'local'|| G.mode === 'online'); }
+function isVersus() { return G && (G.mode === 'cpu'|| G.mode === 'local'|| G.mode === 'online'|| G.mode === 'ghost'); }
 
 /* ダメージ・おじゃまモデル（CPU/ローカル/オンライン共通）
   ライン消去 → ダメージ（ライン数とコンボで増加）＋おじゃまセル。
@@ -3991,7 +4012,7 @@ function showVersusIntro() {
      '<div class="gt-player" id="vsQuirkPlayer"></div>' +
     '</div>' +
    '</div>' : '') +
-  '<div class="vsi-foot">' + (G.mode === 'cpu' ? esc(G.cpu ? G.cpu.name + 'と対戦！' : 'CPU対戦') : G.mode === 'online' ? 'オンライン対戦スタート' : 'ローカル対戦スタート') + '</div>' +
+  '<div class="vsi-foot">' + (G.mode === 'cpu' ? esc(G.cpu ? G.cpu.name + 'と対戦！' : 'CPU対戦') : G.mode === 'online' ? 'オンライン対戦スタート' : G.mode === 'ghost' ? esc('ゴースト対戦：' + ((G.ghost && G.ghost.name) || 'ゴースト') + '（非同期・通知なし）') : 'ローカル対戦スタート') + '</div>' +
   '<div class="vsi-skip vsi-forced-note">' + ico('lock', 14) + 'VS演出はスキップできないよ（まもなくスタート）</div>';
  document.body.appendChild(root);
  audioCall('vsClash');
@@ -4536,12 +4557,13 @@ function chaosCutin(eff) {
  setTimeout(function () { if (el.remove) el.remove(); }, 2300);
 }
 function chaosGameOver() {
- P.chaosSave = null;
+ if (!G.cup) P.chaosSave = null;
  if (G.finished) return;
  G.over = true; G.finished = true;
  stopDrag();
  updateBest();
  recordScoreHistory('chaos', G.me.score);
+ v44RunEnded('chaos', G.me.score);
  track('chaosGames', 1);
  P.stats.chaosBest = Math.max(Number(P.stats.chaosBest || 0), G.me.score);
  var reward = finishRewards(Math.floor(G.me.score / 120) + 20, G.me.score >= 16000 ? 2 : 0, 20 + Math.floor(G.me.score / 480));
@@ -4640,10 +4662,11 @@ function oneBlockRoulette(onDone) {
 function oneBlockGameOver(cleared) {
  if (G.finished) return;
  G.over = true; G.finished = true;
- P.oneblockSave = null;
+ if (!G.cup) P.oneblockSave = null;
  stopDrag();
  updateBest();
  recordScoreHistory('oneblock', G.me.score);
+ v44RunEnded('oneblock', G.me.score);
  track('oneBlockGames', 1);
  var shapeName = G.oneShape ? shapeLabel(G.oneShape) : '';
  P.stats.oneBlockBest = Math.max(Number(P.stats.oneBlockBest || 0), G.me.score);
@@ -6236,6 +6259,7 @@ function modeTitle() {
   case 'time': return 'タイムアタック';
   case 'stage': return (G.daily ? 'デイリーチャレンジ ' + G.daily.date : 'ステージ '+ (G.stage ? G.stage.id : ''));
   case 'cpu': return 'CPU対戦・同時進行（'+ (G.cpu ? G.cpu.name + '／'+ G.cpu.tier : '') + '）';
+  case 'ghost': return 'ゴースト対戦・' + (G.ghost ? G.ghost.name : '') + '（非同期）';
   case 'local': return 'ローカル対戦 '+ activeSide().name + '（ターン制・公平ルール）';
   case 'online': {
    var ogmTitle = normalizeOnlineGameMode(G.onlineGameMode);
@@ -6307,7 +6331,7 @@ function sideDangerPct(side) {
  var totCells = side.board.length || 64;
  for (var i = 0; i < totCells; i++) if (side.board[i]) filled++;
  var pct = Math.round(filled / totCells * 100);
- if (side.tray && !anyPlaceable(side.board, side.tray)) pct = 100;
+ if (side.tray && side.tray.length && !anyPlaceable(side.board, side.tray)) pct = 100;
  return clamp(pct, 0, 100);
 }
 function hpRowHTML(side, label, colorClass, extraCls) {
@@ -6315,7 +6339,9 @@ function hpRowHTML(side, label, colorClass, extraCls) {
  var pct = sideDangerPct(side);
  var dangerCls = pct >= 80 ? ' low' : pct >= 55 ? ' mid' : '';
  var pending = Number(side.pendingJunk || 0);
- return '<div class="hp-rowline'+ (extraCls ? ' '+ extraCls : '') + '"><div class="hp-row-head"><span class="hp-name">'+ esc(label || side.name) + '</span>'+
+ var isGhostRow = !!(extraCls && String(extraCls).indexOf('ghost-opp') >= 0);
+ return '<div class="hp-rowline'+ (extraCls ? ' '+ extraCls : '') + '"><div class="hp-row-head"><span class="hp-name">'+ esc(label || side.name) + (isGhostRow ? '<span class="hp-ghost-tag">ゴースト</span>' : '') + '</span>'+
+  (isGhostRow ? '<span class="hp-score" id="ghostOppScore">' + fmt(Number(side.score) || 0) + ' pt</span>' : '') +
   '<span class="hp-num">キケン '+ pct + '%</span></div>'+
   '<div class="hp-bar ' + (colorClass === 'red' ? 'red' : 'green') + dangerCls + '"><i style="width:'+ pct + '%"></i></div>'+
   (pending > 0 ? '<div class="junk-warn">'+ ico('bomb', 13) + 'おじゃま接近 +'+ pending + '</div>' : '') + '</div>';
@@ -6714,6 +6740,9 @@ function updateSideUI() {
   if (G.mode === 'local') {
    rows.innerHTML = hpRowHTML(otherSide(), otherSide().name, 'red', 'turn-wait') +
     hpRowHTML(activeSide(), activeSide().name, 'green', 'turn-active');
+  } else if (G.mode === 'ghost') {
+   rows.innerHTML = hpRowHTML(G.opp, G.opp.name, 'red', 'ghost-opp') +
+    hpRowHTML(G.me, 'プレイヤー', 'green');
   } else {
    rows.innerHTML = hpRowHTML(G.opp, G.opp.name, 'red') +
     hpRowHTML(G.me, 'プレイヤー', 'green');
@@ -6725,6 +6754,7 @@ function updateSideUI() {
   var chip = '';
   if (G.fair) chip = '<span class="panel-chip fair">公平ルール：アイテム・スキン効果・イベントなし</span>';
   else if (skin && skinEffectText(skin)) chip = '<span class="panel-chip skin">'+ esc(skin.name + '：'+ skinEffectText(skin)) + '</span>';
+  if (G.mode === 'ghost' && G.ghostPlan) chip += '<span class="panel-chip ghost">' + ico('ghost', 13) + (G.ghostPlan.isReplay ? 'ゴースト・リプレイ再生' : 'ゴースト・推定ペース') + '</span>';
   if (side.combo > 0) chip += '<span class="panel-chip combo">'+ side.combo + 'コンボ</span>';
   if (side.pendingJunk > 0) chip += '<span class="panel-chip junkwarn">' + ico('bomb', 13) + 'おじゃま+' + side.pendingJunk + '</span>';
   meta.innerHTML = '<span class="panel-score">スコア '+ fmt(side.score) + '</span>'+ chip +
@@ -7634,7 +7664,7 @@ function placementEffects(piece, gx, gy, sim, points) {
   stuckLose(side);
   return;
  }
- if (isVersus() && G.mode !== 'local' && G.mode !== 'online' && !anyPlaceable(G.opp.board, G.opp.tray)) {
+ if (isVersus() && G.mode !== 'local' && G.mode !== 'online' && G.mode !== 'ghost' && !anyPlaceable(G.opp.board, G.opp.tray)) {
   stuckLose(G.opp);
   return;
  }
@@ -7658,7 +7688,7 @@ function placementEffects(piece, gx, gy, sim, points) {
   else if (G.cpu && (G.cpu.tier === '鬼'|| G.cpu.tier === '不可能')) setBgmScene('boss');
   else if (G.cpu && G.cpu.tier === 'つよい') setBgmScene('strongCpu');
   else setBgmScene('versus');
- } else if (G.mode === 'online'|| G.mode === 'local') {
+ } else if (G.mode === 'online' || G.mode === 'ghost' || G.mode === 'local') {
   var low = sideDangerPct(G.mode === 'local' ? activeSide() : G.me) >= 72;
   setBgmScene(low ? 'pinch': 'versus');
  } else if (G.mode === 'dungeon') {
@@ -7697,7 +7727,7 @@ function playSnapshot() {
 /* deferSave=true のときはスナップショットだけ作り、保存は呼び出し側の save() に任せる
    （配置ごとの二重save解消。doPlace の末尾 save() が必ず走る経路でのみ使う） */
 function saveSolo(deferSave) {
- if (!G || G.mode !== 'solo'|| G.over) return;
+ if (!G || G.mode !== 'solo'|| G.over || G.cup) return;
  P.soloSave = playSnapshot();
  if (!deferSave) save();
 }
@@ -7896,7 +7926,7 @@ function resumeSolo() {
 }
 /* v37: ワンブロックの途中保存（盤面・トレイ・スコア・選んだ形を P.oneblockSave に残す） */
 function saveOneBlock(deferSave) {
- if (!G || G.mode !== 'oneblock' || G.over) return;
+ if (!G || G.mode !== 'oneblock' || G.over || G.cup) return;
  var snap = playSnapshot();
  snap.oneShape = (G.oneShape && G.oneShape.id != null) ? { id: G.oneShape.id } : (G.oneShape && G.oneShape.cells ? { cells: G.oneShape.cells } : null);
  snap.savedAt = Date.now();
@@ -7927,7 +7957,7 @@ function resumeOneBlock() {
 }
 /* v37: カオスモードの途中保存（盤面・スコア・発動中のカオス効果と残り時間・次の発動カウント） */
 function saveChaos(deferSave) {
- if (!G || G.mode !== 'chaos' || G.over) return;
+ if (!G || G.mode !== 'chaos' || G.over || G.cup) return;
  var snap = playSnapshot();
  snap.chaos = {
   next: G.chaos ? G.chaos.next : 30,
@@ -7965,7 +7995,7 @@ function resumeChaos() {
 }
 /* v37: タイムアタックの途中保存（残り時間・盤面・トレイ・スコア） */
 function saveTime(deferSave) {
- if (!G || G.mode !== 'time' || G.over) return;
+ if (!G || G.mode !== 'time' || G.over || G.cup) return;
  var snap = playSnapshot();
  snap.timeLeft = Math.max(0, Number(G.timeLeft) || 0);
  snap.savedAt = Date.now();
@@ -8011,6 +8041,10 @@ function stuckLose(side) {
  if (G.mode === 'cpu') {
   if (side === G.me) finishVersus(false, '置ける場所がなくなって負けた…');
   else finishVersus(true, G.cpu.name + 'は置ける場所がなくなった！');
+  return true;
+ }
+ if (G.mode === 'ghost') {
+  if (side === G.me) finishVersus(false, '置ける場所がなくなって負けた…');
   return true;
  }
  handleJam();
@@ -8435,6 +8469,7 @@ function resultModalHTML(o) {
   (o.score != null ? '<div class="result-score">' + fmt(o.score) + '</div>' : '') +
   (o.rowsAfter || '') +
   (o.reward ? rewardAnimHTML(o.reward) : '') +
+  (G && G.cup && G.over ? cupResultLineHTML(o.score) : '') +
   (o.extra || '') +
   '<div class="actions">' + o.actions + '</div>';
 }
@@ -8449,7 +8484,8 @@ function soloGameOver() {
  G.over = true; G.finished = true;
  updateBest();
  recordScoreHistory('solo', G.me.score);
- P.soloSave = null;
+ v44RunEnded('solo', G.me.score);
+ if (!G.cup) P.soloSave = null;
  var isBest = G.me.score >= P.bestScore && G.me.score >0;
  var soloGem = G.me.score >= 40000 ? 8 : G.me.score >= 25000 ? 6 : G.me.score >= 15000 ? 4 : G.me.score >= 9000 ? 3 : G.me.score >= 4500 ? 1 : 0;
  var reward = finishRewards(Math.floor(G.me.score / 100) + 30, soloGem,
@@ -8515,10 +8551,11 @@ function startStageTimer() {
 function finishTimeAttack() {
  if (G.finished) return;
  G.over = true; G.finished = true;
- P.timeSave = null;
+ if (!G.cup) P.timeSave = null;
  stopDrag();
  var isBest = G.me.score >(P.stats.timeBest || 0);
  recordScoreHistory('time', G.me.score);
+ v44RunEnded('time', G.me.score);
  track('timeBest', G.me.score, true);
  updateBest();
  var timeGem = G.me.score >= 60000 ? 10 : G.me.score >= 36000 ? 7 : G.me.score >= 22000 ? 5 : G.me.score >= 12000 ? 3 : G.me.score >= 6000 ? 2 : 0;
@@ -9118,6 +9155,7 @@ function cpuMove() {
 function checkVersusEnd() {
  if (!G || G.finished) return true;
  if (G.mode === 'local') return false;
+ if (G.mode === 'ghost') return false; /* ゴーストは ghostTick 側で勝敗を判定する */
  if (G.opp && G.opp.board && G.opp.tray && !anyPlaceable(G.opp.board, G.opp.tray)) {
   finishVersus(true, G.opp.name + 'は置ける場所がなくなった！'); return true;
  }
@@ -9163,6 +9201,11 @@ function finishVersus(won, reason, opts) {
    P.rating = Math.max(0, Number(P.rating || 0) + cpuDelta);
    G._ratingDelta = cpuDelta;
   }
+ } else if (G.mode === 'ghost') {
+  /* v44: ゴースト対戦（非同期1対1）。勝利でコイン・ジェム・EXP、連勝カウントも通常対戦と同じく反映 */
+  coinBase = won ? 200 : 50;
+  gemBase = won ? 3 : 0;
+  expBase = won ? 60 : 15;
  } else {
   coinBase = won ? 150 : 40;
   gemBase = won ? 3 : 0;
@@ -9199,9 +9242,11 @@ function finishVersus(won, reason, opts) {
  else { audioCall('dryFire'); vibrate([100, 60, 140]); }
  var rematchBtn = G.mode === 'cpu'
   ? '<button class="btn green" data-act="cpu-rematch">再戦する</button>'
-  : G.mode === 'online'
-   ? '<button class="btn green" data-act="online-rematch" id="rematchBtn">再戦する</button>'
-   : '';
+  : G.mode === 'ghost'
+   ? '<button class="btn green" data-act="ghost-rematch">再戦する</button>'
+   : G.mode === 'online'
+    ? '<button class="btn green" data-act="online-rematch" id="rematchBtn">再戦する</button>'
+    : '';
  var defaultReason = won ? (G.opp.name + 'は置ける場所がなくなった！') : '置ける場所がなくなって負けた…';
  var myRateRow = noReward
    ? '<div class="rv-row rv-extra no-reward-note">報酬なし・レート変動なし</div>'
@@ -9209,12 +9254,17 @@ function finishVersus(won, reason, opts) {
  var ogmRes = (G.mode === 'online') ? normalizeOnlineGameMode(G.onlineGameMode) : null;
  var onlineBadgeRow = ogmRes ? ('<div class="rv-mode-row"><span class="rv-gm-badge">' + ico(ONLINE_MODE_ICON[ogmRes] || 'globe', 15) + esc(ONLINE_MODE_LABEL[ogmRes] || 'ソロ') + '</span>' +
   '<span class="rv-rule-badge ' + (onlineIsGachi() ? 'gachi' : 'normal') + '">' + (onlineIsGachi() ? 'ガチ（公平ルール）' : '通常ルール') + '</span></div>') : '';
- var body = '<h2 class="rv-h">'+ (won ? '勝利！' : '敗北…') + '</h2>'+
-  onlineBadgeRow +
+ var ghostBadgeRow = (G.mode === 'ghost') ? ('<div class="rv-mode-row"><span class="rv-gm-badge ghost">' + ico('ghost', 15) + 'ゴースト対戦</span>' +
+  '<span class="rv-rule-badge normal">非同期・相手に通知なし</span></div>') : '';
+ var ghostNoteRow = (G.mode === 'ghost') ? ('<div class="rv-row ghost-note">' + ico('ghost', 14) + 'ゴースト対戦は1人で挑める非同期バトル。相手のホームや通知には何も送っていないよ。</div>') : '';
+ var ghostTitle = (G.mode === 'ghost') ? ('VS ' + esc((G.ghost && G.ghost.name) || G.opp.name || 'ゴースト') + '（ゴースト） ' + (won ? '勝利！' : '敗北…')) : (won ? '勝利！' : '敗北…');
+ var body = '<h2 class="rv-h">'+ ghostTitle + '</h2>'+
+  onlineBadgeRow + ghostBadgeRow +
   '<div class="rv-row">'+ esc(reason || defaultReason) + '</div>'+
   '<div class="rv-row">自分の盤面 キケン'+ sideDangerPct(G.me) + '%　おじゃま 自分'+ fmt(G.sentJunk || 0) + '個送った</div>'+
   '<div class="result-score">'+ fmt(G.me.score) + '</div>'+
-  '<div class="rv-row">相手 '+ fmt(G.opp.score) + '</div>'+
+  '<div class="rv-row">'+ (G.mode === 'ghost' ? 'ゴースト ' : '相手 ') + fmt(G.opp.score) + '</div>'+
+  ghostNoteRow +
   rewardAnimHTML(reward) + myRateRow +
   '<div id="rematchStatus" class="center muted" style="font-weight:800"></div>'+
   '<div class="actions">'+ rematchBtn +
@@ -12089,6 +12139,10 @@ function effectPillList(item) {
 function effectGalleryHTML(cat, item, big) {
  if (!item) return '';
  var cls = 'fx-gallery' + (big ? ' big' : '');
+ /* v44: アイコン・フレーム・称号のパッシブ効果は一旦オフ。UIでも「見た目のみ（効果なし）」と明示する */
+ if (ICON_FX_OFF && (cat === 'icon' || cat === 'frame' || cat === 'title')) {
+  return '<div class="' + cls + '"><span class="fx-pill none"><b>効果なし</b><em>現在は見た目のみ</em></span></div>';
+ }
  if (cat === 'skin') {
   var list = effectPillList(item);
   if (!list.length) {
@@ -12162,11 +12216,12 @@ function upgradeCost(cat, item) {
  return { coin: Math.round(base * (1 + (lv - 1) * 0.8) / 10) * 10, gem: 0 };
 }
 function upgradeEffectMul(cat, id) { return 1 + 0.10 * (upgradeLevel(cat, id) - 1); }
-function upgradeGadgetMul(item) { return 1 + 0.08 * (upgradeLevel('icon', item && item.id) - 1); }
+function upgradeGadgetMul(item) { if (ICON_FX_OFF) return 1; return 1 + 0.08 * (upgradeLevel('icon', item && item.id) - 1); }
 function upgradeEffectTextAt(cat, item, lv) {
  var ef = item && item.effect;
  if (!ef || !ef.key) {
   if (cat === 'icon') {
+   if (ICON_FX_OFF) return '見た目のみ（現在は効果なし）';
    var gi = gadgetInfoFor('icon', item);
    var gm = Math.round((1 + 0.08 * (lv - 1)) * 100);
    return '必殺ガジェット「' + gi.name + '」の威力 ' + gm + '%';
@@ -12231,6 +12286,7 @@ function doUpgrade(cat, id) {
 /* ================= v21: アイコン・フレームのガジェット表記 ================= */
 function gadgetInfoFor(cat, item) {
  if (!item) return null;
+ if (ICON_FX_OFF) return null; /* v44: アイコン・フレームの効果は一旦オフ（見た目のみ） */
  if (cat === 'icon') {
   var gk = GADGET_BY_ICON[item.id] || 'gad_cross';
   var d = GADGETS[gk] || GADGETS.gad_cross;
@@ -12438,7 +12494,7 @@ function collectionCardHTML(catKey, item) {
   previewHTML(catKey, item, false) +
   '<div class="collection-main"><div class="sc-name">'+ esc(item.name) + '</div>'+
   (desc ? '<div class="sc-desc">'+ esc(desc) + '</div>' : '') +
-  (['skin', 'icon', 'frame'].indexOf(catKey) >= 0 ? effectGalleryHTML(catKey, item, false) : '') +
+  (['skin', 'icon', 'frame', 'title'].indexOf(catKey) >= 0 ? effectGalleryHTML(catKey, item, false) : '') +
   (price ? '' : '<div class="sc-desc gacha-src-line">'+ esc(gachaSourceLabel(item)) + '</div>') +
   '</div><div class="sc-actions">'+ actions + '</div>'+
   (owned ? '' : '<div class="veil"></div>') +
@@ -12751,7 +12807,7 @@ function renderMissions() {
 /* ================= 統計・記録 ================= */
 /* v42: 「記録」タブ・統計画面・スコアグラフは削除。
    ホームの「今までの成績」カードの「最近のプレイ」表示に使うラベルと日時整形だけ残す。 */
-var MODE_LABEL = { solo: 'ソロ', time: 'タイムアタック', stage: 'ステージ', cpu: 'CPU対戦', online: 'オンライン', chaos: 'カオス', oneblock: 'ワンブロック', dungeon: 'ダンジョン' };
+var MODE_LABEL = { solo: 'ソロ', time: 'タイムアタック', stage: 'ステージ', cpu: 'CPU対戦', online: 'オンライン', chaos: 'カオス', oneblock: 'ワンブロック', dungeon: 'ダンジョン', giant: '巨大盤面', reversal: '逆転モード', daily: 'デイリー', ghost: 'ゴースト対戦' };
 function chartDateStr(at) {
  var d = new Date(Number(at) || Date.now());
  return (d.getMonth() + 1) + '/' + d.getDate() + ' ' + pad2(d.getHours()) + ':' + pad2(d.getMinutes());
@@ -14057,6 +14113,12 @@ document.addEventListener('click', function (ev) {
   case 'name-force-ok': submitForceName(); break;
   case 'locked-feature': showFeatureLock(arg); break;
   case 'ranking-tab': setRankingMode(arg); break;
+  case 'cup-start': startCupRun(arg); break;
+  case 'cup-claim': claimCupReward(); break;
+  case 'ghost-open': closeModal(true); openGhostPicker(); break;
+  case 'ghost-challenge': challengeGhostByGid(arg); break;
+  case 'ghost-cpu': challengeGhostCpu(arg); break;
+  case 'ghost-rematch': closeModal(true); if (G && G.ghost) startGame('ghost', { ghost: G.ghost }); break;
   case 'pwa-guide': openPwaGuideModal(); break;
   case 'copy-pwa-url': copyText(String(arg || 'https://block.miforozi.workers.dev'), 'URL'); break;
   case 'coll-cols': {
@@ -14842,8 +14904,8 @@ function showFeatureLock(arg) {
   '<button class="btn ghost" data-act="modal-close">閉じる</button></div>');
 }
 
-/* ---------------- ランキング（上位10位・通算／今日） ---------------- */
-var rankingState = { weekly: [], daily: [], mode: 'weekly', fetchedAt: 0, loading: false, error: '' };
+/* ---------------- ランキング（上位10位・7日間／今日／日替わりカップ） ---------------- */
+var rankingState = { weekly: [], daily: [], cup: [], mode: 'weekly', fetchedAt: 0, loading: false, error: '' };
 /* 順位報酬: 通算・今日のランキングそれぞれで1日1回もらえる（1位ジェム10 / 2位ジェム5 / 3位コイン1000） */
 var rankRewardState = { weekly: null, daily: null, date: '', loading: false, fetchedAt: 0, error: '', claiming: false };
 var RANK_REWARD_RULES = [
@@ -14983,6 +15045,7 @@ function rankingPodiumHTML(r, i) {
   '<span class="rk-p-name">' + esc(r.name || 'プレイヤー') + '</span>' +
   '<span class="rk-p-meta">' + (lv ? '<span class="rk-lv">Lv.' + lv + '</span>' : '') + (me ? '<span class="rk-me-tag">' + ico('star', 10) + 'あなた</span>' : '') + '</span>' +
   '<span class="rk-p-score">' + fmt(r.score) + '<small>pt</small></span>' +
+  (r.gid ? '<button type="button" class="rk-challenge p" data-act="ghost-challenge" data-arg="' + esc(r.gid) + '" aria-label="' + esc((r.name || '') + 'にゴースト対戦で挑戦') + '">' + ico('swords', 11) + '挑戦</button>' : '') +
   '</div>';
 }
 function rankingRowHTML(r, i) {
@@ -14993,17 +15056,21 @@ function rankingRowHTML(r, i) {
   '<span class="rk-ava rk-row-ava" style="--rk-hue:' + rkHue(r.name) + '">' + ico('cube_classic', 18) + '</span>' +
   '<span class="rk-mid"><span class="rk-name">' + esc(r.name || 'プレイヤー') + (me ? '<small>あなた</small>' : '') + '</span>' +
    (lv ? '<span class="rk-sub"><span class="rk-lv">Lv.' + lv + '</span></span>' : '') + '</span>' +
-  '<span class="rk-score">' + fmt(r.score) + '<small>pt</small></span></div>';
+  '<span class="rk-score">' + fmt(r.score) + '<small>pt</small></span>' +
+  (r.gid ? '<button type="button" class="rk-challenge" data-act="ghost-challenge" data-arg="' + esc(r.gid) + '" aria-label="' + esc((r.name || '') + 'にゴースト対戦で挑戦') + '">' + ico('swords', 11) + '挑戦</button>' : '') + '</div>';
 }
 function rankingRowsHTML() {
- var list = (rankingState.mode === 'daily' ? rankingState.daily : rankingState.weekly) || [];
+ var isCup = rankingState.mode === 'cup';
+ var list = (isCup ? (rankingState.cup || []) : (rankingState.mode === 'daily' ? rankingState.daily : rankingState.weekly)) || [];
  list = list.filter(function (r) { return r && !isDefaultPlayerName(r.name); });
  if (!list.length) {
-  var msg = rankingState.loading ? '読み込み中…' : (rankingState.error ? 'ランキングを読み込めなかったよ（オフラインかも）'
-   : (rankingState.mode === 'daily' ? '今日の記録はまだないよ。プレイして1位を目指そう！' : 'まだ記録がないよ。プレイしてランキングにのろう！'));
+  var msg = isCup
+   ? ((cupState.loading && !cupState.loaded) ? '読み込み中…' : (cupState.error ? 'カップランキングを読み込めなかったよ（オフラインかも）' : '今日のカップはまだ記録がないよ。1番乗りで挑戦しよう！'))
+   : (rankingState.loading ? '読み込み中…' : (rankingState.error ? 'ランキングを読み込めなかったよ（オフラインかも）'
+    : (rankingState.mode === 'daily' ? '今日の記録はまだないよ。プレイして1位を目指そう！' : 'まだ記録がないよ。プレイしてランキングにのろう！')));
   return '<div class="rk-empty"><span class="rk-empty-ico">' + ico('trophy', 38) + '</span>' +
    '<span class="rk-empty-tx">' + msg + '</span>' +
-   '<span class="rk-empty-hint">' + ico('star', 12) + 'トップ10に入るとここに載るよ</span></div>';
+   '<span class="rk-empty-hint">' + ico('star', 12) + (isCup ? '今日のカップに挑戦するとここに載るよ' : 'トップ10に入るとここに載るよ') + '</span></div>';
  }
  var filtered = list.filter(function (r) { return !isDefaultPlayerName(r && r.name); });
  var rows = filtered.slice(0, 10);
@@ -15023,16 +15090,19 @@ function rankingRowsHTML() {
  return html;
 }
 function homeRankingInnerHTML() {
- var mode = rankingState.mode === 'daily' ? 'daily' : 'weekly';
+ var mode = rankingState.mode === 'cup' ? 'cup' : (rankingState.mode === 'daily' ? 'daily' : 'weekly');
  return '<div class="ranking-card rk-rich"><div class="rk-head"><span class="rk-crest">' + ico('crown_royal', 26) + '</span>' +
   '<span class="rk-ico">' + ico('trophy', 22) + '</span>' +
-  '<span class="rk-title">ランキング</span><span class="rk-top10">TOP 10</span></div>' +
+  '<span class="rk-title">ランキング</span><span class="rk-top10">TOP 10</span>' +
+  '<button type="button" class="rk-ghost-btn" data-act="ghost-open" aria-label="ゴースト対戦の相手を選ぶ">' + ico('ghost', 14) + '<span>ゴースト対戦</span></button></div>' +
   '<div class="rk-tabs" role="tablist">' +
-   '<button class="rk-tab' + (mode === 'weekly' ? ' active' : '') + '" role="tab" aria-selected="' + (mode === 'weekly' ? 'true' : 'false') + '" data-act="ranking-tab" data-arg="weekly">' + ico('medal', 15) + '<span>7日間ランキング</span></button>' +
-   '<button class="rk-tab' + (mode === 'daily' ? ' active' : '') + '" role="tab" aria-selected="' + (mode === 'daily' ? 'true' : 'false') + '" data-act="ranking-tab" data-arg="daily">' + ico('flame', 15) + '<span>今日だけ</span></button>' +
+   '<button class="rk-tab' + (mode === 'weekly' ? ' active' : '') + '" role="tab" aria-selected="' + (mode === 'weekly' ? 'true' : 'false') + '" data-act="ranking-tab" data-arg="weekly">' + ico('medal', 14) + '<span>7日間</span></button>' +
+   '<button class="rk-tab' + (mode === 'daily' ? ' active' : '') + '" role="tab" aria-selected="' + (mode === 'daily' ? 'true' : 'false') + '" data-act="ranking-tab" data-arg="daily">' + ico('flame', 14) + '<span>今日だけ</span></button>' +
+   '<button class="rk-tab cup' + (mode === 'cup' ? ' active' : '') + '" role="tab" aria-selected="' + (mode === 'cup' ? 'true' : 'false') + '" data-act="ranking-tab" data-arg="cup">' + ico('trophy', 14) + '<span>日替わりカップ</span></button>' +
   '</div>' +
+  (mode === 'cup' ? cupRankingBarHTML() : '') +
   '<div class="rk-list">' + rankingRowsHTML() + '</div>' +
-  rankRewardPanelHTML() + '</div>';
+  (mode === 'cup' ? cupRewardPanelHTML() : rankRewardPanelHTML()) + '</div>';
 }
 function paintRanking() {
  var el = document.getElementById('homeRanking');
@@ -15063,11 +15133,554 @@ function refreshRankings(force) {
 }
 function setRankingMode(mode) {
  var prev = rankingState.mode;
- rankingState.mode = (mode === 'daily') ? 'daily' : 'weekly';
+ rankingState.mode = (mode === 'daily') ? 'daily' : (mode === 'cup' ? 'cup' : 'weekly');
  audioCall('uiTap');
  paintRanking();
  /* v27: タブを切り替えたとき、直近の取得が古ければ取り直す（今日枠が空のままにならないように） */
  if (prev !== rankingState.mode && !rankingState.loading && Date.now() - rankingState.fetchedAt > 5000) refreshRankings(true);
+ if (rankingState.mode === 'cup') refreshCupStatus(true);
+}
+
+/* ================= v44: 日替わりカップ + ゴースト対戦 ================= */
+/* ---- 日替わりカップ: 毎日JST基準で1モードを自動ローテーション（サーバーの CUP_MODES と同じ並び） ---- */
+var CUP_MODES = ['solo', 'chaos', 'oneblock', 'time', 'giant', 'reversal'];
+var CUP_MODE_DESC = {
+ solo: 'いつものソロで高得点を狙う',
+ chaos: '30秒ごとに異変が起きる',
+ oneblock: '1ブロックだけでスコア勝負',
+ time: '30秒タイムアタック',
+ giant: '16×16の特大盤面',
+ reversal: '満タンを置いて消す'
+};
+function cupDayNum(dateStrArg) {
+ var p = String(dateStrArg || todayStr()).split('-');
+ var t = Date.UTC(Number(p[0]) || 1970, (Number(p[1]) || 1) - 1, Number(p[2]) || 1);
+ return Math.floor(t / 86400000);
+}
+function cupToday() {
+ var date = todayStr();
+ var mode = CUP_MODES[((cupDayNum(date) % CUP_MODES.length) + CUP_MODES.length) % CUP_MODES.length];
+ return { date: date, mode: mode, label: (typeof ONLINE_MODE_LABEL !== 'undefined' && ONLINE_MODE_LABEL[mode]) || mode,
+  icon: (typeof ONLINE_MODE_ICON !== 'undefined' && ONLINE_MODE_ICON[mode]) || 'trophy', desc: CUP_MODE_DESC[mode] || '' };
+}
+var cupState = { loaded: false, loading: false, error: '', fetchedAt: 0, date: '', mode: '', ranking: [], me: null, rewards: null, claiming: false };
+function cupRewardLabel(r) {
+ if (!r) return '';
+ var out = [];
+ if (r.coin) out.push('コイン' + fmt(r.coin));
+ if (r.gem) out.push('ジェム' + fmt(r.gem));
+ if (r.exp) out.push('ブロパスXP' + fmt(r.exp));
+ return out.join('＋');
+}
+function cupClaimableList() {
+ var out = [];
+ var rw = cupState.rewards || {};
+ ['entry', 'rank'].forEach(function (k) {
+  var it = rw[k];
+  if (it && it.eligible && !it.claimed) out.push({ kind: k, rank: it.rank || 0, reward: it.reward || null, label: cupRewardLabel(it.reward) });
+ });
+ return out;
+}
+function cupApplyStatus(res) {
+ if (!res || typeof res !== 'object') return;
+ if (res.date) cupState.date = res.date;
+ if (res.mode) cupState.mode = res.mode;
+ if (Array.isArray(res.ranking)) { cupState.ranking = res.ranking; rankingState.cup = res.ranking; }
+ if (res.me) cupState.me = res.me;
+ if (res.rewards) cupState.rewards = res.rewards;
+ cupState.loaded = true;
+ cupState.error = '';
+}
+function cupTodayStatusIsCurrent() {
+ var c = cupToday();
+ return cupState.loaded && cupState.date === c.date && cupState.mode === c.mode;
+}
+function cupCardInnerHTML() {
+ var c = cupToday();
+ var loaded = cupTodayStatusIsCurrent();
+ var me = loaded ? cupState.me : null;
+ var claimable = loaded ? cupClaimableList() : [];
+ var rankTxt = '';
+ if (loaded) {
+  if (me && me.participated) rankTxt = (me.rank > 0 ? '<b>' + me.rank + '位</b>・' : '') + 'あなた ' + fmt(me.score) + 'pt';
+  else rankTxt = 'まだ参加してないよ';
+ } else {
+  rankTxt = cupState.error ? '順位はオフライン' : '順位を確認中…';
+ }
+ var btnClaim = claimable.length
+  ? '<button type="button" class="cup-claim-btn" data-act="cup-claim"' + (cupState.claiming ? ' disabled' : '') + '>' + ico('gift', 17) + '<span>' + (cupState.claiming ? '受け取り中…' : '報酬を受け取る') + '</span></button>'
+  : '';
+ return '<div class="cup-card" data-cup-mode="' + esc(c.mode) + '">' +
+  '<span class="cup-ico">' + ico('trophy', 26) + '</span>' +
+  '<div class="cup-main"><div class="cup-title"><span class="cup-kicker">今日のカップ</span><b>' + esc(c.label) + '</b></div>' +
+   '<div class="cup-sub">' + esc(c.desc) + '<span class="cup-sep">・</span><span class="cup-me">' + rankTxt + '</span></div></div>' +
+  '<div class="cup-acts">' + btnClaim +
+   '<button type="button" class="cup-go-btn" data-act="cup-start" data-arg="' + esc(c.mode) + '">' + ico('play', 17) + '<span>挑戦する</span></button></div>' +
+ '</div>';
+}
+function cupRankingBarHTML() {
+ var c = cupToday();
+ var loaded = cupTodayStatusIsCurrent();
+ var me = loaded ? cupState.me : null;
+ var meTxt = !loaded ? '読み込み中…' : (me && me.participated ? ((me.rank > 0 ? me.rank + '位・' : '') + fmt(me.score) + 'pt') : '未参加');
+ var claimable = loaded ? cupClaimableList() : [];
+ return '<div class="cup-rk-bar"><span class="crb-ico">' + ico('trophy', 20) + '</span>' +
+  '<span class="crb-main"><b>今日のカップ：' + esc(c.label) + '</b><small>' + esc(c.desc) + '　あなた：' + esc(meTxt) + '</small></span>' +
+  '<button type="button" class="crb-go" data-act="cup-start" data-arg="' + esc(c.mode) + '">' + ico('play', 14) + '挑戦</button>' +
+  (claimable.length ? '<button type="button" class="crb-claim" data-act="cup-claim"' + (cupState.claiming ? ' disabled' : '') + '>' + ico('gift', 14) + '報酬</button>' : '') +
+  '</div>';
+}
+function cupRewardPanelHTML() {
+ var rw = cupState.rewards || {};
+ var entry = rw.entry || null, rank = rw.rank || null;
+ var claimable = cupState.loaded ? cupClaimableList() : [];
+ var rules = '<span class="rk-rw-rule"><b>参加</b>' + coinIco(14) + '<span>300</span>' + gemIco(14) + '<span>2</span><span class="cup-xp">XP60</span></span>' +
+  '<span class="rk-rw-rule"><b>前日1位</b>' + gemIco(14) + '<span>15</span></span>' +
+  '<span class="rk-rw-rule"><b>2位</b>' + gemIco(14) + '<span>8</span></span>' +
+  '<span class="rk-rw-rule"><b>3位</b>' + gemIco(14) + '<span>3</span></span>';
+ var stEntry, stRank;
+ if (!cupState.loaded) {
+  stEntry = '参加ボーナス：確認中…'; stRank = '前日順位：確認中…';
+ } else {
+  stEntry = !entry ? '参加ボーナス：--' : (entry.claimed ? '参加ボーナス：受取済み' : (entry.eligible ? '参加ボーナス：受取れるよ' : '参加ボーナス：カップに挑戦すると受取可'));
+  stRank = !rank ? '前日順位：--' : (rank.claimed ? '前日順位：受取済み' + (rank.rank ? '（' + rank.rank + '位）' : '') : (rank.eligible ? '前日' + rank.rank + '位 → ' + cupRewardLabel(rank.reward) : (rank.rank > 0 ? '前日' + rank.rank + '位（3位以内で報酬）' : '前日順位：圏外')));
+ }
+ var btnLabel = claimable.length ? '報酬を受け取る' : '報酬を受け取る';
+ return '<div class="rk-reward rk-rw-rich cup-rw">' +
+  '<div class="rk-rw-head"><span class="rk-rw-crest">' + ico('trophy', 16) + '</span><span>カップ報酬</span><small>参加ボーナスは毎日1回・前日1〜3位は翌日に受取</small></div>' +
+  '<div class="rk-rw-rules cup-rules">' + rules + '</div>' +
+  '<div class="rk-rw-status cup-status"><span class="rk-rw-cat weekly' + (entry && entry.eligible && !entry.claimed ? ' ok' : '') + '">' + ico('trophy', 12) + esc(stEntry) + '</span>' +
+   '<span class="rk-rw-cat daily' + (rank && rank.eligible && !rank.claimed ? ' ok' : '') + '">' + ico('medal', 12) + esc(stRank) + '</span></div>' +
+  '<button class="btn small rk-rw-btn' + (claimable.length ? ' green' : '') + '" data-act="cup-claim"' + (claimable.length && !cupState.claiming ? '' : ' disabled') + '>' +
+   ico('gift', 15) + esc(cupState.claiming ? '受け取り中…' : btnLabel) + '</button>' +
+  '</div>';
+}
+function paintCupUI() {
+ try {
+  var a = document.getElementById('homeCupCard'); if (a) a.innerHTML = cupCardInnerHTML();
+  var b = document.getElementById('mCupCard'); if (b) b.innerHTML = cupCardInnerHTML();
+  if (rankingState.mode === 'cup') paintRanking();
+ } catch (e) { /* noop */ }
+}
+function refreshCupStatus(force) {
+ if (!playerId || cupState.loading) return;
+ if (!force && cupState.fetchedAt && Date.now() - cupState.fetchedAt < 15000) return;
+ cupState.loading = true;
+ api('/api/cup/status?playerId=' + encodeURIComponent(playerId)).then(function (res) {
+  cupState.loading = false; cupState.fetchedAt = Date.now();
+  if (res && res.mode) {
+   if (res.mode !== cupToday().mode) { cupState.loaded = false; cupState.error = ''; }
+   else cupApplyStatus(res);
+  }
+  paintCupUI();
+ }).catch(function () {
+  cupState.loading = false; cupState.fetchedAt = Date.now(); cupState.error = 'offline';
+  paintCupUI();
+ });
+}
+function claimCupReward() {
+ if (cupState.claiming) return;
+ var claimable = cupClaimableList();
+ if (!claimable.length) { toast('いま受け取れるカップ報酬はないよ'); audioCall('error'); return; }
+ cupState.claiming = true;
+ paintCupUI();
+ api('/api/cup/claim', { playerId: playerId }).then(function (res) {
+  cupState.claiming = false;
+  var granted = arr(res.granted);
+  var coin = 0, gem = 0, xp = 0, lines = [];
+  granted.forEach(function (g) {
+   var r = g.reward || {};
+   coin += Number(r.coin) || 0; gem += Number(r.gem) || 0; xp += Number(r.exp) || 0;
+   lines.push('<div class="rr-item"><span class="rr-ico">' + ico(g.kind === 'rank' ? 'medal' : 'trophy', 30) + '</span><b>' +
+    esc(g.kind === 'rank' ? ('前日カップ ' + g.rank + '位報酬　' + cupRewardLabel(r)) : ('参加ボーナス　' + cupRewardLabel(r))) + '</b></div>');
+  });
+  if (coin) { P.coins += coin; track('coinsEarned', coin); }
+  if (gem) { P.gems += gem; track('gemsEarned', gem); }
+  if (xp && window.BB_BUROPASU && typeof window.BB_BUROPASU.grantXp === 'function') {
+   try { window.BB_BUROPASU.grantXp(xp, '日替わりカップ報酬'); } catch (eXp) { /* noop */ }
+  }
+  if (granted.length) save();
+  cupApplyStatus(res);
+  cupState.fetchedAt = Date.now();
+  paintCupUI();
+  if (granted.length) {
+   confetti(110); flashScreen(); audioCall('claimAll'); vibrate([30, 20, 60]);
+   openModal('<h2>' + ico('trophy', 26) + '日替わりカップの報酬を受け取ったよ！</h2>' +
+    '<div class="rr-list">' + lines.join('') + '</div>' +
+    (xp ? '<p class="center muted" style="font-weight:800">ブロパス経験値 +' + xp + '</p>' : '') +
+    '<p class="center muted" style="font-weight:800">参加ボーナスは毎日1回、前日1〜3位の報酬は翌日に受け取れるよ。</p>' +
+    '<div class="actions"><button class="btn big green" data-act="modal-close">やった！</button></div>', { sticky: true });
+  } else {
+   toast('いま受け取れる報酬はなかったよ（もう受け取り済みかも）');
+   refreshCupStatus(true);
+  }
+ }).catch(function (err) {
+  cupState.claiming = false; paintCupUI();
+  toast('カップ報酬を受け取れなかったよ（' + ((err && err.message) || '通信エラー') + '）'); audioCall('error');
+ });
+}
+function startCupRun(modeArg) {
+ var c = cupToday();
+ var mode = CUP_MODES.indexOf(String(modeArg || '')) >= 0 ? String(modeArg) : c.mode;
+ if (mode !== c.mode) mode = c.mode;
+ if (FEATURE_LEVELS[mode] && !featureUnlocked(mode)) { showFeatureLock(mode); return; }
+ closeModal(true);
+ if (G) G.paused = false;
+ audioCall('uiConfirm');
+ var cup = { date: c.date, mode: c.mode, label: c.label, icon: c.icon, desc: c.desc };
+ if (c.mode === 'oneblock') {
+  var shapes = arr(D.SHAPES).filter(function (s) { return s && s.cells && s.cells.length; });
+  startGame('oneblock', { cup: cup, oneShape: pick(shapes) });
+ } else {
+  startGame(c.mode, { cup: cup });
+ }
+}
+function cupResultLineHTML(score) {
+ var c = (G && G.cup && G.cup.label) ? G.cup : cupToday();
+ var res = G && G._cupResult;
+ var txt = '';
+ if (!res) txt = '順位を確認中…';
+ else if (res.error) txt = '順位を取得できなかったよ';
+ else txt = (res.rank > 0 ? '<b>' + res.rank + '位</b>／' : '') + 'あなた ' + fmt(res.score) + 'pt（カップベスト ' + fmt(res.best) + '）';
+ return '<div class="rv-row cup-result-line" id="cupRankLine"><span class="crl-ico">' + ico('trophy', 18) + '</span><span class="crl-txt">今日のカップ「' + esc(c.label) + '」 ' + txt + '</span></div>';
+}
+function cupPaintResultLine() {
+ if (!G || !G.cup || !G.over) return;
+ var el = document.getElementById('cupRankLine');
+ if (!el) return;
+ var wrap = document.createElement('div');
+ wrap.innerHTML = cupResultLineHTML(G.me ? G.me.score : 0);
+ var nu = wrap.firstChild;
+ if (nu && el.parentNode) el.parentNode.replaceChild(nu, el);
+}
+function cupRunEnded(score) {
+ if (!G || !G.cup) return;
+ var sc = Math.max(0, Math.floor(Number(score) || 0));
+ G._cupResult = null;
+ api('/api/cup/score', { playerId: playerId, name: P.name, score: sc }).then(function (res) {
+  if (G) G._cupResult = { ok: true, rank: Number(res && res.rank) || 0, score: sc, best: Number(res && res.best) || sc, saved: !!(res && res.saved) };
+  cupState.fetchedAt = 0;
+  refreshCupStatus(true);
+  cupPaintResultLine();
+  if (G && G.cup && res && res.saved && res.rank > 0 && res.rank <= 10) toast('今日のカップ ' + res.rank + '位！', 2600);
+ }).catch(function () {
+  if (G) G._cupResult = { error: true, score: sc };
+  cupPaintResultLine();
+ });
+}
+function v44RunEnded(mode, score) {
+ try { ghostRecEnd(mode, score); } catch (e1) { /* noop */ }
+ try { if (G && G.cup) cupRunEnded(score); } catch (e2) { /* noop */ }
+}
+
+/* ---- ゴースト対戦（非同期1対1）: 相手はランキングの実プレイヤー。通知は一切送らない ---- */
+var GHOST_ICONS = ['ghost', 'cube_gem', 'cube_crystal', 'cube_gold', 'cube_plasma', 'cube_neon', 'star_nova', 'crown_royal', 'sword_energy', 'block_bomb', 'gem_sapphire', 'planet_ring'];
+var GHOST_FRAMES = ['frame_simple', 'frame_silver', 'frame_gold', 'frame_rainbow', 'frame_fire', 'frame_ice', 'frame_aurora'];
+function ghostIconFor(name) { return GHOST_ICONS[Math.abs(rkHue(name || 'ghost')) % GHOST_ICONS.length]; }
+function ghostOpponentCard(gh) {
+ gh = gh || {};
+ var lv = clamp(Number(gh.level) || 1, 1, 999);
+ var rating = Number(gh.rating) || 1000;
+ var h = Math.abs(rkHue((gh.name || 'ゴースト') + '|frame'));
+ var frameId = GHOST_FRAMES[h % GHOST_FRAMES.length];
+ var frItem = itemById('frame', frameId) || {};
+ return {
+  name: gh.name || 'ゴースト', icon: gh.icon || ghostIconFor(gh.name),
+  frameId: frameId, frameColor: frItem.color || '#54657c', frameGrad: frItem.gradient || '',
+  plateId: '', title: '', effectId: '', level: lv, rating: rating,
+  rank: rankOf(rating) + ' ' + fmt(rating), sub: 'Lv.' + lv, tag: 'ゴースト', persona: '', personaDesc: ''
+ };
+}
+function ghEncodeBoard(board) {
+ var out = '';
+ for (var i = 0; i < 64; i++) {
+  var v = Math.max(0, Math.min(35, Math.floor(Number((board && board[i]) || 0))));
+  out += v.toString(36);
+ }
+ return out;
+}
+function ghDecodeBoard(str) {
+ if (typeof str !== 'string' || str.length !== 64) return null;
+ var out = [];
+ for (var i = 0; i < 64; i++) {
+  var v = parseInt(str.charAt(i), 36);
+  out.push(isFinite(v) ? v : 0);
+ }
+ return out;
+}
+/* 相手のゴーストプランを組み立てる。
+   実リプレイ（サーバーに保存された直近プレイのタイムライン）があればそれを使い、
+   無ければ実スコア＋レベル/レートからリアルなペースカーブを自動生成する。 */
+function buildGhostPlan(ghost) {
+ var plan = { isReplay: false, points: [], events: [], frames: [], finalScore: 0, durationMs: 60000, modeName: '' };
+ var rep = ghost && ghost.replay;
+ if (rep && Array.isArray(rep.timeline) && rep.timeline.length >= 2) {
+  var pts = [];
+  rep.timeline.forEach(function (p) {
+   if (!Array.isArray(p)) return;
+   var t = Math.max(0, Number(p[0]) || 0), s = Math.max(0, Number(p[1]) || 0);
+   if (!isFinite(t) || !isFinite(s)) return;
+   pts.push({ t: t, s: s });
+  });
+  pts.sort(function (a, b) { return a.t - b.t; });
+  if (pts.length >= 2) {
+   plan.isReplay = true;
+   plan.points = pts;
+   plan.finalScore = Math.max(Number(rep.score) || 0, pts[pts.length - 1].s);
+   plan.durationMs = clamp(Math.max(Number(rep.durationMs) || 0, pts[pts.length - 1].t + 300), 5000, 240000);
+   plan.events = (Array.isArray(rep.events) ? rep.events : []).map(function (e) {
+    if (!Array.isArray(e)) return null;
+    return { t: Math.max(0, Number(e[0]) || 0), lines: Math.max(0, Number(e[1]) || 0), combo: Math.max(0, Number(e[2]) || 0) };
+   }).filter(function (e) { return e && e.t <= plan.durationMs; }).sort(function (a, b) { return a.t - b.t; });
+   plan.frames = (Array.isArray(rep.frames) ? rep.frames : []).map(function (f) {
+    if (!Array.isArray(f)) return null;
+    var b = ghDecodeBoard(f[1]);
+    return b ? { t: Math.max(0, Number(f[0]) || 0), board: b } : null;
+   }).filter(function (f) { return f && f.t <= plan.durationMs; }).sort(function (a, b) { return a.t - b.t; });
+   plan.modeName = rep.mode || '';
+   return plan;
+  }
+ }
+ /* フォールバック: 実スコアをゴールに、レベルに応じた長さのペースカーブを決定的に作る */
+ var S = Math.max(0, Math.floor(Number(ghost && ghost.score) || 0));
+ var lv = clamp(Number(ghost && ghost.level) || 1, 1, 99);
+ var seed = hashStr('ghost|' + (ghost && (ghost.gid || ghost.name) || 'x'));
+ var rng = mulberry(seed);
+ var dur = clamp(Math.round(42000 + lv * 900 + rng() * 24000), 42000, 150000);
+ var n = clamp(Math.round(dur / (rng() * 1800 + 3200)), 8, 26);
+ plan.durationMs = dur;
+ plan.finalScore = S;
+ plan.points.push({ t: 0, s: 0 });
+ for (var i = 1; i <= n; i++) {
+  var k = i / n;
+  var t = Math.round(dur * Math.pow(k, 0.92));
+  var s = i === n ? S : Math.round(S * Math.pow(k, 1.28));
+  if (t <= plan.points[plan.points.length - 1].t) t = plan.points[plan.points.length - 1].t + 1;
+  plan.points.push({ t: Math.min(t, dur), s: Math.max(s, plan.points[plan.points.length - 1].s) });
+  if (i >= 2 && i < n && i % 2 === 0) {
+   var lines = 1 + Math.floor(rng() * (lv >= 25 ? 3 : 2));
+   var combo = 1 + Math.floor(rng() * 3);
+   plan.events.push({ t: plan.points[plan.points.length - 1].t, lines: lines, combo: combo });
+  }
+ }
+ plan.points[plan.points.length - 1] = { t: dur, s: S };
+ return plan;
+}
+function ghostScoreAt(plan, ms) {
+ if (!plan || !plan.points || !plan.points.length) return 0;
+ var pts = plan.points;
+ if (ms >= plan.durationMs) return plan.finalScore || pts[pts.length - 1].s;
+ var lo = 0;
+ while (lo < pts.length - 1 && pts[lo + 1].t <= ms) lo++;
+ var a = pts[lo], b = pts[lo + 1] || a;
+ if (!b || b.t <= a.t) return a.s;
+ var k = clamp((ms - a.t) / (b.t - a.t), 0, 1);
+ return Math.round(a.s + (b.s - a.s) * k);
+}
+function ghostTick() {
+ if (!G || G.mode !== 'ghost' || G.over || !G.ghostPlan) return;
+ if (G._intro || G.paused || $('#modalRoot').innerHTML) return;
+ if (G.ghostStartAt == null) G.ghostStartAt = Date.now();
+ var plan = G.ghostPlan;
+ var el = Date.now() - G.ghostStartAt;
+ var capped = Math.min(el, plan.durationMs);
+ var sc = ghostScoreAt(plan, capped);
+ if (sc !== G.opp.score) {
+  G.opp.score = sc;
+  var scEl = document.getElementById('ghostOppScore');
+  if (scEl) scEl.textContent = fmt(sc) + ' pt';
+ }
+ /* ミニ盤面の再生（実リプレイがあるとき） */
+ var fi = G.ghostFrameIdx;
+ while (fi + 1 < plan.frames.length && plan.frames[fi + 1].t <= capped) fi++;
+ if (fi !== G.ghostFrameIdx) {
+  G.ghostFrameIdx = fi;
+  if (fi >= 0) G.opp.board = plan.frames[fi].board.slice();
+  updateSideUI();
+ }
+ /* ゴーストのライン消去 → おじゃま風エフェクト（プレイヤー盤面へおじゃま） */
+ while (G.ghostEvIdx < plan.events.length && plan.events[G.ghostEvIdx].t <= capped) {
+  var ev = plan.events[G.ghostEvIdx++];
+  if (ev.lines > 0) {
+   var atk = attackFor(ev.lines, ev.combo || 0, false, null);
+   var junk = Math.max(0, atk.junk - (G.mods.junkCut || 0));
+   addBattleLog(G.opp.name + ' ' + ev.lines + 'ライン消去！' + (junk ? 'おじゃま+' + junk : ''));
+   if (junk > 0) {
+    var placedJ = materializeJunk(G.me, junk);
+    if (placedJ > 0) {
+     toast(G.opp.name + 'からおじゃまブロック×' + placedJ + '！', 1700);
+     damageFx(junk, true);
+     audioCall('gimmickBreak', 'junk');
+     vibrate([35, 30, 60]);
+     updateBoardUI(); updateTrayUI();
+    }
+   } else {
+    audioCall('clear', ev.lines, ev.combo || 0);
+   }
+  }
+ }
+ /* ゴーストのプレイが終了 → スコア勝負で勝敗決定 */
+ if (el >= plan.durationMs && !G.ghostDone) {
+  G.ghostDone = true;
+  G.opp.score = plan.finalScore;
+  var scEl2 = document.getElementById('ghostOppScore');
+  if (scEl2) scEl2.textContent = fmt(plan.finalScore) + ' pt';
+  var wonG = G.me.score > plan.finalScore;
+  finishVersus(wonG, 'ゴーストのプレイが終了！スコア勝負 ' + fmt(G.me.score) + ' 対 ' + fmt(plan.finalScore) + (wonG ? ' であなたの勝ち！' : ' で敗北…'));
+ }
+}
+function startGhostLoop() {
+ var timer = setInterval(function () {
+  if (!G || G.mode !== 'ghost' || G.over) { clearInterval(timer); return; }
+  ghostTick();
+ }, 200);
+ onCleanup(function () { clearInterval(timer); });
+}
+/* ---- ゴースト相手の選択モーダル ---- */
+var ghostPicker = { loading: false, loaded: false, list: [], error: '' };
+function ghostPickerRowHTML(g) {
+ var replayBadge = g.hasReplay ? '<span class="gr-tag replay">' + ico('play', 11) + '実リプレイ</span>' : '<span class="gr-tag est">' + ico('ghost', 11) + '推定ペース</span>';
+ return '<div class="ghost-row">' +
+  '<span class="gr-ava">' + ico(g.icon || ghostIconFor(g.name), 22) + '</span>' +
+  '<span class="gr-main"><b class="gr-name">' + esc(g.name || 'プレイヤー') + '</b><small class="gr-meta">Lv.' + (Number(g.level) || 1) + '・レート ' + fmt(Number(g.rating) || 1000) + '</small></span>' +
+  '<span class="gr-score">' + fmt(Number(g.score) || 0) + '<small>pt</small></span>' + replayBadge +
+  '<button type="button" class="btn small green gr-go" data-act="ghost-challenge" data-arg="' + esc(g.gid) + '">' + ico('swords', 13) + '挑戦</button>' +
+ '</div>';
+}
+function cpuGhostCandidates() {
+ var list = cpuChars();
+ if (!list.length) return [];
+ var idxs = [Math.floor(list.length * 0.15), Math.floor(list.length * 0.45), Math.floor(list.length * 0.8)];
+ var out = [], seen = {};
+ idxs.forEach(function (i) {
+  var c = list[clamp(i, 0, list.length - 1)];
+  if (!c || seen[c.id]) return;
+  seen[c.id] = 1;
+  out.push({ gid: 'cpu:' + c.id, cpuId: c.id, name: c.name, icon: c.icon || 'robot',
+   level: clamp(Math.round(c.no / 3) + 1, 1, 99), rating: cpuRatingOf(c),
+   score: Math.max(1500, 4000 + (Number(c.no) || 1) * 320), hasReplay: false, isCpuGhost: true });
+ });
+ return out;
+}
+function ghostPickerBodyHTML() {
+ var html = '';
+ if (ghostPicker.loading && !ghostPicker.loaded) html += '<div class="ghost-loading">ランキングの相手を探しているよ…</div>';
+ if (ghostPicker.error) html += '<div class="ghost-note err">' + ico('globe', 14) + 'ランキングの相手を読み込めなかったよ。下のCPUゴーストには挑戦できるよ。</div>';
+ else if (ghostPicker.loaded && !ghostPicker.list.length) html += '<div class="ghost-note">' + ico('ghost', 14) + 'まだランキングに相手がいないみたい。下のCPUゴーストに挑戦してみよう！</div>';
+ if (ghostPicker.list.length) {
+  html += '<div class="ghost-sec-title">' + ico('trophy', 14) + 'ランキングのプレイヤーに挑戦</div>';
+  html += '<div class="ghost-list">' + ghostPicker.list.map(ghostPickerRowHTML).join('') + '</div>';
+ }
+ html += '<div class="ghost-sec-title">' + ico('robot', 14) + 'CPUゴースト</div><div class="ghost-list">' +
+  cpuGhostCandidates().map(function (g) {
+   return '<div class="ghost-row cpu"><span class="gr-ava">' + ico(g.icon, 22) + '</span>' +
+    '<span class="gr-main"><b class="gr-name">' + esc(g.name) + '</b><small class="gr-meta">Lv.' + g.level + '・推定ペース</small></span>' +
+    '<span class="gr-score">' + fmt(g.score) + '<small>pt</small></span><span class="gr-tag est">CPU</span>' +
+    '<button type="button" class="btn small green gr-go" data-act="ghost-cpu" data-arg="' + esc(String(g.cpuId)) + '">' + ico('swords', 13) + '挑戦</button></div>';
+  }).join('') + '</div>';
+ return html;
+}
+function ghostPaintPicker() {
+ var el = document.getElementById('ghostPickBody');
+ if (el) el.innerHTML = ghostPickerBodyHTML();
+}
+function openGhostPicker() {
+ ghostPicker.loading = true; ghostPicker.error = '';
+ openModal('<div class="ghost-pick-head"><span class="gph-ico">' + ico('ghost', 28) + '</span><div class="gph-main"><h2 class="gph-title">ゴースト対戦</h2>' +
+  '<span class="gph-sub">いつでも1人で挑める非同期1対1。相手のホームや通知には何も送りません。</span></div></div>' +
+  '<div id="ghostPickBody" class="ghost-pick-body">' + ghostPickerBodyHTML() + '</div>' +
+  '<div class="actions"><button class="btn ghost" data-act="modal-close">閉じる</button></div>', { wide: true });
+ api('/api/ghost/list?playerId=' + encodeURIComponent(playerId || '') + '&limit=16').then(function (res) {
+  ghostPicker.loading = false; ghostPicker.loaded = true; ghostPicker.error = '';
+  ghostPicker.list = arr(res && res.players).filter(function (p) { return p && p.gid; });
+  ghostPaintPicker();
+ }).catch(function () {
+  ghostPicker.loading = false; ghostPicker.error = 'offline';
+  ghostPaintPicker();
+ });
+}
+function challengeGhostByGid(gid) {
+ if (!gid) return;
+ audioCall('uiConfirm');
+ api('/api/ghost/opponent?gid=' + encodeURIComponent(gid)).then(function (res) {
+  if (!res || !res.ok) { toast('ゴーストが見つからなかったよ'); audioCall('error'); return; }
+  var gh = {
+   gid: res.gid, name: res.name || 'ゴースト', icon: ghostIconFor(res.name),
+   level: Number(res.level) || 1, rating: Number(res.rating) || 1000,
+   score: Number(res.score) || 0, hasReplay: !!res.hasReplay && !!res.replay, replay: res.replay || null, mode: res.mode || ''
+  };
+  closeModal(true);
+  if (G) G.paused = false;
+  startGame('ghost', { ghost: gh });
+ }).catch(function () {
+  toast('ゴーストの記録を取得できなかったよ。電波の良いところでもう一度ね'); audioCall('error');
+ });
+}
+function challengeGhostCpu(cpuId) {
+ var c = null;
+ cpuChars().forEach(function (x) { if (String(x.id) === String(cpuId)) c = x; });
+ if (!c) return;
+ var gh = { gid: 'cpu:' + c.id, name: c.name, icon: c.icon || 'robot', level: clamp(Math.round(c.no / 3) + 1, 1, 99),
+  rating: cpuRatingOf(c), score: Math.max(1500, 4000 + (Number(c.no) || 1) * 320), hasReplay: false, replay: null, mode: '' };
+ closeModal(true);
+ if (G) G.paused = false;
+ startGame('ghost', { ghost: gh });
+}
+
+/* ---- ゴースト対戦用リプレイ記録: 自分のソロ系プレイの軽量タイムラインをサーバーへ保存 ---- */
+var GHOST_REC_MODES = { solo: 1, chaos: 1, oneblock: 1, time: 1 };
+var ghostRec = null;
+function v44GhostRecStart(mode) {
+ ghostRec = null;
+ if (!G || !GHOST_REC_MODES[mode]) return;
+ var board = (G.me && G.me.board) ? G.me.board.slice() : [];
+ ghostRec = { mode: mode, startedAt: Date.now(), lastT: 0, timeline: [[0, 0]], events: [], frames: [[0, ghEncodeBoard(board)]] };
+}
+document.addEventListener('bb:placed', function (ev) {
+ if (!ghostRec || !G || G.over) return;
+ var d = ev && ev.detail;
+ if (!d || d.mode !== ghostRec.mode || d.mode !== G.mode) return;
+ var t = Math.max(0, Date.now() - ghostRec.startedAt);
+ var score = Math.max(0, Math.floor(Number(d.score) || 0));
+ var lines = Math.max(0, Number(d.lines) || 0);
+ var combo = Math.max(0, Number(d.combo) || 0);
+ ghostRec.lastT = t;
+ ghostRec.events.push([t, lines, combo]);
+ ghostRec.timeline.push([t, score]);
+ if (ghostRec.timeline.length > 48) {
+  var nt = [ghostRec.timeline[0]];
+  for (var i = 1; i < ghostRec.timeline.length - 1; i += 2) nt.push(ghostRec.timeline[i]);
+  nt.push(ghostRec.timeline[ghostRec.timeline.length - 1]);
+  ghostRec.timeline = nt;
+ }
+ if (ghostRec.events.length > 120) {
+  var ne = [];
+  for (var j = 0; j < ghostRec.events.length; j += 2) ne.push(ghostRec.events[j]);
+  ghostRec.events = ne;
+ }
+ ghostRec.frames.push([t, ghEncodeBoard(d.board)]);
+ if (ghostRec.frames.length > 24) {
+  var nf = [ghostRec.frames[0]];
+  for (var k = 1; k < ghostRec.frames.length - 1; k += 2) nf.push(ghostRec.frames[k]);
+  nf.push(ghostRec.frames[ghostRec.frames.length - 1]);
+  ghostRec.frames = nf;
+ }
+});
+function ghostRecEnd(mode, score) {
+ if (!ghostRec) return;
+ var rec = ghostRec;
+ ghostRec = null;
+ if (rec.mode !== mode) return;
+ if (!GHOST_REC_MODES[mode]) return;
+ var sc = Math.max(0, Math.floor(Number(score) || 0));
+ if (sc <= 0 || rec.events.length < 1) return;
+ var durationMs = Math.max(1000, rec.lastT + 500);
+ var payload = {
+  playerId: playerId, name: P.name, mode: rec.mode, score: sc,
+  bestCombo: Number(G && G.bestComboRun) || 0, durationMs: durationMs,
+  timeline: rec.timeline, events: rec.events, frames: rec.frames
+ };
+ api('/api/ghost/replay', payload).catch(function () { /* リプレイ保存の失敗で本体を止めない */ });
 }
 
 /* ---------------- 引換コード（細かく設定可能） ---------------- */
@@ -15308,6 +15921,7 @@ function opponentCardInfo() {
   var p2 = G.local ? G.local.players[G.turn === 0 ? 1 : 0] : { name: '2P' };
   return { name: p2 ? p2.name : '2P', icon: 'people', tag: 'ローカル' };
  }
+ if (G.mode === 'ghost') return G.oppCard || ghostOpponentCard(G.ghost || { name: 'ゴースト' });
  return { name: '対戦相手', icon: 'globe' };
 }
 function battleCardInfoOfSelf(extra) { return cardInfoFromEquipped(extra); }
@@ -15375,11 +15989,13 @@ function equippedGadget() {
  return { key: gk, name: def.name, icon: def.icon, desc: def.desc, effect: def.effect };
 }
 function gadgetCharges() {
+ if (ICON_FX_OFF) return 0;
  var fr = equippedItem('frame');
  var r = rarityOf(fr);
  return 2 + ((r === 'SSR' || r === 'UR') ? 1 : 0);
 }
 function gadgetButtonHTML() {
+ if (ICON_FX_OFF) return '';
  if (!G || G.fair) return '';
  var def = (G.gadget && G.gadget.def) || equippedGadget();
  var left = G.gadget ? G.gadget.left : 0;
@@ -15397,6 +16013,7 @@ function updateGadgetUI() {
 }
 function useGadget() {
  if (!G || G.over || G.paused) return;
+ if (ICON_FX_OFF) { toast('ガジェットの効果はいまはオフだよ（見た目のみ）'); audioCall('error'); return; }
  var gadUp = (typeof upgradeGadgetMul === 'function') ? upgradeGadgetMul(equippedItem('icon')) : 1;
  if (G.fair) { toast('公平ルールではガジェットは使えないよ'); audioCall('error'); return; }
  if (!G.gadget) G.gadget = { def: equippedGadget(), left: gadgetCharges() };
@@ -15944,14 +16561,14 @@ function snapPlacement(board, piece, gx, gy, ev, rect, cell) {
    UI・HUD・ブロック・スキン・ドラッグ・効果音・ポーズ・リザルトはすべてソロと同じ本体経路。 */
 function playModeSaveKey(mode) { return mode === 'giant' ? 'giantSave' : mode === 'reversal' ? 'reversalSave' : null; }
 function saveGiant(deferSave) {
- if (!G || G.mode !== 'giant' || G.over) return;
+ if (!G || G.mode !== 'giant' || G.over || G.cup) return;
  var snap = playSnapshot();
  snap.savedAt = Date.now();
  P.giantSave = snap;
  if (!deferSave) save();
 }
 function saveReversal(deferSave) {
- if (!G || G.mode !== 'reversal' || G.over) return;
+ if (!G || G.mode !== 'reversal' || G.over || G.cup) return;
  var snap = playSnapshot();
  snap.movesCount = G.movesCount || 0;
  snap.savedAt = Date.now();
@@ -15991,11 +16608,12 @@ function resumeReversal() {
 function giantGameOver() {
  if (!G || G.finished) return;
  G.over = true; G.finished = true;
- P.giantSave = null;
+ if (!G.cup) P.giantSave = null;
  stopDrag();
  var isBest = G.me.score > Number((P.stats && P.stats.giantBest) || 0);
  if (isBest && G.me.score > 0) P.stats.giantBest = G.me.score;
  recordScoreHistory('giant', G.me.score);
+ v44RunEnded('giant', G.me.score);
  updateBest();
  var gem = G.me.score >= 60000 ? 8 : G.me.score >= 40000 ? 6 : G.me.score >= 25000 ? 4 : G.me.score >= 15000 ? 3 : G.me.score >= 8000 ? 2 : G.me.score >= 4000 ? 1 : 0;
  var reward = finishRewards(Math.floor(G.me.score / 80), gem, 20 + Math.floor(G.me.score / 500));
@@ -16021,13 +16639,14 @@ function giantGameOver() {
 function reversalGameOver() {
  if (!G || G.finished) return;
  G.over = true; G.finished = true;
- P.reversalSave = null;
+ if (!G.cup) P.reversalSave = null;
  stopDrag();
  var moves = G.movesCount || 1;
  var prevBest = Number((P.stats && P.stats.reversalBestMoves) || 0);
  var isBest = !prevBest || moves < prevBest;
  if (isBest) P.stats.reversalBestMoves = moves;
  recordScoreHistory('reversal', G.me.score);
+ v44RunEnded('reversal', G.me.score);
  updateBest();
  var gem = moves <= 12 ? 6 : moves <= 16 ? 4 : moves <= 22 ? 3 : moves <= 30 ? 2 : 1;
  var reward = finishRewards(Math.max(150, 900 - moves * 22), gem, 20 + Math.floor(G.me.score / 400));
@@ -16377,6 +16996,65 @@ if (isDebugMode()) {
     var fxEl = document.querySelector('.gacha-fx.gfx');
     if (fxEl) fxEl.id = 'gfxDemo';
     return base ? base.name : '';
+   },
+   /* v44 検証用: 日替わりカップ・ゴースト対戦・アイコン効果オフの状態確認 */
+   iconFxOff: function () { return ICON_FX_OFF; },
+   cupInfo: function () {
+    return { today: cupToday(), loaded: cupState.loaded, loading: cupState.loading, error: cupState.error,
+     date: cupState.date, mode: cupState.mode, me: cupState.me, rewards: cupState.rewards, ranking: cupState.ranking };
+   },
+   cupEnd: function (score) {
+    if (!G || !G.cup) return 'not-cup';
+    if (score != null) G.me.score = Number(score) || 0;
+    var m = G.cup.mode;
+    if (m === 'solo') soloGameOver();
+    else if (m === 'chaos') chaosGameOver();
+    else if (m === 'oneblock') oneBlockGameOver(false);
+    else if (m === 'time') finishTimeAttack();
+    else if (m === 'giant') giantGameOver();
+    else if (m === 'reversal') reversalGameOver();
+    return m;
+   },
+   endRun: function (score) {
+    if (!G) return 'no-game';
+    if (score != null) G.me.score = Number(score) || 0;
+    var m = G.mode;
+    if (m === 'ghost') { if (!G.ghostDone) { G.ghostDone = true; finishVersus(true, 'テスト終了'); } return m; }
+    if (m === 'solo') soloGameOver();
+    else if (m === 'chaos') chaosGameOver();
+    else if (m === 'oneblock') oneBlockGameOver(false);
+    else if (m === 'time') finishTimeAttack();
+    else if (m === 'giant') giantGameOver();
+    else if (m === 'reversal') reversalGameOver();
+    return m;
+   },
+   gameInfo: function () {
+    if (!G) return null;
+    return { mode: G.mode, over: !!G.over, score: G.me ? G.me.score : 0,
+     cup: G.cup ? G.cup.mode : null, cupInfo: G.cup || null,
+     ghost: G.ghost ? { name: G.ghost.name, gid: G.ghost.gid, hasReplay: !!G.ghost.hasReplay } : null,
+     oppScore: G.opp ? G.opp.score : null,
+     ghostPlan: G.ghostPlan ? { isReplay: G.ghostPlan.isReplay, durationMs: G.ghostPlan.durationMs, finalScore: G.ghostPlan.finalScore, points: G.ghostPlan.points.length, events: G.ghostPlan.events.length, frames: G.ghostPlan.frames.length } : null,
+     gadgetLeft: G.gadget ? G.gadget.left : null, gadgetDef: G.gadget && G.gadget.def ? G.gadget.def.name : null,
+     ghostOppName: G.opp ? G.opp.name : null };
+   },
+   setScore: function (n) { if (G && G.me) G.me.score = Number(n) || 0; return G && G.me ? G.me.score : null; },
+   ghostAdvance: function (ms) {
+    if (!G || G.mode !== 'ghost' || !G.ghostPlan) return false;
+    if (G.ghostStartAt == null) G.ghostStartAt = Date.now();
+    G.ghostStartAt = Date.now() - (Number(ms) || 0);
+    ghostTick();
+    return true;
+   },
+   skinModsCheck: function (skinId) {
+    var keep = P.equipped.skin;
+    P.equipped.skin = skinId;
+    var m = skinMods(false);
+    P.equipped.skin = keep;
+    return { scoreMul: m.scoreMul, coinMul: m.coinMul, junkCut: m.junkCut };
+   },
+   gadgetInfo: function () {
+    return { icon: gadgetInfoFor('icon', equippedItem('icon')) != null, frame: gadgetInfoFor('frame', equippedItem('frame')) != null, charges: gadgetCharges() };
    }
   };
  } catch (e) { /* noop */ }

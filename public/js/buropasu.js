@@ -2230,6 +2230,10 @@ function boot() {
     window.BB_BUROPASU.onShow = onShow;
     window.BB_BUROPASU.openScreen = openScreen;
     window.BB_BUROPASU.closeScreen = closeScreen;
+    /* v44: 日替わりカップ報酬など、本体（app.js）からブロパス経験値を付与する入口 */
+    window.BB_BUROPASU.grantXp = function (amount, reason) {
+      try { return gainXp(Number(amount) || 0, reason || ''); } catch (e) { return null; }
+    };
   }
 }
 function bbBuropasuStart() {

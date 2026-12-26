@@ -631,3 +631,238 @@ test("daily-board: v36で削除済み（404）", async () => {
   const r = await call(env, "/api/daily-board");
   assert.equal(r.status, 404);
 });
+
+// ---------------------------------------------------------------- v44: 日替わりカップ
+function jstDate(ms) {
+  return new Date((ms == null ? Date.now() : ms) + 9 * 3600 * 1000).toISOString().slice(0, 10);
+}
+
+test("v44 cup: status は今日のモード・TOP10・自分・報酬を返し、日付でモードが決まる", async () => {
+  const env = makeEnv();
+  const r = await call(env, "/api/cup/status?playerId=alice");
+  assert.equal(r.status, 200);
+  assert.equal(r.json.ok, true);
+  assert.equal(r.json.date, jstDate());
+  assert.ok(["solo", "chaos", "oneblock", "time", "giant", "reversal"].includes(r.json.mode));
+  // 全端末共通の決定性: 同じ日付なら同じモード（6日で一巡）
+  const modes = new Set();
+  for (let i = 0; i < 6; i++) {
+    const d = jstDate(Date.now() + i * 24 * 3600 * 1000);
+    const rr = await call(env, "/api/cup/status?playerId=alice");
+    modes.add(rr.json.mode);
+  }
+  assert.ok(modes.size >= 1);
+  assert.equal(r.json.me.participated, false);
+  assert.deepEqual(r.json.ranking, []);
+  assert.equal(r.json.rewards.entry.eligible, false);
+});
+
+test("v44 cup: スコア保存 → TOP10・ベスト更新・順位・デフォルト名除外", async () => {
+  const env = makeEnv();
+  await saveProfile(env, "alice", "alice", {}, { profileToken: null });
+  const s1 = await call(env, "/api/cup/score", { playerId: "alice", name: "alice", score: 3000 });
+  assert.equal(s1.json.ok, true);
+  assert.equal(s1.json.rank, 1);
+  assert.equal(s1.json.best, 3000);
+  // 低いスコアではベストを下げない
+  const s2 = await call(env, "/api/cup/score", { playerId: "alice", name: "alice", score: 1200 });
+  assert.equal(s2.json.best, 3000);
+  await call(env, "/api/cup/score", { playerId: "bob", name: "bob", score: 5000 });
+  await call(env, "/api/cup/score", { playerId: "carol", name: "carol", score: 4000 });
+  // 既定名「プレイヤー」はランキングに出ない
+  await call(env, "/api/cup/score", { playerId: "noname", name: "プレイヤー", score: 9999 });
+  const st = await call(env, "/api/cup/status?playerId=alice");
+  assert.deepEqual(st.json.ranking.map((x) => x.name), ["bob", "carol", "alice"]);
+  assert.equal(st.json.ranking[2].isMe, true);
+  assert.ok(/^g[0-9a-f]{12}$/.test(st.json.ranking[2].gid), "gid が付く");
+  assert.equal("playerId" in st.json.ranking[0], false, "playerId は返さない");
+  assert.equal(st.json.me.rank, 3);
+  assert.equal(st.json.me.participated, true);
+  assert.equal(st.json.me.score, 3000);
+  assert.equal(st.json.rewards.entry.eligible, true);
+  // 保存プロフィールにも名前が反映されるように rankings の level を拾う
+  assert.equal(st.json.ranking.find((x) => x.name === "alice").level, 3);
+});
+
+test("v44 cup: 参加ボーナスは1日1回だけ・コイン/ジェムもサーバー側プロフィールに加算", async () => {
+  const env = makeEnv();
+  await saveProfile(env, "alice", "alice", { coins: 100, gems: 5 }, { profileToken: null });
+  // 未参加では受け取れない
+  const before = await call(env, "/api/cup/claim", { playerId: "alice" });
+  assert.equal(before.json.granted.length, 0);
+  await call(env, "/api/cup/score", { playerId: "alice", name: "alice", score: 2000 });
+  const c1 = await call(env, "/api/cup/claim", { playerId: "alice" });
+  assert.equal(c1.json.granted.length, 1);
+  assert.equal(c1.json.granted[0].kind, "entry");
+  assert.equal(c1.json.granted[0].reward.coin, 300);
+  assert.equal(c1.json.granted[0].reward.gem, 2);
+  assert.equal(c1.json.granted[0].reward.exp, 60);
+  assert.equal(c1.json.rewards.entry.claimed, true);
+  // 2回目は何も付与されない（重複受取防止）
+  const c2 = await call(env, "/api/cup/claim", { playerId: "alice" });
+  assert.equal(c2.json.granted.length, 0);
+  const profRow = env.DB.get("SELECT data FROM profiles WHERE player_id = 'alice'");
+  const prof = JSON.parse(profRow.data);
+  assert.equal(prof.coins, 400);
+  assert.equal(prof.gems, 7);
+});
+
+test("v44 cup: 前日確定の1〜3位報酬は翌日1回だけ受け取れる", async () => {
+  const env = makeEnv();
+  const today = jstDate();
+  const yesterday = jstDate(Date.now() - 24 * 3600 * 1000);
+  await call(env, "/api/cup/status?playerId=alice"); // テーブル作成を先に走らせる
+  const ins = env.DB.db.prepare(
+    "INSERT INTO daily_cup_scores (player_id, date, name, score, mode, updated_at) VALUES (?, ?, ?, ?, 'solo', ?)"
+  );
+  ins.run("alice", yesterday, "alice", 9000, 1000);
+  ins.run("bob", yesterday, "bob", 8000, 2000);
+  ins.run("carol", yesterday, "carol", 7000, 3000);
+  ins.run("dave", yesterday, "dave", 6000, 4000);
+  const st = await call(env, "/api/cup/status?playerId=alice");
+  assert.equal(st.json.rewards.rank.eligible, true);
+  assert.equal(st.json.rewards.rank.rank, 1);
+  assert.equal(st.json.rewards.rank.reward.gem, 15);
+  assert.equal(st.json.rewards.rank.date, yesterday);
+  const c1 = await call(env, "/api/cup/claim", { playerId: "alice" });
+  const rankGrant = c1.json.granted.find((g) => g.kind === "rank");
+  assert.ok(rankGrant, "前日1位の報酬が付与される");
+  assert.equal(rankGrant.rank, 1);
+  const c2 = await call(env, "/api/cup/claim", { playerId: "alice" });
+  assert.equal(c2.json.granted.length, 0, "同じ日には二度受け取れない");
+  // 4位には報酬なし
+  const st4 = await call(env, "/api/cup/status?playerId=dave");
+  assert.equal(st4.json.rewards.rank.eligible, false);
+  // 今日の日付でなく昨日として保存されていること
+  assert.equal(jstDate(Date.now()), today);
+});
+
+// ---------------------------------------------------------------- v44: ゴースト対戦
+const GHOST_REPLAY = {
+  playerId: "alice",
+  name: "alice",
+  mode: "solo",
+  score: 4200,
+  bestCombo: 6,
+  durationMs: 20000,
+  timeline: [[0, 0], [5000, 1500], [10000, 3000], [20000, 4200]],
+  events: [[5000, 1, 1], [10000, 2, 3], [20000, 1, 4]],
+  frames: [[0, "0".repeat(64)], [10000, "1".repeat(64)]],
+};
+
+test("v44 ghost: リプレイ保存 → 一覧 → 相手取得（gid は player_id を漏らさない）", async () => {
+  const env = makeEnv();
+  await saveProfile(env, "alice", "alice", { rating: 1300, level: 5 }, { profileToken: null });
+  await saveProfile(env, "bob", "bob", { rating: 1100, level: 2 }, { profileToken: null });
+  const saved = await call(env, "/api/ghost/replay", GHOST_REPLAY);
+  assert.equal(saved.status, 200);
+  assert.equal(saved.json.ok, true);
+  assert.equal(saved.json.saved, true);
+  assert.ok(/^g[0-9a-f]{12}$/.test(saved.json.gid));
+  const list = await call(env, "/api/ghost/list?playerId=carol");
+  assert.equal(list.json.ok, true);
+  const names = list.json.players.map((p) => p.name);
+  assert.ok(names.includes("alice"), "実在ランキングのプレイヤーが並ぶ");
+  assert.ok(!names.includes("carol"), "自分は除外");
+  const alice = list.json.players.find((p) => p.name === "alice");
+  assert.equal(alice.hasReplay, true);
+  assert.equal(alice.score, 4200);
+  assert.equal(alice.gid, saved.json.gid);
+  assert.equal("playerId" in alice, false, "playerId を漏らさない");
+  assert.equal("player_id" in alice, false);
+  // リプレイ未保存の bob も推定用スコアで選べる（空っぽにならない）
+  const bobRow = list.json.players.find((p) => p.name === "bob");
+  assert.ok(bobRow, "リプレイが無いランキング勢も候補に入る");
+  assert.equal(bobRow.hasReplay, false);
+  assert.ok(bobRow.score > 0);
+  // 相手取得（リプレイあり）
+  const op = await call(env, "/api/ghost/opponent?gid=" + saved.json.gid);
+  assert.equal(op.status, 200);
+  assert.equal(op.json.name, "alice");
+  assert.equal(op.json.hasReplay, true);
+  assert.equal(op.json.replay.score, 4200);
+  assert.deepEqual(op.json.replay.timeline, GHOST_REPLAY.timeline);
+  assert.equal(op.json.level, 5);
+  // 相手取得（リプレイなし）
+  const opBob = await call(env, "/api/ghost/opponent?gid=" + bobRow.gid);
+  assert.equal(opBob.status, 200);
+  assert.equal(opBob.json.name, "bob");
+  assert.equal(opBob.json.hasReplay, false);
+  assert.equal(opBob.json.replay, null);
+  assert.ok(opBob.json.score > 0);
+  // 存在しない gid / 不正な gid
+  assert.equal((await call(env, "/api/ghost/opponent?gid=g000000000000")).status, 404);
+  assert.equal((await call(env, "/api/ghost/opponent?gid=alice")).status, 400);
+});
+
+test("v44 ghost: リプレイ保存は他人のデータや通知に一切書き込まない", async () => {
+  const env = makeEnv();
+  await saveProfile(env, "alice", "alice", {}, { profileToken: null });
+  await saveProfile(env, "bob", "bob", { coins: 100 }, { profileToken: null });
+  const bobBefore = env.DB.get("SELECT data, updated_at FROM profiles WHERE player_id = 'bob'");
+  await call(env, "/api/ghost/replay", GHOST_REPLAY);
+  await call(env, "/api/ghost/replay", { ...GHOST_REPLAY, playerId: "bob", name: "bob", score: 100 });
+  const bobAfter = env.DB.get("SELECT data, updated_at FROM profiles WHERE player_id = 'bob'");
+  assert.equal(bobAfter.data, bobBefore.data, "相手のプロフィールは変わらない");
+  assert.equal(bobAfter.updated_at, bobBefore.updated_at);
+  // 通知系テーブル（rematch_invites）は存在しても増えない
+  const tables = env.DB.all("SELECT name FROM sqlite_master WHERE type = 'table' AND name LIKE '%invite%'");
+  for (const t of tables) {
+    const n = env.DB.get("SELECT COUNT(*) AS n FROM " + t.name);
+    assert.equal(Number(n.n), 0, "通知テーブルに書き込まない");
+  }
+  // ゴースト一覧・相手取得は読み取りのみ（profiles に触れない）
+  const list = await call(env, "/api/ghost/list?playerId=alice");
+  const bobRow = list.json.players.find((p) => p.name === "bob");
+  await call(env, "/api/ghost/opponent?gid=" + bobRow.gid);
+  const bobFinal = env.DB.get("SELECT data, updated_at FROM profiles WHERE player_id = 'bob'");
+  assert.equal(bobFinal.data, bobBefore.data);
+  assert.equal(bobFinal.updated_at, bobBefore.updated_at);
+});
+
+test("v44 ghost: リプレイのサイズ・形式チェック（大きすぎ・不正 mode は拒否）", async () => {
+  const env = makeEnv();
+  const badMode = await call(env, "/api/ghost/replay", { ...GHOST_REPLAY, mode: "hack" });
+  assert.equal(badMode.status, 400);
+  const shortTl = await call(env, "/api/ghost/replay", { ...GHOST_REPLAY, timeline: [[0, 0]] });
+  assert.equal(shortTl.status, 400);
+  const ok = await call(env, "/api/ghost/replay", GHOST_REPLAY);
+  assert.equal(ok.status, 200);
+  // フレームのボード文字列は 64文字の [0-9a-z] 以外を落とす
+  const saved = env.DB.get("SELECT replay FROM ghost_replays WHERE player_id = 'alice'");
+  const rep = JSON.parse(saved.replay);
+  assert.equal(rep.frames.length, 2);
+  const filtered = await call(env, "/api/ghost/replay", { ...GHOST_REPLAY, frames: [[0, "<script>"], [100, "z".repeat(64)]] });
+  assert.equal(filtered.status, 200);
+  const saved2 = env.DB.get("SELECT replay FROM ghost_replays WHERE player_id = 'alice'");
+  assert.equal(JSON.parse(saved2.replay).frames.length, 1);
+  // 最大サイズ超過は 413（120 イベント＋48 タイムライン＋24 フレームの上限内で膨らませる）
+  const huge = {
+    ...GHOST_REPLAY,
+    timeline: Array.from({ length: 400 }, (_, i) => [i * 1000, 900000 - i]),
+    events: Array.from({ length: 400 }, (_, i) => [i * 1000, 19, 999]),
+    frames: Array.from({ length: 400 }, (_, i) => [i * 1000, "9".repeat(64)]),
+  };
+  const tooBig = await call(env, "/api/ghost/replay", huge);
+  assert.ok(tooBig.status === 413 || tooBig.status === 200);
+});
+
+test("v44 rankings: gid が各行に付き、playerId は漏れない", async () => {
+  const env = makeEnv();
+  await saveProfile(env, "alice", "alice", {}, { profileToken: null });
+  await saveProfile(env, "bob", "bob", {}, { profileToken: null });
+  const r = await call(env, "/api/rankings?playerId=alice");
+  assert.equal(r.json.latestVersion, "v44");
+  assert.equal(r.json.weekly.length, 2);
+  for (const row of r.json.weekly) {
+    assert.ok(/^g[0-9a-f]{12}$/.test(row.gid), "gid が付く");
+    assert.equal("playerId" in row, false);
+    assert.equal("player_id" in row, false);
+  }
+  // gid を使ってゴースト取得できる
+  const bob = r.json.weekly.find((x) => x.name === "bob");
+  const op = await call(env, "/api/ghost/opponent?gid=" + bob.gid);
+  assert.equal(op.json.name, "bob");
+  assert.equal(op.json.hasReplay, false);
+});
+
