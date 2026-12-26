@@ -455,7 +455,7 @@ function currentScreen() {
   if (q('#boardWrap') && q('.play')) return 'play';
   if (q('.room-code') || q('.spinner')) return 'onlineWait';
   if (q('.gacha-layout') || q('.banner-hero')) return 'gacha';
-  if (q('.versus-explain') || q('#versus-online') || q('.cpu-list')) return 'versus';
+  if (q('.versus-explain') || q('.cpu-list')) return 'versus';
   if (q('.mission-sec-head') || q('.mission-list')) return 'missions';
   if (q('.coll-layout') || q('.m-shop-wrap') || q('.m-cat-rail') || q('.coll-main')) return 'shop';
   if (q('.mhome') || q('.home-grid')) return 'home';
@@ -501,34 +501,35 @@ function featureAudio(name) {
   } catch (e) { /* noop */ }
 }
 function updateRouletteBadges() {
-  var avail = rouletteAvailable();
-  Array.prototype.forEach.call(document.querySelectorAll('[data-bbfeat="roulette"] .bbfeat-badge'), function (b) {
-    if (avail) b.style.display = ''; else b.style.display = 'none';
-  });
-  Array.prototype.forEach.call(document.querySelectorAll('[data-bbfeat="roulette"]'), function (el) {
-    el.classList.toggle('alert', avail);
-  });
+  /* v43: ヘッダーのルーレットボタンは撤去した（ハブ内のルーレットはそのまま） */
   var streak = currentStreak();
   Array.prototype.forEach.call(document.querySelectorAll('.bbfeat-nav-btn.calendar .bbfeat-nav-lbl, .bbfeat-mchip[data-bbfeat="calendar"] .bbfeat-chip-lbl'), function (el) {
     el.textContent = '連続' + streak + '日';
   });
+  var stTier = streakTierOf(streak);
+  Array.prototype.forEach.call(document.querySelectorAll('.bbfeat-nav-btn.calendar, .bbfeat-mchip[data-bbfeat="calendar"]'), function (el) {
+    el.classList.remove('tier-orange', 'tier-crimson', 'tier-gold');
+    el.classList.add('tier-' + stTier);
+  });
+}
+function streakTierOf(n) {
+  n = Math.max(0, Math.floor(Number(n) || 0));
+  if (n >= 10 && n % 10 === 0) return 'gold';
+  if (n >= 5 && n % 5 === 0) return 'crimson';
+  return 'orange';
 }
 function topNavShortcutsHTML() {
   var streak = currentStreak();
-  var avail = rouletteAvailable();
+  /* v43: ヘッダーの「ルーレット」ボタンは削除（ルーレットはログイン時のデイリーハブ内で回せる） */
   return '<div class="bbfeat-nav-shortcuts" data-bbfeat-panel="shortcuts">' +
-    '<button type="button" class="bbfeat-nav-btn roulette' + (avail ? ' alert' : '') + '" data-bbfeat="roulette" aria-label="今日のルーレット" title="今日のルーレット">' +
-     ico('dice', 19) + '<span class="bbfeat-nav-lbl">ルーレット</span>' + '<span class="bbfeat-badge"' + (avail ? '' : ' style="display:none"') + '>!</span></button>' +
-    '<button type="button" class="bbfeat-nav-btn calendar" data-bbfeat="calendar" aria-label="ログインカレンダー" title="ログインカレンダー">' +
-     ico('calendar', 19) + '<span class="bbfeat-nav-lbl">連続' + streak + '日</span></button>' +
+    '<button type="button" class="bbfeat-nav-btn calendar tier-' + streakTierOf(streak) + '" data-bbfeat="calendar" aria-label="ログインカレンダー" title="ログインカレンダー">' +
+     ico('flame', 19) + '<span class="bbfeat-nav-lbl">連続' + streak + '日</span></button>' +
    '</div>';
 }
 function homeChipsShortcutsHTML() {
   var streak = currentStreak();
-  var avail = rouletteAvailable();
-  return '<button type="button" class="mchip bbfeat-mchip roulette' + (avail ? ' alert' : '') + '" data-bbfeat="roulette">' +
-   ico('dice', 18) + 'ルーレット' + '<span class="bbfeat-badge"' + (avail ? '' : ' style="display:none"') + '>!</span></button>' +
-   '<button type="button" class="mchip bbfeat-mchip" data-bbfeat="calendar">' + ico('calendar', 18) + '<span class="bbfeat-chip-lbl">連続' + streak + '日</span></button>';
+  /* v43: ルーレットのチップは削除（連続日数チップだけ残す） */
+  return '<button type="button" class="mchip bbfeat-mchip tier-' + streakTierOf(streak) + '" data-bbfeat="calendar">' + ico('flame', 18) + '<span class="bbfeat-chip-lbl">連続' + streak + '日</span></button>';
 }
 function injectHomeShortcuts() {
   if (currentScreen() !== 'home') return;
@@ -2027,15 +2028,8 @@ function spectatePanelHTML() {
     '</div></div>';
 }
 function injectSpectatePanel() {
-  if (currentScreen() !== 'versus') return;
-  /* 観戦モードは対戦画面のいちばん下に別セクションとして置く */
-  if (document.querySelector('[data-bbfeat-panel="spectate"]')) return;
-  var host = document.getElementById('mScroll') || document.getElementById('app');
-  if (host) {
-    var sp = document.createElement('div');
-    sp.innerHTML = spectatePanelHTML();
-    host.appendChild(sp.firstChild);
-  }
+  /* v43: CPU対戦画面にはオンライン要素を出さない。観戦はホームの「オンラインON」補助バーから開く。 */
+  return;
 }
 /* 観戦: サーバーの spectator 対応を前提に、複数経路を順に試す */
 var spectateTimer = null;
@@ -2757,7 +2751,7 @@ function hubLoginHTML() {
   return '<div class="bbf-hub-stage bbf-hub-login">' +
     '<section class="bbf-hub-hero">' +
       '<div class="bbf-hub-hero-rays" aria-hidden="true"></div>' +
-      '<div class="bbf-hub-streak-badge">' +
+      '<div class="bbf-hub-streak-badge tier-' + streakTierOf(streak) + '">' +
         '<span class="bbf-hub-flame">' + ico('flame', 34) + '</span>' +
         '<span class="bbf-hub-streak-main"><b class="bbf-hub-streak-num">' + streak + '</b><span class="bbf-hub-streak-unit">日連続ログイン！</span></span>' +
         '<span class="bbf-hub-streak-rec">' + ico('sparkle', 13) + (streak > 1 ? '連続記録を更新中' : '今日からスタート！') + '</span>' +
@@ -3143,6 +3137,15 @@ function revealHubLoginFx() {
     hubCelebrate(host, { colors: HUB_GOLD, count: 28, confetti: 54, tint: 'gold', yPct: 30 });
     featureAudio('winJingle');
   }, 130);
+  /* v43: 連続ログインのドパドパ炎演出（3段階ティア） */
+  var streakN = Math.max(1, Number(st.login.streak) || 1);
+  setTimeout(function () {
+    try {
+      if (typeof window.BB_FLAME_CELEBRATE === 'function') {
+        window.BB_FLAME_CELEBRATE({ kind: 'login', count: streakN, key: 'login-' + st.today + '-' + streakN });
+      }
+    } catch (eFl) { /* noop */ }
+  }, 420);
   if (st.login.streak >= 7 && st.login.streak % 7 === 0) {
     setTimeout(function () { if (hubState === st) featureAudio('rainbowFanfare', 4); }, 560);
   }
@@ -3339,6 +3342,8 @@ window.BB_CALENDAR_LOGIN_ANIM = function (res, onDone) {
 };
 /* テスト・外部から開ける窓口 */
 window.BB_OPEN_DAILY_HUB = function (opts) { try { openDailyHub(opts || {}); return true; } catch (eH) { return false; } };
+/* v43: ホームのオンライン補助バー「観戦」から開く */
+window.BB_OPEN_SPECTATE = function (code) { try { openSpectate(code); return true; } catch (eSp) { return false; } };
 
 function bbFeaturesStart() {
   if (window.BB_TAB_LOCK && typeof window.BB_TAB_LOCK.whenReady === 'function') {

@@ -5,7 +5,7 @@
 // 「読み直し → 変更 → 条件付きUPDATE（state/updated_at 一致）」の
 // 楽観ロック＋リトライで行うため、両者の同時攻撃も両方適用される。
 
-const APP_VERSION = "v42"; // クライアントの APP_VERSION と一致させる（不一致なら強制更新）
+const APP_VERSION = "v43"; // クライアントの APP_VERSION と一致させる（不一致なら強制更新）
 // v34: 引換コードはスプレッドシート管理が主。Cloudflare直アクセス時も下の GAS へ
 //      シート判定を問い合わせ、シートに無いコードだけ D1 の予備コードへフォールバックする。
 const GAS_EXEC_URL = "https://script.google.com/macros/s/AKfycbxe-qs10M8v4QyAFG5BQDx0fs8ZB5WDwYW1BHyJ186H9OV520bGHOvsEAzKtnGWY76E/exec";
@@ -60,6 +60,7 @@ const ACTION_TYPES = new Set([
   "rematch",
   "leave",
   "startAck",
+  "win",
 ]);
 
 // ---------------------------------------------------------------- utilities
@@ -223,6 +224,21 @@ function validMode(v) {
     throw new HttpError(400, "modeが不正です");
   }
   return v;
+}
+
+// v43: オンライン対戦のゲームモード（7種）。未指定は後方互換で solo、timeattack は time に正規化。
+const GAME_MODES = ["solo", "chaos", "oneblock", "time", "giant", "reversal", "daily"];
+function validGameMode(v) {
+  if (v === undefined || v === null || v === "") return "solo";
+  if (typeof v !== "string") throw new HttpError(400, "gameModeが不正です");
+  let g = v.trim().toLowerCase();
+  if (g === "timeattack") g = "time";
+  if (!GAME_MODES.includes(g)) throw new HttpError(400, "gameModeが不正です");
+  return g;
+}
+function gameModeOfState(state) {
+  const g = state && typeof state.gameMode === "string" ? state.gameMode : "solo";
+  return GAME_MODES.includes(g) ? g : "solo";
 }
 
 // ガチマッチはサーバー側で強制、normal はクランプする（HP制は廃止・junkCutのみ）
@@ -1365,11 +1381,12 @@ function makePlayer(playerId, name, stats, now, card) {
   };
 }
 
-function makeRoomState(roomId, code, mode, host, now) {
+function makeRoomState(roomId, code, mode, host, now, gameMode) {
   return {
     roomId,
     code,
     mode,
+    gameMode: gameMode || "solo",
     status: "waiting",
     round: 1,
     winner: null,
@@ -1648,6 +1665,7 @@ async function handleRoomCreate(env, request) {
   const playerId = requirePlayerId(body);
   const name = validName(body.name);
   const mode = validMode(body.mode);
+  const gameMode = validGameMode(body.gameMode);
   const stats = playerStats(mode, body);
   const now = Date.now();
 
@@ -1659,7 +1677,8 @@ async function handleRoomCreate(env, request) {
       code,
       mode,
       makePlayer(playerId, name, stats, now, sanitizeCard(body.card)),
-      now
+      now,
+      gameMode
     );
     try {
       await insertRoom(env, state, "code", now);
@@ -1838,6 +1857,7 @@ async function handleRoomByCode(env, url) {
     exists: true,
     code,
     mode: state.mode || row.mode,
+    gameMode: gameModeOfState(state),
     status: state.status || row.status,
     round: state.round || 1,
     hostName: state.players && state.players.host ? state.players.host.name : null,
@@ -1854,6 +1874,7 @@ async function handleRoomRandom(env, request) {
   const playerId = requirePlayerId(body);
   const name = validName(body.name);
   const mode = validMode(body.mode);
+  const gameMode = validGameMode(body.gameMode);
   const now = Date.now();
   const cutoff = now - ROOM_TTL_MS;
 
@@ -1862,42 +1883,48 @@ async function handleRoomRandom(env, request) {
     .bind(cutoff)
     .run();
 
-  // 同modeの待機中ランダムルームを探す（gachi / normal は混ざらない）
+  // 同modeの待機中ランダムルームを探す（gachi / normal は混ざらない）。
+  // v43: gameMode は state.JSON 内に保存しているので、mode(human vs gachi) で絞った候補を
+  // ここで gameMode 完全一致のみに絞る（未指定の旧ルームは solo 扱い＝後方互換）。
   const { results } = await env.DB.prepare(
     "SELECT room_id, code, mode, kind, status, state, updated_at FROM rooms " +
       "WHERE mode = ? AND kind = 'random' AND status = 'waiting' AND updated_at >= ? " +
-      "ORDER BY updated_at ASC LIMIT 20"
+      "ORDER BY updated_at ASC LIMIT 100"
   )
     .bind(mode, cutoff)
     .all();
-  const candidates = results || [];
-
-  // 自分がホストの待機ルームがあればそれを返す（再送対策）
-  for (const row of candidates) {
+  const candidates = [];
+  for (const row of results || []) {
     let state;
     try {
       state = JSON.parse(row.state);
     } catch {
       continue;
     }
-    if (state.players.host && state.players.host.id === playerId) {
+    if (gameModeOfState(state) !== gameMode) continue;
+    candidates.push({ row, state });
+  }
+
+  // 自分がホストの待機ルームがあればそれを返す（再送対策）
+  for (const c of candidates) {
+    if (c.state.players.host && c.state.players.host.id === playerId) {
       return roomResponse({
         ok: true,
-        roomId: row.room_id,
+        roomId: c.row.room_id,
         code: null,
         role: "host",
-        state,
+        state: c.state,
       });
     }
   }
 
-  // 他人の待機ルームに参加を試みる
-  for (const row of candidates) {
-    const result = await joinRoomAsGuest(env, row.room_id, playerId, name, body);
+  // 他人の待機ルームに参加を試みる（gameMode が一致する候補のみ）
+  for (const c of candidates) {
+    const result = await joinRoomAsGuest(env, c.row.room_id, playerId, name, body);
     if (result.kind !== "error") {
       return roomResponse({
         ok: true,
-        roomId: row.room_id,
+        roomId: c.row.room_id,
         code: null,
         role: "guest",
         state: result.state,
@@ -1905,6 +1932,22 @@ async function handleRoomRandom(env, request) {
     }
     // 満員・失効などは次の候補へ
   }
+
+  // 前のモード待ちで残っていた、自分の待機中ランダムルーム（別gameMode）は片付ける
+  try {
+    const stale = await env.DB.prepare(
+      "SELECT room_id, state FROM rooms WHERE kind = 'random' AND status = 'waiting' AND updated_at >= ?"
+    )
+      .bind(cutoff)
+      .all();
+    for (const r of stale.results || []) {
+      let st = null;
+      try { st = JSON.parse(r.state); } catch { continue; }
+      if (st && st.players && st.players.host && st.players.host.id === playerId) {
+        await deleteRoom(env, r.room_id);
+      }
+    }
+  } catch { /* 掃除の失敗でマッチングは止めない */ }
 
   // なければ待機ルームを作成（code は null のまま、返さない）
   const stats = playerStats(mode, body);
@@ -1914,7 +1957,8 @@ async function handleRoomRandom(env, request) {
     null,
     mode,
     makePlayer(playerId, name, stats, now, sanitizeCard(body.card)),
-    now
+    now,
+    gameMode
   );
   await insertRoom(env, state, "random", now);
   return roomResponse({ ok: true, roomId, code: null, role: "host", state });
@@ -2021,7 +2065,7 @@ function validateActionPayload(type, payload) {
     const { board, score, combo } = payload;
     if (
       !Array.isArray(board) ||
-      board.length !== 64 ||
+      (board.length !== 64 && board.length !== 256) /* 64=8x8, 256=巨大盤面16x16 */ ||
       !board.every((c) => Number.isInteger(c) && c >= 0 && c <= 10) /* 1〜9=色, 10=おじゃま(JUNK) */
     ) {
       throw new HttpError(400, "boardが不正です");
@@ -2047,6 +2091,11 @@ function validateActionPayload(type, payload) {
     const v = payload.count;
     if (v !== undefined && (typeof v !== "number" || !Number.isFinite(v) || v < 0)) {
       throw new HttpError(400, "countが不正です");
+    }
+  } else if (type === "ko") {
+    /* v43: 時間切れなら "time"（それ以外は undefined で従来どおり stuck） */
+    if (payload.reason !== undefined && payload.reason !== "time") {
+      throw new HttpError(400, "reasonが不正です");
     }
   }
   return payload;
@@ -2210,13 +2259,27 @@ async function handleRoomAction(env, request) {
       }
       case "ko": {
         // 盤面にブロックを置けなくなった側の負け（サバイバルルール）
+        // v43: タイムアタックの時間切れは payload.reason === "time" で区別する
         if (state.status !== "playing" || !opponent) {
           return { kind: "noop", value: noopValue() };
         }
         state.status = "finished";
         state.finishedAt = now;
         state.winner = opponentRole;
-        state.endReason = "stuck";
+        state.endReason = payload && payload.reason === "time" ? "time" : "stuck";
+        state.surrenderedBy = null;
+        consumeSeq();
+        return { kind: "apply", value: appliedValue() };
+      }
+      case "win": {
+        // v43: 逆転モードの全消しなど、送信側の勝ちが確定したとき
+        if (state.status !== "playing" || !opponent) {
+          return { kind: "noop", value: noopValue() };
+        }
+        state.status = "finished";
+        state.finishedAt = now;
+        state.winner = role;
+        state.endReason = "allclear";
         state.surrenderedBy = null;
         consumeSeq();
         return { kind: "apply", value: appliedValue() };

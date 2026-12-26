@@ -1066,3 +1066,12 @@
   .bp-banner-title{font-size:14px;line-height:1.28}
   .bp-banner-sub{font-size:11px;line-height:1.35}
 }
+
+/* v43: ブロパス上段カード下端の「プレミアム」チップが切れる問題を修正（セルの高さを少し広げる） */
+.bp-cell{height:162px}
+@media (max-width:700px){
+  .bp-cell{height:138px}
+}
+@media (min-width:760px) and (max-height:700px){
+  .bp-cell{height:126px}
+}
