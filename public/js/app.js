@@ -262,7 +262,7 @@ function inviteCodeFromURL() {
 }
 var inviteCode = inviteCodeFromURL();
 /* v28: アプリのバージョン（サーバーの latestVersion と不一致なら強制更新） */
-var APP_VERSION = 'v41';
+var APP_VERSION = 'v42';
 function isChromebookDevice() {
  try { return /CrOS/i.test(String(navigator.userAgent || '')); } catch (e) { return false; }
 }
@@ -488,13 +488,12 @@ function defaultProfile() {
   },
   stageProgress: { cleared: {}, best: {} },
   gacha: { pity: 0, lastPull: {}, lastPullWeek: {}, totalPulls: 0, goalSkin: '' },
-  dailySet: { date: '', setId: null, bought: false, rerolls: 0 },
   dailyBonusDate: '', bonusStreak: 0, eventClaimed: {},
   daily: { lastDate: '', lastCleared: '', streak: 0, total: 0, bestScore: 0 },
   settings: { volume: 0.8, dragLift: 64, bgm: true, vibration: true, effects: 'normal',
    seVolume: 100, bgmVolume: 80, comboCutin: true, screenShake: true, flashLevel: 70,
    ghostOpacity: 55, tapConfirm: false, gimmickHints: true,
-   gachaSkip: false, gachaAutoTen: false,
+   gachaSkip: false,
    se: { game: true, ui: true, gacha: true },
    panicKey: '', panicUrl: 'https://www.google.com', panicShow: true },
   rating: 1000, soloSave: null, stageResume: null, dungeonSave: null, oneblockSave: null, chaosSave: null, timeSave: null, giantSave: null, reversalSave: null, tourDone: false, updatedAt: 0,
@@ -700,9 +699,9 @@ function adoptServerProfile(prof, opts) {
  if (Number(prof.updatedAt || 0) <= Number(P.updatedAt || 0)) return false;
  P = mergeProfile(prof);
  saveLocalNoTouch();
- try { ensureMissions(); ensureDailySet(); applyEquipped(); applyVisualSettings(); setPanicButton(); } catch (e) { /* noop */ }
+ try { ensureMissions(); applyEquipped(); applyVisualSettings(); setPanicButton(); } catch (e) { /* noop */ }
  if (opts && opts.toastMsg) { try { toast(opts.toastMsg, 2600); } catch (eT) { /* noop */ } }
- if (screen === 'home' || screen === 'stats' || screen === 'shop' || screen === 'settings' || screen === 'missions') {
+ if (screen === 'home' || screen === 'shop' || screen === 'settings' || screen === 'missions') {
   try { show(screen); } catch (e2) { /* noop */ }
  }
  return true;
@@ -1597,7 +1596,6 @@ function claimAllMissions(kinds) {
  return count;
 }
 
-/* ================= 今日のセット ================= */
 /* 受取ボタンの上でキラッと弾ける（絵文字なし・CSSの光だけ） */
 function claimBurst(el) {
  if (!el || effectScale() === 0) return;
@@ -1632,65 +1630,6 @@ function missionClaimFx(el, m, kind) {
   setTimeout(function () { if (fx.parentNode) fx.parentNode.removeChild(fx); }, 1050);
  } catch (e) { /* noop */ }
 }
-function setForDate(d) {
- var sets = arr(D.SETS);
- if (!sets.length) return null;
- var rng = mulberry(hashStr('set-'+ dateStr(d)));
- return sets[Math.floor(rng() * sets.length)];
-}
-function ensureDailySet() {
- var today = todayStr();
- if (P.dailySet.date !== today) {
-  var s = setForDate(new Date());
-  P.dailySet = { date: today, setId: s ? s.id : null, bought: false, rerolls: 0 };
-  saveNoTouch();
- }
- var sets = arr(D.SETS);
- for (var i = 0; i < sets.length; i++) if (String(sets[i].id) === String(P.dailySet.setId)) return sets[i];
- return setForDate(new Date());
-}
-function setGradient(set) {
- if (!set) return 'linear-gradient(120deg,#fb7fb8,#f65fa4)';
- if (set.gradient || set.css) return set.gradient || set.css;
- var n = String(set.name || '');
- if (/皇帝|金ぴか|王者|伝説|ゴールド/.test(n)) return 'linear-gradient(120deg,#ffb300,#ff8f00 55%,#ffd54f)';
- if (/かわいい|さくら|ねこ|ぱんだ|いやし|おしゃれ/.test(n)) return 'linear-gradient(120deg,#fb7fb8,#f65fa4)';
- if (/氷|海|うみ|そら|宇宙|うちゅう|銀河|ぎんが/.test(n)) return 'linear-gradient(120deg,#42a5f5,#5e35b1)';
- if (/森|もり|自然|草原/.test(n)) return 'linear-gradient(120deg,#43a047,#2e7d32)';
- if (/炎|ほのお|ドラゴン|対戦|ガチ/.test(n)) return 'linear-gradient(120deg,#ef5350,#c62828)';
- if (/虹|にじ|ドパ|週末/.test(n)) return 'linear-gradient(120deg,#ec407a,#7e57c2 55%,#42a5f5)';
- var r = rarityOf(set);
- if (r === 'UR') return 'linear-gradient(120deg,#ffb300,#ef6c00)';
- if (r === 'SSR') return 'linear-gradient(120deg,#ab47bc,#6a1b9a)';
- if (r === 'SR') return 'linear-gradient(120deg,#42a5f5,#1565c0)';
- if (r === 'R') return 'linear-gradient(120deg,#26a69a,#00897b)';
- return 'linear-gradient(120deg,#fb7fb8,#f65fa4)';
-}
-function setContents(set) { return arr(set && set.contents); }
-function contentInfo(c) {
- /* {kind,id|amount} の揺れを吸収 */
- if (typeof c === 'string') c = { id: c };
- var kindRaw = String(c.kind || c.type || c.cat || c.category || '');
- var amount = Number(c.amount != null ? c.amount : (c.count != null ? c.count : c.qty)) || 0;
- if (/coin|コイン/i.test(kindRaw)) return { type: 'coin', amount: amount || Number(c.id) || 0, label: 'コイン ×'+ fmt(amount || Number(c.id) || 0) };
- if (/gem|ジェム/i.test(kindRaw)) return { type: 'gem', amount: amount || Number(c.id) || 0, label: 'ジェム ×'+ fmt(amount || Number(c.id) || 0) };
- if (/item|アイテム/i.test(kindRaw)) {
-  var it = null;
-  it = consumableById(c.id);
-  return { type: 'item', id: c.id, item: it, amount: amount || 1, label: (it ? it.name : 'アイテム') + '×'+ (amount || 1) };
- }
- var cat = KIND_ALIAS[kindRaw] || KIND_ALIAS[kindRaw.toLowerCase()];
- var found = cat ? { cat: cat, item: itemById(cat, c.id) } : findAnyItem(c.id);
- if (found && found.item) {
-  if (found.cat === 'item') return { type: 'item', id: c.id, item: found.item, amount: amount || 1, label: found.item.name + '×'+ (amount || 1) };
-  return {
-   type: 'equip', cat: found.cat, item: found.item,
-   owned: isOwned(found.cat, found.item.id),
-   label: CAT_BY_KEY[found.cat].label + '「'+ found.item.name + '」'
-  };
- }
- return { type: 'unknown', label: String(c.name || c.id || 'おまけ') };
-}
 var ITEM_DISPLAY = {
  item_hammer: ['hammer', 'ハンマー'], item_bomb: ['bomb', 'ボム'],
  item_laser: ['bolt', 'ラインブラスター'], item_shuffle: ['shuffle', 'シャッフル'],
@@ -1720,24 +1659,6 @@ function itemIcon(item, size) { return ico(itemIconName(item), size || 30); }
 function itemDisplayName(item) {
  return (item && ITEM_DISPLAY[item.id]) ? ITEM_DISPLAY[item.id][1] : (item ? item.name : '');
 }
-function grantContents(contents) {
- /* 戻り値: 新規入手した装備品 [{cat,item}]（装備確認キュー用） */
- var newEquips = [], coinGain = 0, gemGain = 0;
- contents.forEach(function (c) {
-  var info = contentInfo(c);
-  if (info.type === 'coin') coinGain += info.amount;
-  else if (info.type === 'gem') gemGain += info.amount;
-  else if (info.type === 'item') P.items[info.id] = Number(P.items[info.id] || 0) + info.amount;
-  else if (info.type === 'equip') {
-   if (isOwned(info.cat, info.item.id)) coinGain += RARITY_COIN[rarityOf(info.item)];
-   else { P.owned[info.cat].push(info.item.id); newEquips.push({ cat: info.cat, item: info.item }); }
-  }
- });
- if (coinGain) { P.coins += coinGain; track('coinsEarned', coinGain); }
- if (gemGain) { P.gems += gemGain; track('gemsEarned', gemGain); }
- return newEquips;
-}
-
 /* ================= エフェクト（紙吹雪・粒子など） ================= */
 function effectScale() {
  var s = P.settings.effects;
@@ -1918,7 +1839,6 @@ function runCleanup() {
  cleanupFns = [];
  stopDrag();
  if (typeof reviveTimer !== 'undefined' && reviveTimer) { clearInterval(reviveTimer); reviveTimer = null; }
- if (typeof clearGachaAuto === 'function') clearGachaAuto();
  var rc = document.querySelector('.revive-count');
  if (rc && rc.remove) rc.remove();
  var qi = document.getElementById('quirkIntro');
@@ -1938,9 +1858,10 @@ function staggerIn(root) {
 }
 /* 画面 → BGM。すべて別の曲にしてある（同じ曲を2画面で使い回さない） */
 var BGM_BY_SCREEN = {
- home: 'home', shop: 'collection', missions: 'mission', stats: 'record', settings: 'settings',
- stages: 'stage', cpuSelect: 'versus', onlineMenu: 'versus', localSetup: 'versus',
+ home: 'home', shop: 'collection', missions: 'mission', settings: 'settings',
+ stages: 'stage', cpuSelect: 'versus', onlineMenu: 'versus',
  versus: 'versusMenu', gacha: 'gacha', daily: 'daily', tournament: 'tournament',
+ buropasu: 'tournament',
  onlineWait: 'onlineWait', play: 'game'
 };
 function show(next, params) {
@@ -1948,7 +1869,7 @@ function show(next, params) {
  closeDrawer();
  params = params || {};
  var prevScreen = screen;
- var versusAnchors = { cpuSelect: 'versus-cpu', localSetup: 'versus-local', onlineMenu: 'versus-online' };
+ var versusAnchors = { cpuSelect: 'versus-cpu', onlineMenu: 'versus-online' };
  if (versusAnchors[next]) { params.anchor = versusAnchors[next]; next = 'versus'; }
  screen = next;
  screenParams = params;
@@ -1973,9 +1894,9 @@ function show(next, params) {
  var app = $('#app');
  var renderers = {
   home: renderHome, shop: renderShop, gacha: renderGacha, missions: renderMissions,
-  stats: renderStats, settings: renderSettings,
+  settings: renderSettings, buropasu: renderBuropasu,
   stages: renderStages, cpuSelect: renderCpuSelect, onlineMenu: renderOnlineMenu, versus: renderVersusMenu,
-  localSetup: renderLocalSetup, play: renderPlayScreen, onlineWait: renderOnlineWait,
+  play: renderPlayScreen, onlineWait: renderOnlineWait,
   daily: renderDaily, tournament: renderTournament
  };
  var prevInnerScroll = 0;
@@ -2021,8 +1942,18 @@ function show(next, params) {
  if (next === 'home') afterRenderHome();
  if (next === 'play') afterRenderPlay();
  if (next === 'shop') afterRenderShop();
- if (next === 'stats') { bindScoreChart(); bindModeChart(); fitRankStats(); if (isMobileUI()) { paintRanking(); refreshRankings(); } }
  syncMobileTabbar();
+ if (next === 'buropasu') afterRenderBuropasu();
+}
+
+/* v42: ブロパスは通常画面として #app 内に描画する（ヘッダー・ナビは本体のものを表示） */
+function renderBuropasu() {
+ var inner = '';
+ try { inner = (window.BB_BUROPASU && typeof window.BB_BUROPASU.viewHTML === 'function') ? window.BB_BUROPASU.viewHTML() : ''; } catch (eBp) { inner = ''; }
+ return topbar(ico('crown', 26) + 'ブロパス') + '<div id="bpScreen" class="bp-screen-inner" role="main" aria-label="ブロパス（ブラストパズル）">' + inner + '</div>';
+}
+function afterRenderBuropasu() {
+ try { if (window.BB_BUROPASU && typeof window.BB_BUROPASU.onShow === 'function') window.BB_BUROPASU.onShow(); } catch (eBpShow) { /* noop */ }
 }
 
 /* 画面上部の横並びナビゲーション（旧ドロワーのメニューを整理して1列に） */
@@ -2033,7 +1964,6 @@ var NAV_ITEMS = [
  { key: 'gacha', icon: 'dice', label: 'ガチャ', arg: 'gacha', badge: 'gacha' },
  { key: 'missions', icon: 'flag', label: 'ミッション', arg: 'missions', badge: 'missions' },
  { key: 'shop', icon: 'cart', label: 'コレクション', arg: 'shop' },
- { key: 'stats', icon: 'chart', label: '記録', arg: 'stats' },
  { key: 'settings', icon: 'gear', label: '設定', arg: 'settings' }
 ];
 function navActiveKey() {
@@ -2062,13 +1992,11 @@ var MOBILE_TABS = [
  { key: 'home', icon: 'play', label: 'あそぶ', arg: 'home' },
  { key: 'shop', icon: 'cart', label: 'ショップ', arg: 'shop' },
  { key: 'collection', icon: 'three_blocks', label: 'コレクション', arg: 'collection' },
- { key: 'stats', icon: 'chart', label: '記録', arg: 'stats' },
  { key: 'settings', icon: 'gear', label: '設定', arg: 'settings' }
 ];
 function mobileActiveTab() {
  if (screen === 'home') return 'home';
  if (screen === 'shop') return shopTab === 'buy' ? 'shop' : 'collection';
- if (screen === 'stats') return 'stats';
  if (screen === 'settings') return 'settings';
  return 'home';
 }
@@ -2190,7 +2118,7 @@ function mobileTopBarHTML(titleHtml, opts) {
  if (screen === 'home' && !titleHtml) {
   return '<header class="m-topbar home" data-tour="mobile-header">' + mobilePlayerChipHTML() + cur + '</header>';
  }
- var primary = (screen === 'home' || screen === 'shop' || screen === 'stats' || screen === 'settings');
+ var primary = (screen === 'home' || screen === 'shop' || screen === 'settings');
  var back = '';
  if (!primary && opts.back !== false) {
   back = '<button type="button" class="m-back" data-act="' + (opts.backAct || 'nav') + '" data-arg="' + esc(opts.backArg != null ? opts.backArg : 'home') + '" aria-label="もどる">' + ico('back', 22) + '</button>';
@@ -2296,14 +2224,6 @@ function updateExchangeButtons() {
   if (ex) btn.disabled = !canAfford({ coin: ex.from.coin || 0, gem: ex.from.gem || 0 });
  });
 }
-function refreshDailySetCard() {
- var set = ensureDailySet();
- var card = $('.set-card');
- if (card && set) card.outerHTML = dailySetCardHTML(set);
- var reroll = $('.set-reroll-bar');
- if (reroll && P.dailySet.bought) reroll.remove();
- updateCurrencyUI();
-}
 function markMissionClaimedUI(btn) {
  if (!btn) return;
  btn.disabled = true;
@@ -2387,13 +2307,12 @@ function openDrawer() {
  var gachaBadge = gachaFreeAvailable() ? 1 : 0;
  var items = [
   ['home', 'home', 'ホーム', 'ソロ・タイムアタック…', 'c-home', 0],
-  ['versus', 'swords', '対戦', 'CPU100人・オンライン・ローカル', 'c-versus', 0],
+  ['versus', 'swords', '対戦', 'CPU対戦・オンライン対戦', 'c-versus', 0],
   ['gacha', 'dice', 'ガチャ', '全11種類！限定・無料・UR…', 'c-gacha', gachaBadge],
-  ['shop', 'cart', 'コレクション', 'セット・アイテム・着せ替え全部', 'c-shop', 0],
+  ['shop', 'cart', 'コレクション', 'アイテム・着せ替え全部', 'c-shop', 0],
   ['missions', 'flag', 'ミッション・実績', '報酬を受け取ろう', 'c-mission', badge],
   ['stages', 'map', 'ステージ', 'クリア '+ Object.keys(P.stageProgress.cleared || {}).length + '/300', 'c-stage', 0],
-  ['stats', 'chart', '統計・記録', 'CPUリーグもここ', 'c-stats', 0],
-  ['settings', 'gear', '設定', '名前・音量・振動・エフェクト', 'c-settings', 0]
+  ['settings', 'gear', '設定', '名前・引換コード・パニックボタン', 'c-settings', 0]
  ];
  $('#drawerRoot').innerHTML =
   '<div class="drawer-backdrop" data-act="drawer-close"></div>'+
@@ -2606,7 +2525,7 @@ function cpuRowHTML(c) {
 }
 function renderVersusMenu() {
  var chars = cpuChars();
- var cpuOk = featureUnlocked('cpu'), localOk = featureUnlocked('local'), onlineOk = featureUnlocked('online'), tourneyOk = featureUnlocked('tournament');
+ var cpuOk = featureUnlocked('cpu'), onlineOk = featureUnlocked('online'), tourneyOk = featureUnlocked('tournament');
  var tiers = ['全部'].concat(arr(D.CPU_TIERS).length ? D.CPU_TIERS : ['かんたん', 'ふつう', 'つよい', '鬼', '不可能']);
  if (tiers.indexOf(cpuTierFilter) < 0) cpuTierFilter = '全部';
  var counts = { '全部': chars.length };
@@ -2614,8 +2533,8 @@ function renderVersusMenu() {
  var html = topbar(ico('swords', 26) + '対戦');
  html += '<div class="versus-explain">ライン消去やコンボで相手におじゃまブロックを送り合うサバイバルバトル！'+
   '盤面にブロックを置けなくなったらその場で負け。先に相手の盤面をふさぐか、自分が長く生き残った方が勝ち！'+
-  'CPUとオンラインはターンなしの同時進行、1台2人のローカルだけ交互のターン制。'+
-  'ローカル対戦とオンラインのガチマッチは公平ルールで、アイテム・スキン効果・ガジェット・イベントは使えないよ。</div>';
+  'CPUとオンラインはターンなしの同時進行。'+
+  'オンラインのガチマッチは公平ルールで、アイテム・スキン効果・ガジェット・イベントは使えないよ。</div>';
  if (!cpuOk) {
   html += featureLockRowHTML('cpu');
  } else {
@@ -2639,15 +2558,6 @@ function renderVersusMenu() {
   html += '<div class="cpu-list">'+ chars.filter(function (c) {
    return cpuTierFilter === '全部' || c.tier === cpuTierFilter;
   }).map(cpuRowHTML).join('') + '</div>';
- }
- if (!localOk) {
-  html += featureLockRowHTML('local');
- } else {
-  html += versusSectionHead('versus-local', 'people', 'ローカル対戦',
-   '<span class="vs-chip blue">ターン制（交互）</span><span class="vs-chip yellow">公平ルール</span>', '');
-  html += '<div class="versus-card local-card"><div class="vc-main"><div class="vc-title">1台で2人・3個ずつバトル（ターン制）</div>'+
-   '<div class="vc-desc">1Pと2Pが交互に3個ずつ置くよ（コンボしても追加ターンなし）。置ける場所がなくなったら負け。アイテム・スキン効果・イベントなしの公平ルール。</div></div>'+
-   '<button class="btn blue vc-btn" data-act="local-start">開始</button></div>';
  }
  if (!onlineOk) {
   html += featureLockRowHTML('online');
@@ -2726,8 +2636,8 @@ function modeButton(cls, act, iconName, label, sub, arg, extra) {
 /* ホーム中央カラムの下部に置く「今までの成績」ミニカード。
    ・総プレイ／消したライン／全消し／ステージクリアをまとめて見せる
    ・最近やったモードとスコア・日時を新しい順に3件（高さが足りないときは対戦成績グラフを隠してでも3件を残す）
-   ・「記録を見る」で記録画面へ */
-var HS_MODE_COLS = { solo: '#3ddc84', time: '#ffb03a', stage: '#b388ff', cpu: '#ff5252', online: '#42a5f5', local: '#7cc4ff', chaos: '#ff5fc8', oneblock: '#2fd6c3', dungeon: '#b388ff' };
+   ・v42: 「記録を見る」ボタンと記録画面は削除 */
+var HS_MODE_COLS = { solo: '#3ddc84', time: '#ffb03a', stage: '#b388ff', cpu: '#ff5252', online: '#42a5f5', chaos: '#ff5fc8', oneblock: '#2fd6c3', dungeon: '#b388ff' };
 function homeStatsCardHTML() {
  var s = P.stats || {};
  var cleared = Object.keys((P.stageProgress && P.stageProgress.cleared) || {}).length;
@@ -2744,7 +2654,7 @@ function homeStatsCardHTML() {
  var html = '<div class="home-stats-card" data-tour="home-stats"><div class="hs-head">' +
   '<span class="hs-flag">' + ico('chart', 30) + '</span>' +
   '<div class="hs-head-txt"><div class="hs-title">今までの成績</div></div>' +
-  '<button class="hs-btn" data-act="nav" data-arg="stats">記録を見る</button></div>' +
+  '</div>' +
   '<div class="hs-tiles hs-tiles6">' + tiles.map(function (t) {
    return '<div class="hs-tile"><span class="hs-tile-ico">' + ico(t[0], 22) + '</span>' +
     '<b>' + t[1] + '</b><small>' + t[2] + '</small></div>';
@@ -2852,7 +2762,7 @@ function afterRenderHome() {
    ・つづきバナー（ダンジョン・ステージ）
    ・大きな「あそぶ」ヒーロー（ソロ）
    ・ほかのモードは2列カード
-   ・イベント・今日のセットはコンパクトな帯に整理 */
+   ・イベントはコンパクトな帯に整理（v42: 今日のセットは削除） */
 function mobileResumeCardsHTML() {
  var html = '';
  if (P.dungeonSave && P.dungeonSave.floor && featureUnlocked('dungeon')) {
@@ -2962,7 +2872,6 @@ function homeTipsCardHTML() {
 function renderMobileHome() {
  ensureMissions();
  var ev = todaysEvent();
- var set = ensureDailySet();
  var missionBadge = missionBadgeCount();
  var canClaimGemGift = ev.gemGift > 0 && !P.eventClaimed['gemGift:' + todayStr()];
  var gachaBadge = 0;
@@ -2997,9 +2906,6 @@ function renderMobileHome() {
  html += canClaimGemGift
   ? '<button type="button" class="mchip gift" data-act="event-gift">' + ico('gift', 18) + 'ジェム+' + ev.gemGift + ' 受け取る</button>'
   : '<span class="mchip plain">' + ico('calendar', 18) + esc(ev.name) + '</span>';
- if (set && !P.dailySet.bought) {
-  html += '<button type="button" class="mchip set" data-act="nav-shop-set">' + ico('heart', 18) + '今日のセット</button>';
- }
  html += '</div></div>';
 
  /* つづきバナー（ダンジョン・ステージ） */
@@ -3031,14 +2937,13 @@ function renderMobileHome() {
   modeButton('time', 'play-time', 'clock', 'タイムアタック', '30秒・消すと延長') +
   modeButton('stage', 'nav', 'map', 'ステージ', 'クリア' + Object.keys(P.stageProgress.cleared || {}).length, 'stages') +
   modeButton('cpu', 'nav', 'robot', 'CPU対戦', cpuChars().length + '人とバトル', 'cpuSelect') +
-  modeButton('local', 'nav', 'people', 'ローカル対戦', '1台で2人', 'localSetup') +
   modeButton('online', 'nav', 'globe', 'オンライン対戦', 'レート' + fmt(P.rating), 'onlineMenu') +
   modeButton('dungeon', 'play-dungeon', 'castle', 'ダンジョン', '敵とおじゃまバトル') +
   modeButton('giant', 'play-giant', 'board', '巨大盤面', '16×16の特大盤面') +
   modeButton('reversal', 'play-reversal', 'swap', '逆転モード', '満タンを置いて消す') +
   '</div>';
 
- /* イベントのコンパクトな帯（今日のセットは上のチップへ） */
+ /* イベントのコンパクトな帯 */
  html += '<div class="mstrips">';
  html += '<div class="minfo event"><span class="mis-ico">' + ico('calendar', 22) + '</span><span class="mis-txt"><b>今日のイベント：' + esc(ev.name) + '</b><small>' + esc(evSub) + '</small></span></div>';
  html += '</div>';
@@ -3050,7 +2955,6 @@ function renderHome() {
  if (isMobileUI()) return renderMobileHome();
  ensureMissions();
  var ev = todaysEvent();
- var set = ensureDailySet();
  var near = nearCompleteMissions();
  var claimable = claimableCount();
  var canClaimGemGift = ev.gemGift > 0 && !P.eventClaimed['gemGift:' + todayStr()];
@@ -3074,13 +2978,6 @@ function renderHome() {
   '</div></div>'+
   (canClaimGemGift ? '<button class="btn pink b-action" data-act="event-gift">ジェム'+ ev.gemGift + '個プレゼントを受け取る</button>': '') +
   '</div>';
- if (set) {
-  html += '<div class="banner-card set" data-tour="set" style="background:'+ esc(setGradient(set)) + '"><div class="b-head">'+
-   '<div class="b-ico">'+ ico('heart', 46) + '</div><div style="flex:1;min-width:0">'+
-   '<div class="b-title">今日のセット（1日1個だけ！）</div>'+
-   '<div class="b-title">'+ esc(set.name) + '</div>'+ (P.dailySet.bought ? '<div class="b-sub purchased-label">今日は購入済み</div>': '')+
-   '</div>'+ (P.dailySet.bought ? '<button class="b-side-btn" disabled>購入済み</button>' : '<button class="b-side-btn" data-act="nav-shop-set">見てみる</button>') + '</div></div>';
- }
  html += '<div id="homeRanking" class="home-ranking">'+ homeRankingInnerHTML() + '</div>';
  html += '</div>'; /* home-left */
  html += '<div class="home-col home-mid">';
@@ -3150,7 +3047,6 @@ function renderHome() {
   modeButton('time', 'play-time', 'clock', 'タイムアタック', '30秒・消すと延長') +
   modeButton('stage', 'nav', 'map', 'ステージ', 'クリア' + Object.keys(P.stageProgress.cleared || {}).length, 'stages') +
   modeButton('cpu', 'nav', 'robot', 'CPU対戦', cpuChars().length + '人とバトル', 'cpuSelect') +
-  modeButton('local', 'nav', 'people', 'ローカル対戦', '1台で2人', 'localSetup') +
   modeButton('online', 'nav', 'globe', 'オンライン対戦', 'レート' + fmt(P.rating), 'onlineMenu') +
   modeButton('dungeon', 'play-dungeon', 'castle', 'ダンジョン', '敵とおじゃま対戦・無限のぼり') +
   modeButton('giant', 'play-giant', 'board', '巨大盤面', '16×16の特大盤面') +
@@ -9167,8 +9063,6 @@ function finishVersus(won, reason, opts) {
  });
 }
 
-function renderLocalSetup() { return renderVersusMenu(); }
-
 function advanceLocalTurn() {
  G.placedThisTurn++;
  var side = activeSide();
@@ -10615,15 +10509,11 @@ function gachaFooterNote(kind) {
  return (notes[kind] || '') + ' スキン・背景・称号・フォント・BGM・アイコン・フレーム・ネームプレート・演出エフェクト・盤面フレーム・アイテム・コイン・ジェムが出るよ。'+
   'ガチャでしか手に入らない限定品もある！流れ星が虹色ならUR、金色ならSSR、紫ならSR、青ならR以下！ダブりはコイン等に変換されるよ。';
 }
-/* ガチャの便利オプション（演出スキップ／10連をコインが尽きるまで自動） */
+/* ガチャの便利オプション（演出スキップのみ。v42で「コインがなくなるまでずっと回す」は削除） */
 function gachaOptionsHTML(tenAllowed, kind) {
- var freeOnly = (kind === 'missionDaily' || kind === 'missionWeekly');
  return '<div class="gacha-opts">' +
   '<label class="gacha-opt"><input type="checkbox" data-gacha-opt="skip"' + (P.settings.gachaSkip ? ' checked' : '') + '>' +
    '<span class="go-box"></span><span>演出スキップ</span></label>' +
-  (tenAllowed ? '<label class="gacha-opt' + (freeOnly ? ' off' : '') + '"><input type="checkbox" data-gacha-opt="auto"' +
-   (P.settings.gachaAutoTen && !freeOnly ? ' checked' : '') + (freeOnly ? ' disabled' : '') + '>' +
-   '<span class="go-box"></span><span>コインがなくなるまでずっと回す<small>10連・結果表示の約2秒後に次へ</small></span></label>' : '') +
   '</div>';
 }
 /* ================= v41: チケットガチャ（チケット専用・コイン/ジェムでは引けない） =================
@@ -11120,44 +11010,7 @@ function pullGacha(count) {
   }, 0, perfOpts);
  }
 }
-/* 10連を「コインがなくなるまで」自動で回す */
-var gachaAutoTimer = null;
-var gachaAutoTick = null;
-function clearGachaAuto() {
- if (gachaAutoTimer) { clearTimeout(gachaAutoTimer); gachaAutoTimer = null; }
- if (gachaAutoTick) { clearInterval(gachaAutoTick); gachaAutoTick = null; }
-}
-function scheduleGachaAuto(count) {
- clearGachaAuto();
- if (!P.settings.gachaAutoTen || Number(count) !== 10) return;
- var entry = null;
- sortedBanners().forEach(function (e) { if (String(e.b.id) === String(selectedBannerId)) entry = e; });
- if (!entry || !entry.state.canPull) return;
- var cost = bannerCost(entry.b, 10);
- if (!canAfford(cost)) {
-  P.settings.gachaAutoTen = false;
-  save();
-  toast('コインが足りなくなったので自動を止めたよ', 3000);
-  if (screen === 'gacha') show('gacha');
-  return;
- }
- var left = 2.0;
- var status = $('#gachaAutoStatus');
- gachaAutoTick = setInterval(function () {
-  left -= 0.1;
-  var el = $('#gachaAutoStatus');
-  if (!el) { clearGachaAuto(); return; }
-  el.textContent = 'つぎの10連まで ' + Math.max(0, left).toFixed(1) + '秒…';
-  if (left <= 0) clearGachaAuto();
- }, 100);
- gachaAutoTimer = setTimeout(function () {
-  clearGachaAuto();
-  if (!P.settings.gachaAutoTen) return;
-  closeModal(true);
-  pullGacha(10);
- }, 2000);
-}
-/* ---- ガチャ演出用の図形ヘルパー（SVG・CSSのみ／絵文字なし） ---- */
+/* ---- ガチャ演出用の図形ヘルパー（SVG・CSSのみ／絵文字なし） ---- *//* ---- ガチャ演出用の図形ヘルパー（SVG・CSSのみ／絵文字なし） ---- */
 function gfxStarPoints(cx, cy, rOuter, rInner, points) {
  var out = [];
  for (var i = 0; i < points * 2; i++) {
@@ -11590,10 +11443,8 @@ function showGachaResults(banner, count, results, newEquips) {
     '</div>';
   }).join('') + '</div>'+
   (pendingEquipAsks.length ? '<p class="gacha-result-note">新しく手に入った'+ pendingEquipAsks.length + '個、閉じたら1個ずつ「今すぐ使う？」って聞くよ！</p>' : '') +
-  (P.settings.gachaAutoTen && count === 10 ? '<div id="gachaAutoStatus" class="gacha-auto-status">つぎの10連まで 2.0秒…</div>' : '') +
   '<div class="actions gacha-result-actions">'+
   (state.canPull ? '<button class="btn" data-act="gacha-again" data-arg="'+ count + '" '+ (canAfford(cost) ? '' : 'disabled') + '>'+ (count === 10 ? 'もう10連ガチャ' : count > 1 ? ('もう' + count + '連ガチャ') : 'もう1回ガチャ') + '（'+ costText(cost) + '）</button>': '') +
-  (P.settings.gachaAutoTen && count === 10 ? '<button class="btn red" data-act="gacha-auto-off">自動を止める</button>' : '') +
   '<button class="btn cream" data-act="gacha-close">閉じる</button>'+
   '<button class="btn outline" data-act="gacha-to-shop">コレクションで確認する</button></div>',
   { wide: true, sticky: true, onClose: function () {
@@ -11601,7 +11452,6 @@ function showGachaResults(banner, count, results, newEquips) {
    queueEquipAsk(queue, function () { if (screen === 'gacha') show('gacha'); });
    if (!queue.length && screen === 'gacha') show('gacha');
   } });
- scheduleGachaAuto(count);
 }
 function previewIconOnly(cat, item) {
  if (!item) return ico('gift', 44);
@@ -11633,7 +11483,7 @@ function collColsMode() {
  return listCats.indexOf(shopTab) >= 0 ? '1' : '2';
 }
 /* ================= v30: スマホ専用ショップ・コレクション =================
-   ・「ショップ」タブ: ガチャのヒーローカード＋今日のセット・アイテム・両替
+   ・「ショップ」タブ: ガチャのヒーローカード＋アイテム・両替
    ・「コレクション」タブ: カテゴリーチップ＋2列カード（プレビューはカードタップで開く） */
 function mobileGachaHeroHTML() {
  if (!featureUnlocked('gacha')) {
@@ -11675,7 +11525,7 @@ function renderMobileShop() {
 }
 function renderShop() {
  if (isMobileUI()) return renderMobileShop();
- var tabs = [{ key: 'buy', label: 'お買い物', sub: '今日のセット', ico: 'gift' }].concat(CATS.map(function (c) {
+ var tabs = [{ key: 'buy', label: 'お買い物', sub: 'アイテム・両替', ico: 'gift' }].concat(CATS.map(function (c) {
   var items = catItems(c.key);
   var owned = items.filter(function (it) { return isOwned(c.key, it.id); }).length;
   return { key: c.key, label: c.label, sub: owned + '/' + items.length, ico: c.ico || 'tag' };
@@ -11764,49 +11614,11 @@ function collHelpHTML() {
     '<span class="ch-tag t-bgm">' + ico('music', 16) + 'BGM＝<b>画面ごとの曲</b>（装備するとプレイ中もその曲）</span>' +
     '<span class="ch-tag t-sfx">' + ico('sound', 16) + '効果音＝<b>スキンとセット</b>（スキンを着せると音も変わる）</span>' +
    '</div></div>' +
-  '<p class="ch-foot">「お買い物」タブでは今日のセットが買えるよ。ほしい物は「ガチャへ狙いに行く」から。</p>' +
+  '<p class="ch-foot">「お買い物」タブではアイテムの購入と両替ができるよ。ほしい物は「ガチャへ狙いに行く」から。</p>' +
   '<div class="actions"><button class="btn green" data-act="modal-close">わかった！</button></div>';
 }
 function afterRenderShop() {
  if (shopTab === 'font') catItems('font').forEach(loadGoogleFont);
-}
-function setDiscountPct(set) {
- var price = priceOf(set);
- if (!price) return 0;
- var value = 0;
- setContents(set).forEach(function (c) {
-  var info = contentInfo(c);
-  if (info.type === 'coin') value += info.amount;
-  else if (info.type === 'gem') value += info.amount * 150;
-  else if (info.type === 'item'&& info.item) {
-   var p = priceOf(info.item);
-   if (p) value += (p.coin + p.gem * 150) * info.amount;
-  } else if (info.type === 'equip'&& info.item) {
-   var p2 = priceOf(info.item);
-   value += p2 ? (p2.coin + p2.gem * 150) : RARITY_COIN[rarityOf(info.item)] * 3;
-  }
- });
- var cost = price.coin + price.gem * 150;
- if (value >cost && cost >0) return Math.round((1 - cost / value) * 100);
- return 0;
-}
-function dailySetCardHTML(set) {
- var price = priceOf(set);
- var grad = setGradient(set);
- return '<div class="set-card" style="background:'+ esc(grad) + '">'+
-'<div class="set-top"><div class="set-ico">'+ ico('heart', 46) + '</div>'+
-'<div style="flex:1;min-width:0"><div class="set-name">'+ esc(set.name) + '</div>'+
-(set.desc ? '<div class="set-desc">'+ esc(set.desc) + '</div>' : '') +
-'</div><div class="set-price">'+ priceHTML(price) + '</div></div>'+
-'<div class="set-contents">'+ setContents(set).map(function (c) {
- var info = contentInfo(c);
- return '<span class="set-content-chip">'+ esc(info.label) +
-  (info.type === 'equip' && info.owned ? '（所持済み→コイン'+ RARITY_COIN[rarityOf(info.item)] + 'に変換）' : '') + '</span>';
-}).join('') + '</div>'+
-(P.dailySet.bought
- ? '<button class="btn set-buy-btn" disabled>今日は購入済み（明日また来てね）</button>'
- : '<button class="btn set-buy-btn" data-act="set-buy">買う！</button>') +
-'</div>';
 }
 function itemShopCardHTML(item) {
 var price = priceOf(item);
@@ -11829,24 +11641,7 @@ return '<div class="shop-card item-shop-card" data-shop-item="'+ esc(item.id) + 
 
 }
 function renderShopBuy() {
- var set = ensureDailySet();
- var tomorrow = setForDate(addDays(new Date(), 1));
  var html = '';
- if (set) {
-  var price = priceOf(set);
-  var now = new Date();
-  var dow = ['日', '月', '火', '水', '木', '金', '土'][now.getDay()];
-  var pct = setDiscountPct(set);
-  var grad = setGradient(set);
-  html += '<div class="set-head">'+ ico('gift', 28) + '今日のセット <span class="set-date">'+
-   (now.getMonth() + 1) + '/'+ now.getDate() + '（'+ dow + '）</span></div>'+
-   '<div class="set-note">1日1個だけ！購入は1日1回まで・ジェム5個で入れ替えOK</div>';
-  html += dailySetCardHTML(set);
-  if (!P.dailySet.bought) {
-   html += '<button class="set-reroll-bar" data-act="set-reroll">'+ ico('shuffle', 21) +
-    '気に入らない？ジェム5個で別のセットに入れ替え！</button>';
-  }
- }
  html += '<h3 class="section-title">アイテム</h3><div class="shop-grid item-shop-grid">'+
   arr(D.ITEMS).slice().sort(function (a, b) {
    var ia = ITEM_ORDER.indexOf(a.id), ib = ITEM_ORDER.indexOf(b.id);
@@ -11871,7 +11666,7 @@ function renderShopBuy() {
    return '<button class="exchange-btn '+ cls + '" data-act="exchange" data-arg="'+ i + '"'+
     (afford ? '' : ' disabled') + '>'+ exLabel(ex) + '</button>';
   }).join('') + '</div>'+
-  '<p class="exchange-note">コインからジェムへの両替は割高だよ。ジェムはガチャや今日のセットの入れ替えにも使うから、使いすぎに注意してね。</p>';
+  '<p class="exchange-note">コインからジェムへの両替は割高だよ。ジェムはガチャやアイテムの購入にも使うから、使いすぎに注意してね。</p>';
  renderShopBuy._exchanges = exchanges;
  return html;
 }
@@ -12385,45 +12180,6 @@ function buyItem(id, count) {
  save();
  refreshShopItemCard(item.id);
 }
-function buyDailySet() {
- var set = ensureDailySet();
- if (!set || P.dailySet.bought) return;
- var price = priceOf(set);
- if (!price) { toast('このセットは買えないよ'); return; }
- if (!canAfford(price)) { toast(lackMessage(price)); audioCall('error'); return; }
- confirmModal('セットを買う？',
-  '<b>'+ esc(set.name) + '</b><br>'+ priceHTML(price) + '<br>'+
-  setContents(set).map(function (c) { return esc(contentInfo(c).label); }).join('　'),
-  '買う', function () {
-   if (!spend(price)) { toast(lackMessage(price)); return; }
-   P.dailySet.bought = true;
-   track('purchases', 1);
-   var newEquips = grantContents(setContents(set));
-   audioCall('buy');
-   confetti(70);
-   toast('セットを買ったよ！');
-   save();
-   refreshDailySetCard();
-   queueEquipAsk(newEquips, function () { refreshDailySetCard(); });
-  });
-}
-function rerollDailySet() {
- if (P.dailySet.bought) { toast('購入済みだから入れ替えられないよ'); return; }
- if (P.gems < 5) { toast('購入できません：ジェムが足りないよ'); audioCall('error'); return; }
- var sets = arr(D.SETS);
- if (sets.length < 2) return;
- P.gems -= 5;
- var next = pick(sets);
- var guard = 0;
- while (String(next.id) === String(P.dailySet.setId) && guard++ < 20) next = pick(sets);
- P.dailySet.setId = next.id;
- P.dailySet.rerolls++;
- audioCall('newTray');
- toast('セットを入れ替えたよ！');
- save();
- refreshDailySetCard();
-}
-
 /* ================= ミッション画面（v36 豪華版） ================= */
 var missionTab = 'all';     /* all | claimable | daily | weekly | ach */
 var achShown = 60;
@@ -12617,327 +12373,13 @@ function renderMissions() {
 }
 
 /* ================= 統計・記録 ================= */
-function collectionProgress() {
- var owned = 0, total = 0, rows = [];
- CATS.forEach(function (c) {
-  var items = catItems(c.key);
-  var count = items.filter(function (it) { return isOwned(c.key, it.id); }).length;
-  owned += count; total += items.length;
-  rows.push({ label: c.label, owned: count, total: items.length });
- });
- return { owned: owned, total: total, pct: total ? Math.round(owned / total * 100) : 0, rows: rows };
-}
-function cpuLeagueEntries() {
- var league = cpuChars().map(function (c) {
-  return { cpu: c, name: c.name, icon: c.icon, rating: 965 + c.no * 4, me: false };
- });
- league.push({ cpu: null, name: P.name + '（あなた）', icon: (equippedItem('icon') || {}).icon || 'cube_classic', rating: P.rating, me: true });
- league.sort(function (a, b) { return b.rating - a.rating || a.name.localeCompare(b.name); });
- return league;
-}
-function winRing(label, wins, total, color) {
- var rate = total ? Math.round(wins / total * 100) : 0;
- var circumference = 2 * Math.PI * 42;
- return '<div class="win-ring"><svg width="104" height="104" viewBox="0 0 104 104">'+
-  '<circle cx="52" cy="52" r="42" fill="none" stroke="rgba(255,255,255,.20)" stroke-width="12"/>'+
-  '<circle cx="52" cy="52" r="42" fill="none" stroke="'+ color + '" stroke-width="12" stroke-linecap="round" '+
-  'stroke-dasharray="'+ (circumference * rate / 100) + ' '+ circumference + '" transform="rotate(-90 52 52)"/>'+
-  '<text x="52" y="58" text-anchor="middle" font-size="24" font-weight="800" fill="#fff">'+ rate + '%</text></svg>'+
-  '<div class="wr-label">'+ label + '</div><div class="wr-sub">'+ wins + '勝/'+ total + '戦</div></div>';
-}
-var _chartHist = [];
-var MODE_LABEL = { solo: 'ソロ', time: 'タイムアタック', stage: 'ステージ', cpu: 'CPU対戦', online: 'オンライン', local: 'ローカル', chaos: 'カオス', oneblock: 'ワンブロック', dungeon: 'ダンジョン' };
-function modeLabelOf(m) { return MODE_LABEL[m] || esc(String(m || 'プレイ')); }
+/* v42: 「記録」タブ・統計画面・スコアグラフは削除。
+   ホームの「今までの成績」カードの「最近のプレイ」表示に使うラベルと日時整形だけ残す。 */
+var MODE_LABEL = { solo: 'ソロ', time: 'タイムアタック', stage: 'ステージ', cpu: 'CPU対戦', online: 'オンライン', chaos: 'カオス', oneblock: 'ワンブロック', dungeon: 'ダンジョン' };
 function chartDateStr(at) {
  var d = new Date(Number(at) || Date.now());
  return (d.getMonth() + 1) + '/' + d.getDate() + ' ' + pad2(d.getHours()) + ':' + pad2(d.getMinutes());
 }
-function scoreChartHTML() {
- var hist = Array.isArray(P.stats.scoreHistory) ? P.stats.scoreHistory.slice(-20) : [];
- if (!hist.length) {
-  return '<div class="chart-empty">まだ記録がないよ。ソロや対戦を1回終わらせると、ここにスコアの推移グラフが出るよ。</div>';
- }
- _chartHist = hist;
- var W = 640, H = 220, padL = 14, padR = 14, padT = 30, padB = 26;
- var max = Math.max.apply(null, hist.map(function (h) { return h.score; }).concat([100]));
- var avg = Math.round(hist.reduce(function (a, h) { return a + h.score; }, 0) / hist.length);
- function X(i) { return hist.length === 1 ? W / 2 : padL + (W - padL - padR) * i / (hist.length - 1); }
- function Y(v) { return padT + (H - padT - padB) * (1 - v / max); }
- var pts = hist.map(function (h, i) { return X(i).toFixed(1) + ',' + Y(h.score).toFixed(1); }).join(' ');
- var area = 'M' + X(0).toFixed(1) + ',' + (H - padB) + ' L' + pts.split(' ').join(' L') +
-  ' L' + X(hist.length - 1).toFixed(1) + ',' + (H - padB) + ' Z';
- var modeCols = { solo: '#3ddc84', time: '#ffb03a', stage: '#b388ff', cpu: '#ff5252', online: '#42a5f5', local: '#7cc4ff', chaos: '#ff5fc8', oneblock: '#2fd6c3' };
- var dots = hist.map(function (h, i) {
-  return '<circle class="ch-dot" data-i="' + i + '" cx="' + X(i).toFixed(1) + '" cy="' + Y(h.score).toFixed(1) + '" r="6" fill="' +
-   (modeCols[h.mode] || '#ffd83d') + '" stroke="#0a2653" stroke-width="2.5"><title>' + fmt(h.score) + '</title></circle>';
- }).join('');
- var grid = [0.25, 0.5, 0.75, 1].map(function (f) {
-  var y = Y(max * f);
-  return '<line x1="' + padL + '" y1="' + y.toFixed(1) + '" x2="' + (W - padR) + '" y2="' + y.toFixed(1) +
-   '" stroke="rgba(255,255,255,.16)" stroke-width="1.5" stroke-dasharray="5 6"/>' +
-   '<text x="' + (W - padR) + '" y="' + (y - 5).toFixed(1) + '" text-anchor="end" font-size="17" font-weight="800" fill="rgba(255,255,255,.65)">' +
-   fmt(Math.round(max * f)) + '</text>';
- }).join('');
- var last = hist[hist.length - 1];
- return '<div class="chart-wrap" data-chart="score">' +
-  '<div class="chart-info" id="chartInfo" aria-live="polite">' +
-   '<span class="ci-idx">#' + hist.length + '</span>' +
-   '<span class="ci-mode" style="color:' + (modeCols[last.mode] || '#ffd83d') + '">' + modeLabelOf(last.mode) + '</span>' +
-   '<span class="ci-score">' + fmt(last.score) + '</span>' +
-   '<span class="ci-date">' + chartDateStr(last.at) + '</span>' +
-  '</div>' +
-  '<svg class="score-chart" viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="スコア推移グラフ（タップやドラッグで数値を見られる）">' + grid +
-  '<path d="' + area + '" fill="rgba(61,220,132,.22)"/>' +
-  '<polyline points="' + pts + '" fill="none" stroke="#3ddc84" stroke-width="4.5" stroke-linejoin="round" stroke-linecap="round"/>' +
-  '<line x1="' + padL + '" y1="' + Y(avg).toFixed(1) + '" x2="' + (W - padR) + '" y2="' + Y(avg).toFixed(1) +
-  '" stroke="#ffd83d" stroke-width="2.5" stroke-dasharray="8 6"/>' +
-  '<line class="ch-guide" x1="0" y1="' + padT + '" x2="0" y2="' + (H - padB) + '" stroke="rgba(255,255,255,.7)" stroke-width="2" stroke-dasharray="4 4" opacity="0"/>' +
-  dots +
-  '<rect class="ch-hit" x="' + padL + '" y="' + padT + '" width="' + (W - padL - padR) + '" height="' + (H - padT - padB) + '" fill="transparent" style="cursor:crosshair"/>' +
-  '</svg>' +
-  '<div class="chart-legend"><span>直近' + hist.length + '回</span><span class="lg-avg">平均 ' + fmt(avg) + '</span>' +
-  '<span>最高 ' + fmt(max) + '</span><span>直近 ' + fmt(last.score) + '</span></div>' +
-  '<div class="chart-hint">' + ico('chart', 14) + 'グラフに触れると、その回のスコア・モード・日時が出るよ</div>' +
-  '<div class="chart-legend mode-legend">' +
-  [['solo', 'ソロ'], ['chaos', 'カオス'], ['oneblock', 'ワンブロック'], ['time', 'タイム'], ['stage', 'ステージ'], ['cpu', 'CPU'], ['online', 'オンライン'], ['local', 'ローカル']]
-   .map(function (m) { return '<span><i style="background:' + modeCols[m[0]] + '"></i>' + m[1] + '</span>'; }).join('') + '</div>' +
-  '</div>';
-}
-/* グラフの当たり判定（マウス・指・ペン共通）。触った点の情報を上に出す */
-function bindScoreChart() {
- var wrap = document.querySelector('[data-chart="score"]');
- if (!wrap || wrap.dataset.bound === '1') return;
- wrap.dataset.bound = '1';
- var svg = wrap.querySelector('svg.score-chart');
- var info = wrap.querySelector('#chartInfo');
- var guide = wrap.querySelector('.ch-guide');
- var dots = Array.prototype.slice.call(wrap.querySelectorAll('.ch-dot'));
- var hist = _chartHist;
- if (!svg || !dots.length) return;
- var W = 640, padL = 14, padR = 14;
- var modeCols = { solo: '#3ddc84', time: '#ffb03a', stage: '#b388ff', cpu: '#ff5252', online: '#42a5f5', local: '#7cc4ff', chaos: '#ff5fc8', oneblock: '#2fd6c3' };
- var cur = hist.length - 1;
- function showIndex(i) {
-  if (i < 0 || i >= hist.length) return;
-  i = Math.round(i);
-  if (i === cur && info.dataset.on === '1') return;
-  cur = i;
-  info.dataset.on = '1';
-  var h = hist[i];
-  dots.forEach(function (d, j) {
-   d.classList.toggle('on', j === i);
-   d.setAttribute('r', j === i ? '9' : '6');
-  });
-  var cx = Number(dots[i].getAttribute('cx'));
-  if (guide) {
-   guide.setAttribute('x1', cx); guide.setAttribute('x2', cx);
-   guide.setAttribute('opacity', '0.8');
-  }
-  info.innerHTML = '<span class="ci-idx">#' + (i + 1) + '</span>' +
-   '<span class="ci-mode" style="color:' + (modeCols[h.mode] || '#ffd83d') + '">' + modeLabelOf(h.mode) + '</span>' +
-   '<span class="ci-score">' + fmt(h.score) + '</span>' +
-   '<span class="ci-date">' + chartDateStr(h.at) + '</span>';
-  info.classList.remove('pop');
-  void info.offsetWidth;
-  info.classList.add('pop');
- }
- function fromEvent(ev) {
-  var box = svg.getBoundingClientRect();
-  if (!box.width) return;
-  var x = (ev.clientX - box.left) / box.width * W;
-  var best = 0, bestD = Infinity;
-  for (var i = 0; i < hist.length; i++) {
-   var d = Math.abs(Number(dots[i].getAttribute('cx')) - x);
-   if (d < bestD) { bestD = d; best = i; }
-  }
-  showIndex(best);
- }
- svg.addEventListener('pointermove', function (ev) { fromEvent(ev); }, { passive: true });
- svg.addEventListener('pointerdown', function (ev) { fromEvent(ev); }, { passive: true });
- svg.addEventListener('touchmove', function (ev) {
-  if (ev.touches && ev.touches[0]) fromEvent(ev.touches[0]);
- }, { passive: true });
- dots.forEach(function (d) {
-  d.addEventListener('pointerenter', function () { showIndex(Number(d.getAttribute('data-i'))); });
-  d.addEventListener('click', function () { showIndex(Number(d.getAttribute('data-i'))); });
- });
-}
-function modeChartHTML(s) {
- var rows = [
-  { label: 'ソロ', count: s.soloGames || 0, color: '#3ddc84' },
-  { label: 'タイムアタック', count: s.timeGames || 0, color: '#ffb03a' },
-  { label: 'ステージクリア', count: Object.keys(P.stageProgress.cleared || {}).length, color: '#b388ff' },
-  { label: 'CPU対戦', count: (s.cpuWins || 0) + (s.cpuLosses || 0), wins: s.cpuWins || 0, losses: s.cpuLosses || 0, color: '#ff5252' },
-  { label: 'オンライン', count: (s.onlineWins || 0) + (s.onlineLosses || 0), wins: s.onlineWins || 0, losses: s.onlineLosses || 0, color: '#42a5f5' },
-  { label: 'ローカル', count: s.localGames || 0, color: '#7cc4ff' }
- ];
- var max = Math.max(1, Math.max.apply(null, rows.map(function (r) { return r.count; })));
- var total = rows.reduce(function (a, r) { return a + r.count; }, 0);
- _modeRows = rows;
- _modeTotal = total;
- return '<div class="chart-wrap" data-chart="mode">' +
-  '<div class="chart-info" id="modeInfo"><span class="ci-idx">' + rows.length + 'モード</span>' +
-  '<span class="ci-mode">合計</span><span class="ci-score">' + fmt(total) + '回</span>' +
-  '<span class="ci-date">バーに触ると内訳が出るよ</span></div>' +
-  rows.map(function (r, i) {
-  var pct = total ? Math.round(r.count / total * 100) : 0;
-  var bar;
-  if (r.wins != null && r.count > 0) {
-   bar = '<div class="mode-bar stacked"><i class="win" style="width:' + (r.wins / max * 100) + '%"></i>' +
-    '<i class="lose" style="width:' + (r.losses / max * 100) + '%"></i></div>';
-  } else {
-   bar = '<div class="mode-bar"><i style="width:' + (r.count / max * 100) + '%;background:' + r.color + '"></i></div>';
-  }
-  var sub = r.wins != null
-   ? r.wins + '勝' + r.losses + '敗・勝率' + (r.count ? Math.round(r.wins / r.count * 100) : 0) + '%'
-   : '全体の' + pct + '%';
-  return '<div class="mode-row" data-row="' + i + '" tabindex="0"><span class="mode-label">' + r.label + '</span>' + bar +
-   '<span class="mode-val"><b>' + fmt(r.count) + '回</b><small>' + sub + '</small></span></div>';
- }).join('') +
-  '<div class="chart-legend"><span><i style="background:#3ddc84"></i>勝ち</span><span><i style="background:#ff5252"></i>負け</span>' +
-  '<span>合計 ' + fmt(total) + '回</span></div></div>';
-}
-var _modeRows = [], _modeTotal = 0;
-function bindModeChart() {
- var wrap = document.querySelector('[data-chart="mode"]');
- if (!wrap || wrap.dataset.bound === '1') return;
- wrap.dataset.bound = '1';
- var info = wrap.querySelector('#modeInfo');
- var rows = Array.prototype.slice.call(wrap.querySelectorAll('.mode-row'));
- if (!info || !rows.length) return;
- function show(i) {
-  var r = _modeRows[i];
-  if (!r) return;
-  rows.forEach(function (el, j) { el.classList.toggle('on', j === i); });
-  var detail = r.wins != null
-   ? r.wins + '勝 ' + r.losses + '敗・勝率' + (r.count ? Math.round(r.wins / r.count * 100) : 0) + '%'
-   : (r.count ? '全体の' + Math.round(r.count / Math.max(1, _modeTotal) * 100) + '%' : 'まだプレイなし');
-  info.innerHTML = '<span class="ci-idx" style="color:' + r.color + '">' + esc(r.label) + '</span>' +
-   '<span class="ci-score">' + fmt(r.count) + '回</span>' +
-   '<span class="ci-date">' + esc(detail) + '</span>';
-  info.classList.remove('pop');
-  void info.offsetWidth;
-  info.classList.add('pop');
- }
- rows.forEach(function (el, i) {
-  el.addEventListener('pointerenter', function () { show(i); });
-  el.addEventListener('pointerdown', function () { show(i); });
-  el.addEventListener('click', function () { show(i); });
-  el.addEventListener('focus', function () { show(i); });
- });
-}
-function renderStats() {
- if (isMobileUI()) return renderMobileStats();
- var html = topbar(ico('chart', 26) + '記録');
- html += statsCoreHTML();
- return html;
-}
-/* v30: スマホの「記録」タブ。ホームからランキング・成績をここへ集約 */
-function renderMobileStats() {
- var html = topbar(ico('chart', 26) + '記録');
- html += '<div id="homeRanking" class="home-ranking m-ranking">' + homeRankingInnerHTML() + '</div>';
- html += statsCoreHTML();
- return html;
-}
-function statsCoreHTML() {
- var s = P.stats;
- var collection = collectionProgress();
- var league = cpuLeagueEntries();
- var myRank = 0;
- league.forEach(function (e, i) { if (e.me) myRank = i; });
- var html = '';
- html += statusCardHTML({ big: true });
- html += '<div class="stats-extra"><span>CPUリーグ順位 <b>'+ (myRank + 1) + '位</b>／全'+ league.length + '人中</span>'+
-  '<span>コレクション <b>'+ collection.pct + '%</b>（'+ collection.owned + '/'+ collection.total + '）</span></div>';
- var versusWins = s.wins || 0;
- var versusTotal = (s.wins || 0) + (s.losses || 0);
- var tiles = [
-  ['crown', fmt(P.bestScore), '最高スコア', 'ソロ・ステージのベスト'],
-  ['flame', fmt(Math.max(P.bestCombo || 0, s.bestCombo || 0)), '最高コンボ', '連続消去'],
-  ['trophy', fmt(versusWins), '対戦勝利', '勝率'+ (versusTotal ? Math.round(versusWins / versusTotal * 100) : 0) + '%'],
-  ['rainbow', fmt(s.allClears || 0), 'All Clear', '全消し回数']
- ];
- html += '<div class="stat-tiles main-tiles">'+ tiles.map(function (t) {
-  return '<div class="stat-tile"><div class="st-ico">'+ ico(t[0], 32) + '</div><div class="st-val">'+ t[1] +
-   '</div><div class="st-lbl">'+ t[2] + '</div><div class="st-sub">'+ t[3] + '</div></div>';
- }).join('') + '</div>';
- html += '<h3 class="section-title">スコア推移</h3><div class="card chart-card">' + scoreChartHTML() + '</div>';
- html += '<h3 class="section-title">モード別プレイ</h3><div class="card chart-card">' + modeChartHTML(s) + '</div>';
- html += '<h3 class="section-title">対戦成績</h3><div class="card win-rings">'+
-  winRing('対戦勝率', versusWins, versusTotal, '#3ddc84') +
-  winRing('CPU勝率', s.cpuWins || 0, (s.cpuWins || 0) + (s.cpuLosses || 0), '#ff8a3d') +
-  winRing('オンライン勝率', s.onlineWins || 0, (s.onlineWins || 0) + (s.onlineLosses || 0), '#42a5f5') +
-  '</div>';
- html += '<div class="stats-chips"><span>連勝勝利 '+ fmt(s.bestWinStreak || 0) + '回</span>'+
-  '<span>レート '+ fmt(P.rating) + '</span><span>ローカル '+ fmt(s.localGames || 0) + '回</span></div>';
- var balance = [
-  ['ソロ系', (s.soloGames || 0) + (s.timeGames || 0), '#3ddc84'],
-  ['CPU対戦', (s.cpuWins || 0) + (s.cpuLosses || 0), '#ff5252'],
-  ['オンライン', (s.onlineWins || 0) + (s.onlineLosses || 0), '#42a5f5'],
-  ['ローカル', s.localGames || 0, '#7cc4ff'],
-  ['ステージクリア', Object.keys(P.stageProgress.cleared || {}).length, '#b388ff']
- ];
- var balanceMax = Math.max(1, Math.max.apply(null, balance.map(function (b) { return b[1]; })));
- var mainPlay = balance.slice().sort(function (a, b) { return b[1] - a[1]; })[0];
- html += '<h3 class="section-title">遊び方バランス</h3><div class="card balance-card">'+
-  balance.map(function (b) {
-   return '<div class="balance-row"><span>'+ b[0] + '</span><div class="progress"><i style="width:'+
-    clamp(b[1] / balanceMax * 100, 0, 100) + '%;background:'+ b[2] + '"></i></div><b>'+ fmt(b[1]) + '回</b></div>';
-  }).join('') + '<div class="balance-main">主なプレイ：'+ mainPlay[0] + '</div></div>';
- var stages = allStages();
- var cleared = Object.keys(P.stageProgress.cleared || {}).length;
- var stars = stages.reduce(function (sum, st) { return sum + stageStars(st); }, 0);
- var nextStage = nextStageToPlay(stages);
- html += '<h3 class="section-title">ステージ＆コレクション</h3><div class="card progress-card">'+
-  '<div class="balance-row"><span>ステージ</span><div class="progress"><i style="width:'+ clamp(cleared / 300 * 100, 0, 100) + '%"></i></div><b>'+ cleared + '/300</b></div>'+
-  '<div class="progress-sub">次はステージ'+ (nextStage ? nextStage.id : 300) + '・星 '+ stars + '/900</div>'+
-  '<div class="balance-row collection-total"><span>コレクション全体</span><div class="progress"><i style="width:'+
-   collection.pct + '%;background:linear-gradient(90deg,#ffb703,#ff7ab8)"></i></div><b>'+ collection.pct + '%</b></div>'+
-  collection.rows.map(function (r, i) {
-   var cols = ['#ff7ab8', '#42a5f5', '#ffd83d', '#b388ff', '#3ddc84', '#ff8a3d', '#57d7f2', '#ff5252', '#7cc4ff', '#a7f3c9', '#f0a13a'];
-   var pct = r.total ? Math.round(r.owned / r.total * 100) : 0;
-   return '<div class="balance-row"><span>'+ esc(r.label) + '</span><div class="progress"><i style="width:'+
-    pct + '%;background:'+ cols[i % cols.length] + '"></i></div><b>'+ r.owned + '/'+ r.total + '（'+ pct + '%）</b></div>';
-  }).join('') + '</div>';
- var goals = currentMissions('ach').filter(function (m) { return !missionClaimed(m, 'ach'); })
-  .map(function (m) { return { m: m, ratio: missionProgress(m, 'ach') / missionTarget(m) }; })
-  .sort(function (a, b) { return b.ratio - a.ratio; }).slice(0, 3);
- if (goals.length) {
-  html += '<h3 class="section-title">次の目標</h3><div class="card progress-card">'+
-   goals.map(function (g) {
-    var cur = missionProgress(g.m, 'ach'), tgt = missionTarget(g.m);
-    return '<div class="balance-row"><span>'+ esc(g.m.name || g.m.title || '目標') + '</span><div class="progress"><i style="width:'+
-     clamp(tgt ? cur / tgt * 100 : 0, 0, 100) + '%"></i></div><b>'+ fmt(cur) + '/'+ fmt(tgt) + '</b></div>';
-   }).join('') + '</div>';
- }
- var detailRows = [
-  ['総プレイ回数', fmt(s.games || 0) + '回'], ['置いたピース', fmt(s.placements || 0) + '個'],
-  ['消したライン', fmt(s.lines || 0) + '本'], ['タイムアタック最高', fmt(s.timeBest || 0)],
-  ['ガチャ回数', fmt(s.gachaPulls || 0) + '連'], ['集めたコイン', fmt(s.coinsEarned || 0)],
-  ['集めたジェム', fmt(s.gemsEarned || 0)], ['使ったアイテム', fmt(s.itemsUsed || 0) + '個'],
-  ['与えたダメージ', fmt(s.damage || 0)], ['送ったおじゃま', fmt(s.junk || 0) + '個'],
-  ['購入回数', fmt(s.purchases || 0) + '回'], ['ログイン日数', fmt(s.loginDays || 0) + '日']
- ];
- html += '<h3 class="section-title">くわしい記録</h3><div class="card detail-card"><div class="detail-grid">'+
-  detailRows.map(function (r) {
-   return '<div class="detail-cell"><span>'+ r[0] + '</span><b>'+ r[1] + '</b></div>';
-  }).join('') + '</div></div>';
-
- html += '<h3 class="section-title">CPUリーグ順位（あなたは '+ (myRank + 1) + '位 / '+ league.length + '人中）</h3>'+
-  '<div class="league-list">';
- var leagueMax = Math.max.apply(null, league.map(function (e) { return e.rating; }).concat([1]));
- league.forEach(function (e, i) {
-  html += '<div class="league-row'+ (e.me ? ' me' : '') + '"><span class="rank-num">'+ (i + 1) + '位</span>'+
-   '<span class="league-name">'+ ico(e.icon || 'robot', 24) + ' '+ esc(e.name) +
-   '<span class="league-bar"><i style="width:'+ clamp(e.rating / leagueMax * 100, 0, 100) + '%"></i></span></span>'+
-   '<span class="lg-rating">'+ fmt(e.rating) + '</span>'+
-   (e.cpu ? '<button class="league-challenge" data-act="cpu-play" data-arg="'+ esc(e.cpu.id) + '">挑戦</button>' : '') +
-   '</div>';
- });
- html += '</div>';
- return html;
-}
-
 /* ON/OFFスイッチ。中身は空で、見た目はCSS(.switch)が描く */
 function switchHTML(act, arg, on, label) {
  return '<button type="button" class="switch'+ (on ? ' on': '') + '" role="switch" aria-checked="'+ (on ? 'true': 'false') + '"'+
@@ -13121,7 +12563,6 @@ function resetTransferredDevice() {
  try { localStorage.setItem('bbe_player_id', playerId); } catch (e) { /* noop */ }
  P = mergeProfile(null);
  ensureMissions();
- ensureDailySet();
  saveLocal();
  syncProfile();
  applyEquipped();
@@ -13287,63 +12728,6 @@ function renderMobileSettings() {
   '<button class="btn small green" data-act="save-name">保存</button></div>' +
   '<div class="m-set-note">オンライン対戦で表示される名前だよ</div></div>';
 
- /* サウンド */
- html += '<details class="m-acc"><summary>' + ico('sound', 20) + '<span>サウンド</span>' + ico('chev', 18) + '</summary><div class="m-acc-body">' +
-  '<div class="setting-row"><div><div class="lbl">全体の音量</div><div class="sub" id="volumeLabel">' + Math.round(st.volume * 100) + '%</div></div>' +
-   '<input type="range" min="0" max="100" value="' + Math.round(st.volume * 100) + '" data-setting="volume"></div>' +
-  '<div class="setting-row"><div><div class="lbl">BGMの音量</div><div class="sub" id="bgmVolumeLabel">' + Math.round(st.bgmVolume != null ? st.bgmVolume : 80) + '%</div></div>' +
-   '<input type="range" min="0" max="100" value="' + Math.round(st.bgmVolume != null ? st.bgmVolume : 80) + '" data-setting="bgmVolume"></div>' +
-  '<div class="setting-row"><div><div class="lbl">効果音の音量</div><div class="sub" id="seVolumeLabel">' + Math.round(st.seVolume != null ? st.seVolume : 100) + '%</div></div>' +
-   '<input type="range" min="0" max="100" value="' + Math.round(st.seVolume != null ? st.seVolume : 100) + '" data-setting="seVolume"></div>' +
-  '<div class="setting-row"><div class="lbl">BGM</div>' + switchHTML('toggle-setting', 'bgm', st.bgm, 'BGM') + '</div>' +
-  '<div class="setting-row" style="display:block"><div class="lbl">効果音の種類（ON/OFF）</div>' +
-   '<div class="sub" style="margin-bottom:8px">鳴らす音を選べるよ。変更は自動でセーブされるよ</div>' +
-   '<div class="sfx-toggle-grid">' + [
-    ['game', 'プレイ音（配置・消去・詰み）'],
-    ['ui', 'タップ・お知らせ音（ボタン・購入・エラー）'],
-    ['gacha', 'ガチャ演出音']
-   ].map(function (row) {
-    var on = !(st.se && st.se[row[0]] === false);
-    return '<div class="sfx-toggle"><span class="st-label">' + esc(row[1]) + '</span>' + switchHTML('toggle-se', row[0], on, row[1]) + '</div>';
-   }).join('') + '</div></div>' +
-  '</div></details>';
-
- /* 操作 */
- html += '<details class="m-acc"><summary>' + ico('gamepad', 20) + '<span>操作</span>' + ico('chev', 18) + '</summary><div class="m-acc-body">' +
-  '<div class="setting-row"><div><div class="lbl">ドラッグ時の指の上オフセット</div>' +
-   '<div class="sub" id="dragLiftLabel">' + st.dragLift + 'px</div>' +
-   '<div class="sub">ピースが指より上に浮く高さ。大きいほど盤面が見やすいよ</div></div>' +
-   '<input type="range" min="0" max="140" value="' + st.dragLift + '" data-setting="dragLift"></div>' +
-  '<div class="setting-row"><div><div class="lbl">タップで置く時の確認</div><div class="sub">ONにすると、盤面を2回タップしないと置かなくなるよ（誤タップ防止）</div></div>' +
-   switchHTML('toggle-setting', 'tapConfirm', !!st.tapConfirm, 'タップ配置確認') + '</div>' +
-  '<div class="setting-row"><div><div class="lbl">落下位置ゴーストの濃さ</div><div class="sub" id="ghostOpacityLabel">' + Math.round(st.ghostOpacity != null ? st.ghostOpacity : 55) + '%</div></div>' +
-   '<input type="range" min="10" max="100" value="' + Math.round(st.ghostOpacity != null ? st.ghostOpacity : 55) + '" data-setting="ghostOpacity"></div>' +
-  '</div></details>';
-
- /* 演出 */
- html += '<details class="m-acc"><summary>' + ico('sparkle', 20) + '<span>演出</span>' + ico('chev', 18) + '</summary><div class="m-acc-body">' +
-  '<div class="setting-row"><div><div class="lbl">エフェクトの量</div><div class="sub">紙吹雪や光の量</div></div>' +
-   '<div class="segmented">' + [['low', '少なめ'], ['normal', 'ふつう'], ['high', 'ド派手']].map(function (o) {
-    var active = st.effects === o[0] || (st.effects === 'off' && o[0] === 'low');
-    return '<button class="segment' + (active ? ' active' : '') + '" data-act="effects-setting" data-arg="' + o[0] + '">' + o[1] + '</button>';
-   }).join('') + '</div></div>' +
-  '<div class="setting-row"><div><div class="lbl">画面の光（フラッシュ）の強さ</div><div class="sub" id="flashLevelLabel">' + Math.round(st.flashLevel != null ? st.flashLevel : 70) + '%</div></div>' +
-   '<input type="range" min="0" max="100" value="' + Math.round(st.flashLevel != null ? st.flashLevel : 70) + '" data-setting="flashLevel"></div>' +
-  '<div class="setting-row"><div><div class="lbl">画面の揺れ</div><div class="sub">消去や被ダメージ時の揺れ</div></div>' +
-   switchHTML('toggle-setting', 'screenShake', st.screenShake !== false, '画面の揺れ') + '</div>' +
-  '<div class="setting-row"><div><div class="lbl">コンボカットイン</div><div class="sub">コンボが伸びた時の帯演出</div></div>' +
-   switchHTML('toggle-setting', 'comboCutin', st.comboCutin !== false, 'コンボカットイン') + '</div>' +
-  '<div class="setting-row"><div><div class="lbl">ステージのギミック説明</div><div class="sub">開始時やHUDにギミックの説明を出す</div></div>' +
-   switchHTML('toggle-setting', 'gimmickHints', st.gimmickHints !== false, 'ギミック説明') + '</div>' +
-  '<div class="setting-row"><div class="lbl">振動</div>' + switchHTML('toggle-setting', 'vibration', st.vibration, '振動') + '</div>' +
-  '<div class="setting-row season-row" style="display:block"><div class="lbl">季節プレビュー（季節ガチャ）</div>' +
-   '<div class="sub" style="margin-bottom:8px">いまは「' + esc(SEASON_LABELS[activeSeason()]) + '」。ほかの季節のガチャもすぐ見られるよ</div>' +
-   '<div class="segmented">' + [['', '自動'], ['spring', '春'], ['summer', '夏'], ['autumn', '秋'], ['winter', '冬']].map(function (o) {
-    var on = (o[0] === '' && !seasonOverride) || seasonOverride === o[0];
-    return '<button class="segment season-seg' + (on ? ' active' : '') + '" data-act="season-preview" data-arg="' + o[0] + '">' + o[1] + '</button>';
-   }).join('') + '</div></div>' +
-  '</div></details>';
-
  /* パニックボタン */
  html += '<details class="m-acc"><summary>' + ico('vibe', 20) + '<span>パニックボタン</span>' + ico('chev', 18) + '</summary><div class="m-acc-body">' +
   '<p class="muted" style="font-weight:700;line-height:1.7;margin:4px 0 6px">とっさに画面を隠したいときに、設定したキーを押すか、右下の小さなボタンを押すと、飛び先URLがすぐ開くよ。</p>' +
@@ -13381,54 +12765,6 @@ function renderSettings() {
   '<div class="setting-row"><div><div class="lbl">プレイヤー名</div><div class="sub">オンライン対戦で表示されるよ</div></div>'+
    '<div class="row"><input type="text" id="nameInput" value="'+ esc(P.name) + '" maxlength="12" style="width:150px">'+
    '<button class="btn small" data-act="save-name">保存</button></div></div>'+
-  '<div class="setting-group-t">サウンド</div>'+
-  '<div class="setting-row"><div><div class="lbl">全体の音量</div><div class="sub" id="volumeLabel">'+ Math.round(st.volume * 100) + '%</div></div>'+
-   '<input type="range" min="0" max="100" value="'+ Math.round(st.volume * 100) + '" data-setting="volume"></div>'+
-  '<div class="setting-row"><div><div class="lbl">BGMの音量</div><div class="sub" id="bgmVolumeLabel">'+ Math.round((st.bgmVolume != null ? st.bgmVolume : 80)) + '%</div></div>'+
-   '<input type="range" min="0" max="100" value="'+ Math.round((st.bgmVolume != null ? st.bgmVolume : 80)) + '" data-setting="bgmVolume"></div>'+
-  '<div class="setting-row"><div><div class="lbl">効果音の音量</div><div class="sub" id="seVolumeLabel">'+ Math.round((st.seVolume != null ? st.seVolume : 100)) + '%</div></div>'+
-   '<input type="range" min="0" max="100" value="'+ Math.round((st.seVolume != null ? st.seVolume : 100)) + '" data-setting="seVolume"></div>'+
-  '<div class="setting-row"><div class="lbl">BGM</div>'+ switchHTML('toggle-setting', 'bgm', st.bgm, 'BGM') +'</div>'+
-  '<div class="setting-row" style="display:block"><div class="lbl">効果音の種類（ON/OFF）</div>'+
-   '<div class="sub" style="margin-bottom:8px">鳴らす音を選べるよ。変更は自動でセーブされるよ</div>'+
-   '<div class="sfx-toggle-grid">'+ [
-    ['game', 'プレイ音（配置・消去・詰み）'],
-    ['ui', 'タップ・お知らせ音（ボタン・購入・エラー）'],
-    ['gacha', 'ガチャ演出音']
-   ].map(function (row) {
-    var on = !(st.se && st.se[row[0]] === false);
-    return '<div class="sfx-toggle"><span class="st-label">'+ esc(row[1]) + '</span>'+ switchHTML('toggle-se', row[0], on, row[1]) + '</div>';
-   }).join('') + '</div></div>'+
-  '<div class="setting-group-t">操作</div>'+
-  '<div class="setting-row"><div><div class="lbl">ドラッグ時の指の上オフセット</div>'+
-   '<div class="sub" id="dragLiftLabel">'+ st.dragLift + 'px</div>'+
-   '<div class="sub">ピースが指より上に浮く高さ。大きいほど盤面が見やすいよ</div></div>'+
-   '<input type="range" min="0" max="140" value="'+ st.dragLift + '" data-setting="dragLift"></div>'+
-  '<div class="setting-row"><div><div class="lbl">タップで置く時の確認</div><div class="sub">ONにすると、盤面を2回タップしないと置かなくなるよ（誤タップ防止）</div></div>'+
-   switchHTML('toggle-setting', 'tapConfirm', !!st.tapConfirm, 'タップ配置確認') +'</div>'+
-  '<div class="setting-row"><div><div class="lbl">落下位置ゴーストの濃さ</div><div class="sub" id="ghostOpacityLabel">'+ Math.round((st.ghostOpacity != null ? st.ghostOpacity : 55)) + '%</div></div>'+
-   '<input type="range" min="10" max="100" value="'+ Math.round((st.ghostOpacity != null ? st.ghostOpacity : 55)) + '" data-setting="ghostOpacity"></div>'+
-  '<div class="setting-group-t">演出</div>'+
-  '<div class="setting-row"><div><div class="lbl">エフェクトの量</div><div class="sub">紙吹雪や光の量</div></div>'+
-   '<div class="segmented">'+ [['low', '少なめ'], ['normal', 'ふつう'], ['high', 'ド派手']].map(function (o) {
-    var active = st.effects === o[0] || (st.effects === 'off' && o[0] === 'low');
-    return '<button class="segment'+ (active ? ' active' : '') + '" data-act="effects-setting" data-arg="'+ o[0] + '">'+ o[1] + '</button>';
-   }).join('') + '</div></div>'+
-  '<div class="setting-row"><div><div class="lbl">画面の光（フラッシュ）の強さ</div><div class="sub" id="flashLevelLabel">'+ Math.round((st.flashLevel != null ? st.flashLevel : 70)) + '%</div></div>'+
-   '<input type="range" min="0" max="100" value="'+ Math.round((st.flashLevel != null ? st.flashLevel : 70)) + '" data-setting="flashLevel"></div>'+
-  '<div class="setting-row"><div><div class="lbl">画面の揺れ</div><div class="sub">消去や被ダメージ時の揺れ</div></div>'+
-   switchHTML('toggle-setting', 'screenShake', st.screenShake !== false, '画面の揺れ') +'</div>'+
-  '<div class="setting-row"><div><div class="lbl">コンボカットイン</div><div class="sub">コンボが伸びた時の帯演出</div></div>'+
-   switchHTML('toggle-setting', 'comboCutin', st.comboCutin !== false, 'コンボカットイン') +'</div>'+
-  '<div class="setting-row"><div><div class="lbl">ステージのギミック説明</div><div class="sub">開始時やHUDにギミックの説明を出す</div></div>'+
-   switchHTML('toggle-setting', 'gimmickHints', st.gimmickHints !== false, 'ギミック説明') +'</div>'+
-  '<div class="setting-row"><div class="lbl">振動</div>'+ switchHTML('toggle-setting', 'vibration', st.vibration, '振動') +'</div>'+
-  '<div class="setting-row season-row" style="display:block"><div class="lbl">季節プレビュー（季節ガチャ）</div>'+
-   '<div class="sub" style="margin-bottom:8px">いまは「'+ esc(SEASON_LABELS[activeSeason()]) + '」。ほかの季節のガチャもすぐ見られるよ</div>'+
-   '<div class="segmented">'+ [['', '自動'], ['spring', '春'], ['summer', '夏'], ['autumn', '秋'], ['winter', '冬']].map(function (o) {
-    var on = (o[0] === '' && !seasonOverride) || seasonOverride === o[0];
-    return '<button class="segment season-seg'+ (on ? ' active' : '') + '" data-act="season-preview" data-arg="'+ o[0] + '">'+ o[1] + '</button>';
-   }).join('') + '</div></div>'+
   '</div>';
  html += '<div class="card" style="margin-top:13px"><h3 style="font-size:18px;font-weight:800;margin-bottom:9px">パニックボタン</h3>'+
   '<p class="muted" style="font-weight:700;line-height:1.7">とっさに画面を隠したいときに、設定したキーを押すか、右下の小さなボタンを押すと、飛び先URLがすぐ開くよ。</p>'+
@@ -14039,7 +13375,6 @@ function applyLinkMode(mode) {
   saveTransferTicket();
   saveLocal();
   ensureMissions();
-  ensureDailySet();
   applyEquipped();
   setPanicButton();
   closeModal(true);
@@ -14235,12 +13570,6 @@ document.addEventListener('click', function (ev) {
     v33ForceTop = true;
     show('shop'); break;
    }
-   if (mtab === 'stats') {
-    if (screen === 'stats') { scrollTopSmooth(); break; }
-    closeModal(true); if (G && !G.over) G.paused = false;
-    v33ForceTop = true;
-    show('stats'); break;
-   }
    if (mtab === 'settings') {
     if (screen === 'settings') { scrollTopSmooth(); break; }
     closeModal(true); if (G && !G.over) G.paused = false;
@@ -14386,7 +13715,6 @@ document.addEventListener('click', function (ev) {
    /* イベント報酬からスキンは廃止。古いデータからの呼び出しは何もしない。 */
    break;
   }
-  case 'nav-shop-set': shopTab = 'buy'; show('shop'); break;
   case 'nav-versus': closeDrawer(); show('versus'); break;
   case 'play-solo':
    if (P.soloSave) {
@@ -14543,18 +13871,6 @@ document.addEventListener('click', function (ev) {
    break;
   }
   case 'cpu-rematch': closeModal(true); if (G && G.cpu) startGame('cpu', { cpu: G.cpu }); break;
-  case 'local-start': {
-   var n1 = ($('#localName1') ? $('#localName1').value.trim() : '') || '1P';
-   var n2 = ($('#localName2') ? $('#localName2').value.trim() : '') || '2P';
-   startGame('local', { names: [n1, n2] });
-   break;
-  }
-  case 'local-rematch': {
-   closeModal(true);
-   var names = G && G.local ? G.local.players.map(function (p) { return p.name; }) : ['プレイヤー1', 'プレイヤー2'];
-   startGame('local', { names: names });
-   break;
-  }
   case 'online-random': onlineStart('random'); break;
   case 'online-gachi': onlineStart('gachi'); break;
   case 'online-create': onlineStart('create'); break;
@@ -14620,12 +13936,7 @@ document.addEventListener('click', function (ev) {
    break;
   }
   case 'gacha-again': closeModal(true); pullGacha(Number(arg)); break;
-  case 'gacha-close': clearGachaAuto(); closeModal(); break;
-  case 'gacha-auto-off':
-   P.settings.gachaAutoTen = false; clearGachaAuto(); save();
-   toast('自動で回すのを止めたよ');
-   closeModal(true); show('gacha');
-   break;
+  case 'gacha-close': closeModal(); break;
   case 'gacha-to-shop': closeModal(true); pendingEquipAsks = []; show('shop'); break;
   case 'shop-tab':
    shopTab = arg;
@@ -14717,8 +14028,6 @@ document.addEventListener('click', function (ev) {
    buyItem(ip[0], Number(ip[1]) || 1);
    break;
   }
-  case 'set-buy': buyDailySet(); break;
-  case 'set-reroll': rerollDailySet(); break;
   case 'exchange': {
    var exchanges = renderShopBuy._exchanges || [];
    var ex = exchanges[Number(arg)];
@@ -14818,7 +14127,6 @@ document.addEventListener('click', function (ev) {
     P = defaultProfile();
     playerId = keepId;
     ensureMissions();
-    ensureDailySet();
     applyEquipped();
     save();
     syncProfile();
@@ -14834,10 +14142,6 @@ document.addEventListener('change', function (ev) {
  if (!el || !el.dataset || !el.dataset.gachaOpt) return;
  var key = el.dataset.gachaOpt;
  if (key === 'skip') P.settings.gachaSkip = !!el.checked;
- else if (key === 'auto') {
-  P.settings.gachaAutoTen = !!el.checked;
-  if (!P.settings.gachaAutoTen) clearGachaAuto();
- }
  save();
  audioCall('uiTap');
 });
@@ -14927,7 +14231,7 @@ window.addEventListener('resize', function () {
  _resizeTimer = setTimeout(function () {
   if (screen === 'play') { layoutPlay(); if (G && !drag) updateTrayUI(); }
   if (screen === 'home') fitHomeStats();
-  if (screen === 'home' || screen === 'stats') fitRankStats();
+  if (screen === 'home') fitRankStats();
   v33SyncTabbarHeight();
   var pb = document.getElementById('panicBtn');
   if (pb) applyPanicPos(pb);
@@ -14970,24 +14274,24 @@ try {
 
 /* ---------------- レベルによる段階的機能解放 ---------------- */
 var FEATURE_LEVELS = {
- solo: 1, stats: 1, settings: 1, cpu: 2, gacha: 3, shop: 3, missions: 3, items: 3,
+ solo: 1, settings: 1, cpu: 2, gacha: 3, shop: 3, missions: 3, items: 3,
  stages: 4, stage: 4, chaos: 4, time: 4, oneblock: 4, daily: 4, tournament: 4, help: 4,
  dungeon: 4, /* v28: ダンジョンはLv.4から解放 */
- local: 5, online: 5
+ online: 5
 };
 var FEATURE_NAMES = {
  solo: 'ソロ', cpu: 'CPU対戦', gacha: 'ガチャ', shop: 'コレクション', missions: 'ミッション', items: 'アイテム',
  stages: 'ステージ', stage: 'ステージ', chaos: 'カオス', time: 'タイムアタック', oneblock: 'ワンブロック',
- daily: 'デイリー', tournament: 'トーナメント', stats: '記録', settings: '設定', dungeon: 'ダンジョン',
- local: 'ローカル対戦', online: 'オンライン対戦'
+ daily: 'デイリー', tournament: 'トーナメント', settings: '設定', dungeon: 'ダンジョン',
+ online: 'オンライン対戦'
 };
 var FEATURE_UNLOCKS_AT = {
  2: ['cpu'],
  3: ['gacha', 'shop', 'missions', 'items'],
  4: ['stages', 'chaos', 'time', 'oneblock', 'daily', 'tournament', 'dungeon'],
- 5: ['local', 'online']
+ 5: ['online']
 };
-var NAV_FEATURE_KEYS = { home: '', versus: 'cpu', stages: 'stages', gacha: 'gacha', missions: 'missions', shop: 'shop', stats: 'stats', settings: 'settings' };
+var NAV_FEATURE_KEYS = { home: '', versus: 'cpu', stages: 'stages', gacha: 'gacha', missions: 'missions', shop: 'shop', settings: 'settings' };
 function featureLevel(key) { return FEATURE_LEVELS[key] || 1; }
 function featureUnlocked(key) { return !P || Number(P.level || 1) >= featureLevel(key); }
 function featureLockText(key) { return (FEATURE_NAMES[key] || 'この機能') + 'はLv.' + featureLevel(key) + 'で解放！'; }
@@ -15004,22 +14308,19 @@ function featureKeyFromLockArg(arg) {
  if (FEATURE_LEVELS[a]) return a;
  if (NAV_FEATURE_KEYS[a]) return NAV_FEATURE_KEYS[a];
  if (a === 'onlineMenu' || a === 'onlineWait') return 'online';
- if (a === 'localSetup') return 'local';
  if (a === 'cpuSelect') return 'cpu';
  return a || 'cpu';
 }
 function screenFeatureKey(next, params) {
  if (next === 'home' || next === 'versus') return null;
- if (next === 'shop' || next === 'gacha' || next === 'missions' || next === 'stages' || next === 'stats' || next === 'settings' || next === 'tournament' || next === 'daily') return next;
+ if (next === 'shop' || next === 'gacha' || next === 'missions' || next === 'stages' || next === 'settings' || next === 'tournament' || next === 'daily') return next;
  if (next === 'play' && G) {
   if (G.mode === 'solo') return null;
   if (G.mode === 'cpu') return 'cpu';
   if (G.mode === 'stage') return 'stages';
-  if (G.mode === 'local') return 'local';
   if (G.mode === 'online') return 'online';
   return G.mode;
  }
- if (next === 'localSetup') return 'local';
  if (next === 'onlineMenu' || next === 'onlineWait') return 'online';
  if (next === 'cpuSelect') return 'cpu';
  return null;
@@ -15031,7 +14332,6 @@ function modeFeatureKey(cls, act, arg) {
  if (act === 'play-time') return 'time';
  if (arg === 'stages') return 'stages';
  if (arg === 'cpuSelect') return 'cpu';
- if (arg === 'localSetup') return 'local';
  if (arg === 'onlineMenu') return 'online';
  if (arg === 'daily') return 'daily';
  if (act === 'play-dungeon') return 'dungeon';
@@ -16705,7 +16005,6 @@ function boot() {
  }
  applySeasonData();
  ensureMissions();
- ensureDailySet();
  applyEquipped();
  applyVisualSettings();
  setPanicButton();
@@ -16727,7 +16026,6 @@ function boot() {
   }
   applySeasonData();
   ensureMissions();
-  ensureDailySet();
   applyEquipped();
   applyVisualSettings();
   setPanicButton();

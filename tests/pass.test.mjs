@@ -157,7 +157,7 @@ test('報酬表: 全12テーマで無料SRまで・プレミアム5=SSR/10=UR・
   }
 });
 
-test('ブロパス品はガチャ・ショップ・セットに出ない', () => {
+test('ブロパス品はガチャ・ショップに出ない', () => {
   const passItems = [];
   for (const cat of D.CATALOGS) {
     for (const item of cat.items) if (item.passOnly) passItems.push(item);
@@ -170,12 +170,8 @@ test('ブロパス品はガチャ・ショップ・セットに出ない', () =>
     assert.ok(item.obtainLabel.includes('ブロパス限定'), `${item.id} の入手先表示`);
     assert.ok(item.name && item.desc);
   }
-  // 日替わりセット（purchasable=priceありのみ）に混ざらない
-  for (const set of D.SETS) {
-    for (const c of set.contents) {
-      assert.ok(!String(c.id || '').startsWith('bp_'), `セット ${set.id} にブロパス品なし`);
-    }
-  }
+  // v42: 日替わりセット（今日のセット）廃止に伴い D.SETS は存在しない
+  assert.equal(D.SETS, undefined);
   // ガチャのピックアップにも入っていない
   for (const banner of D.GACHA_BANNERS) {
     for (const pk of banner.pickup || []) {

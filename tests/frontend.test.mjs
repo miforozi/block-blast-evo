@@ -154,9 +154,9 @@ test('data: 形状・ステージ・その他コレクション', () => {
   assert.equal(D.STAGES.length, 300);
   assert.equal(D.CPU_CHARS.length, 77);
   assert.equal(D.CHAOS_EFFECTS.length, 100);
-  assert.equal(D.SETS.length, 50);
+  assert.equal(D.SETS, undefined, 'v42: 日替わりセット（今日のセット）は廃止');
   assert.equal(D.ACHIEVEMENTS.length, 247);
-  for (const list of [D.STAGES, D.CHAOS_EFFECTS, D.SETS, D.ACHIEVEMENTS, D.GACHA_BANNERS]) {
+  for (const list of [D.STAGES, D.CHAOS_EFFECTS, D.ACHIEVEMENTS, D.GACHA_BANNERS]) {
     assert.equal(new Set(list.map((x) => x.id)).size, list.length, 'id が一意');
   }
 });

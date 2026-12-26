@@ -315,7 +315,7 @@ input[type=range]{accent-color:var(--accent);width:180px;max-width:55vw}
 .play-btn .badge,.play-sub-btn .badge{position:absolute;top:-9px;right:-6px;min-width:27px;height:27px;font-size:15px}
 /* 横画面（タブレット〜小型PC）: 左=プロフィール/イベント、右=プレイ、下段=ミッション/コツ */
 @media (orientation:landscape) and (min-width:760px){
-  #app{max-width:1280px}
+  #app{max-width:1920px}
   .home-grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:13px;align-items:start}
   .home-left{grid-column:1}
   .home-mid{grid-column:2}
@@ -601,7 +601,7 @@ input[type=range]{accent-color:var(--accent);width:180px;max-width:55vw}
 .banner-item.dim{filter:grayscale(.5);opacity:.78}
 @media (min-width:820px){
   .gacha-layout{grid-template-columns:1fr 320px}
-  #app:has(.gacha-layout){max-width:1280px}
+  #app:has(.gacha-layout){max-width:1920px}
 }
 /* ガチャ演出 */
 .gacha-fx{position:fixed;inset:0;z-index:110;background:radial-gradient(ellipse at 50% 68%,#3b2a7d 0%,#1a1450 48%,#050a30 100%);overflow:hidden;cursor:pointer;animation:fadeIn .25s}
@@ -1223,8 +1223,8 @@ button{min-height:40px}
 /* 横画面（Chromebook 100%ズームの実効 1280x560 〜 1920x1080）: ホームを3カラムで1画面にピッタリ収める */
 @media (orientation:landscape) and (min-width:840px) and (min-height:480px){
   #app:has(.home-grid){
-    height:100dvh;max-width:1280px;display:flex;flex-direction:column;
-    padding:8px 14px calc(10px + env(safe-area-inset-bottom));overflow:hidden;
+    height:100dvh;max-width:1920px;display:flex;flex-direction:column;
+    padding:8px clamp(12px,1.2vw,24px) calc(10px + env(safe-area-inset-bottom));overflow:hidden;
   }
   /* 縦に余りすぎる画面では、ホーム全体をほどよい高さで上下中央に置く */
   #app:has(.home-grid) .home-grid{max-height:820px;margin:auto 0}
@@ -1364,7 +1364,7 @@ button{min-height:40px}
 .gacha-results{grid-template-columns:repeat(auto-fill,minmax(min(128px,42vw),1fr))}
 @media (min-width:820px){
   .gacha-layout{grid-template-columns:minmax(0,1fr) 300px}
-  #app:has(.gacha-layout){max-width:1280px}
+  #app:has(.gacha-layout){max-width:1920px}
 }
 
 /* ショップ＆コレクション */
@@ -1382,7 +1382,7 @@ button{min-height:40px}
 .set-card .set-ico{width:clamp(56px,16vw,74px);height:clamp(56px,16vw,74px);flex-basis:clamp(56px,16vw,74px)}
 .set-card .set-name{overflow-wrap:anywhere}
 .exchange-grid{grid-template-columns:repeat(auto-fit,minmax(min(210px,100%),1fr))}
-@media (min-width:820px){#app:has(.tabs){max-width:1280px}}
+@media (min-width:820px){#app:has(.tabs){max-width:1920px}}
 
 /* 対戦メニュー・CPU一覧・リーグ */
 .cpu-row{gap:10px;padding:11px 12px;min-width:0}
@@ -1985,7 +1985,7 @@ button{min-height:40px}
    横画面の幅いっぱいに広げる。左右にはほどよい余白だけ残す。 */
 @media (orientation:landscape) and (min-width:760px){
   /* 全画面で同じ最大幅・同じ左右余白（ホームと他画面でヘッダーの幅が変わらないように） */
-  #app{max-width:1280px;padding:8px 14px calc(10px + env(safe-area-inset-bottom))}
+  #app{max-width:1920px;padding:8px clamp(12px,1.2vw,24px) calc(10px + env(safe-area-inset-bottom))}
 
   /* 上部ナビ: 横一列に全項目＋コイン/ジェムを収める。
      入りきらない幅では折り返して見せ、途中で切らない・重ねない。 */
@@ -6808,8 +6808,8 @@ button,[data-act],a,input,select,textarea{touch-action:manipulation}
    ============================================================ */
 @media (orientation:landscape) and (min-width:840px) and (min-height:480px){
   #app:has(.home-grid){
-    height:100dvh;max-width:1280px;display:flex;flex-direction:column;
-    padding:6px 14px calc(8px + env(safe-area-inset-bottom));overflow:hidden;
+    height:100dvh;max-width:1920px;display:flex;flex-direction:column;
+    padding:6px clamp(12px,1.2vw,24px) calc(8px + env(safe-area-inset-bottom));overflow:hidden;
   }
   #app:has(.home-grid) .topbar{margin-bottom:clamp(4px,0.9vh,10px)}
   #app:has(.home-grid) .home-grid{

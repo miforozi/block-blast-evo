@@ -789,107 +789,6 @@
     return null;
   }
 
-  // ---------- 日替わりセット 50種 ----------
-  // contents: {kind:'coin'|'gem'|'item'|'skin'|..., id?, amount?}
-  // 購入可能なカタログ品だけを中身にする（ガチャ限定品はセットに入れない）。
-  function purchasable(cat) { return cat.items.filter(function (x) { return x.price !== null; }); }
-  var SET_PRICE = { N: C(1200), R: C(2800), SR: G(65), SSR: G(130), UR: G(260) };
-  var SET_COIN = { N: 1500, R: 4000, SR: 9000, SSR: 18000, UR: 35000 };
-  var SET_GEM = { N: 0, R: 5, SR: 20, SSR: 45, UR: 90 };
-  var SET_DEFS = [
-    ['set_dopagaki', 'ドパガキセット！', 'SSR', 'ドーパミン全開！派手な演出と大量コインで脳汁ブシャー！'],
-    ['set_kawaii', 'かわいいセット', 'SR', 'かわいいものでそろえた癒しのセット。'],
-    ['set_beginner', '初心者セット！', 'N', '始めたばかりの人にぴったりのお得セット。'],
-    ['set_oshare', 'おしゃれセット！', 'SR', 'センスが光るおしゃれアイテム詰め合わせ。'],
-    ['set_iyashi', 'いやしセット！', 'R', 'ほっとする癒しアイテムのセット。'],
-    ['set_stage', 'ステージ攻略セット！', 'SR', '300ステージ攻略を助けるアイテム入り。'],
-    ['set_coin_dossari', 'コインどっさりセット！', 'R', 'コインがどっさり入ったお得セット。'],
-    ['set_weekend', '週末ぶっ飛びセット！', 'SSR', '週末はぶっ飛んで遊ぼう！豪華セット。'],
-    ['set_versus', '対戦ガチセット！', 'SSR', '対戦で勝ちたい人のためのガチセット。'],
-    ['set_gacha', 'ガチャ回し放題セット！', 'UR', 'ジェムたっぷり、ガチャを回しまくれ！'],
-    ['set_score', 'スコア爆上げセット！', 'SSR', 'スコアが爆上がりするアイテム入り。'],
-    ['set_kakkoii', 'かっこいいセット！', 'SR', 'クールでかっこいいアイテム詰め合わせ。'],
-    ['set_title', '称号セット！', 'SR', '自慢できる称号が入ったセット。'],
-    ['set_gem_dossari', 'ジェムどっさりセット！', 'UR', 'ジェムがどっさりの超お得セット。'],
-    ['set_item_mori', 'アイテム盛りだくさんセット！', 'R', '便利アイテムが盛りだくさん。'],
-    ['set_skin', 'スキン大集合セット！', 'SR', '人気スキンが入ったセット。'],
-    ['set_bg', '背景チェンジセット！', 'R', '気分を変える背景アイテム入り。'],
-    ['set_music', '音楽セット！', 'SR', 'BGMと効果音の音楽セット。'],
-    ['set_font', 'フォントセット！', 'R', '文字の見た目を変えるフォント入り。'],
-    ['set_icon', 'アイコンセット！', 'N', 'プロフィールを飾るアイコン入り。'],
-    ['set_frame', 'フレームセット！', 'R', 'アイコンを飾るフレーム入り。'],
-    ['set_effect', 'エフェクトセット！', 'SR', '派手な演出エフェクト入り。'],
-    ['set_board', '盤面セット！', 'R', '盤面まわりをおしゃれに。'],
-    ['set_nameplate', 'ネームプレートセット！', 'R', '名前をかっこよく飾ろう。'],
-    ['set_kirakira', 'キラキラセット！', 'SSR', 'キラキラ輝くアイテム詰め合わせ。'],
-    ['set_uchuu', '宇宙セット！', 'SSR', '宇宙テーマのアイテムセット。'],
-    ['set_umi', '海セット！', 'R', '海テーマのさわやかセット。'],
-    ['set_mori', '森セット！', 'N', '森テーマのほのぼのセット。'],
-    ['set_sakura', '桜セット！', 'SR', '春爛漫、桜テーマのセット。'],
-    ['set_yuki', '雪セット！', 'R', '冬の雪テーマセット。'],
-    ['set_honoo', '炎セット！', 'SR', '燃える炎テーマのセット。'],
-    ['set_koori', '氷セット！', 'SR', '凍てつく氷テーマのセット。'],
-    ['set_niji', '虹セット！', 'SSR', '虹色に輝くセット。'],
-    ['set_kinpika', '金ぴかセット', 'UR', '金ぴかの豪華絢爛セット。'],
-    ['set_neko', 'ねこセット！', 'R', 'ねこ好きのためのセット。'],
-    ['set_panda', 'ぱんだセット！', 'R', 'ぱんだづくしのセット。'],
-    ['set_dragon', 'ドラゴンセット！', 'SSR', 'ドラゴンの力を手に入れろ。'],
-    ['set_ninja', '忍者セット！', 'SR', '忍びのアイテムセット。'],
-    ['set_mahou', '魔法セット！', 'SR', '魔法使い気分のセット。'],
-    ['set_kaizoku', '海賊セット！', 'SR', 'お宝ざくざく海賊セット。'],
-    ['set_robot', 'ロボットセット！', 'R', 'メカメカしいロボットセット。'],
-    ['set_tenshi', '天使セット！', 'SSR', '天使の羽が舞うセット。'],
-    ['set_akuma', '悪魔セット！', 'SSR', '悪魔のささやきセット。'],
-    ['set_matsuri', 'お祭りセット！', 'SR', 'お祭り騒ぎの楽しいセット。'],
-    ['set_boss', 'ボス討伐セット！', 'UR', '強いCPU・ボス戦に挑むためのセット。'],
-    ['set_speed', 'スピードセット！', 'R', 'タイムアタック向けスピードセット。'],
-    ['set_combo', 'コンボセット！', 'SR', 'コンボを伸ばすためのセット。'],
-    ['set_allclear', '全消しセット！', 'SSR', '全消しを狙う人のためのセット。'],
-    ['set_ouja', '皇帝セット', 'UR', '王者の風格、最高級セット。'],
-    ['set_legend', '伝説セット！', 'UR', '伝説級のアイテムが詰まったセット。']
-  ];
-  var SETS = SET_DEFS.map(function (def, idx) {
-    var id = def[0], name = def[1], rarity = def[2], desc = def[3];
-    var contents;
-    if (id === 'set_dopagaki') {
-      contents = [
-        { kind: 'coin', amount: 20000 }, { kind: 'gem', amount: 50 },
-        { kind: 'item', id: 'item_bomb', amount: 5 }, { kind: 'item', id: 'item_score_drink', amount: 3 },
-        { kind: 'effect', id: 'effect_confetti' }, { kind: 'item', id: 'item_mega_bomb', amount: 2 }
-      ];
-    } else if (id === 'set_kawaii') {
-      contents = [
-        { kind: 'coin', amount: 6000 }, { kind: 'gem', amount: 15 },
-        { kind: 'skin', id: 'skin_cat' }, { kind: 'background', id: 'bg_sakura' },
-        { kind: 'icon', id: 'icon_gem_cube' }, { kind: 'item', id: 'item_hammer', amount: 3 }
-      ];
-    } else if (id === 'set_beginner') {
-      contents = [
-        { kind: 'coin', amount: 3000 }, { kind: 'gem', amount: 10 },
-        { kind: 'item', id: 'item_hammer', amount: 3 }, { kind: 'item', id: 'item_shuffle', amount: 2 },
-        { kind: 'title', id: 'title_beginner' }
-      ];
-    } else {
-      // テーマに合わせてカタログを回しながら中身を決める（実在IDのみ）
-      var kindsCycle = ['skin', 'background', 'title', 'font', 'bgm', 'icon', 'frame', 'nameplate', 'effect', 'boardframe'];
-      var kind1 = kindsCycle[idx % kindsCycle.length];
-      var kind2 = kindsCycle[(idx + 5) % kindsCycle.length];
-      var pool1 = purchasable(CATALOG_BY_KIND[kind1]);
-      var pool2 = purchasable(CATALOG_BY_KIND[kind2]);
-      var itemPool = purchasable(CATALOG_BY_KIND.item);
-      contents = [{ kind: 'coin', amount: SET_COIN[rarity] }];
-      if (SET_GEM[rarity] > 0) contents.push({ kind: 'gem', amount: SET_GEM[rarity] });
-      contents.push({ kind: kind1, id: pool1[(idx * 3) % pool1.length].id });
-      contents.push({ kind: kind2, id: pool2[(idx * 7 + 1) % pool2.length].id });
-      contents.push({ kind: 'item', id: itemPool[idx % itemPool.length].id, amount: 2 + (idx % 4) });
-      if (RARITY_ORDER[rarity] >= RARITY_ORDER.SR) {
-        contents.push({ kind: 'item', id: itemPool[(idx + 3) % itemPool.length].id, amount: 2 });
-      }
-    }
-    contents.forEach(function (c) { if (c.id && c.amount === undefined) c.amount = 1; });
-    return { id: id, name: name, rarity: rarity, price: SET_PRICE[rarity], gachaOnly: false, desc: desc, contents: contents };
-  });
-
   // ---------- CPUキャラ ----------
   // 難易度の並び: かんたん → ふつう → つよい → 鬼 → 不可能
   // （旧「よわい・かんたん・ふつう」の35人は廃止。旧「つよい」25人=かんたん、
@@ -1041,7 +940,6 @@
     solo_games:      { label: 'ソロプレイ', unit: '回', daily: [1, 3], weekly: [10, 20], ach: [1, 5, 10, 25, 50, 100, 150, 250, 400, 600, 900, 1400, 2000] },
     cpu_wins:        { label: 'CPU対戦勝利', unit: '勝', daily: [1, 3], weekly: [8, 15], ach: [1, 5, 10, 25, 50, 80, 120, 180, 260, 380, 550, 800, 1200] },
     online_wins:     { label: 'オンライン勝利', unit: '勝', daily: [1, 2], weekly: [5, 10], ach: [1, 3, 5, 10, 25, 50, 80, 120, 180, 260, 380, 550, 800] },
-    local_games:     { label: 'ローカル対戦', unit: '回', daily: [1, 2], weekly: [5, 10], ach: [1, 3, 5, 10, 20, 35, 50, 80, 120, 180, 260, 380, 550] },
     stage_clears:    { label: 'ステージクリア', unit: 'ステージ', daily: [2, 5], weekly: [15, 30], ach: [1, 5, 10, 30, 60, 100, 150, 200, 250, 300, 350, 400, 450] },
     gacha_pulls:     { label: 'ガチャ', unit: '連', daily: [1, 10], weekly: [10, 30], ach: [1, 10, 30, 50, 100, 200, 350, 500, 800, 1200, 1800, 2600, 4000] },
     coins_earned:    { label: 'コイン獲得', unit: 'コイン', daily: [500, 1500], weekly: [5000, 12000], ach: [500, 2000, 5000, 15000, 30000, 60000, 100000, 180000, 300000, 500000, 800000, 1500000, 3000000] },
@@ -1586,7 +1484,6 @@
     EFFECTS: EFFECTS, BOARDFRAMES: BOARDFRAMES, ITEMS: ITEMS,
     CATALOGS: CATALOGS, CATALOG_BY_KIND: CATALOG_BY_KIND,
     itemById: itemById, findItemAnywhere: findItemAnywhere,
-    SETS: SETS,
     CPU_CHARS: CPU_CHARS, CPU_TIERS: CPU_TIERS, CPU_PERSONAS: CPU_PERSONAS, CHAOS_EFFECTS: CHAOS_EFFECTS,
     STAGES: STAGES, WORLDS: WORLDS, WORLD_NAMES: WORLD_NAMES,
     MISSIONS: MISSIONS, DAILY_MISSIONS: DAILY_MISSIONS, WEEKLY_MISSIONS: WEEKLY_MISSIONS,
