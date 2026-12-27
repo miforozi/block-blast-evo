@@ -303,7 +303,7 @@ function setSeasonOverride(s) {
  seasonOverride = SEASON_LABELS[s] ? s : '';
  if (P && P.settings) { P.settings.seasonPreview = seasonOverride; save(); }
  applySeasonData();
- if (screen === 'gacha' || screen === 'settings') show(screen);
+ if (screen === 'gacha') show(screen);
 }
 
 function clamp(v, lo, hi) { return Math.max(lo, Math.min(hi, v)); }
@@ -601,14 +601,30 @@ function fullResetLocalState() {
  try { cupState.loaded = false; cupState.loading = false; cupState.error = ''; cupState.fetchedAt = 0; cupState.date = ''; cupState.mode = ''; cupState.ranking = []; cupState.me = null; cupState.rewards = null; cupState.claiming = false; } catch (e6) { /* noop */ }
  try { ghostPicker.loading = false; ghostPicker.loaded = false; ghostPicker.list = []; ghostPicker.error = ''; } catch (e7) { /* noop */ }
  try { ghostRec = null; } catch (e8) { /* noop */ }
- try { if (typeof window !== 'undefined' && window.BB_FEATURES_RESET === 'function') window.BB_FEATURES_RESET(); } catch (e9) { /* noop */ }
- try { if (typeof window !== 'undefined' && window.BB_BUROPASU_RESET === 'function') window.BB_BUROPASU_RESET(); } catch (e10) { /* noop */ }
- try { if (typeof window !== 'undefined' && window.BB_MODES2_RESET === 'function') window.BB_MODES2_RESET(); } catch (e11) { /* noop */ }
+ try { if (typeof window !== 'undefined' && typeof window.BB_FEATURES_RESET === 'function') window.BB_FEATURES_RESET(); } catch (e9) { /* noop */ }
+ try { if (typeof window !== 'undefined' && typeof window.BB_BUROPASU_RESET === 'function') window.BB_BUROPASU_RESET(); } catch (e10) { /* noop */ }
+ try { if (typeof window !== 'undefined' && typeof window.BB_MODES2_RESET === 'function') window.BB_MODES2_RESET(); } catch (e11) { /* noop */ }
  /* 各モジュールの localStorage キー＋連続記録系の残骸を消す */
  ['bb_features_v1', 'bb_buropasu_v1', 'bb_modes2_v1', 'bbe_online_session', 'bbe_online_board', 'bbe_ghost_local', 'bbe_cup_local', 'bbe_streak_flame', 'bbe_streak_flame_v1', 'bbe_last_login', 'bbe_win_streak'].forEach(function (k) {
   try { localStorage.removeItem(k); } catch (e12) { /* noop */ }
  });
 }
+/* v47: ホーム最下部の「セーブデータ削除」から実行する完全初期化（確認モーダルの削除ボタン長押しのあと） */
+function doFullSaveDelete() {
+ var keepId = playerId;
+ fullResetLocalState();
+ P = defaultProfile();
+ playerId = keepId;
+ ensureMissions();
+ applyEquipped();
+ save();
+ try { syncProfile(); } catch (e0) { /* noop */ }
+ try { audioCall('uiBack'); } catch (e1) { /* noop */ }
+ toast('セーブデータを削除したよ');
+ show('home');
+ setTimeout(function () { if (nameNeedsSetup()) openNameModal(true); }, 150);
+}
+
 /* ---- 保存・同期 ----
    ローカル書込はここ1か所（writeProfileLocal）に集約し、400msデバウンスする。
    配置ごとの二重save・連続saveでも stringify+setItem は最後の1回だけ。
@@ -735,7 +751,7 @@ function adoptServerProfile(prof, opts) {
  saveLocalNoTouch();
  try { ensureMissions(); applyEquipped(); applyVisualSettings(); } catch (e) { /* noop */ }
  if (opts && opts.toastMsg) { try { toast(opts.toastMsg, 2600); } catch (eT) { /* noop */ } }
- if (screen === 'home' || screen === 'shop' || screen === 'settings' || screen === 'missions') {
+ if (screen === 'home' || screen === 'shop' || screen === 'missions') {
   try { show(screen); } catch (e2) { /* noop */ }
  }
  return true;
@@ -2286,10 +2302,10 @@ function staggerIn(root) {
 }
 /* 画面 → BGM。すべて別の曲にしてある（同じ曲を2画面で使い回さない） */
 var BGM_BY_SCREEN = {
- home: 'home', shop: 'collection', missions: 'mission', settings: 'settings',
+ home: 'home', shop: 'collection', missions: 'mission',
  stages: 'stage', cpuSelect: 'versus', onlineMenu: 'versus',
  versus: 'versusMenu', gacha: 'gacha', daily: 'daily', tournament: 'tournament',
- buropasu: 'tournament', chara: 'collection',
+ buropasu: 'tournament', chara: 'collection', crane: 'collection',
  onlineWait: 'onlineWait', play: 'game'
 };
 function show(next, params) {
@@ -2322,7 +2338,7 @@ function show(next, params) {
  var app = $('#app');
  var renderers = {
   home: renderHome, shop: renderShop, gacha: renderGacha, missions: renderMissions,
-  settings: renderSettings, buropasu: renderBuropasu, chara: renderCharaScreen,
+  buropasu: renderBuropasu, chara: renderCharaScreen, crane: renderCraneScreen,
   stages: renderStages, cpuSelect: renderCpuSelect, onlineMenu: renderOnlineMenu, versus: renderVersusMenu,
   play: renderPlayScreen, onlineWait: renderOnlineWait,
   daily: renderDaily, tournament: renderTournament
@@ -2346,7 +2362,7 @@ function show(next, params) {
   app.classList.remove('screen-in', 'screen-in-pop');
   void app.offsetWidth;
   app.classList.add(next === 'play' ? 'screen-in-pop' : 'screen-in');
-  if (next !== 'play') staggerIn(app);
+  if (next !== 'play' && next !== 'crane') staggerIn(app);
   audioCall('uiSwoosh');
   window.scrollTo(0, 0);
  } else {
@@ -2370,6 +2386,7 @@ function show(next, params) {
  if (next === 'home') afterRenderHome();
  if (next === 'play') afterRenderPlay();
  if (next === 'shop') afterRenderShop();
+ if (next === 'crane') afterRenderCrane();
  syncMobileTabbar();
  if (next === 'buropasu') afterRenderBuropasu();
 }
@@ -2391,8 +2408,7 @@ var NAV_ITEMS = [
  { key: 'stages', icon: 'map', label: 'ステージ', arg: 'stages' },
  { key: 'gacha', icon: 'dice', label: 'ガチャ', arg: 'gacha', badge: 'gacha' },
  { key: 'missions', icon: 'flag', label: 'ミッション', arg: 'missions', badge: 'missions' },
- { key: 'shop', icon: 'cart', label: 'コレクション', arg: 'shop' },
- { key: 'settings', icon: 'gear', label: '設定', arg: 'settings' }
+ { key: 'shop', icon: 'cart', label: 'コレクション', arg: 'shop' }
 ];
 function navActiveKey() {
  if (screen === 'home') return 'home';
@@ -2416,17 +2432,19 @@ function isMobileUI() {
  } catch (e) { /* fallback */ }
  try { return (Number(window.innerWidth) || 0) <= 759; } catch (e2) { return false; }
 }
+/* v47: スマホ下タブは4つ（あそぶ／ショップ／コレクション／ブロパス）。
+   ブロパスは buropasu.js が4つめのタブとして自動で差し込む（設定タブは削除）。 */
 var MOBILE_TABS = [
  { key: 'home', icon: 'play', label: 'あそぶ', arg: 'home' },
  { key: 'shop', icon: 'cart', label: 'ショップ', arg: 'shop' },
- { key: 'collection', icon: 'three_blocks', label: 'コレクション', arg: 'collection' },
- { key: 'settings', icon: 'gear', label: '設定', arg: 'settings' }
+ { key: 'collection', icon: 'three_blocks', label: 'コレクション', arg: 'collection' }
 ];
 function mobileActiveTab() {
  if (screen === 'home') return 'home';
  if (screen === 'shop') return shopTab === 'buy' ? 'shop' : 'collection';
  if (screen === 'chara') return 'collection';
- if (screen === 'settings') return 'settings';
+ if (screen === 'crane') return 'shop';
+ if (screen === 'buropasu') return 'buropasu';
  return 'home';
 }
 function mobileTabBadge(key) {
@@ -2457,6 +2475,7 @@ function syncMobileTabbar() {
   }
   el.innerHTML = mobileTabbarHTML();
   document.body.classList.toggle('in-play', screen === 'play');
+  document.body.classList.toggle('in-crane', screen === 'crane');
   v33SyncTabbarHeight();
  } catch (e) { /* noop */ }
 }
@@ -2537,9 +2556,23 @@ function mobilePlayerChipHTML() {
     '<div class="progress"><i style="width:' + pct + '%"></i></div></div>' +
   '</div></div>';
 }
+/* v47: ヘッダーの「引換コード」ボタン（PC上部ナビ右側・スマホ上部ヘッダー共通の入口） */
+function headerRedeemBtnHTML(kind) {
+ if (kind === 'pc') {
+  return '<button type="button" class="nav-redeem-btn" data-act="open-redeem" aria-label="引換コードを入力">' +
+   ico('ticket', 18) + '<span class="nr-label">引換コード</span></button>';
+ }
+ return '<button type="button" class="m-cur-chip redeem" data-act="open-redeem" aria-label="引換コードを入力">' +
+  ico('ticket', 16) + '<span class="m-redeem-lbl">引換</span></button>';
+}
 function mobileCurrencyHTML() {
- return '<button type="button" class="m-cur-chip coin" data-act="mtab" data-arg="shop" aria-label="ショップへ">' + coinIco(17) + '<span class="amt-coin">' + fmt(P.coins) + '</span></button>' +
+ return headerRedeemBtnHTML('m') +
+  '<button type="button" class="m-cur-chip coin" data-act="mtab" data-arg="shop" aria-label="ショップへ">' + coinIco(17) + '<span class="amt-coin">' + fmt(P.coins) + '</span></button>' +
   '<button type="button" class="m-cur-chip gem" data-act="mtab" data-arg="shop" aria-label="ショップへ">' + gemIco(17) + '<span class="amt-gem">' + fmt(P.gems) + '</span></button>';
+}
+/* v47: ホーム画面の最下部に小さく置く「セーブデータ削除」（グレー下線の控えめなテキストリンク） */
+function homeSaveDeleteHTML() {
+ return '<div class="home-danger-row"><button type="button" class="home-save-del" data-act="open-delete-save">セーブデータ削除</button></div>';
 }
 function mobileTopBarHTML(titleHtml, opts) {
  opts = opts || {};
@@ -2547,7 +2580,7 @@ function mobileTopBarHTML(titleHtml, opts) {
  if (screen === 'home' && !titleHtml) {
   return '<header class="m-topbar home" data-tour="mobile-header">' + mobilePlayerChipHTML() + cur + '</header>';
  }
- var primary = (screen === 'home' || screen === 'shop' || screen === 'settings');
+ var primary = (screen === 'home' || screen === 'shop');
  var back = '';
  if (!primary && opts.back !== false) {
   back = '<button type="button" class="m-back" data-act="' + (opts.backAct || 'nav') + '" data-arg="' + esc(opts.backArg != null ? opts.backArg : 'home') + '" aria-label="もどる">' + ico('back', 22) + '</button>';
@@ -2585,7 +2618,7 @@ function topNavHTML(opts) {
   '</header>';
  return cbBar + mobileHead + '<div class="topnav" data-tour="nav">'+
   '<div class="nav-items">'+ items + '</div>' +
-  (opts.currencies === false ? '': '<div class="nav-cur">'+ currencyChips() + '</div>') +
+  (opts.currencies === false ? '': '<div class="nav-cur">'+ headerRedeemBtnHTML('pc') + currencyChips() +'</div>') +
   '</div>';
 }
 function topbar(title, opts) {
@@ -2759,8 +2792,7 @@ function openDrawer() {
   ['gacha', 'dice', 'ガチャ', '全11種類！限定・無料・UR…', 'c-gacha', gachaBadge],
   ['shop', 'cart', 'コレクション', 'アイテム・着せ替え全部', 'c-shop', 0],
   ['missions', 'flag', 'ミッション・実績', '報酬を受け取ろう', 'c-mission', badge],
-  ['stages', 'map', 'ステージ', 'クリア '+ Object.keys(P.stageProgress.cleared || {}).length + '/300', 'c-stage', 0],
-  ['settings', 'gear', '設定', '名前・引換コード・記録リセット', 'c-settings', 0]
+  ['stages', 'map', 'ステージ', 'クリア '+ Object.keys(P.stageProgress.cleared || {}).length + '/300', 'c-stage', 0]
  ];
  $('#drawerRoot').innerHTML =
   '<div class="drawer-backdrop" data-act="drawer-close"></div>'+
@@ -3540,6 +3572,7 @@ function renderMobileHome() {
  html += '<div id="mCupCard" class="m-cup-wrap">' + cupCardInnerHTML() + '</div>';
  html += '<div class="mhome-goal">' + homeTipsCardHTML() + '</div>';
  html += '</div>'; /* mhome */
+ html += homeSaveDeleteHTML();
  return html;
 }
 function renderHome() {
@@ -3691,6 +3724,7 @@ function renderHome() {
  }
  if (!missionsLocked) html += homeTipsCardHTML();
  html += '</div></div>'; /* home-right / home-grid */
+ html += homeSaveDeleteHTML();
  return html;
 }
 /* デイリーボーナス（v37: ログインカレンダーの「受け取り演出を見る」と同じ豪華演出パスに統一） */
@@ -12302,15 +12336,55 @@ function renderMobileShop() {
    ・抽選対象は所持キャラの未所持バフィー（ガジェット用／スタパ用／ハイパー用の3種×キャラ）から重複なしでランダム1個。
    ・全コンプリート時は「すべて獲得済み」表示で引けない。
    ・獲得したバフィーはそのキャラに自動で永久装着される（着脱UIなし）。 */
+/* ================= v47: バフィー用クレーンゲーム（全画面・実操作） =================
+   ・プレイヤーが左右ボタン／ステージのドラッグ・タップ／←→・A/Dキーでクレーンを動かし、
+     「おとす！」ボタン（Space/Enter）でアームを下ろす。
+   ・アームの爪の水平中心が、景品のぬいぐるみ本体（見た目の範囲）に入っていれば掴む。
+     外したら空振り（コイン・初回無料権は消費せず、無料で何度でも再挑戦できる）。
+   ・掴めたら持ち上げ→左の取り出し口へ運び→ドロップした瞬間に確定
+     （初回無料消費 or 1,000コイン減算、P.buffies へ自動永久装着、syncHeaderHUD 即時更新、獲得結果カード表示）。
+   ・景品は所持キャラの未所持バフィー（重複なし・最大5個。実数が少なければその数だけ。0個なら「すべて獲得済み」）。
+   ・画面は 100vw × 100dvh の専用全画面ビュー（ヘッダー・下タブなし、戻るボタンはショップへ）。 */
 var CRANE_COST = 1000;
-var craneState = { busy: false, phase: 'idle', result: null, free: false, timers: [] };
+var CRANE_FIELD_MAX = 5;
+var craneState = {
+ phase: 'aim',            /* aim | drop | grab | lift | carry | dump | result | empty */
+ animating: false,
+ result: null, resultFree: false,
+ field: [],               /* ガラスケースに並べる景品（charBuffyDef の配列） */
+ x: 0.5,                  /* クレーンの正規化位置 0..1（0=取り出し口の中心、1=右端） */
+ targetX: null,
+ dragging: false, dragId: null,
+ btnDir: 0, keyL: false, keyR: false, dir: 0,
+ ropeH: 0, clawOpen: 1,
+ held: -1, heldClone: false, heldW: 0, heldDrop: 0,
+ dropFree: false,
+ msg: '',
+ seq: null, raf: 0, lastT: 0,
+ timers: []
+};
 function craneClearTimers() {
  try { craneState.timers.forEach(function (t) { clearTimeout(t); }); } catch (e) { /* noop */ }
  craneState.timers = [];
 }
+function craneStopLoop() {
+ if (craneState.raf) { try { cancelAnimationFrame(craneState.raf); } catch (e0) { /* noop */ } }
+ craneState.raf = 0; craneState.lastT = 0;
+ craneState.btnDir = 0; craneState.keyL = false; craneState.keyR = false; craneState.dir = 0;
+ craneState.dragging = false; craneState.dragId = null; craneState.targetX = null;
+ try {
+  var bs = document.querySelectorAll('.crane-move-btn.pressing');
+  for (var i = 0; i < bs.length; i++) bs[i].classList.remove('pressing');
+ } catch (e1) { /* noop */ }
+}
 function craneResetState() {
  craneClearTimers();
- craneState.busy = false; craneState.phase = 'idle'; craneState.result = null; craneState.free = false;
+ craneStopLoop();
+ craneState.phase = 'aim'; craneState.animating = false;
+ craneState.result = null; craneState.resultFree = false;
+ craneState.field = []; craneState.x = 0.5; craneState.ropeH = 0; craneState.clawOpen = 1;
+ craneState.held = -1; craneState.heldClone = false; craneState.heldW = 0; craneState.heldDrop = 0;
+ craneState.msg = ''; craneState.seq = null; craneState.dropFree = false;
 }
 function craneFreeAvailable() { return !(P && P.buffyCraneFreeUsed); }
 function craneRandInt(n) {
@@ -12349,104 +12423,504 @@ function craneShopCardHTML() {
   '<button type="button" class="crane-shop-btn' + (free && pool.length ? ' free' : '') + '" data-act="crane-open"' + (pool.length ? '' : ' disabled') + '>' +
    (pool.length ? (free ? '初回無料で挑戦' : '挑戦する') : 'すべて獲得済み') + '</button></div>';
 }
-function craneStagePrizeHTML(def) {
- return def ? buffySvg(def.skinId, def.kind, {}) : '';
+/* 未所持バフィーのプールから、ガラスケースに並べる景品を最大CRANE_FIELD_MAX個えらぶ（重複なし） */
+function craneBuildField() {
+ var pool = craneBuffyPool().slice();
+ for (var i = pool.length - 1; i > 0; i--) {
+  var j = craneRandInt(i + 1), t = pool[i]; pool[i] = pool[j]; pool[j] = t;
+ }
+ craneState.field = pool.slice(0, CRANE_FIELD_MAX);
+ craneState.held = -1; craneState.heldClone = false; craneState.heldW = 0; craneState.heldDrop = 0;
 }
-function craneInnerHTML() {
- var pool = craneBuffyPool();
- var free = craneFreeAvailable();
- var target = craneState.result || pool[0] || null;
- var ownedCount = craneOwnedCharCount();
- var cost = free ? 0 : CRANE_COST;
- var shortCoin = cost > 0 && P.coins < cost;
- var stagePrize = craneStagePrizeHTML(target);
- var isFreeTag = free ? '<span class="crane-free-tag">初回無料</span>' : '<span class="crane-coin-tag">' + coinIco(15) + fmt(CRANE_COST) + '</span>';
- var html = '<div class="crane-top"><div class="crane-head"><span class="crane-kicker">BUFFY CRANE GAME</span><h2>' + ico('gift', 24) + 'バフィー用クレーンゲーム</h2>' +
-  '<p class="crane-lead">所持キャラの未所持バフィー（ガジェット用／スタパ用／ハイパー用）を1体ゲット！重複なし・獲得したバフィーはそのキャラに自動で永久装着されるよ。</p></div>' +
-  '<div class="crane-meta">' + isFreeTag + '<span class="crane-count">' + esc(craneStatusLine()) + '</span></div></div>';
- html += '<div class="crane-stage' + (craneState.phase === 'anim' ? ' is-anim' : '') + (craneState.phase === 'result' ? ' is-result' : '') + '" id="craneStage" data-phase="' + esc(craneState.phase) + '">' +
-  '<div class="crane-glass" aria-hidden="true"></div>' +
-  '<div class="crane-rail" aria-hidden="true"><i></i></div>' +
-  '<div class="crane-trolley" aria-hidden="true"><span class="crane-node"></span>' +
-   '<div class="crane-rope"><span class="crane-handle"></span><span class="crane-claw c1"></span><span class="crane-claw c2"></span>' +
-    (stagePrize ? '<span class="crane-prize">' + stagePrize + '</span>' : '') +
-   '</div>' +
-  '</div>' +
-  '<div class="crane-floor" aria-hidden="true"><span class="crane-pile p1"></span><span class="crane-pile p2"></span><span class="crane-pile p3"></span></div>' +
-  '<div class="crane-chute" aria-hidden="true"><span></span></div>' +
-  (craneState.phase === 'anim' ? '<div class="crane-status-live">クレーンを動かしているよ…</div>' : '') +
-  '</div>';
- if (craneState.phase === 'result' && craneState.result) {
-  var r = craneState.result;
-  var skinItem = itemById('skin', r.skinId);
-  html += '<div class="crane-result" id="craneResult">' +
-   '<div class="crane-result-glow" aria-hidden="true"></div>' +
-   '<div class="crane-result-plush">' + buffySvg(r.skinId, r.kind, {}) + '</div>' +
-   '<div class="crane-result-main"><span class="crane-result-kicker">' + (craneState.free ? '初回無料でGET！' : 'GET！') + '</span>' +
-    '<b class="crane-result-name">' + esc(r.name) + '</b>' +
-    '<span class="crane-result-sub">' + esc(skinItem ? skinItem.name : '') + ' ・ ' + esc(BUFFY_KIND_LABEL[r.kind] || 'バフィー') + '</span>' +
-    '<small class="crane-result-desc">' + esc(r.desc || '') + '</small>' +
-    '<em class="crane-result-auto">キャラに自動で装着されたよ！</em></div></div>';
+
+/* ---- 座標系（ステージDOMの実寸から毎回求める。見た目と当たり判定を一致させる） ---- */
+function craneStageEl() { return document.getElementById('craneStage'); }
+function craneMetrics() {
+ var stage = craneStageEl();
+ if (!stage) return null;
+ var r = stage.getBoundingClientRect();
+ if (r.width < 10 || r.height < 10) return null;
+ var chute = stage.querySelector('.crane-chute');
+ var cr = chute ? chute.getBoundingClientRect() : null;
+ var chuteX = cr ? (cr.left + cr.width / 2 - r.left) : r.width * 0.12;
+ var half = Math.max(16, Math.min(34, r.width * 0.055));
+ var minPx = Math.min(Math.max(10, chuteX), r.width * 0.4);
+ var maxPx = Math.max(minPx + 10, r.width - half - 4);
+ return { left: r.left, top: r.top, width: r.width, height: r.height, minPx: minPx, maxPx: maxPx, chuteX: chuteX, halfClaw: half };
+}
+function cranePx(m) {
+ m = m || craneMetrics();
+ if (!m) return 0;
+ return m.minPx + Math.max(0, Math.min(1, craneState.x)) * (m.maxPx - m.minPx);
+}
+function cranePointerToX(clientX) {
+ var m = craneMetrics(); if (!m) return craneState.x;
+ var px = Math.max(m.minPx, Math.min(m.maxPx, clientX - m.left));
+ return (px - m.minPx) / Math.max(1, m.maxPx - m.minPx);
+}
+/* 爪の水平中心が、景品のぬいぐるみ本体（SVGの見た目の幅）の内側にあれば掴む。複数重なったら中心が一番近い景品 */
+function craneDetectHit() {
+ var m = craneMetrics(); if (!m) return -1;
+ var clawX = m.left + cranePx(m);
+ var items = document.querySelectorAll('#craneStage .crane-prize-item:not(.taken)');
+ var best = -1, bestD = 1e9;
+ for (var i = 0; i < items.length; i++) {
+  var plush = items[i].querySelector('.crane-prize-plush');
+  if (!plush) continue;
+  var r = plush.getBoundingClientRect();
+  var bodyL = r.left + r.width * 0.16, bodyR = r.right - r.width * 0.16;
+  if (clawX < bodyL || clawX > bodyR) continue;
+  var d = Math.abs(clawX - (bodyL + bodyR) / 2);
+  if (d < bestD) { bestD = d; best = Number(items[i].getAttribute('data-prize-idx')); }
  }
- html += '<div class="crane-actions">';
- if (craneState.phase === 'anim') {
-  html += '<button type="button" class="btn big green crane-pull-btn" disabled>クレーン作動中…</button>';
- } else if (!pool.length) {
-  html += '<div class="crane-done-note">' + ico('check', 18) + '<span>' + (ownedCount ? 'すべて獲得済み！' : 'バフィーを狙うにはまずキャラを入手してね') + '</span></div>' +
-   '<button type="button" class="btn ghost" data-act="modal-close">閉じる</button>';
- } else {
-  html += '<button type="button" class="btn big green crane-pull-btn' + (free ? ' is-free' : '') + '" data-act="crane-pull"' + (shortCoin ? ' disabled' : '') + '>' +
-   (free ? '初回無料で引く' : coinIco(18) + fmt(CRANE_COST) + 'コインで引く') + '</button>' +
-   '<button type="button" class="btn ghost" data-act="modal-close">' + (craneState.phase === 'result' ? 'とじる' : 'やめる') + '</button>';
-  if (shortCoin) html += '<p class="crane-warn">コインが足りないよ（必要: ' + fmt(CRANE_COST) + '）</p>';
+ return best;
+}
+function craneDropHeight() {
+ var stage = craneStageEl(); if (!stage) return 120;
+ var sr = stage.getBoundingClientRect();
+ var tr = document.getElementById('craneTrolley');
+ var topY = tr ? (tr.getBoundingClientRect().top - sr.top) : 18;
+ var plush = stage.querySelector('.crane-prize-item:not(.taken) .crane-prize-plush');
+ var targetY;
+ if (plush) { var pr = plush.getBoundingClientRect(); targetY = (pr.top - sr.top) + pr.height * 0.7; }
+ else targetY = sr.height * 0.78;
+ /* ロープはノードから20px下が起点、爪の先端はロープ下端から約26px下 */
+ var h = targetY - topY - 20 - 26;
+ return Math.max(24, Math.min(h, Math.max(40, sr.height - topY - 74)));
+}
+/* ---- イージング ---- */
+function craneEaseIn(p) { return p * p; }
+function craneEaseOut(p) { return 1 - (1 - p) * (1 - p); }
+function craneEaseInOut(p) { return p < 0.5 ? 2 * p * p : 1 - Math.pow(-2 * p + 2, 2) / 2; }
+function craneEaseLinear(p) { return p; }
+
+/* ---- 60fps のループ（移動＋アニメーションのシーケンス） ---- */
+function craneSyncDir() {
+ var d = (craneState.btnDir > 0 ? 1 : (craneState.btnDir < 0 ? -1 : 0)) + (craneState.keyR ? 1 : 0) - (craneState.keyL ? 1 : 0);
+ craneState.dir = Math.max(-1, Math.min(1, d));
+}
+function craneStartLoop() {
+ if (craneState.raf) return;
+ if (screen !== 'crane') return;
+ craneState.lastT = 0;
+ try { craneState.raf = requestAnimationFrame(craneStep); } catch (e) { craneState.raf = 0; }
+}
+function craneRunSeq(steps) {
+ craneState.seq = { steps: steps, i: 0 };
+ craneStartLoop();
+}
+function craneAdvanceSeq(now) {
+ var seq = craneState.seq;
+ if (!seq) return;
+ var cur = seq.steps[seq.i];
+ if (!cur) { craneState.seq = null; return; }
+ if (cur._t0 == null) { cur._t0 = now; if (cur.start) cur.start(); }
+ var t = Math.min(1, (now - cur._t0) / Math.max(1, cur.dur));
+ var e = (cur.ease || craneEaseInOut)(t);
+ if (cur.fn) cur.fn(e, t);
+ if (t >= 1) {
+  seq.i++;
+  if (seq.i >= seq.steps.length) craneState.seq = null;
+  if (cur.done) cur.done();
  }
- html += '</div>';
- return html;
+}
+function craneStep(now) {
+ if (screen !== 'crane') { craneState.raf = 0; return; }
+ var dt = Math.min(0.05, Math.max(0, (now - (craneState.lastT || now)) / 1000));
+ craneState.lastT = now;
+ if (craneState.phase === 'aim' && !craneState.animating) {
+  var m = craneMetrics();
+  if (m) {
+   var span = Math.max(1, m.maxPx - m.minPx);
+   if (craneState.dragging || craneState.targetX != null) {
+    var tx = craneState.targetX != null ? craneState.targetX : craneState.x;
+    var dx = tx - craneState.x;
+    var maxStep = (span / 0.14 * dt) / span; /* 0.14秒で端から端まで追従 */
+    if (Math.abs(dx) <= maxStep) { craneState.x = tx; if (!craneState.dragging) craneState.targetX = null; }
+    else craneState.x += (dx > 0 ? 1 : -1) * maxStep;
+   }
+   if (craneState.dir) craneState.x += craneState.dir * 0.62 * dt; /* 1秒でレールの62%ぶん移動 */
+   craneState.x = Math.max(0, Math.min(1, craneState.x));
+  }
+ }
+ craneAdvanceSeq(now);
+ craneApplyVisuals();
+ craneState.raf = requestAnimationFrame(craneStep);
+}
+function craneSetPhase(p) {
+ craneState.phase = p;
+ var stage = craneStageEl();
+ if (stage && stage.getAttribute('data-phase') !== p) stage.setAttribute('data-phase', p);
+}
+function craneApplyVisuals() {
+ var stage = craneStageEl(); if (!stage) return;
+ var m = craneMetrics(); if (!m) return;
+ var px = cranePx(m);
+ var trolley = document.getElementById('craneTrolley');
+ if (trolley) trolley.style.left = px.toFixed(1) + 'px';
+ var rope = document.getElementById('craneRope');
+ if (rope) {
+  rope.style.height = Math.max(0, craneState.ropeH).toFixed(1) + 'px';
+  rope.style.setProperty('--co', Math.max(0, Math.min(1, craneState.clawOpen)).toFixed(2));
+ }
+ var held = document.getElementById('craneHeld');
+ if (held) {
+  if (craneState.heldClone) {
+   held.style.display = 'block';
+   held.style.width = craneState.heldW.toFixed(1) + 'px';
+   held.style.transform = 'translate(-50%, calc(-70% + ' + (craneState.heldDrop * 70).toFixed(1) + 'px))';
+   held.style.opacity = String(Math.max(0, 1 - craneState.heldDrop * 1.15));
+  } else {
+   held.style.display = 'none';
+  }
+ }
+ var sx = px.toFixed(1);
+ if (stage.getAttribute('data-claw-x') !== sx) stage.setAttribute('data-claw-x', sx);
+ var msg = document.getElementById('craneMsg');
+ if (msg) {
+  if (craneState.msg) {
+   if (msg.textContent !== craneState.msg) msg.textContent = craneState.msg;
+   if (!msg.classList.contains('show')) msg.classList.add('show');
+  } else if (msg.classList.contains('show')) {
+   msg.classList.remove('show');
+  }
+ }
+ var dropBtn = document.getElementById('craneDropBtn');
+ if (dropBtn) {
+  var busy = craneState.animating || craneState.phase !== 'aim';
+  var free = craneFreeAvailable();
+  var shortCoin = !free && P.coins < CRANE_COST;
+  var dis = busy || shortCoin || !craneState.field.length;
+  if (dropBtn.disabled !== dis) dropBtn.disabled = dis;
+  var lbl = dropBtn.querySelector('.crane-drop-lbl');
+  var moving = craneState.animating && craneState.phase !== 'result';
+  var want = moving ? 'クレーン作動中…' : ((shortCoin && craneState.phase === 'aim') ? 'コイン不足' : 'おとす！');
+  if (lbl && lbl.textContent !== want) lbl.textContent = want;
+ }
+ var mv = document.querySelectorAll('.crane-move-btn');
+ var lockMv = craneState.animating || craneState.phase !== 'aim';
+ for (var i = 0; i < mv.length; i++) { if (mv[i].disabled !== lockMv) mv[i].disabled = lockMv; }
 }
 function repaintCrane() {
  var root = document.getElementById('craneRoot');
  if (root) root.innerHTML = craneInnerHTML();
+ craneApplyVisuals();
+}
+
+/* ---- 景品・状態のHTML ---- */
+function cranePrizeItemHTML(def, idx) {
+ var kind = def.kind;
+ return '<div class="crane-prize-item kind-' + esc(kind) + '" data-prize-idx="' + idx + '" data-buffy-id="' + esc(def.id) + '">' +
+  '<span class="crane-prize-cap">' +
+   '<span class="crane-prize-plush">' + buffySvg(def.skinId, kind, {}) + '</span>' +
+  '</span>' +
+  '<span class="crane-prize-name">' + esc(def.name) + '</span>' +
+  '<span class="crane-prize-kind">' + esc(BUFFY_KIND_LABEL[kind] || 'バフィー') + '</span>' +
+ '</div>';
+}
+function craneInnerHTML() {
+ var pool = craneBuffyPool();
+ var free = craneFreeAvailable();
+ var shortCoin = !free && P.coins < CRANE_COST;
+ var ownedCount = craneOwnedCharCount();
+ var field = craneState.field;
+ var result = craneState.result;
+ var holding = craneState.heldClone;
+ var busy = craneState.animating;
+ var isResult = craneState.phase === 'result' && !!result;
+ var isEmpty = craneState.phase === 'empty' || (!field.length && !isResult && !busy);
+ var freeTag = free ? '<span class="crane-free-tag">初回無料</span>' : '<span class="crane-coin-tag">' + coinIco(15) + fmt(CRANE_COST) + '</span>';
+ var dropLabel = busy ? 'クレーン作動中…' : (shortCoin ? 'コイン不足' : 'おとす！');
+ var lockMv = busy || isResult || isEmpty;
+ var heldDef = (holding && craneState.held >= 0 && field[craneState.held]) ? field[craneState.held] : null;
+ var html = '<div class="crane-inner">';
+ html += '<header class="crane-bar">' +
+  '<button type="button" class="crane-back-btn" data-act="crane-back" aria-label="ショップへ戻る">' +
+   '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14.5 5.5 8 12l6.5 6.5" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/></svg>' +
+   '<span>ショップへ</span></button>' +
+  '<div class="crane-title"><span class="crane-kicker">BUFFY CRANE GAME</span><b>バフィー用クレーンゲーム</b></div>' +
+  '<div class="crane-meta">' +
+   '<span class="crane-coin-pill">' + coinIco(18) + '<b class="amt-coin">' + fmt(P.coins) + '</b></span>' +
+   freeTag +
+   '<span class="crane-count">' + esc(craneStatusLine()) + '</span>' +
+  '</div></header>';
+ html += '<div class="crane-stage" id="craneStage" data-phase="' + esc(craneState.phase) + '" data-claw-x="0">' +
+  '<div class="crane-glass" aria-hidden="true"></div>' +
+  '<div class="crane-rail" aria-hidden="true"><i></i></div>' +
+  '<div class="crane-trolley" id="craneTrolley" aria-hidden="true">' +
+   '<span class="crane-node"></span>' +
+   '<div class="crane-rope" id="craneRope" style="--co:1">' +
+    '<span class="crane-hub"></span>' +
+    '<span class="crane-claw c1"></span><span class="crane-claw c2"></span>' +
+    '<span class="crane-held" id="craneHeld">' + (heldDef ? buffySvg(heldDef.skinId, heldDef.kind, {}) : '') + '</span>' +
+   '</div>' +
+  '</div>' +
+  '<div class="crane-floor" aria-hidden="true"></div>' +
+  '<div class="crane-prize-row" id="cranePrizeRow">' + ((isResult || isEmpty) ? '' : field.map(function (d, i) { return cranePrizeItemHTML(d, i); }).join('')) + '</div>' +
+  '<div class="crane-chute" aria-hidden="true"><span></span><small>取り出し口</small></div>' +
+  '<div class="crane-msg" id="craneMsg" role="status" aria-live="polite"></div>';
+ if (isResult) {
+  var r = result;
+  var skinItem = itemById('skin', r.skinId);
+  var remain = pool.length;
+  html += '<div class="crane-result" id="craneResult">' +
+   '<div class="crane-result-card">' +
+    '<div class="crane-result-glow" aria-hidden="true"></div>' +
+    '<div class="crane-result-plush">' + buffySvg(r.skinId, r.kind, {}) + '</div>' +
+    '<span class="crane-result-kicker">' + (craneState.resultFree ? '初回無料でGET！' : 'GET！') + '</span>' +
+    '<b class="crane-result-name">' + esc(r.name) + '</b>' +
+    '<span class="crane-result-sub">' + esc(skinItem ? skinItem.name : '') + ' ・ ' + esc(BUFFY_KIND_LABEL[r.kind] || 'バフィー') + '</span>' +
+    '<small class="crane-result-desc">' + esc(r.desc || '') + '</small>' +
+    '<em class="crane-result-auto">' + ico('check', 16) + 'キャラに自動で装着されたよ！</em>' +
+    '<div class="crane-result-actions">' +
+     (remain ? '<button type="button" class="crane-btn-more" data-act="crane-continue">つづける（残り' + remain + '体）</button>' : '') +
+     '<button type="button" class="crane-btn-shop" data-act="crane-back">ショップへ戻る</button>' +
+    '</div>' +
+   '</div></div>';
+ }
+ if (isEmpty) {
+  html += '<div class="crane-empty" id="craneEmpty">' +
+   '<div class="crane-empty-ico">' + ico(ownedCount ? 'check' : 'lock', 44) + '</div>' +
+   '<b>' + (ownedCount ? 'すべて獲得済み！' : 'バフィーを狙うにはキャラを入手してね') + '</b>' +
+   '<small>' + (ownedCount ? '所持キャラのバフィーをぜんぶ集めたよ' : 'キャラを手に入れると、その子のバフィーがクレーンに並ぶよ') + '</small>' +
+   '<button type="button" class="crane-btn-shop" data-act="crane-back">ショップへ戻る</button>' +
+  '</div>';
+ }
+ html += '</div>'; /* /stage */
+ html += '<div class="crane-controls" id="craneControls">' +
+  '<button type="button" class="crane-move-btn left" data-crane-dir="-1" aria-label="クレーンを左へ動かす"' + (lockMv ? ' disabled' : '') + '>' +
+   '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15.5 4.5 7 12l8.5 7.5" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg></button>' +
+  '<button type="button" class="crane-drop-btn' + (free ? ' free' : '') + '" id="craneDropBtn" data-act="crane-pull"' + ((busy || isResult || isEmpty || shortCoin) ? ' disabled' : '') + '>' +
+   '<span class="crane-drop-lbl">' + dropLabel + '</span></button>' +
+  '<button type="button" class="crane-move-btn right" data-crane-dir="1" aria-label="クレーンを右へ動かす"' + (lockMv ? ' disabled' : '') + '>' +
+   '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8.5 4.5 17 12l-8.5 7.5" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg></button>' +
+ '</div>';
+ html += '<div class="crane-hint">' + ico('help', 13) + '<span>左右ボタン・ドラッグ・←→キーでクレーンを動かして、「おとす！」（Space）でアームを下ろそう</span></div>';
+ html += '</div>';
+ return html;
+}
+function renderCraneScreen() {
+ return '<div id="craneRoot" class="crane-root crane-screen">' + craneInnerHTML() + '</div>';
+}
+function afterRenderCrane() {
+ if (craneState.phase !== 'result' && !craneState.field.length && !craneState.animating) {
+  if (craneBuffyPool().length) craneBuildField(); else craneSetPhase('empty');
+ }
+ craneApplyVisuals();
+ craneStartLoop();
+ onCleanup(function () { craneStopLoop(); craneClearTimers(); });
 }
 function refreshCraneShopBehind() {
- try {
-  if (screen !== 'shop' || shopTab !== 'buy') return;
-  var host = document.querySelector('.coll-main') || document.querySelector('.m-shop-wrap');
-  if (host) host.innerHTML = renderShopBuy();
- } catch (e) { /* noop */ }
- try { syncHeaderHUD(); } catch (e2) { /* noop */ }
+ try { syncHeaderHUD(); } catch (e1) { /* noop */ }
 }
 function openCraneGame() {
- if (!craneState.busy) craneResetState();
- openModal('<div id="craneRoot" class="crane-root">' + craneInnerHTML() + '</div>', { wide: true, cls: 'crane-modal' });
- try { var md = document.querySelector('.modal'); if (md) md.classList.add('crane-modal'); } catch (eM) { /* noop */ }
+ try { closeModal(true); } catch (e0) { /* noop */ }
+ craneResetState();
+ craneBuildField();
+ if (!craneState.field.length || !craneBuffyPool().length) { craneBuildField(); craneState.phase = 'empty'; }
+ show('crane');
 }
-function cranePull() {
- if (craneState.busy) return;
- var pool = craneBuffyPool();
- if (!pool.length) { toast(craneStatusLine()); audioCall('error'); return; }
- var free = craneFreeAvailable();
+function craneBackToShop() {
+ craneResetState();
+ show('shop');
+}
+
+/* ---- 結果の確定と続行 ---- */
+function craneCommitWin(prize, free) {
  var cost = free ? 0 : CRANE_COST;
- if (cost > 0 && P.coins < cost) { toast('コインが足りないよ（必要: ' + fmt(CRANE_COST) + '）'); audioCall('error'); return; }
- var pick = pool[craneRandInt(pool.length)];
- if (cost > 0) P.coins -= cost;
+ if (cost > 0) {
+  if (P.coins < cost) { craneState.msg = 'コインが足りないよ'; return false; }
+  P.coins -= cost;
+ }
  P.buffyCraneFreeUsed = true;
- ownBuffyId(pick.id);
+ ownBuffyId(prize.id);
  track('purchases', 1);
  save();
- craneState.busy = true; craneState.phase = 'anim'; craneState.result = pick; craneState.free = free;
- craneClearTimers();
- repaintCrane();
- try { syncHeaderHUD(); } catch (eH) { /* noop */ }
- audioCall('gachaStar');
- craneState.timers.push(setTimeout(function () {
-  craneState.busy = false; craneState.phase = 'result';
-  repaintCrane();
-  try { syncHeaderHUD(); } catch (e1) { /* noop */ }
-  try { updateCurrencyUI(); } catch (e2) { /* noop */ }
-  refreshCraneShopBehind();
-  try { confetti(110); flashScreen(); audioCall('claimAll'); vibrate([25, 20, 50]); } catch (e3) { /* noop */ }
- }, 2700));
+ craneState.result = prize; craneState.resultFree = !!free;
+ try { syncHeaderHUD(); } catch (e1) { /* noop */ }
+ try { updateCurrencyUI(); } catch (e2) { /* noop */ }
+ try { confetti(110); flashScreen(); } catch (e3) { /* noop */ }
+ try { audioCall('claimAll'); vibrate([25, 20, 50]); } catch (e4) { /* noop */ }
+ refreshCraneShopBehind();
+ return true;
 }
+function craneContinue() {
+ if (craneState.animating) return;
+ craneState.result = null; craneState.resultFree = false; craneState.msg = '';
+ craneState.ropeH = 0; craneState.clawOpen = 1; craneState.held = -1; craneState.heldClone = false; craneState.heldDrop = 0;
+ craneState.x = 0.5; craneState.targetX = null;
+ craneBuildField();
+ craneState.phase = craneState.field.length ? 'aim' : 'empty';
+ repaintCrane();
+ craneStartLoop();
+}
+function craneStartMissLift(dropH) {
+ var steps = [];
+ steps.push({ dur: 520, ease: craneEaseInOut,
+  start: function () { craneSetPhase('lift'); },
+  fn: function (e) { craneState.ropeH = dropH * (1 - e); craneState.clawOpen = 0; } });
+ steps.push({ dur: 240, ease: craneEaseOut,
+  fn: function (e) { craneState.ropeH = 0; craneState.clawOpen = e; },
+  done: function () {
+   craneState.animating = false; craneState.ropeH = 0; craneState.clawOpen = 1;
+   craneSetPhase('aim');
+   craneState.msg = 'おしい！もう1回ねらおう';
+   try { audioCall('error'); } catch (e0) { /* noop */ }
+   craneApplyVisuals();
+  } });
+ craneRunSeq(steps);
+}
+function craneStartHitLift(prize, hitIdx, dropH) {
+ var carryFrom = craneState.x;
+ var m = craneMetrics();
+ var span = m ? Math.max(1, m.maxPx - m.minPx) : 300;
+ var carryDur = Math.max(420, Math.min(1100, (span * Math.abs(carryFrom)) / 0.42));
+ var steps = [];
+ /* 持ち上げ */
+ steps.push({ dur: 560, ease: craneEaseInOut,
+  start: function () { craneSetPhase('lift'); craneState.heldClone = true; },
+  fn: function (e) { craneState.ropeH = dropH * (1 - e); craneState.clawOpen = 0; } });
+ /* 左の取り出し口へ運ぶ */
+ steps.push({ dur: carryDur, ease: craneEaseInOut,
+  start: function () { craneSetPhase('carry'); },
+  fn: function (e) { craneState.x = carryFrom * (1 - e); craneState.ropeH = 0; craneState.clawOpen = 0; } });
+ /* 取り出し口で離して落とす */
+ steps.push({ dur: 300, ease: craneEaseOut,
+  start: function () { craneSetPhase('dump'); try { audioCall('uiTap'); } catch (e1) { /* noop */ } },
+  fn: function (e) { craneState.x = 0; craneState.ropeH = 0; craneState.clawOpen = e; } });
+ steps.push({ dur: 280, ease: craneEaseIn,
+  fn: function (e) { craneState.x = 0; craneState.ropeH = 0; craneState.clawOpen = 1; craneState.heldDrop = e; },
+  done: function () {
+   var ok = craneCommitWin(prize, craneState.dropFree);
+   craneState.heldClone = false; craneState.heldDrop = 0; craneState.ropeH = 0; craneState.clawOpen = 1;
+   craneState.animating = false; craneState.msg = '';
+   craneState.phase = 'result';
+   if (!ok) { craneState.phase = 'aim'; craneState.result = null; }
+   repaintCrane();
+  } });
+ craneRunSeq(steps);
+}
+/* おとす！（アーム下降→掴む→持ち上げ→取り出し口へ→ドロップ） */
+function cranePull() {
+ if (screen !== 'crane' || craneState.animating || craneState.phase !== 'aim') return;
+ if (!craneBuffyPool().length || !craneState.field.length) {
+  craneState.phase = 'empty'; craneState.msg = ''; repaintCrane(); try { audioCall('error'); } catch (e0) { /* noop */ }
+  return;
+ }
+ var free = craneFreeAvailable();
+ var cost = free ? 0 : CRANE_COST;
+ if (cost > 0 && P.coins < cost) { toast('コインが足りないよ（必要: ' + fmt(CRANE_COST) + '）'); try { audioCall('error'); } catch (e1) { /* noop */ } return; }
+ var dropH = craneDropHeight();
+ craneState.animating = true; craneState.msg = '';
+ craneState.targetX = null; craneState.dragging = false; craneState.btnDir = 0; craneState.keyL = false; craneState.keyR = false; craneSyncDir();
+ craneState.dropFree = free;
+ craneState.held = -1; craneState.heldClone = false; craneState.heldDrop = 0;
+ try { audioCall('uiConfirm'); } catch (e2) { /* noop */ }
+ var steps = [];
+ /* 1) アームを下ろす（爪は開いたまま） */
+ steps.push({ dur: 620, ease: craneEaseIn,
+  start: function () { craneSetPhase('drop'); },
+  fn: function (e) { craneState.ropeH = dropH * e; craneState.clawOpen = 1; } });
+ /* 2) 爪を閉じる → この瞬間の爪の位置で景品に当たっているか判定 */
+ steps.push({ dur: 240, ease: craneEaseOut,
+  start: function () { craneSetPhase('grab'); },
+  fn: function (e) { craneState.ropeH = dropH; craneState.clawOpen = 1 - e; },
+  done: function () {
+   var hi = craneDetectHit();
+   var prize = hi >= 0 ? craneState.field[hi] : null;
+   if (prize) {
+    craneState.held = hi;
+    var item = document.querySelector('#craneStage .crane-prize-item[data-prize-idx="' + hi + '"]');
+    if (item) {
+     var pl = item.querySelector('.crane-prize-plush');
+     craneState.heldW = pl ? pl.getBoundingClientRect().width : 60;
+     item.classList.add('taken');
+    }
+    craneStartHitLift(prize, hi, dropH);
+   } else {
+    craneStartMissLift(dropH);
+   }
+  } });
+ craneRunSeq(steps);
+}
+
+/* ---- 入力（左右ボタン・ドラッグ・キーボード） ---- */
+function craneKeyDown(ev) {
+ if (screen !== 'crane') return;
+ var k = ev.key;
+ if (k === 'ArrowLeft' || k === 'a' || k === 'A') { craneState.keyL = true; craneSyncDir(); if (ev.preventDefault) ev.preventDefault(); }
+ else if (k === 'ArrowRight' || k === 'd' || k === 'D') { craneState.keyR = true; craneSyncDir(); if (ev.preventDefault) ev.preventDefault(); }
+ else if (k === ' ' || k === 'Spacebar' || k === 'Enter') { if (ev.preventDefault) ev.preventDefault(); if (!ev.repeat) cranePull(); }
+}
+function craneKeyUp(ev) {
+ if (screen !== 'crane') return;
+ var k = ev.key;
+ if (k === 'ArrowLeft' || k === 'a' || k === 'A') { craneState.keyL = false; craneSyncDir(); }
+ else if (k === 'ArrowRight' || k === 'd' || k === 'D') { craneState.keyR = false; craneSyncDir(); }
+}
+function craneReleaseButtons() {
+ craneState.btnDir = 0; craneSyncDir();
+ try {
+  var bs = document.querySelectorAll('.crane-move-btn.pressing');
+  for (var i = 0; i < bs.length; i++) bs[i].classList.remove('pressing');
+ } catch (e0) { /* noop */ }
+}
+document.addEventListener('keydown', craneKeyDown);
+document.addEventListener('keyup', craneKeyUp);
+window.addEventListener('blur', function () {
+ if (screen !== 'crane') return;
+ craneState.keyL = false; craneState.keyR = false; craneSyncDir();
+ craneState.dragging = false; craneState.dragId = null;
+ craneReleaseButtons();
+});
+document.addEventListener('pointerdown', function (ev) {
+ if (screen !== 'crane') return;
+ var t = ev.target;
+ if (!t || !t.closest) return;
+ var dirBtn = t.closest('[data-crane-dir]');
+ if (dirBtn) {
+  if (dirBtn.disabled || craneState.animating || craneState.phase !== 'aim') return;
+  if (ev.button != null && ev.button !== 0) return;
+  if (ev.preventDefault) ev.preventDefault();
+  craneState.btnDir = Number(dirBtn.getAttribute('data-crane-dir')) || 0;
+  craneState.targetX = null; craneState.dragging = false; craneState.dragId = null;
+  dirBtn.classList.add('pressing');
+  try { if (dirBtn.setPointerCapture) dirBtn.setPointerCapture(ev.pointerId); } catch (e0) { /* noop */ }
+  craneSyncDir(); craneStartLoop();
+  return;
+ }
+ var stage = t.closest('#craneStage');
+ if (stage) {
+  if (craneState.animating || craneState.phase !== 'aim') return;
+  if (t.closest('button, [data-act]')) return;
+  if (ev.button != null && ev.button !== 0) return;
+  if (ev.preventDefault) ev.preventDefault();
+  craneState.dragId = ev.pointerId; craneState.dragging = true;
+  craneState.targetX = cranePointerToX(ev.clientX);
+  craneState.btnDir = 0; craneState.keyL = false; craneState.keyR = false; craneSyncDir();
+  try { if (stage.setPointerCapture) stage.setPointerCapture(ev.pointerId); } catch (e1) { /* noop */ }
+  craneStartLoop();
+ }
+}, { passive: false });
+document.addEventListener('pointermove', function (ev) {
+ if (screen !== 'crane' || !craneState.dragging || craneState.dragId !== ev.pointerId) return;
+ craneState.targetX = cranePointerToX(ev.clientX);
+});
+function craneEndPointer(ev) {
+ if (screen !== 'crane') return;
+ if (craneState.dragging && (!ev || ev.pointerId == null || craneState.dragId === ev.pointerId || ev.type === 'pointercancel')) {
+  craneState.dragging = false; craneState.dragId = null;
+ }
+ craneReleaseButtons();
+}
+document.addEventListener('pointerup', craneEndPointer);
+document.addEventListener('pointercancel', craneEndPointer);
+try {
+ window.BB_CRANE_V47 = {
+  open: openCraneGame, pull: cranePull, state: craneState,
+  hit: craneDetectHit, metrics: craneMetrics, pointerToX: cranePointerToX
+ };
+} catch (eCraneEx) { /* noop */ }
 
 function renderShop() {
  if (isMobileUI()) return renderMobileShop();
@@ -12999,10 +13473,10 @@ function shopCardTap(catKey, id) {
    右: 装備スロット（ギア×2・ガジェット・スターパワー・ハイパーチャージ）＋ぶら下がりバフィー3枠＋パワーLv.1〜11
    各スロットをタップすると吹き出し型の詳細ポップアップが右から伸びる。 */
 var charDetailId = '';
-var charPopupSlot = '';
+var charPopupSlot = 'gadget';
 var CHAR_RAR_BAND = { N: '#8ea2b8', R: '#3ba7f5', SR: '#a259e6', SSR: '#ffb02e', UR: '#ff4d4d' };
 function charRarityBandColor(r) { return CHAR_RAR_BAND[r] || '#3ba7f5'; }
-function charPopupClose() { charPopupSlot = ''; paintCharDetail(); }
+function charPopupClose() { charPopupSlot = 'gadget'; paintCharDetail(); }
 function charGearById(id) {
  var list = D.CHAR_GEARS || [];
  for (var i = 0; i < list.length; i++) if (list[i].id === id) return list[i];
@@ -13016,19 +13490,7 @@ function charSlotBoxHTML(slot, kind, iconName, label, state, sub, extraCls) {
   (sub ? '<span class="cd-slot-sub">' + esc(sub) + '</span>' : '') +
   '</button>';
 }
-/* v46: キャラ詳細のミニ表示。タップしても設定は開かず「自動装着済み / クレーンゲームで入手」を出すだけ */
-function charBuffyMiniHTML(skinId, kind, label) {
- var owned = hasBuffy(skinId, kind);
- var slotOn = owned && charSlotUnlocked(charStateOf(skinId), kind);
- var stateTxt = owned ? (slotOn ? '自動装着済み' : '装着済み・Lv.' + charSlotUnlockLv(kind) + 'で有効') : 'クレーンゲームで入手';
- return '<div class="cd-buffy cd-bf-' + kind + (owned ? ' owned' : ' locked') + (slotOn ? ' active' : '') + '" data-buffy-mini="' + kind + '" aria-label="' + esc(label) + ' バフィー：' + esc(stateTxt) + '">' +
-  '<span class="cd-buffy-chain" aria-hidden="true"></span>' +
-  '<span class="cd-buffy-ico">' + buffySvg(skinId, kind, { dim: !owned }) + '</span>' +
-  '<span class="cd-buffy-lbl">' + esc(label) + '</span>' +
-  '<span class="cd-buffy-state">' + esc(stateTxt) + '</span>' +
-  '</div>';
-}
-/* 吹き出しポップアップの右端に、上部キーチェーンからぶら下がるぬいぐるみバフィー */
+/* v47: キャラ詳細の白いインラインパネル右端に、上部キーチェーンからぶら下がるぬいぐるみバフィー */
 function charPopupBuffyHTML(skinId, kind) {
  var def = charBuffyDef(skinId, kind);
  if (!def) return '';
@@ -13036,7 +13498,7 @@ function charPopupBuffyHTML(skinId, kind) {
  var slotOn = owned && charSlotUnlocked(charStateOf(skinId), kind);
  var cap = owned
   ? '<b>' + esc(def.name) + '</b><small>' + esc(def.desc) + '</small><em>' + (slotOn ? '自動装着済み' : '自動装着済み（Lv.' + charSlotUnlockLv(kind) + 'で有効）') + '</em>'
-  : '<span class="cd-hang-locked">ショップのクレーンゲームで入手</span>';
+  : '<span class="cd-hang-locked">ショップのクレーン<br>ゲームで入手</span>';
  return '<div class="cd-pop-hang' + (owned ? ' owned' : ' locked') + '" data-buffy-pop="' + esc(kind) + '">' +
   '<div class="cd-hang-plush">' + buffySvg(skinId, kind, { dim: !owned }) + '</div>' +
   '<div class="cd-hang-cap">' + cap + '</div></div>';
@@ -13126,11 +13588,8 @@ function charDetailInnerHTML(skinId) {
    (power < CHAR_SLOT_LV.gear1 ? charSlotBoxHTML('gear1', 'gear', 'lock', 'ギア2', false, charSlotLockText('gear1'), 'locked') : charSlotBoxHTML('gear1', 'gear', g1 ? g1.icon : 'gear_d', 'ギア2', !!g1, g1 ? g1.name : '未装備')) +
    (power < CHAR_SLOT_LV.hyper ? charSlotBoxHTML('hyper', 'hyper', 'lock', 'ハイパーチャージ', false, charSlotLockText('hyper'), 'locked') : charSlotBoxHTML('hyper', 'hyper', hyperOn ? 'hyper' : 'hyper', 'ハイパーチャージ', hyperOn, hyperOn ? hyperDef.name : '未解放')) +
   '</div>' +
-  '<div class="cd-buffies">' +
-   charBuffyMiniHTML(skinId, 'gadget', 'ガジェット用') +
-   charBuffyMiniHTML(skinId, 'star', 'スタパ用') +
-   charBuffyMiniHTML(skinId, 'hyper', 'ハイパー用') +
-  '</div>' +
+  /* v47: 5スロットのすぐ下に白いインラインパネルを常時表示（ポップアップではなく画面内に埋め込み）。下の3枠バフィーバーは削除。 */
+  '<div class="cd-inline" id="charInline" data-inline-slot="' + esc(charPopupSlot || 'gadget') + '" aria-label="装備スロットの詳細">' + charPopupInnerHTML(skinId) + '</div>' +
   '<div class="cd-power">' +
    '<div class="cd-power-head"><span class="cd-power-badge' + (hyperOn ? ' flame' : '') + (hasBuffyAny ? ' irid' : '') + '" data-badge-evo="' + (hyperOn ? (hasBuffyAny ? 'irid-flame' : 'flame') : (hasBuffyAny ? 'irid' : 'normal')) + '">' +
     (hyperOn ? '<svg class="cd-flame-badge" viewBox="0 0 44 50" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">' +
@@ -13145,21 +13604,22 @@ function charDetailInnerHTML(skinId) {
     : '<div class="cd-power-maxed">' + ico('crown_royal', 18) + 'レベル最大！</div>') +
    '<div class="cd-power-note">パワーを上げるとキャラ能力の効果がアップ（1レベルごとに+8%）</div>' +
   '</div>' +
-  '<div class="cd-popup' + (charPopupSlot ? ' open' : '') + '" id="charPopup" data-popup-slot="' + esc(charPopupSlot) + '">' + charPopupInnerHTML(skinId) + '</div>' +
  '</div>';
  html += '</div>';
  return html;
 }
 function charPopupInnerHTML(skinId) {
- var slot = charPopupSlot;
- if (!slot) return '';
+ var slot = charPopupSlot || 'gadget';
+ if (slot !== 'gadget' && slot !== 'gear0' && slot !== 'star' && slot !== 'gear1' && slot !== 'hyper') slot = 'gadget';
+ charPopupSlot = slot;
  var item = itemById('skin', skinId);
  var kitItem = charKitData(skinId) || {};
  var kit = kitItem.kit || { gadgets: [], stars: [], hyper: '' };
  var st = charStateOf(skinId);
  var pwr = Number(st.power) || 1;
- var head = '<button type="button" class="cd-pop-x" data-act="char-popup-close" aria-label="閉じる">' + ico('close', 16) + '</button>';
- /* v46: ポップアップ上部の5タブも本家準拠の並び（ガジェット→ギア1→スターパワー→ギア2→ハイパーチャージ）に統一 */
+ /* v47: インラインの白いパネルなので閉じる×ボタンは置かない（上部タブが選択中スロットと同期する） */
+ var head = '';
+ /* v46: パネル上部の5タブも本家準拠の並び（ガジェット→ギア1→スターパワー→ギア2→ハイパーチャージ）に統一 */
  var POP_TABS = [
   { slot: 'gadget', ico: 'gadget_s', label: 'ガジェット' },
   { slot: 'gear0', ico: 'gear_d', label: 'ギア1' },
@@ -13259,7 +13719,7 @@ function openCharDetail(skinId) {
  var item = itemById('skin', skinId);
  if (!item) { toast('キャラが見つからなかったよ'); return; }
  charDetailId = String(skinId);
- charPopupSlot = '';
+ charPopupSlot = 'gadget';
  try { closeModal(true); } catch (eM) { /* noop */ }
  show('chara');
 }
@@ -13706,41 +14166,7 @@ function applyFavicon() {
  link.href = 'data:image/svg+xml,' + encodeURIComponent(svg);
 }
 
-/* ================= v30: スマホ専用設定 =================
-   ・よく使うもの（引換コード）は上部の大きなタイルに
-   ・細かい設定はアコーディオン（<details>）にたたんで、縦スクロールを短く */
-function renderMobileSettings() {
- var st = P.settings || (P.settings = {});
- var html = topbar(ico('gear', 24) + '設定');
-
- html += '<div class="m-set-actions">' +
-  '<button type="button" class="m-set-tile redeem" data-act="open-redeem">' + ico('gift', 26) + '<span>引換コード</span></button>' +
-  '</div>';
-
- html += '<div class="m-set-card"><div class="m-set-h">' + ico('people', 20) + 'アカウント</div>' +
-  '<div class="m-set-name-row"><input type="text" id="nameInput" value="' + esc(P.name) + '" maxlength="12" aria-label="プレイヤー名">' +
-  '<button class="btn small green" data-act="save-name">保存</button></div>' +
-  '<div class="m-set-note">オンライン対戦で表示される名前だよ</div></div>';
-
- html += '<button class="btn red settings-reset m-reset" data-act="data-reset">セーブデータリセット</button>';
- return html;
-}
-function renderSettings() {
- if (isMobileUI()) return renderMobileSettings();
- var st = P.settings || (P.settings = {});
- var html = topbar(ico('gear', 26) + '設定');
- html += '<div class="settings-top-actions">'+
-  '<button class="btn blue" data-act="open-redeem">'+ ico('gift', 21) + '引換コード</button></div>';
- html += '<div class="card">'+
-  '<div class="setting-group-t">アカウント</div>'+
-  '<div class="setting-row"><div><div class="lbl">プレイヤー名</div><div class="sub">オンライン対戦で表示されるよ</div></div>'+
-   '<div class="row"><input type="text" id="nameInput" value="'+ esc(P.name) + '" maxlength="12" style="width:150px">'+
-   '<button class="btn small" data-act="save-name">保存</button></div></div>'+
-  '</div>';
- html += '<button class="btn red settings-reset" data-act="data-reset">セーブデータリセット</button>';
- return html;
-}
-
+/* v47: 設定画面は完全削除（引換コードはヘッダー、セーブデータ削除はホーム最下部、名前変更はホームの名前タップ）。 */
 /* ================= v27: PWA（Cloudflare版だけ Service Worker 登録） ================= */
 function isGasEnv() {
  try { return (typeof google !== 'undefined' && google.script && google.script.run) ? true : false; } catch (e) { return false; }
@@ -14344,12 +14770,6 @@ document.addEventListener('click', function (ev) {
     v33ForceTop = true;
     show('shop'); break;
    }
-   if (mtab === 'settings') {
-    if (screen === 'settings') { scrollTopSmooth(); break; }
-    closeModal(true); if (G && !G.over) G.paused = false;
-    v33ForceTop = true;
-    show('settings'); break;
-   }
    break;
   }
   case 'nav': {
@@ -14413,6 +14833,8 @@ document.addEventListener('click', function (ev) {
   case 'open-redeem': closeDrawer(); openRedeemModal(); break;
   case 'crane-open': audioCall('uiTap'); openCraneGame(); break;
   case 'crane-pull': cranePull(); break;
+  case 'crane-back': closeModal(true); craneBackToShop(); break;
+  case 'crane-continue': craneContinue(); break;
   case 'redeem-submit': submitRedeem(); break;
   case 'redeem-retry': openRedeemModal(); break;
   case 'auto-equip': openAutoEquipModal(); break;
@@ -14815,7 +15237,7 @@ document.addEventListener('click', function (ev) {
   case 'char-open': openCharDetail(arg); break;
   case 'char-slot': {
    var csSlot = String(arg || '');
-   charPopupSlot = (charPopupSlot === csSlot) ? '' : csSlot;
+   charPopupSlot = csSlot || 'gadget';
    audioCall('uiTap');
    paintCharDetail();
    break;
@@ -14940,20 +15362,11 @@ document.addEventListener('click', function (ev) {
    toast('名前を変更したよ');
    break;
   }
+  case 'open-delete-save':
   case 'data-reset':
-   confirmModal('データリセット', 'コイン・アイテム・記録など<b>全部消えて</b>最初からになるよ。<br>本当にいい？', 'リセットする', function () {
-    var keepId = playerId;
-    fullResetLocalState();
-    P = defaultProfile();
-    playerId = keepId;
-    ensureMissions();
-    applyEquipped();
-    save();
-    syncProfile();
-    toast('リセットしたよ');
-    show('home');
-    setTimeout(function () { if (nameNeedsSetup()) openNameModal(true); }, 150);
-   }, 'red', 5000);
+   confirmModal('セーブデータ削除', 'コイン・アイテム・キャラ・記録・連続ログインなど<b>全部消えて</b>最初からになるよ。<br>本当にいい？', '削除する', function () {
+    doFullSaveDelete();
+   }, 'red', 3000);
    break;
  }
 });
@@ -15080,7 +15493,7 @@ var FEATURE_UNLOCKS_AT = {
  4: ['stages', 'chaos', 'time', 'oneblock', 'daily', 'tournament', 'dungeon'],
  5: ['online']
 };
-var NAV_FEATURE_KEYS = { home: '', versus: 'cpu', stages: 'stages', gacha: 'gacha', missions: 'missions', shop: 'shop', settings: 'settings' };
+var NAV_FEATURE_KEYS = { home: '', versus: 'cpu', stages: 'stages', gacha: 'gacha', missions: 'missions', shop: 'shop' };
 function featureLevel(key) { return FEATURE_LEVELS[key] || 1; }
 function featureUnlocked(key) { return !P || Number(P.level || 1) >= featureLevel(key); }
 function featureLockText(key) { return (FEATURE_NAMES[key] || 'この機能') + 'はLv.' + featureLevel(key) + 'で解放！'; }
@@ -15102,8 +15515,8 @@ function featureKeyFromLockArg(arg) {
 }
 function screenFeatureKey(next, params) {
  if (next === 'home' || next === 'versus') return null;
- if (next === 'shop' || next === 'gacha' || next === 'missions' || next === 'stages' || next === 'settings' || next === 'tournament' || next === 'daily') return next;
- if (next === 'chara') return 'shop';
+ if (next === 'shop' || next === 'gacha' || next === 'missions' || next === 'stages' || next === 'tournament' || next === 'daily') return next;
+ if (next === 'chara' || next === 'crane') return 'shop';
  if (next === 'play' && G) {
   if (G.mode === 'solo') return null;
   if (G.mode === 'cpu') return 'cpu';

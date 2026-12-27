@@ -1832,9 +1832,8 @@ function injectNav() {
     mbtn.innerHTML = '<span class="mtab-ico">' + ico('crown', 25) + '</span>' +
       '<span class="mtab-label">ブロパス</span>' +
       '<span class="mtab-badge" style="display:none"></span>';
-    var settingsTab = tabbar.querySelector('[data-arg="settings"]');
-    if (settingsTab) tabbar.insertBefore(mbtn, settingsTab);
-    else tabbar.appendChild(mbtn);
+    /* v47: 設定タブ廃止に伴い、4つめのタブ（あそぶ/ショップ/コレクション/ブロパス）として末尾に追加 */
+    tabbar.appendChild(mbtn);
   }
   /* ドロワー（スマホメニュー）にも入口を追加 */
   var drawerItems = document.querySelector('.drawer-items');
