@@ -1020,3 +1020,158 @@ body.in-crane .mtab-bar,body.in-crane .m-topbar,body.in-crane .topnav,body.in-cr
   .m-topbar .m-cur-chip{padding:3px 5px;font-size:13.5px}
   .m-topbar.has-back .m-topbar-title{font-size:16px}
 }
+
+/* =====================================================================
+   v48: unslop + デザイン磨き上げ
+        （角丸・太線アイコン / 余白 / 色と発光の整理 / 日本語の文字組み / 動き）
+   方針: ゲームの元気な青・黄・緑・ピンク・オレンジ、紫炎オーラ・虹色進化バッジ・
+        3×2ブロックの色、新コイン/エメラルド/トロフィーSVGはそのまま。
+        クローム（枠・副ボタン・説明）を静かにして、主役（開始・選択・報酬）を浮かせる。
+   参考: heydamir/unslop (CC BY 4.0) / Phosphor Icons bold / Material Symbols Rounded
+   ===================================================================== */
+
+/* ---------- 1) アイコン: 角丸・太線へ統一（ぷっくりした線画） ---------- */
+svg.ico-svg[fill="none"]{stroke-width:2.3;stroke-linecap:round;stroke-linejoin:round}
+svg.ico-svg[fill="none"][width="11"],svg.ico-svg[fill="none"][width="12"],
+svg.ico-svg[fill="none"][width="13"],svg.ico-svg[fill="none"][width="14"]{stroke-width:2.1}
+
+/* ---------- 2) 角丸・厚みの統一（尖った形・斜めをやわらかい角丸へ） ---------- */
+.cd-band{clip-path:none;margin-left:0;padding-left:16px;border-radius:16px}
+.cd-power-bar i{transform:none;border-radius:5px}
+.gacha-pull-btn{border-radius:24px}
+.banner-hero .off-badge{transform:none}
+/* カード・パネル・タブ・チップの角丸をそろえる */
+.modal,.bbfeat-modal,.card,.tips-card,.bp-hero,.crane-result-card{border-radius:24px}
+.cd-page .cd-inline{border-radius:18px}
+.cd-slot{border-radius:16px}
+.cd-pop-tab{border-radius:12px}
+.cd-opt,.cd-gear-item{border-radius:14px}
+.cd-opt-btn,.cd-opt-tag,.cd-gi-state,.cd-hang-locked,.nearq-left,.nearq-now{border-radius:10px}
+.nearq-card{border-radius:16px}
+.bp-tab{border-radius:12px}
+.bp-cell{border-radius:16px}
+.bp-cell .bp-tile,.bp-tile{border-radius:14px}
+.crane-shop-card{border-radius:20px}
+.crane-shop-btn{border-radius:14px}
+
+/* ---------- 3) 余白・レイアウト ---------- */
+/* 3-1: スマホホーム最下部「つぎの目標」を1列に（1〜2文字の縦折り返しを解消） */
+@media (max-width:760px),(orientation:portrait){
+  .mhome-goal .hg-list{grid-template-columns:minmax(0,1fr)!important;gap:0!important;margin-top:8px!important}
+  .mhome-goal .hg-item{padding:9px 2px 8px;border-bottom:1.5px solid rgba(255,255,255,.1)}
+  .mhome-goal .hg-item:first-child{padding-top:2px}
+  .mhome-goal .hg-item:last-child{border-bottom:0;padding-bottom:2px}
+  .mhome-goal .hg-row{font-size:13.5px!important;gap:10px!important;align-items:baseline}
+  .mhome-goal .hg-label{gap:6px!important;min-width:0;flex:0 1 auto}
+  .mhome-goal .hg-label svg{width:16px!important;height:16px!important;align-self:center}
+  .mhome-goal .hg-row b{white-space:nowrap;flex:0 0 auto;font-variant-numeric:tabular-nums}
+  .mhome-goal .hg-item .progress{height:8px!important;margin-top:6px!important}
+  .mhome-goal .hg-tip{font-size:12px!important;line-height:1.6!important;margin-top:10px!important;padding-top:9px!important}
+}
+/* 3-2: スマホ キャラ詳細5スロットの「ハイパーチャージ」省略を解消（短縮表記なしで収める）
+   「ハイパー／チャージ」と4文字ずつ均等に2行へ折り返し、他のスロットは1行のまま */
+@media (max-width:760px){
+  .cd-page .cd-slots-top{gap:3px}
+  .cd-page .cd-slot{padding-left:0;padding-right:0}
+  .cd-page .cd-slot-lbl{font-size:8.2px;letter-spacing:0!important;white-space:normal;text-overflow:clip;
+    line-height:1.18;text-wrap:balance;overflow-wrap:anywhere}
+}
+/* 3-3: PC キャラ詳細の白いパネルは高さいっぱいに保ち、中身（選択肢とバフィー）を
+   上下センターに置いて、大きな白い空白をなくす */
+@media (min-width:761px) and (orientation:landscape){
+  .cd-page .cd-inline{display:flex;flex-direction:column}
+  .cd-page .cd-inline .cd-pop-flex{flex:1 1 auto;align-items:center;min-height:0}
+  .cd-page .cd-inline .cd-pop-hang{margin-top:0}
+  .cd-page .cd-power{margin-top:0}
+}
+/* 3-3b: PC ガチャ画面の下部ボタン（10連ガチャの「R以上1個確定」）が画面内に収まるよう少し詰める */
+@media (orientation:landscape) and (min-width:900px){
+  .banner-hero{padding:18px 14px 16px}
+  .pickup-stage{margin:12px -14px 0}
+  .pity-panel{margin-top:12px;padding:12px 16px}
+  .gacha-actions{margin-top:12px}
+  .gacha-pull-btn{min-height:104px}
+}
+/* 3-4: スマホ ショップのカード文言を1行に収まる大きさへ（「当/たる」の途中折り返しを解消） */
+@media (max-width:760px){
+  .mgh-txt small{font-size:14px}
+  .bbfeat-home-txt b{font-size:13px}
+}
+
+/* ---------- 4) 色・発光の整理 ---------- */
+/* バー・枠の発光を止め、面の段差と内側ハイライトで見せる */
+.hg-item .progress i,.nearq-bar i,.cd-power-bar i.on,.pity-panel .progress>i{box-shadow:none!important}
+/* ガチャのヒーロー: 放射状の縞をやめて、ガチャ種別の色を保ったまま面を静かに */
+.banner-hero{background:
+  radial-gradient(ellipse 95% 58% at 50% 0%,rgba(255,255,255,.15) 0%,transparent 60%),
+  linear-gradient(180deg,rgba(0,0,0,.08) 0%,rgba(0,0,0,.30) 100%),
+  var(--banner-grad,linear-gradient(150deg,#7b3fe4,#4a1d9e))!important}
+.banner-hero .b-name{text-shadow:0 3px 0 rgba(30,12,60,.7),0 6px 14px rgba(0,0,0,.45)}
+/* ブロパス: ヒーローの発光ブラーを抑え、面と枠で見せる */
+.bp-hero-aurora{opacity:.32}
+.bp-hero::before{opacity:.6}
+
+/* ---------- 5) 文字組み（日本語） ---------- */
+/* 見出し・ラベルは文節で折り返し、最後に1文字だけ残さない */
+.b-title,.t-title,.page-title,.topbar .title,.section-title,.modal h2,.bbfeat-h,
+.mgh-txt b,.mgh-txt small,.crane-shop-sub,.bbfeat-home-txt b,
+.cd-opt-main b,.cd-pop-title,.cd-lock-banner,.bp-hero-title,.bp-hero-desc,
+.sc-name,.drawer-name,.mission-item .mi-name{text-wrap:balance;word-break:auto-phrase}
+/* クレーンゲームの見出しは「バフィー用／クレーンゲーム」の位置でだけ改行 */
+.crane-shop-title{text-wrap:wrap;line-height:1.22;word-break:normal}
+.crane-shop-title span{display:inline-block}
+/* 説明文は文節で折り返し、行頭に句読点や小さい文字が来ないように */
+.sc-desc,.cd-intro,.cd-opt-main small,.cd-gi-main small,.hg-tip,.crane-hint,.bp-cell-name,
+.mission-item .mi-desc,.bbfeat-note,.gacha-note,.cd-hang-cap{text-wrap:pretty;word-break:auto-phrase;overflow-wrap:anywhere;line-break:strict}
+/* 数字は等幅で揃える */
+.hg-row b,.currency-chip,.m-cur-chip,.bp-cd-num,.gacha-pull-btn .gp-cost,.rate-pill{font-variant-numeric:tabular-nums}
+
+/* ---------- 6) 動き（押した手応え・選択の弾み） ---------- */
+.cd-pop-tab,.cd-slot,.coll-tab,.tab-btn,.bp-tab,.banner-item,.crane-shop-card,.bp-cell,
+.cd-opt-btn,.cd-select,.crane-shop-btn,.crane-btn-more,.crane-btn-shop,.nav-redeem-btn,.home-save-del,
+.play-btn,.play-sub-btn{
+  transition:transform .16s var(--polish-ease),filter .16s var(--polish-ease),
+    background-color .16s var(--polish-ease),border-color .16s var(--polish-ease),box-shadow .16s var(--polish-ease)}
+@media (hover:hover) and (pointer:fine){
+  .cd-pop-tab:hover,.cd-slot:hover,.bp-tab:hover,.coll-tab:hover,.crane-shop-btn:hover{filter:brightness(1.08)}
+  .crane-shop-card:hover,.bp-cell:hover,.cd-opt:hover,.cd-gear-item:hover{transform:translateY(-2px)}
+}
+.cd-pop-tab:active,.cd-slot:active,.coll-tab:active,.bp-tab:active,.crane-shop-card:active,
+.cd-opt:active,.cd-gear-item:active,.crane-btn-more:active,.crane-btn-shop:active{transform:scale(.97)}
+/* 選択したタブ・スロットがふっと弾む */
+@keyframes v48Pop{0%{transform:scale(.94)}100%{transform:scale(1)}}
+.cd-pop-tab.active,.cd-slot.active,.bp-tab.active{animation:v48Pop .22s var(--polish-ease)}
+@media (prefers-reduced-motion:reduce){
+  .cd-pop-tab.active,.cd-slot.active,.bp-tab.active{animation:none}
+  .cd-pop-tab,.cd-slot,.coll-tab,.tab-btn,.bp-tab,.banner-item,.crane-shop-card,.bp-cell,
+  .cd-opt-btn,.cd-select,.crane-shop-btn,.play-btn,.play-sub-btn{transition:none}
+  .crane-shop-card:hover,.bp-cell:hover,.cd-pop-tab:hover,.cd-slot:hover,.cd-opt:hover,.cd-gear-item:hover{transform:none;filter:none}
+  .cd-pop-tab:active,.cd-slot:active,.coll-tab:active,.bp-tab:active,.crane-shop-card:active,
+  .cd-opt:active,.cd-gear-item:active{transform:none}
+}
+
+/* ---------- 7) v48: アップデートのお知らせモーダル（角丸・太線・ぷっくり感） ---------- */
+.modal.upd-modal{position:relative;width:min(540px,94vw);max-width:540px;margin:0;padding:20px 18px 18px;border-radius:26px;text-align:center;color:#fff;
+ background:linear-gradient(180deg,#1b4c9e 0%,#0c2c68 100%);border:2.5px solid rgba(255,255,255,.25);
+ box-shadow:0 18px 40px rgba(0,8,30,.5),inset 0 2px 0 rgba(255,255,255,.22)}
+.modal.upd-modal h2.upd-title{margin:12px 44px 12px;font-size:24px;font-weight:900;line-height:1.25;letter-spacing:.01em;text-shadow:0 2px 0 rgba(0,0,0,.3);text-wrap:balance}
+.upd-x{position:absolute;right:12px;top:12px;width:44px;height:44px;min-width:44px;min-height:44px;border-radius:14px;cursor:pointer;
+ border:2px solid rgba(255,255,255,.32);background:rgba(4,18,48,.55);color:#fff;display:flex;align-items:center;justify-content:center}
+.upd-x:active{transform:scale(.95)}
+.upd-head{display:inline-flex;align-items:center;gap:7px;padding:6px 14px 6px 11px;border-radius:999px;font-size:13px;font-weight:900;color:#cfe8ff;
+ background:rgba(4,18,48,.55);border:1.5px solid rgba(160,214,255,.45)}
+.upd-head .ico-svg{color:#ffe45c}
+.upd-ver{display:inline-flex;align-items:center;padding:3px 11px;border-radius:999px;font-size:13px;font-weight:900;color:#4a2a00;
+ background:linear-gradient(180deg,#ffe45c,#ffb300);box-shadow:0 2px 0 #a35c00}
+.upd-list{list-style:none;margin:0 0 16px;padding:0;display:flex;flex-direction:column;gap:8px;text-align:left}
+.upd-list li{display:flex;align-items:flex-start;gap:9px;padding:10px 12px;border-radius:16px;border:2px solid #a9cdf5;background:#fff;
+ color:#0c2247;font-size:14.5px;font-weight:800;line-height:1.5;overflow-wrap:anywhere;word-break:auto-phrase;text-wrap:pretty;line-break:strict}
+.upd-list li .ico-svg{flex:0 0 auto;color:#14a85a;margin-top:2px}
+.modal.upd-modal .actions{display:flex;justify-content:center;margin-top:4px}
+.modal.upd-modal .upd-ok{width:100%;min-height:56px;border-radius:18px;font-size:21px;font-weight:900}
+@media (max-width:760px){
+  .modal.upd-modal{padding:16px 14px 14px;border-radius:24px}
+  .modal.upd-modal h2.upd-title{font-size:20px;margin:10px 40px 10px}
+  .upd-list li{font-size:13.5px;padding:9px 10px;border-radius:14px}
+  .modal.upd-modal .upd-ok{min-height:54px;font-size:19px}
+}

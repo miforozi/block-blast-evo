@@ -727,6 +727,8 @@ function loadLocalProfile() {
  }
  var local = null;
  try { local = JSON.parse(localStorage.getItem('bbe_profile') || 'null'); } catch (e) { local = null; }
+ /* v48: 既存プレイヤー（保存済みセーブがある）かどうかを起動時に控えておく */
+ hadSavedProfileAtBoot = !!local;
  P = mergeProfile(local);
  return P;
 }
@@ -3753,6 +3755,55 @@ function checkDailyBonus(onDone) {
   { onClose: onDone });
 }
 
+/* ================= v48: アップデートのお知らせ（完全ローカル判定） =================
+   ・APP_CHANGELOG の先頭が現行版。次の更新ではここを書き換えるだけで自動で出る。
+   ・既読は localStorage の bbe_lastSeenUpdateVer と比較するだけ（通信・/api/appinfo・
+     Config 参照は一切増やさない）。
+   ・既存プレイヤー（保存済みセーブがある）に1回だけ表示。
+     初回プレイ（セーブなし）では出さずに既読として記録する。 */
+var APP_CHANGELOG = [
+ { ver: 'v48', date: '2026-12-28', items: [
+   'デザインを磨き上げ：角丸・太線のぷっくりアイコンとボタンに統一',
+   'スマホの「つぎの目標」とキャラ詳細「ハイパーチャージ」の文字切れを解消',
+   '解放レベルを調整：デイリー・ダンジョンはLv.3、巨大盤面・逆転モードはLv.4から'
+ ] }
+];
+var UPDATE_SEEN_KEY = 'bbe_lastSeenUpdateVer';
+var hadSavedProfileAtBoot = false;
+function lastSeenUpdateVer() { try { return localStorage.getItem(UPDATE_SEEN_KEY) || ''; } catch (e) { return ''; } }
+function markUpdateSeen(ver) {
+ try { localStorage.setItem(UPDATE_SEEN_KEY, String(ver || ((APP_CHANGELOG[0] || {}).ver || ''))); } catch (e) { /* noop */ }
+}
+function updateNoticePending() {
+ var latest = APP_CHANGELOG && APP_CHANGELOG[0];
+ if (!latest || !latest.ver) return null;
+ if (!hadSavedProfileAtBoot) return null; /* 初回プレイには出さない */
+ return lastSeenUpdateVer() === String(latest.ver) ? null : latest;
+}
+function updateNoticeModalHTML(latest) {
+ var list = (latest.items || []).map(function (t) {
+  return '<li>' + ico('check', 16) + '<span>' + esc(t) + '</span></li>';
+ }).join('');
+ return '<button type="button" class="upd-x" data-act="modal-close" aria-label="閉じる">' + ico('close', 20) + '</button>' +
+  '<div class="upd-head">' + ico('sparkle', 20) + '<span class="upd-kicker">アップデート</span><span class="upd-ver">' + esc(latest.ver) + '</span></div>' +
+  '<h2 class="upd-title">アップデートのお知らせ</h2>' +
+  '<ul class="upd-list">' + list + '</ul>' +
+  '<div class="actions"><button type="button" class="btn big green upd-ok" data-act="modal-close">OK！</button></div>';
+}
+/* 起動時に1回呼ぶ。出す必要がなければそのまま onDone へ進む。 */
+function checkUpdateNotice(onDone) {
+ var done = typeof onDone === 'function' ? onDone : function () {};
+ var latest = updateNoticePending();
+ if (!latest) { done(); return; }
+ if (!P || nameNeedsSetup() || screen !== 'home') { done(); return; }
+ if ($('#modalRoot').innerHTML) { setTimeout(function () { checkUpdateNotice(done); }, 500); return; }
+ audioCall('uiConfirm');
+ openModal(updateNoticeModalHTML(latest), {
+  cls: 'upd-modal',
+  onClose: function () { markUpdateSeen(latest.ver); done(); }
+ });
+}
+
 /* ================= 盤面エンジン層（BB_ENGINE 契約への適応） ================= */
 var JUNK = 10;
 /* v38: 盤面サイズ（既定 8x8、巨大盤面モードは 16x16）。G.size を各モードが持つ */
@@ -4245,7 +4296,10 @@ function newSide(name, icon, mods, size) {
 }
 function startGame(mode, opts) {
  opts = opts || {};
- var reqLvKey = (mode === 'stage') ? 'stages' : mode;
+ /* v48: デイリー（デイリーチャレンジ・デイリーカップ）は「ステージ」ではなくデイリーの解放レベルで判定 */
+ var reqLvKey = mode;
+ if (mode === 'stage' && !opts.daily) reqLvKey = 'stages';
+ if (mode === 'stage' && opts.daily) reqLvKey = 'daily';
  if (FEATURE_LEVELS[reqLvKey] && !featureUnlocked(reqLvKey)) {
   audioCall('error');
   openModal('<h2>まだロック中！</h2><p class="center" style="font-weight:800;line-height:1.8">' +
@@ -5364,10 +5418,12 @@ function renderDaily() {
  return html;
 }
 function startDaily() {
+ if (!featureUnlocked('daily')) { showFeatureLock('daily'); return; }
  var ch = dailyChallengeFor();
  audioCall('uiTap');
  G = null;
  startGame('stage', { stage: ch.stage, daily: ch, noIntro: true });
+ if (!G) return;
  G.daily = ch;
  G.me.board = emptyBoard();
  ch.cells.forEach(function (c) { G.me.board[c.i] = c.v; });
@@ -12418,7 +12474,7 @@ function craneShopCardHTML() {
  return '<div class="crane-shop-card" id="craneShopCard">' +
   '<span class="crane-shop-art" aria-hidden="true">' + craneMachineSvg() + '</span>' +
   '<div class="crane-shop-main"><div class="crane-shop-kicker">BUFFY CRANE GAME</div>' +
-   '<b class="crane-shop-title">バフィー用クレーンゲーム</b>' +
+   '<b class="crane-shop-title"><span>バフィー用</span><span>クレーンゲーム</span></b>' +
    '<small class="crane-shop-sub">' + esc(status) + '</small></div>' +
   '<button type="button" class="crane-shop-btn' + (free && pool.length ? ' free' : '') + '" data-act="crane-open"' + (pool.length ? '' : ' disabled') + '>' +
    (pool.length ? (free ? '初回無料で挑戦' : '挑戦する') : 'すべて獲得済み') + '</button></div>';
@@ -14721,10 +14777,10 @@ function openOnlineSpectateModal() {
  if (inp) setTimeout(function () { try { inp.focus(); } catch (e) { /* noop */ } }, 120);
 }
 
-/* 名前が決まったあとに、オンライン対戦の復帰 → デイリーボーナスの順で進める */
+/* 名前が決まったあとに、オンライン対戦の復帰 → アップデートのお知らせ → デイリーボーナスの順で進める */
 function afterNameReady() {
  resumeOnlineFromStorage();
- setTimeout(function () { checkDailyBonus(); }, 300);
+ setTimeout(function () { checkUpdateNotice(function () { checkDailyBonus(); }); }, 300);
 }
 
 /* ================= 全体イベント配線 ================= */
@@ -15477,20 +15533,22 @@ try {
 /* ---------------- レベルによる段階的機能解放 ---------------- */
 var FEATURE_LEVELS = {
  solo: 1, settings: 1, cpu: 2, gacha: 3, shop: 3, missions: 3, items: 3,
- stages: 4, stage: 4, chaos: 4, time: 4, oneblock: 4, daily: 4, tournament: 4, help: 4,
- dungeon: 4, /* v28: ダンジョンはLv.4から解放 */
+ stages: 4, stage: 4, chaos: 4, time: 4, oneblock: 4, daily: 3, tournament: 4, help: 4,
+ dungeon: 3, /* v48: ダンジョンとデイリーはLv.3から解放 */
+ giant: 4, reversal: 4, /* v48: 巨大盤面・逆転モードはLv.4から解放 */
  online: 5
 };
 var FEATURE_NAMES = {
  solo: 'ソロ', cpu: 'CPU対戦', gacha: 'ガチャ', shop: 'コレクション', missions: 'ミッション', items: 'アイテム',
  stages: 'ステージ', stage: 'ステージ', chaos: 'カオス', time: 'タイムアタック', oneblock: 'ワンブロック',
  daily: 'デイリー', tournament: 'トーナメント', settings: '設定', dungeon: 'ダンジョン',
+ giant: '巨大盤面', reversal: '逆転モード',
  online: 'オンライン対戦'
 };
 var FEATURE_UNLOCKS_AT = {
  2: ['cpu'],
- 3: ['gacha', 'shop', 'missions', 'items'],
- 4: ['stages', 'chaos', 'time', 'oneblock', 'daily', 'tournament', 'dungeon'],
+ 3: ['gacha', 'shop', 'missions', 'items', 'daily', 'dungeon'],
+ 4: ['stages', 'chaos', 'time', 'oneblock', 'tournament', 'giant', 'reversal'],
  5: ['online']
 };
 var NAV_FEATURE_KEYS = { home: '', versus: 'cpu', stages: 'stages', gacha: 'gacha', missions: 'missions', shop: 'shop' };
@@ -15520,7 +15578,7 @@ function screenFeatureKey(next, params) {
  if (next === 'play' && G) {
   if (G.mode === 'solo') return null;
   if (G.mode === 'cpu') return 'cpu';
-  if (G.mode === 'stage') return 'stages';
+  if (G.mode === 'stage') return G.daily ? 'daily' : 'stages'; /* v48: デイリーはデイリーの解放レベルで判定 */
   if (G.mode === 'online') return 'online';
   return G.mode;
  }
@@ -15539,6 +15597,9 @@ function modeFeatureKey(cls, act, arg) {
  if (arg === 'onlineMenu') return 'online';
  if (arg === 'daily') return 'daily';
  if (act === 'play-dungeon') return 'dungeon';
+ /* v48: 巨大盤面・逆転モードもレベル解放の対象に */
+ if (act === 'play-giant' || act === 'giant-resume') return 'giant';
+ if (act === 'play-reversal' || act === 'reversal-resume') return 'reversal';
  return null;
 }
 function lockCardHTML(key) {
@@ -17866,6 +17927,8 @@ function boot() {
  /* ローカル先行描画: localStorage のセーブで即ホームを出し、
     サーバー照合はバックグラウンドで進める（遅い回線でも読み込み中で止まらない） */
  loadLocalProfile();
+ /* v48: 初回プレイ（セーブなし）には「アップデートのお知らせ」を出さず、既読として記録する */
+ if (!hadSavedProfileAtBoot) markUpdateSeen((APP_CHANGELOG[0] || {}).ver);
  if (!seasonOverride && P.settings && P.settings.seasonPreview && SEASON_LABELS[P.settings.seasonPreview]) {
   seasonOverride = P.settings.seasonPreview;
  }
@@ -17917,9 +17980,11 @@ function boot() {
    if (!bootNameModal) setTimeout(function () { if (!$('#modalRoot').innerHTML) openNameModal(true); }, 320);
   } else if (screen === 'home' && !$('#modalRoot').innerHTML) {
    /* リロード・回線切れから戻ったときは、進行中のオンライン対戦に自動で戻る。
-      すでに別画面で遊び始めている場合は割り込まない（次回起動時に復帰する）。 */
+      すでに別画面で遊び始めている場合は割り込まない（次回起動時に復帰する）。
+      v48: 既存プレイヤーには、まずアップデートのお知らせを1回だけ出してから
+      デイリーボーナスへ進める（モーダルが重ならないよう順番に出す）。 */
    resumeOnlineFromStorage();
-   checkDailyBonus();
+   checkUpdateNotice(function () { checkDailyBonus(); });
   }
  }).catch(function () {
   if (!P) P = mergeProfile(null);

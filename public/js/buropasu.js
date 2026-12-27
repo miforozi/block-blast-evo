@@ -606,6 +606,9 @@ function findCatalogItem(itemId) {
     var found = d.findItemAnywhere(itemId);
     if (found) return found;
   }
+  /* v48: ガチャ画面の間だけカタログから外しているブロパス品も、名前と絵柄は
+     passItemIds から引けるようにして、画面切替直後に「bp_...」の生IDを出さない */
+  if (passItemIds && passItemIds[String(itemId)]) return passItemIds[String(itemId)];
   var cats = d.CATALOGS || [];
   for (var i = 0; i < cats.length; i++) {
     var items = cats[i].items || [];
@@ -1954,6 +1957,8 @@ function fixCollectionCards() {
 var splicedPassItems = null;
 function splicePassItemsOut() {
   if (splicedPassItems) return;
+  /* v48: 外す前に必ず一覧を控えておく（外した後のビルドでは欠けるため） */
+  if (!passItemIds) buildPassItemIds();
   splicedPassItems = [];
   (data().CATALOGS || []).forEach(function (cat) {
     var items = cat.items || [];

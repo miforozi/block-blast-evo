@@ -1,4 +1,4 @@
-/* ブラストパズル Service Worker (v47)
+/* ブラストパズル Service Worker (v48)
    方針:
    ・?v= 付き CSS/JS（バージョンで内容が固定されるアセット）は cache-first。
      バージョンが上がれば URL が変わるので、古い内容を掴む心配がない。
@@ -9,7 +9,7 @@
    ・キャッシュ名にバージョンを持ち、古いキャッシュは activate で全削除する。
    ・プリキャッシュは index.html 1回だけ（./ との二重登録はしない）。
      アイコンは manifest / apple-touch-icon が参照する分をすべて含める。 */
-var SW_VERSION = 'v47';
+var SW_VERSION = 'v48';
 var CACHE_NAME = 'goblokogle-' + SW_VERSION;
 var HTML_TIMEOUT_MS = 2500;
 var RUNTIME_CACHE_LIMIT = 80;

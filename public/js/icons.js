@@ -174,7 +174,7 @@
     var body = F[name] || P[name] || F.cube;
     var filled = !!F[name];
     var svg = '<svg class="ico-svg" width="' + size + '" height="' + size + '" viewBox="0 0 24 24" aria-hidden="true"' +
-      (filled ? '' : ' fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"') +
+      (filled ? '' : ' fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"') +
       '>' + body + '</svg>';
     if (icoCacheCount >= 512) { icoCache = {}; icoCacheCount = 0; }
     icoCache[key] = svg;
