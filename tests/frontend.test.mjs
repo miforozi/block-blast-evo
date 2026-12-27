@@ -108,13 +108,13 @@ test('engine: 計画配布 dealTray の不変条件', () => {
 /* ---------------- data: カタログ整合性 ---------------- */
 
 test('data: BB_DATA のキー集合と別名', () => {
-  assert.equal(Object.keys(D).length, 67);
+  assert.equal(Object.keys(D).length, 80);
   assert.equal(D.getItem, D.itemById);
   assert.equal(D.findItem, D.itemById);
   assert.equal(D.ratesForLevel, D.gachaRatesForLevel);
   assert.equal(D.activeEvents, D.eventForDate);
   assert.equal(D.rarityWeights, D.RARITY_WEIGHTS);
-  assert.equal(Object.keys(D.CATALOG_BY_KIND).length, 33);
+  assert.equal(Object.keys(D.CATALOG_BY_KIND).length, 15);
   assert.equal(D.CATALOG_BY_KIND.skin, D.CATALOG_BY_KIND.SKINS);
   assert.equal(D.CATALOG_BY_KIND.skin, D.CATALOG_BY_KIND.skins);
 });
@@ -141,7 +141,7 @@ test('data: カタログ件数・id一意・レア度・価格の形', () => {
   assert.equal(allIds.length, 568);
   assert.equal(new Set(allIds).size, 568, 'カタログ全体で id が一意');
   const kinds = D.CATALOGS.map((c) => c.kind).sort();
-  assert.deepEqual(kinds, ['frame', 'icon', 'item', 'nameplate', 'skin'], 'v45: 6カテゴリ完全消去');
+  assert.equal(JSON.stringify([...kinds]), JSON.stringify(['frame', 'icon', 'item', 'nameplate', 'skin']), 'v45: 6カテゴリ完全消去');
 });
 
 test('v45: キャラクター（スキン）システム — 全スキンにキット・新キャラ8体・割引効果なし', () => {
@@ -174,7 +174,7 @@ test('v45: ガチャ通貨 — ウィークリー＆季節限定はコイン', (
 test('v45: クエスト — モード指定クエストと文言バリエーション', () => {
   assert.ok(D.MODE_MISSIONS_DAILY.length >= 10, 'デイリーのモード指定クエスト');
   assert.ok(D.MODE_MISSIONS_WEEKLY.length >= 10, 'ウィークリーのモード指定クエスト');
-  assert.ok(D.MODE_MISSIONS_DAILY.some((q) => /カオスを5回遊ぶ/.test(q.desc)), '今日はカオスを5回遊ぶ');
+  assert.ok(D.MODE_MISSIONS_DAILY.some((q) => /カオスを5回遊/.test(q.desc)), '今日はカオスを5回遊ぼう');
   assert.ok(D.MODE_MISSIONS_DAILY.some((q) => q.metric === 'reversalAllClears' && /全消し/.test(q.desc)), '逆転モードで全消し');
   assert.ok(D.MODE_MISSIONS_DAILY.some((q) => /タイムアタック/.test(q.desc) && /点|スコア/.test(q.desc)), 'タイムアタックで◯点');
   const names = new Set(D.DAILY_MISSIONS.map((q) => q.name));
@@ -193,7 +193,7 @@ test('data: 形状・ステージ・その他コレクション', () => {
   assert.equal(D.CPU_CHARS.length, 77);
   assert.equal(D.CHAOS_EFFECTS.length, 100);
   assert.equal(D.SETS, undefined, 'v42: 日替わりセット（今日のセット）は廃止');
-  assert.equal(D.ACHIEVEMENTS.length, 247);
+  assert.equal(D.ACHIEVEMENTS.length, 351);
   for (const list of [D.STAGES, D.CHAOS_EFFECTS, D.ACHIEVEMENTS, D.GACHA_BANNERS]) {
     assert.equal(new Set(list.map((x) => x.id)).size, list.length, 'id が一意');
   }
@@ -215,8 +215,8 @@ test('data: ガチャ率の合計と初期装備の実在', () => {
 /* ---------------- icons ---------------- */
 
 test('icons: 全アイコンが svg 文字列を返す', () => {
-  assert.equal(ctx.ICO_NAMES.length, 140);
-  assert.equal(new Set(ctx.ICO_NAMES).size, 140);
+  assert.equal(ctx.ICO_NAMES.length, 147);
+  assert.equal(new Set(ctx.ICO_NAMES).size, 147);
   for (const name of ctx.ICO_NAMES) {
     const svg = ctx.ICO(name, 22);
     assert.ok(svg.startsWith('<svg') && svg.endsWith('</svg>'), name);
@@ -267,9 +267,9 @@ test('minify: minify版 data/engine/icons が元と同じ挙動', () => {
   for (const f of ['data', 'engine', 'icons']) {
     vm.runInContext(minifyJs(read(`public/js/${f}.js`)), minCtx);
   }
-  assert.equal(Object.keys(minCtx.BB_DATA).length, 67);
+  assert.equal(Object.keys(minCtx.BB_DATA).length, 80);
   assert.equal(minCtx.BB_DATA.SHAPES.length, 39);
-  assert.equal(minCtx.ICO_NAMES.length, 140);
+  assert.equal(minCtx.ICO_NAMES.length, 147);
   // vm コンテキストが違うと deepStrictEqual の prototype 比較で落ちるため JSON で比べる
   assert.equal(
     JSON.stringify(minCtx.BB_ENGINE.dealTray(minCtx.BB_ENGINE.createBoard(), 42)),
@@ -307,10 +307,88 @@ test('minifyCss: 実ファイルが小さくなり構造が保たれる', () => 
 
 test('common-core: src/index.js から純粋部分だけ抽出できる', () => {
   const out = buildCommonCore(read('src/index.js'));
-  assert.ok(out.includes('APP_VERSION'));
+  assert.ok(out.includes('ROOM_TTL_MS'));
   assert.ok(out.includes('function clampInt'));
   assert.ok(!out.includes('env.'), 'プラットフォーム依存を含まない');
   new vm.Script(out.replace(/^export\s*\{[^}]*\};?$/m, ''));
   const gas = buildCommonCore(read('src/index.js'), { gas: true });
   assert.ok(!gas.includes('export {'), 'GAS版は export なし');
+});
+
+/* ---------------- v46: ガチャ強化パーツの純粋関数テスト ---------------- */
+
+test('v46 gacha upgrades: 未所持キャラ・Lv.7未満は排出候補に入らない', () => {
+  const U = ctx.BB_CHAR_UPGRADES;
+  assert.ok(U && typeof U.eligible === 'function');
+  // 未所持キャラ（ownedSkinsに無い）を Lv.11 にしても候補に出ない
+  const unowned = U.eligible({
+    ownedSkins: ['skin_classic'],
+    chars: { skin_dragon: { power: 11, gadgetOwn: [0, 0], starOwn: [0, 0], hyperOwn: 0 } },
+    charGears: {},
+  });
+  assert.equal(unowned.some((x) => x.skinId === 'skin_dragon'), false, '未所持キャラの強化は出ない');
+  assert.ok(unowned.every((x) => x.skinId === 'skin_classic' || x.kind === 'gear'), '所持キャラまたは共通ギアのみ');
+
+  // 所持キャラでも Lv.6 以下はガジェット/スタパ/ハイパー/ギアすべて出ない
+  for (const power of [1, 5, 6]) {
+    const none = U.eligible({
+      ownedSkins: ['skin_classic'],
+      chars: { skin_classic: { power, gadgetOwn: [0, 0], starOwn: [0, 0], hyperOwn: 0 } },
+      charGears: {},
+    });
+    assert.equal(none.length, 0, `Lv.${power} は強化パーツを出さない`);
+    assert.equal(none.some((x) => ['gadget', 'star', 'hyper', 'gear'].includes(x.kind)), false);
+  }
+});
+
+test('v46 gacha upgrades: 解放レベルごとの候補（Lv.7ガジェット→Lv.8ギア→Lv.9スタパ→Lv.10ギア2→Lv.11ハイパー）', () => {
+  const U = ctx.BB_CHAR_UPGRADES;
+  const base = { gadgetOwn: [0, 0], starOwn: [0, 0], hyperOwn: 0 };
+  const at = (power) => U.eligible({ ownedSkins: ['skin_classic'], chars: { skin_classic: { ...base, power } }, charGears: {} });
+  const kinds = (list) => new Set(list.map((x) => x.kind));
+  const lv7 = at(7);
+  assert.equal(kinds(lv7).has('gadget'), true, 'Lv.7でガジェット');
+  assert.equal(kinds(lv7).has('star'), false, 'Lv.7ではスタパを出さない');
+  assert.equal(kinds(lv7).has('hyper'), false, 'Lv.7ではハイパーを出さない');
+  assert.equal(kinds(lv7).has('gear'), false, 'Lv.7ではギアを出さない');
+  const lv8 = at(8);
+  assert.equal(lv8.some((x) => x.kind === 'gear' && x.slot === 'gear0'), true, 'Lv.8でギア1');
+  assert.equal(kinds(lv8).has('star'), false, 'Lv.8ではスタパを出さない');
+  const lv9 = at(9);
+  assert.equal(kinds(lv9).has('star'), true, 'Lv.9でスタパ');
+  assert.equal(kinds(lv9).has('hyper'), false, 'Lv.9ではハイパーを出さない');
+  const lv10 = at(10);
+  assert.equal(lv10.some((x) => x.kind === 'gear' && x.slot === 'gear1'), true, 'Lv.10でギア2');
+  assert.equal(kinds(lv10).has('hyper'), false, 'Lv.10ではハイパーを出さない');
+  const lv11 = at(11);
+  assert.equal(kinds(lv11).has('hyper'), true, 'Lv.11＆所持キャラならハイパーが排出候補に入る');
+  const hyper = lv11.filter((x) => x.kind === 'hyper');
+  assert.ok(hyper.length >= 1 && hyper.every((x) => x.rarity === 'UR' && x.skinId === 'skin_classic'));
+});
+
+test('v46 gacha upgrades: 重複なし（解放済みは除外）・バフィーは入らない', () => {
+  const U = ctx.BB_CHAR_UPGRADES;
+  const list = U.eligible({
+    ownedSkins: ['skin_classic', 'skin_dragon'],
+    chars: {
+      skin_classic: { power: 11, gadgetOwn: [1, 0], starOwn: [1, 1], hyperOwn: 0 },
+      skin_dragon: { power: 9, gadgetOwn: [0, 1], starOwn: [0, 0], hyperOwn: 0 },
+    },
+    charGears: { gear_score: 1, gear_coin: 1 },
+  });
+  // 解放済みのガジェット idx0・スタパは出ない（Lv.11なのでハイパーは出る）
+  assert.equal(list.some((x) => x.skinId === 'skin_classic' && x.kind === 'gadget' && x.idx === 0), false);
+  assert.equal(list.some((x) => x.skinId === 'skin_classic' && x.kind === 'star'), false);
+  assert.equal(list.some((x) => x.skinId === 'skin_classic' && x.kind === 'gadget' && x.idx === 1), true);
+  // Lv.9 のドラゴンはスタパまで（ハイパーは出ない）
+  assert.equal(list.some((x) => x.skinId === 'skin_dragon' && x.kind === 'hyper'), false);
+  assert.equal(list.some((x) => x.skinId === 'skin_dragon' && x.kind === 'star'), true);
+  // 解放済みギアは除外・id に重複なし
+  assert.equal(list.some((x) => x.kind === 'gear' && (x.refId === 'gear_score' || x.refId === 'gear_coin')), false);
+  assert.equal(new Set(list.map((x) => x.uid)).size, list.length, 'id が一意');
+  // バフィーはガチャに入らない
+  assert.equal(list.some((x) => x.kind === 'buffy' || /bf[y_]/.test(x.uid)), false, 'バフィーは含まれない');
+  // 疑似アイテム化しても rarity と kind が保たれる
+  const item = U.pseudoItem(list[0]);
+  assert.ok(item.id && item.rarity && item.upgrade && item.upgrade.kind);
 });

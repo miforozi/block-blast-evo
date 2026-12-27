@@ -261,8 +261,6 @@ function inviteCodeFromURL() {
  } catch (e) { return ''; }
 }
 var inviteCode = inviteCodeFromURL();
-/* v28: アプリのバージョン（サーバーの latestVersion と不一致なら強制更新） */
-var APP_VERSION = 'v45';
 /* v44: アイコン・フレーム・称号などのコスメティック効果（ガジェット等）を一旦オフにして見た目だけにする。
    スキンの特殊効果は従来どおり（スキンは手を付けない）。 */
 var ICON_FX_OFF = true;
@@ -445,15 +443,6 @@ function spend(price) {
 /* ================= プロフィール ================= */
 var playerId = null;
 var P = null;
-var transferCode = null;
-var profileToken = null;
-try { profileToken = localStorage.getItem('bbe_profile_token') || null; } catch (e) { /* noop */ }
-function noteProfileToken(res) {
- if (res && res.profileToken) {
-  profileToken = res.profileToken;
-  try { localStorage.setItem('bbe_profile_token', profileToken); } catch (e) { /* noop */ }
- }
-}
 var onlineSessionId = 's-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 12);
 
 function defaultProfile() {
@@ -494,16 +483,19 @@ function defaultProfile() {
    seVolume: 100, bgmVolume: 80, comboCutin: true, screenShake: true, flashLevel: 70,
    ghostOpacity: 55, tapConfirm: false, gimmickHints: true,
    gachaSkip: false,
-   se: { game: true, ui: true, gacha: true },
-   panicKey: '', panicUrl: 'https://www.google.com', panicShow: true },
+   se: { game: true, ui: true, gacha: true } },
   rating: 1000, soloSave: null, stageResume: null, dungeonSave: null, oneblockSave: null, chaosSave: null, timeSave: null, giantSave: null, reversalSave: null, tourDone: false, updatedAt: 0,
-  seenGimmicks: {}, review: { lastAskAt: 0, stars: 0, gemDone: false },
-  /* v21: コレクション強化・アイテム初回サービス・レビュー回数（日付ごと） */
-  upgrades: {}, itemFirstBonus: {}, reviewDays: { date: '', count: 0 },
+  seenGimmicks: {},
+  /* v21: コレクション強化・アイテム初回サービス */
+  upgrades: {}, itemFirstBonus: {},
+  /* v46: 順位報酬の受取済み記録（JST日付。7日間=week / 今日=day） */
+  rankRewardClaims: { week: '', day: '' },
   dungeonBest: 0, buropasu: null,
   tickets: { normal: 0, rare: 0 },
-  /* v45: キャラクター（スキン）育成: キャラ別パワー・ギア・ガジェット・スタパ・ハイパー・バフィー */
-  chars: {}, charGears: {}
+  /* v45: キャラクター（スキン）育成: キャラ別パワー・ギア・ガジェット・スタパ・ハイパー */
+  chars: {}, charGears: {},
+  /* v46: バフィー（入手したら自動で永久装着）とクレーンゲーム初回無料フラグ */
+  buffies: [], buffyCraneFreeUsed: false
  };
 }
 /* 廃止したアイテム（チェンジ）を持っていたセーブは、コインに交換して片付ける */
@@ -535,6 +527,20 @@ function mergeProfile(raw) {
  if (base.equipped && typeof base.equipped === 'object') REMOVED_CATS_V45.forEach(function (k) { delete base.equipped[k]; });
  if (!base.chars || typeof base.chars !== 'object' || Array.isArray(base.chars)) base.chars = {};
  if (!base.charGears || typeof base.charGears !== 'object' || Array.isArray(base.charGears)) base.charGears = {};
+ /* v46: バフィー所持リストとクレーン初回無料フラグ（古いセーブでは空・未使用で初期化） */
+ if (!Array.isArray(base.buffies)) base.buffies = [];
+ base.buffies = base.buffies.map(String).filter(function (id, i, a) { return !!id && a.indexOf(id) === i; });
+ if (typeof base.buffyCraneFreeUsed !== 'boolean') base.buffyCraneFreeUsed = !!base.buffyCraneFreeUsed;
+ /* v45以前に個別解放ボタンで買ったバフィーがあれば、所持リストへ安全に引き継ぐ */
+ if (raw && raw.chars && typeof raw.chars === 'object') {
+  Object.keys(raw.chars).forEach(function (sid) {
+   var cs = raw.chars[sid] || {};
+   ['gadget', 'star', 'hyper'].forEach(function (k) {
+    var flag = k === 'gadget' ? cs.buffyGadgetOwn : (k === 'star' ? cs.buffyStarOwn : cs.buffyHyperOwn);
+    if (flag) { var bid = 'bfy_' + sid + '_' + k; if (base.buffies.indexOf(bid) < 0) base.buffies.push(bid); }
+   });
+  });
+ }
  /* 装備が未所持・存在しない場合は先頭に寄せる */
  CATS.forEach(function (c) {
   if (!Array.isArray(base.owned[c.key])) base.owned[c.key] = [];
@@ -548,7 +554,12 @@ function mergeProfile(raw) {
  if (!base.items) base.items = {};
  arr(D.ITEMS).forEach(function (it, i) { if (base.items[it.id] == null) base.items[it.id] = i < 3 ? 3 : 1; });
  if (!base.seenGimmicks || typeof base.seenGimmicks !== 'object') base.seenGimmicks = {};
- if (!base.review || typeof base.review !== 'object') base.review = { lastAskAt: 0, stars: 0, gemDone: false };
+ if (!base.rankRewardClaims || typeof base.rankRewardClaims !== 'object' || Array.isArray(base.rankRewardClaims)) base.rankRewardClaims = { week: '', day: '' };
+ if (typeof base.rankRewardClaims.week !== 'string') base.rankRewardClaims.week = '';
+ if (typeof base.rankRewardClaims.day !== 'string') base.rankRewardClaims.day = '';
+ if (base.settings && typeof base.settings === 'object') {
+  Object.keys(base.settings).forEach(function (sk0) { if (sk0.indexOf('panic') === 0 || sk0 === 'sharedSync') delete base.settings[sk0]; });
+ }
  /* v41: チケット残高（古いセーブでは未定義 → 0で補う） */
  if (!base.tickets || typeof base.tickets !== 'object') base.tickets = { normal: 0, rare: 0 };
  base.tickets.normal = Math.max(0, Math.floor(Number(base.tickets.normal) || 0));
@@ -584,6 +595,8 @@ function fullResetLocalState() {
  try { if (typeof closeModal === 'function') closeModal(true); } catch (e3) { /* noop */ }
  try { clearOnlineSession(); } catch (e4) { /* noop */ }
  try { localStorage.removeItem('bbe_online_board'); } catch (e5) { /* noop */ }
+ try { rankRewardState.loading = false; rankRewardState.claiming = false; rankRewardState.claimed = { week: false, day: false }; } catch (e5r) { /* noop */ }
+ try { if (typeof craneResetState === 'function') craneResetState(); } catch (e5c) { /* noop */ }
  /* 日替わりカップ・ゴーストのメモリ/ローカル状態 */
  try { cupState.loaded = false; cupState.loading = false; cupState.error = ''; cupState.fetchedAt = 0; cupState.date = ''; cupState.mode = ''; cupState.ranking = []; cupState.me = null; cupState.rewards = null; cupState.claiming = false; } catch (e6) { /* noop */ }
  try { ghostPicker.loading = false; ghostPicker.loaded = false; ghostPicker.list = []; ghostPicker.error = ''; } catch (e7) { /* noop */ }
@@ -592,7 +605,7 @@ function fullResetLocalState() {
  try { if (typeof window !== 'undefined' && window.BB_BUROPASU_RESET === 'function') window.BB_BUROPASU_RESET(); } catch (e10) { /* noop */ }
  try { if (typeof window !== 'undefined' && window.BB_MODES2_RESET === 'function') window.BB_MODES2_RESET(); } catch (e11) { /* noop */ }
  /* 各モジュールの localStorage キー＋連続記録系の残骸を消す */
- ['bb_features_v1', 'bb_buropasu_v1', 'bb_modes2_v1', 'bbe_online_session', 'bbe_online_board', 'bbe_transfer_ticket', 'bbe_shared_sync', 'bbe_ghost_local', 'bbe_cup_local', 'bbe_streak_flame', 'bbe_streak_flame_v1', 'bbe_last_login', 'bbe_win_streak'].forEach(function (k) {
+ ['bb_features_v1', 'bb_buropasu_v1', 'bb_modes2_v1', 'bbe_online_session', 'bbe_online_board', 'bbe_ghost_local', 'bbe_cup_local', 'bbe_streak_flame', 'bbe_streak_flame_v1', 'bbe_last_login', 'bbe_win_streak'].forEach(function (k) {
   try { localStorage.removeItem(k); } catch (e12) { /* noop */ }
  });
 }
@@ -660,7 +673,7 @@ function api(path, body) {
  var timer = ctrl ? setTimeout(function () { ctrl.abort(); }, 8000) : null;
  return fetch(path, {
   method: body === undefined ? 'GET': 'POST',
-  headers: profileToken ? { 'Content-Type': 'application/json', 'x-profile-token': profileToken } : { 'Content-Type': 'application/json'},
+  headers: { 'Content-Type': 'application/json' },
   body: body === undefined ? undefined : JSON.stringify(body),
   signal: ctrl ? ctrl.signal : undefined
  }).then(function (res) {
@@ -677,10 +690,8 @@ function api(path, body) {
  }, function (e) { if (timer) clearTimeout(timer); throw e; });
 }
 function syncProfile() {
- api('/api/profile', { playerId: playerId, data: P, chromebook: isChromebookDevice(), profileToken: profileToken || null }).then(function (res) {
-  noteProfileToken(res);
+ api('/api/profile', { playerId: playerId, data: P, chromebook: isChromebookDevice() }).then(function (res) {
   if (res.nameTaken) { try { toast('その名前はほかの人が使ってるみたい。名前を変えてね', 4200); } catch (e) { /* noop */ } }
-  if (res.transferCode) transferCode = res.transferCode;
   /* v27: ほかの端末のほうが新しいセーブなら、上書きせずそちらに合わせる（同期モード） */
   if (res && res.conflict && res.profile && Number(res.profile.updatedAt || 0) > Number(P.updatedAt || 0)) {
    adoptServerProfile(res.profile, { toastMsg: 'ほかの端末の最新データに合わせたよ' });
@@ -707,8 +718,6 @@ function loadLocalProfile() {
 function loadProfile() {
  if (!P) loadLocalProfile();
  return api('/api/profile?id='+ encodeURIComponent(playerId)).then(function (res) {
-  noteProfileToken(res);
-  if (res.transferCode) transferCode = res.transferCode;
   var server = res.profile;
   if (server && Number(server.updatedAt || 0) >Number(P.updatedAt || 0)) {
    P = mergeProfile(server);
@@ -718,44 +727,19 @@ function loadProfile() {
   }
  }).catch(function () { /* オフライン起動 */ });
 }
-/* ================= v27: 複数端末の同期モード（同じプレイヤーIDを共有） ================= */
-var sharedPullBusy = false;
-var lastSharedPullAt = 0;
-function isSharedSync() { return !!(P && P.settings && P.settings.sharedSync); }
+/* ================= v27: サーバー側の新しいセーブの取り込み ================= */
 function adoptServerProfile(prof, opts) {
  if (!prof || typeof prof !== 'object') return false;
  if (Number(prof.updatedAt || 0) <= Number(P.updatedAt || 0)) return false;
  P = mergeProfile(prof);
  saveLocalNoTouch();
- try { ensureMissions(); applyEquipped(); applyVisualSettings(); setPanicButton(); } catch (e) { /* noop */ }
+ try { ensureMissions(); applyEquipped(); applyVisualSettings(); } catch (e) { /* noop */ }
  if (opts && opts.toastMsg) { try { toast(opts.toastMsg, 2600); } catch (eT) { /* noop */ } }
  if (screen === 'home' || screen === 'shop' || screen === 'settings' || screen === 'missions') {
   try { show(screen); } catch (e2) { /* noop */ }
  }
  return true;
 }
-/* フォーカス復帰・タブ復帰でほかの端末の新しいセーブを読み込む */
-function sharedSyncPull(force) {
- if (!isSharedSync() || !playerId || sharedPullBusy) return;
- var now = Date.now();
- if (!force && now - lastSharedPullAt < 8000) return;
- lastSharedPullAt = now;
- sharedPullBusy = true;
- api('/api/profile?id=' + encodeURIComponent(playerId)).then(function (res) {
-  sharedPullBusy = false;
-  var server = res && res.profile;
-  if (server && Number(server.updatedAt || 0) > Number(P.updatedAt || 0)) {
-   adoptServerProfile(server, { toastMsg: 'ほかの端末の最新データを読み込んだよ' });
-  }
- }).catch(function () { sharedPullBusy = false; });
-}
-function installSharedSyncListeners() {
- try { window.addEventListener('focus', function () { sharedSyncPull(false); }); } catch (e) { /* noop */ }
- try {
-  document.addEventListener('visibilitychange', function () { if (!document.hidden) sharedSyncPull(false); });
- } catch (e2) { /* noop */ }
-}
-
 /* ================= 音 ================= */
 var audioReady = false;
 var currentBgmScene = null;
@@ -774,7 +758,7 @@ var SFX_CATEGORY = {
  chaosOpen: 'gacha', chaosHit: 'gacha', chaosSting: 'gacha', chaosBurst: 'gacha',
  urKakuteiCharge: 'gacha', urKakuteiBurst: 'gacha', urKakuteiReveal: 'gacha', urKakuteiFinale: 'gacha',
  rouletteTick: 'ui', rouletteLand: 'ui',
- uiSwoosh: 'ui', claim: 'ui', claimAll: 'ui', panicSave: 'ui', panicResume: 'ui',
+ uiSwoosh: 'ui', claim: 'ui', claimAll: 'ui',
  rematchEnd: 'ui', coinGain: 'ui', recordNew: 'game'
 };
 function audioCall(name) {
@@ -1181,8 +1165,7 @@ function boardPalette() {
    ハイパーチャージ・バフィーの効果を実際のプレイに反映する。ガチモード（fair）では全部OFF。 */
 function defaultCharState() {
  return { power: 1, trophies: 0, gears: ['', ''], gadget: -1, gadgetOwn: [0, 0], star: -1, starOwn: [0, 0],
-  hyper: 0, hyperOwn: 0, buffyGadget: 0, buffyStar: 0, buffyHyper: 0,
-  buffyGadgetOwn: 0, buffyStarOwn: 0, buffyHyperOwn: 0 };
+  hyper: 0, hyperOwn: 0 };
 }
 function charStateOf(skinId) {
  if (!P) return defaultCharState();
@@ -1199,6 +1182,147 @@ function charStateOf(skinId) {
  return raw;
 }
 function charKitData(skinId) { return (D && typeof D.charKitOf === 'function') ? D.charKitOf(skinId) : null; }
+/* ================= v46: バフィー（キャラの相棒） =================
+   ・1キャラにつき ガジェット用／スタパ用／ハイパー用 の3種。
+   ・一度入手したら自動でそのキャラに永久装着される（設定・着脱UIなし）。
+   ・入手方法はショップの「バフィー用クレーンゲーム」だけ（初回無料→1回1,000コイン・重複なし）。 */
+var BUFFY_KINDS = ['gadget', 'star', 'hyper'];
+var BUFFY_KIND_LABEL = { gadget: 'ガジェット用', star: 'スタパ用', hyper: 'ハイパー用' };
+var BUFFY_KIND_COLOR = { gadget: '#39c85a', star: '#ffb21f', hyper: '#a35bff' };
+/* v46: 装備スロットはブロスタ本家と同じパワーレベル解放制 */
+var CHAR_SLOT_LV = { gadget: 7, gear0: 8, star: 9, gear1: 10, hyper: 11 };
+function charSlotUnlockLv(slot) { return CHAR_SLOT_LV[slot] || 1; }
+function charSlotUnlocked(st, slot) { return (Number(st && st.power) || 1) >= charSlotUnlockLv(slot); }
+function charSlotLockText(slot) { return 'Lv.' + charSlotUnlockLv(slot) + 'で解放'; }
+function buffyId(skinId, kind) { return 'bfy_' + String(skinId) + '_' + String(kind); }
+function charBuffyDef(skinId, kind) {
+ var s = (D && D.CHAR_BY_ID) ? D.CHAR_BY_ID[String(skinId)] : null;
+ if (!s || !s.kit) return null;
+ var base = null;
+ if (kind === 'gadget') { var gd = D.CHAR_GADGETS[s.kit.gadgets[0]]; base = gd ? gd.buffy : null; }
+ else if (kind === 'star') { var sd = D.CHAR_STARS[s.kit.stars[0]]; base = sd ? sd.buffy : null; }
+ else { var hd = D.CHAR_HYPERS[s.kit.hyper]; base = hd ? hd.buffy : null; }
+ if (!base) return null;
+ return { id: buffyId(s.id, kind), skinId: String(s.id), kind: kind, name: base.name, icon: base.icon, desc: base.desc, mod: base.mod };
+}
+function buffyList() {
+ if (!P) return [];
+ if (!Array.isArray(P.buffies)) P.buffies = [];
+ return P.buffies;
+}
+function hasBuffy(skinId, kind) { return buffyList().indexOf(buffyId(skinId, kind)) >= 0; }
+function ownBuffyId(id) {
+ var list = buffyList();
+ if (list.indexOf(String(id)) >= 0) return false;
+ list.push(String(id));
+ return true;
+}
+function buffyOwnedCount(skinId) {
+ var n = 0;
+ BUFFY_KINDS.forEach(function (k) { if (hasBuffy(skinId, k)) n++; });
+ return n;
+}
+/* クレーンゲームの抽選対象: 所持しているキャラの未所持バフィー（3種×キャラ） */
+function craneBuffyPool() {
+ var ownedChar = {};
+ arr(D && D.SKINS).forEach(function (sk) { if (isOwned('skin', sk.id)) ownedChar[sk.id] = true; });
+ buffyList().forEach(function (id) {
+  var m = /^bfy_(.+)_(gadget|star|hyper)$/.exec(String(id));
+  if (m) ownedChar[m[1]] = true;
+ });
+ var pool = [];
+ arr(D && D.SKINS).forEach(function (sk) {
+  if (!ownedChar[sk.id]) return;
+  BUFFY_KINDS.forEach(function (k) {
+   var def = charBuffyDef(sk.id, k);
+   if (def && !hasBuffy(sk.id, k)) pool.push(def);
+  });
+ });
+ return pool;
+}
+/* キャラごとに色味・顔・小物を変えたオリジナルのぬいぐるみバフィーSVG（キーチェーン付き） */
+function buffyHash(skinId) {
+ var h = 2166136261, str = String(skinId || '');
+ for (var i = 0; i < str.length; i++) { h ^= str.charCodeAt(i); h = Math.imul(h, 16777619); }
+ return h >>> 0;
+}
+function buffySvg(skinId, kind, opts) {
+ opts = opts || {};
+ var item = itemById('skin', skinId) || {};
+ var cols = item.colors || ['#5a8cff', '#243a80'];
+ var body = cols[0] || '#5a8cff', accent = cols[1] || '#243a80';
+ var kc = BUFFY_KIND_COLOR[kind] || '#39c85a';
+ var h = buffyHash(skinId + '|' + kind);
+ var earStyle = h % 3;                 /* 0: 猫耳 1: 丸耳 2: つの */
+ var eyeStyle = Math.floor(h / 3) % 3; /* 0: まる目 1: ねむねむ 2: きらきら */
+ var emblem = '';
+ try { var full = ico(item.icon || 'cube_classic', 24); emblem = full.replace(/^<svg[^>]*>/, '').replace(/<\/svg>$/, ''); } catch (eE) { emblem = ''; }
+ var ink = '#17203c';
+ var ears = '';
+ if (earStyle === 0) {
+  ears = '<path d="M30 74 L25 44 L48 60 Z" fill="' + body + '" stroke="' + ink + '" stroke-width="4.5" stroke-linejoin="round"/>' +
+   '<path d="M90 74 L95 44 L72 60 Z" fill="' + body + '" stroke="' + ink + '" stroke-width="4.5" stroke-linejoin="round"/>' +
+   '<path d="M31 66 L29 52 L40 60 Z" fill="#ffb6d0"/><path d="M89 66 L91 52 L80 60 Z" fill="#ffb6d0"/>';
+ } else if (earStyle === 1) {
+  ears = '<circle cx="31" cy="68" r="13" fill="' + body + '" stroke="' + ink + '" stroke-width="4.5"/>' +
+   '<circle cx="89" cy="68" r="13" fill="' + body + '" stroke="' + ink + '" stroke-width="4.5"/>' +
+   '<circle cx="31" cy="68" r="6" fill="#ffb6d0"/><circle cx="89" cy="68" r="6" fill="#ffb6d0"/>';
+ } else {
+  ears = '<path d="M34 70 C25 60 25 48 32 42 C33 52 38 60 45 64 Z" fill="' + accent + '" stroke="' + ink + '" stroke-width="4" stroke-linejoin="round"/>' +
+   '<path d="M86 70 C95 60 95 48 88 42 C87 52 82 60 75 64 Z" fill="' + accent + '" stroke="' + ink + '" stroke-width="4" stroke-linejoin="round"/>';
+ }
+ var eyes = '';
+ if (eyeStyle === 0) {
+  eyes = '<circle cx="45" cy="98" r="10" fill="#fff" stroke="' + ink + '" stroke-width="3"/><circle cx="75" cy="98" r="10" fill="#fff" stroke="' + ink + '" stroke-width="3"/>' +
+   '<circle cx="47" cy="100" r="5" fill="' + ink + '"/><circle cx="73" cy="100" r="5" fill="' + ink + '"/>' +
+   '<circle cx="45" cy="97" r="1.8" fill="#fff"/><circle cx="71" cy="97" r="1.8" fill="#fff"/>';
+ } else if (eyeStyle === 1) {
+  eyes = '<circle cx="45" cy="99" r="9.5" fill="#fff" stroke="' + ink + '" stroke-width="3"/><circle cx="75" cy="99" r="9.5" fill="#fff" stroke="' + ink + '" stroke-width="3"/>' +
+   '<circle cx="46" cy="102" r="4.8" fill="' + ink + '"/><circle cx="74" cy="102" r="4.8" fill="' + ink + '"/>' +
+   '<path d="M35.5 95 H54.5" stroke="' + body + '" stroke-width="6" stroke-linecap="round"/><path d="M65.5 95 H84.5" stroke="' + body + '" stroke-width="6" stroke-linecap="round"/>' +
+   '<path d="M36 93.5 H54M66 93.5 H84" stroke="' + ink + '" stroke-width="3" stroke-linecap="round"/>';
+ } else {
+  eyes = '<ellipse cx="45" cy="99" rx="8.5" ry="10" fill="' + ink + '"/><ellipse cx="75" cy="99" rx="8.5" ry="10" fill="' + ink + '"/>' +
+   '<circle cx="42" cy="95" r="3" fill="#fff"/><circle cx="72" cy="95" r="3" fill="#fff"/><circle cx="48" cy="102" r="1.5" fill="#fff" opacity=".8"/><circle cx="78" cy="102" r="1.5" fill="#fff" opacity=".8"/>';
+ }
+ var mouth = h % 2 === 0
+  ? '<path d="M53 115 Q60 122 67 115" fill="none" stroke="' + ink + '" stroke-width="3.2" stroke-linecap="round"/>'
+  : '<path d="M54 114 Q60 119 66 114 Q60 122 54 114 Z" fill="#7a2338" stroke="' + ink + '" stroke-width="2.4" stroke-linejoin="round"/>';
+ var acc = '';
+ if (kind === 'gadget') {
+  acc = '<g transform="translate(82,58)"><circle cx="0" cy="0" r="11" fill="' + kc + '" stroke="' + ink + '" stroke-width="3"/>' +
+   '<path d="M1.5 -6 -4 1 H0 L-1.5 6 4 -1 H0 Z" fill="#fff"/></g>';
+ } else if (kind === 'star') {
+  acc = '<g transform="translate(34,60)"><path d="M0 -12 3.4 -3.6 12.4 -3 5.6 2.6 7.8 11.2 0 6.4 -7.8 11.2 -5.6 2.6 -12.4 -3 -3.4 -3.6 Z" fill="' + kc + '" stroke="' + ink + '" stroke-width="2.6" stroke-linejoin="round"/><circle cx="0" cy="0" r="3" fill="#fff8c8"/></g>';
+ } else {
+  acc = '<path d="M60 58 C49 43 54 32 61 24 C62 35 70 41 68 51 C73 47 74 41 73 36 C82 48 78 58 68 60 Z" fill="' + kc + '" stroke="' + ink + '" stroke-width="3" stroke-linejoin="round"/>' +
+   '<path d="M60 55 C54 47 57 40 60 34 C62 41 66 45 64 52 Z" fill="#ffd0ff" opacity=".85"/>';
+ }
+ var svg = '<svg class="buffy-svg' + (opts.dim ? ' dim' : '') + '" viewBox="0 0 120 200" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">' +
+  '<rect x="55" y="0" width="10" height="6" rx="3" fill="#dfe9f7" stroke="#263450" stroke-width="2"/>' +
+  '<circle cx="60" cy="15" r="9" fill="none" stroke="#263450" stroke-width="5.2"/>' +
+  '<circle cx="60" cy="15" r="9" fill="none" stroke="#e8f1ff" stroke-width="2.4"/>' +
+  '<ellipse cx="60" cy="31" rx="4.2" ry="6.2" fill="none" stroke="#263450" stroke-width="3.4"/>' +
+  '<ellipse cx="60" cy="31" rx="4.2" ry="6.2" fill="none" stroke="#e8f1ff" stroke-width="1.4"/>' +
+  '<path d="M60 40 L69 49 L60 58 L51 49 Z" fill="' + kc + '" stroke="#263450" stroke-width="2.6" stroke-linejoin="round"/>' +
+  '<path d="M60 44 L65 49 L60 54 L55 49 Z" fill="#fff" opacity=".45"/>' +
+  '<ellipse cx="60" cy="65" rx="4.4" ry="6" fill="none" stroke="#263450" stroke-width="3"/>' +
+  ears +
+  '<ellipse cx="30" cy="148" rx="8" ry="12" fill="' + body + '" stroke="' + ink + '" stroke-width="4" transform="rotate(22 30 148)"/>' +
+  '<ellipse cx="90" cy="148" rx="8" ry="12" fill="' + body + '" stroke="' + ink + '" stroke-width="4" transform="rotate(-22 90 148)"/>' +
+  '<ellipse cx="46" cy="182" rx="12.5" ry="8" fill="' + accent + '" stroke="' + ink + '" stroke-width="4"/>' +
+  '<ellipse cx="74" cy="182" rx="12.5" ry="8" fill="' + accent + '" stroke="' + ink + '" stroke-width="4"/>' +
+  '<path d="M34 132 Q60 122 86 132 L86 158 Q86 172 72 172 L48 172 Q34 172 34 158 Z" fill="' + body + '" stroke="' + ink + '" stroke-width="4.5" stroke-linejoin="round"/>' +
+  '<path d="M22 99 C22 71 40 57 60 57 C80 57 98 71 98 99 C98 123 82 136 60 136 C38 136 22 123 22 99 Z" fill="' + body + '" stroke="' + ink + '" stroke-width="4.5"/>' +
+  '<ellipse cx="60" cy="104" rx="27" ry="21" fill="#fff" opacity=".16"/>' +
+  eyes + mouth +
+  '<circle cx="60" cy="152" r="15" fill="rgba(8,18,44,.55)" stroke="' + ink + '" stroke-width="2.4"/>' +
+  '<g transform="translate(48,140)" style="color:#ffffff">' + emblem + '</g>' +
+  acc +
+  '</svg>';
+ return svg;
+}
+
 function charPowerMul(st) { return 1 + 0.08 * ((Number(st && st.power) || 1) - 1); }
 /* mod オブジェクトの数値を倍率 mul で加算していく（フラグ系はそのまま） */
 function addCharMod(out, mod, mul) {
@@ -1225,22 +1349,30 @@ function charBuildMods(skinId, st) {
   gadgetCharges: 0, gadgetPower: 0, hyperBoost: 0, damageMul: 0, graceBonus: 0, revive: 0 };
  var kit = charKitData(skinId); if (!kit || !kit.kit) return out;
  var ks = kit.kit, pm = charPowerMul(st);
- /* スターパワー（選択中・解放済み）＋スタパ用バフィー */
- if (st.star >= 0 && st.starOwn[st.star]) {
+ var pv = Number(st.power) || 1;
+ /* スターパワー（選択中・解放済み・パワーLv.9以上で有効）＋スタパ用バフィー */
+ if (st.star >= 0 && st.starOwn[st.star] && pv >= CHAR_SLOT_LV.star) {
   var sd = D.CHAR_STARS[ks.stars[st.star]];
-  if (sd) { addCharMod(out, sd.mod, pm); if (st.buffyStar && st.buffyStarOwn && sd.buffy) addCharMod(out, sd.buffy.mod, pm); }
+  if (sd) addCharMod(out, sd.mod, pm);
  }
- /* ギア×2（解放済みのもの） */
+ /* スタパ用バフィー（自動装着・所持＋スロット解放で効果） */
+ if (hasBuffy(skinId, 'star') && pv >= CHAR_SLOT_LV.star) {
+  var sb = charBuffyDef(skinId, 'star');
+  if (sb && sb.mod) addCharMod(out, sb.mod, pm);
+ }
+ /* ギア×2（解放済みのもの・ギア1はLv.8以上、ギア2はLv.10以上で有効） */
  for (var gi = 0; gi < 2; gi++) {
+  if (gi === 0 && pv < CHAR_SLOT_LV.gear0) continue;
+  if (gi === 1 && pv < CHAR_SLOT_LV.gear1) continue;
   var gid = st.gears[gi];
   if (!gid) continue;
   if (!P.charGears || !P.charGears[gid]) continue;
   for (var gj = 0; gj < D.CHAR_GEARS.length; gj++) if (D.CHAR_GEARS[gj].id === gid) addCharMod(out, D.CHAR_GEARS[gj].mod, pm);
  }
- /* ガジェット用バフィー */
- if (st.gadget >= 0 && st.gadgetOwn[st.gadget] && st.buffyGadget && st.buffyGadgetOwn) {
-  var gd = D.CHAR_GADGETS[ks.gadgets[st.gadget]];
-  if (gd && gd.buffy) addCharMod(out, gd.buffy.mod, pm);
+ /* ガジェット用バフィー（自動装着・所持＋ガジェット解放Lv.7以上で効果） */
+ if (hasBuffy(skinId, 'gadget') && pv >= CHAR_SLOT_LV.gadget) {
+  var gb = charBuffyDef(skinId, 'gadget');
+  if (gb && gb.mod) addCharMod(out, gb.mod, pm);
  }
  /* ハイパー用バフィーはハイパー発動中のみ（hyperActiveModsで加算） */
  return out;
@@ -1248,6 +1380,7 @@ function charBuildMods(skinId, st) {
 function charGadgetDef(skinId) {
  var kit = charKitData(skinId); if (!kit || !kit.kit) return null;
  var st = charStateOf(skinId);
+ if (!charSlotUnlocked(st, 'gadget')) return null; /* v46: ガジェットはLv.7で解放 */
  if (st.gadget < 0 || !st.gadgetOwn[st.gadget]) return null;
  var gid = kit.kit.gadgets[st.gadget];
  return D.CHAR_GADGETS[gid] || null;
@@ -1255,6 +1388,7 @@ function charGadgetDef(skinId) {
 function charHyperDef(skinId) {
  var kit = charKitData(skinId); if (!kit || !kit.kit) return null;
  var st = charStateOf(skinId);
+ if (!charSlotUnlocked(st, 'hyper')) return null; /* v46: ハイパーはLv.11で解放 */
  if (!st.hyperOwn) return null;
  return D.CHAR_HYPERS[kit.kit.hyper] || null;
 }
@@ -1281,16 +1415,19 @@ function hyperActiveMods() {
  out.junkCut = Math.round((m.junkCut || 0) * Math.min(2, pm));
  out.allClearJunk = Math.round((m.allClearJunk || 0) * pm);
  if (m.randomClearEvery) { out.randomClearEvery = Math.round(m.randomClearEvery); out.randomClearCells = Math.round(m.randomClearCells || 3); }
- /* ハイパー用バフィー（解放済み・選択中） */
- if (st.buffyHyper && st.buffyHyperOwn && hd.buffy && hd.buffy.mod) {
-  var bm = hd.buffy.mod;
-  if (bm.scoreMul) out.scoreMul *= (1 + bm.scoreMul * pm);
-  if (bm.lineScoreMul) out.lineScoreMul *= (1 + bm.lineScoreMul * pm);
-  if (bm.junkSendMul) out.junkSendMul *= (1 + bm.junkSendMul * pm);
-  if (bm.allClearMul) out.allClearMul *= (1 + bm.allClearMul * pm);
-  if (bm.expMul) out.expMul *= (1 + bm.expMul * pm);
-  if (bm.junkCut) out.junkCut += Math.round(bm.junkCut * Math.min(2, pm));
-  if (bm.comboStepAdd) out.comboStepAdd += bm.comboStepAdd * pm;
+ /* ハイパー用バフィー（自動装着・ハイパー発動中のみ効果） */
+ if (hasBuffy(sid, 'hyper') && (Number(st.power) || 1) >= CHAR_SLOT_LV.hyper) {
+  var hbf = charBuffyDef(sid, 'hyper');
+  var bm = hbf && hbf.mod;
+  if (bm) {
+   if (bm.scoreMul) out.scoreMul *= (1 + bm.scoreMul * pm);
+   if (bm.lineScoreMul) out.lineScoreMul *= (1 + bm.lineScoreMul * pm);
+   if (bm.junkSendMul) out.junkSendMul *= (1 + bm.junkSendMul * pm);
+   if (bm.allClearMul) out.allClearMul *= (1 + bm.allClearMul * pm);
+   if (bm.expMul) out.expMul *= (1 + bm.expMul * pm);
+   if (bm.junkCut) out.junkCut += Math.round(bm.junkCut * Math.min(2, pm));
+   if (bm.comboStepAdd) out.comboStepAdd += bm.comboStepAdd * pm;
+  }
  }
  return out;
 }
@@ -1417,7 +1554,7 @@ function normalizeEvent(ev) {
   themeLabel: themeLabels[primary] || '',
   scoreMul: scoreMul,
   coinMul: coinMul,
-  gachaDiscount: clamp(discount, 0, 0.9),
+  gachaDiscount: 0, /* v46: 価格割引は廃止 */
   gemGift: gemGift
  };
 }
@@ -2152,7 +2289,7 @@ var BGM_BY_SCREEN = {
  home: 'home', shop: 'collection', missions: 'mission', settings: 'settings',
  stages: 'stage', cpuSelect: 'versus', onlineMenu: 'versus',
  versus: 'versusMenu', gacha: 'gacha', daily: 'daily', tournament: 'tournament',
- buropasu: 'tournament',
+ buropasu: 'tournament', chara: 'collection',
  onlineWait: 'onlineWait', play: 'game'
 };
 function show(next, params) {
@@ -2185,7 +2322,7 @@ function show(next, params) {
  var app = $('#app');
  var renderers = {
   home: renderHome, shop: renderShop, gacha: renderGacha, missions: renderMissions,
-  settings: renderSettings, buropasu: renderBuropasu,
+  settings: renderSettings, buropasu: renderBuropasu, chara: renderCharaScreen,
   stages: renderStages, cpuSelect: renderCpuSelect, onlineMenu: renderOnlineMenu, versus: renderVersusMenu,
   play: renderPlayScreen, onlineWait: renderOnlineWait,
   daily: renderDaily, tournament: renderTournament
@@ -2260,7 +2397,7 @@ var NAV_ITEMS = [
 function navActiveKey() {
  if (screen === 'home') return 'home';
  if (screen === 'versus' || screen === 'onlineWait' || screen === 'play') return 'versus';
- if (screen === 'shop') return 'shop';
+ if (screen === 'shop' || screen === 'chara') return 'shop';
  return screen;
 }
 function navBadgeCount(key) {
@@ -2288,6 +2425,7 @@ var MOBILE_TABS = [
 function mobileActiveTab() {
  if (screen === 'home') return 'home';
  if (screen === 'shop') return shopTab === 'buy' ? 'shop' : 'collection';
+ if (screen === 'chara') return 'collection';
  if (screen === 'settings') return 'settings';
  return 'home';
 }
@@ -2622,7 +2760,7 @@ function openDrawer() {
   ['shop', 'cart', 'コレクション', 'アイテム・着せ替え全部', 'c-shop', 0],
   ['missions', 'flag', 'ミッション・実績', '報酬を受け取ろう', 'c-mission', badge],
   ['stages', 'map', 'ステージ', 'クリア '+ Object.keys(P.stageProgress.cleared || {}).length + '/300', 'c-stage', 0],
-  ['settings', 'gear', '設定', '名前・引換コード・パニックボタン', 'c-settings', 0]
+  ['settings', 'gear', '設定', '名前・引換コード・記録リセット', 'c-settings', 0]
  ];
  $('#drawerRoot').innerHTML =
   '<div class="drawer-backdrop" data-act="drawer-close"></div>'+
@@ -2710,7 +2848,18 @@ function previewHTML(cat, item, big) {
    cells += '<span class="blk-svg" style="position:absolute;left:'+ (c[0] * 30) + 'px;top:'+ (c[1] * 30) + 'px;width:29px;height:29px">'+ svg + '</span>';
   });
   var strip = cols.slice(0, 9).map(function (c) { return '<i style="background:'+ esc(c) + '"></i>'; }).join('');
-  return '<div class="'+ cls + ' skin-preview'+ skinEffectClass(item) +'" data-fx="'+ fxd.fam +'" style="background:'+ grad +';--skin-glow:'+ esc(fxd.glow) +'"><span class="skin-blocks" style="position:relative;width:90px;height:60px;display:block">'+ cells + '</span><span class="skin-strip">'+ strip + '</span></div>';
+  /* v46: コレクション一覧のスキンカードにも進化バッジ（通常 / ハイパー紫炎 / バフィー虹色）を反映 */
+  var evoBadge = '';
+  try {
+   var cst = (P && P.chars && P.chars[item.id]) || null;
+   var cHyper = !!(cst && cst.hyperOwn && cst.hyper >= 0);
+   var cBuffy = buffyOwnedCount(item.id) > 0;
+   if (cHyper || cBuffy) {
+    var cPow = Math.max(1, Math.min(11, Number(cst && cst.power) || 1));
+    evoBadge = '<span class="skin-evo-badge' + (cHyper ? ' flame' : '') + (cBuffy ? ' irid' : '') + '" data-evo="' + (cHyper ? (cBuffy ? 'irid-flame' : 'flame') : 'irid') + '"><span class="seb-num">' + cPow + '</span></span>';
+   }
+  } catch (eEv) { evoBadge = ''; }
+  return '<div class="'+ cls + ' skin-preview'+ skinEffectClass(item) +'" data-fx="'+ fxd.fam +'" style="background:'+ grad +';--skin-glow:'+ esc(fxd.glow) +'"><span class="skin-blocks" style="position:relative;width:90px;height:60px;display:block">'+ cells + '</span><span class="skin-strip">'+ strip + '</span>' + evoBadge + '</div>';
  }
  if (cat === 'background') {
   var bg = item.css || item.gradient || item.background || item.color || item.bg || grad;
@@ -3153,7 +3302,6 @@ function afterRenderHome() {
  refreshRankings();
  paintCupUI();
  refreshCupStatus();
- setTimeout(maybeAskReview, 1500);
 }
 /* ================= v30: スマホ専用ホーム =================
    ・トップバーはプレイヤー情報＋コイン/エメラルドだけの1行
@@ -3318,7 +3466,6 @@ function renderMobileHome() {
  var evSub = String(ev.desc || '').trim();
  if (!evSub) {
   var evBonus = [];
-  if (ev.gachaDiscount > 0) evBonus.push('ガチャ' + Math.round(ev.gachaDiscount * 100) + '%OFF');
   if (ev.scoreMul > 1) evBonus.push('スコア' + ev.scoreMul + '倍');
   if (ev.coinMul > 1) evBonus.push('コイン' + ev.coinMul + '倍');
   evSub = evBonus.join('・') || '今日のイベント開催中';
@@ -3411,7 +3558,6 @@ function renderHome() {
  html += statusCardHTML();
  var evSub = esc(ev.desc || '');
  var evBonus = [];
- if (ev.gachaDiscount >0) evBonus.push('ガチャ'+ Math.round(ev.gachaDiscount * 100) + '%OFF');
  if (ev.scoreMul >1) evBonus.push('スコア'+ ev.scoreMul + '倍');
  if (ev.coinMul >1) evBonus.push('コイン'+ ev.coinMul + '倍');
  html += '<div class="banner-card event" data-tour="event"><div class="b-head">'+
@@ -8090,7 +8236,7 @@ function placementEffects(piece, gx, gy, sim, points) {
   setBgmScene('game');
  }
 }
-/* 途中保存スナップショットの共通形（ソロ・ステージ・パニック復帰で共用） */
+/* 途中保存スナップショットの共通形（ソロ・ステージの中断復帰で共用） */
 function sideSnapshot() {
  return {
   board: G.me.board.slice(),
@@ -8122,134 +8268,6 @@ function saveStage(deferSave) {
  snap.savedAt = Date.now();
  P.stageResume = snap;
  if (!deferSave) save();
-}
-/* --- パニックボタン用の自動保存と自動復帰 ---------------------------------
-   ソロ・ステージ（デイリー含む）・カオス・ワンブロック・タイムアタックの
-   途中でパニックボタンを押したら、いまの盤面・スコア・手札・進み具合を
-   localStorage の bb_panic_resume に残す。次に開いたときは、その続きから
-   自動でプレイ画面を再開する（復帰は1回だけ）。 */
-var PANIC_RESUME_KEY = 'bb_panic_resume';
-var PANIC_RESUME_MAX_AGE = 12 * 60 * 60 * 1000; /* 12時間より古い続きは捨てる */
-function panicResumableMode() {
- if (!G || G.over || G.finished) return false;
- return ['solo', 'stage', 'chaos', 'oneblock', 'time'].indexOf(G.mode) >= 0;
-}
-function pieceSnap(p) { return p ? { shapeId: p.shapeId, cells: p.cells, color: p.color } : null; }
-function panicSnapshot() {
- if (!panicResumableMode()) return null;
- var snap = {
-  v: 1, mode: G.mode, savedAt: Date.now(),
-  me: sideSnapshot(),
-  linesTotal: G.linesTotal || 0, placements: G.placements || 0,
-  bestComboRun: G.bestComboRun || 0, clearsTotal: G.clearsTotal || 0,
-  usedRevive: !!G.usedRevive, scoreBoost: G.scoreBoost || 1,
-  movesLeft: G.movesLeft != null ? G.movesLeft : null,
-  timeLeft: G.timeLeft != null ? G.timeLeft : null,
-  stageLeft: G.stageLeft != null ? G.stageLeft : null,
-  stageId: G.stage ? G.stage.id : null,
-  gDaily: G.daily ? G.daily : null,
-  oneShape: G.oneShape ? { id: G.oneShape.id, cells: G.oneShape.cells } : null,
-  chaos: (G.mode === 'chaos' && G.chaos) ? {
-   next: G.chaos.next, count: G.chaos.count || 0, history: arr(G.chaos.history).slice(-6)
-  } : null
- };
- return snap;
-}
-/* パニックボタンで抜ける直前に呼ぶ。保存できたら true */
-function savePanicResume() {
- var snap = panicSnapshot();
- if (!snap) return false;
- try {
-  localStorage.setItem(PANIC_RESUME_KEY, JSON.stringify(snap));
- } catch (e) { return false; }
- /* ホームの「つづきから」でも戻れるように、通常のセーブにも残しておく */
- try {
-  if (snap.mode === 'solo') saveSolo();
-  else if (snap.mode === 'stage' && !G.daily) saveStage();
- } catch (e2) { /* noop */ }
- return true;
-}
-function readPanicResume() {
- try {
-  var raw = localStorage.getItem(PANIC_RESUME_KEY);
-  if (!raw) return null;
-  var snap = JSON.parse(raw);
-  if (!snap || snap.v !== 1 || !snap.mode) return null;
-  if (snap.savedAt && (Date.now() - Number(snap.savedAt)) > PANIC_RESUME_MAX_AGE) {
-   clearPanicResume();
-   return null;
-  }
-  return snap;
- } catch (e) { return null; }
-}
-function clearPanicResume() {
- try { localStorage.removeItem(PANIC_RESUME_KEY); } catch (e) { /* noop */ }
-}
-function applyPanicSnapshot(snap) {
- if (!G || !snap) return;
- var m = snap.me || {};
- G.me.board = flatBoard(arr(m.board));
- G.me.tray = arr(m.tray).map(function (p) { return p ? normalizePiece(p) : null; });
- while (G.me.tray.length < 3) G.me.tray.push(null);
- if (G.me.tray.every(function (p) { return !p; })) G.me.tray = dealTray(G.me.board, G.me);
- G.me.score = Number(m.score) || 0;
- G.me.combo = Number(m.combo) || 0;
- G.me.grace = m.grace != null ? Number(m.grace) : 3;
- G.me.randomTurnsLeft = Number(m.randomTurnsLeft) || 0;
- G.linesTotal = Number(snap.linesTotal) || 0;
- G.placements = Number(snap.placements) || 0;
- G.bestComboRun = Number(snap.bestComboRun) || 0;
- G.clearsTotal = Number(snap.clearsTotal) || 0;
- if (snap.usedRevive) G.usedRevive = true;
- if (snap.movesLeft != null) G.movesLeft = Number(snap.movesLeft);
- if (snap.timeLeft != null) G.timeLeft = Number(snap.timeLeft);
- if (snap.stageLeft != null) G.stageLeft = Number(snap.stageLeft);
- if (G.mode === 'chaos' && G.chaos && snap.chaos) {
-  G.chaos.next = Math.max(4, Number(snap.chaos.next) || 30);
-  G.chaos.count = Number(snap.chaos.count) || 0;
-  G.chaos.history = arr(snap.chaos.history);
- }
- G._trayPop = true;
- updateBoardUI(); updateTrayUI(); updateHudUI(); updateSideUI(); updateItemBarUI();
- if (G.mode === 'time') updateTimerUI();
- if (G.mode === 'stage' && G.timeLimit > 0) updateHudUI();
- if (G.mode === 'chaos') updateChaosHud();
-}
-/* パニックボタンで抜けた続きがあれば、そのままプレイ画面を再開する */
-function resumePanic() {
- var snap = readPanicResume();
- if (!snap) return false;
- clearPanicResume(); /* 復帰は1回だけ */
- try {
-  if (snap.mode === 'stage') {
-   if (snap.gDaily) {
-    startDaily();
-   } else {
-    var stage = null;
-    allStages().forEach(function (st) { if (Number(st.id) === Number(snap.stageId)) stage = st; });
-    if (!stage) { toast('つづきのステージが見つからなかったよ'); return false; }
-    startGame('stage', { stage: stage });
-   }
-  } else if (snap.mode === 'chaos') startGame('chaos');
-  else if (snap.mode === 'time') startGame('time');
-  else if (snap.mode === 'oneblock') {
-   var shape = null;
-   if (snap.oneShape && snap.oneShape.id != null) shape = shapeById(snap.oneShape.id);
-   if (!shape && snap.oneShape && snap.oneShape.cells) {
-    shape = { id: 'resume', cells: normalizeCells(snap.oneShape.cells) };
-   }
-   startGame('oneblock', { oneShape: shape });
-  } else {
-   startGame('solo');
-  }
-  applyPanicSnapshot(snap);
-  audioCall('panicResume');
-  toast('パニックボタンで抜けたところから再開したよ', 3200);
-  return true;
- } catch (e) {
-  try { console.error('[ブラストパズル] panic resume failed', e); } catch (e2) { /* noop */ }
-  return false;
- }
 }
 function clearStageResume(id) {
  if (!P.stageResume) return;
@@ -9987,8 +10005,6 @@ function startWaitPoll() {
 function myServerPlayer(state) { return (state && state.players && ON) ? state.players[ON.role] : null; }
 function oppServerPlayer(state) { return (state && state.players && ON) ? state.players[ON.role === 'host'? 'guest': 'host'] : null; }
 function beginOnlineMatch(state, resume) {
- hideRematchInvite();
- rematchInviteShown = null; rematchInviteSkipId = '';
  if (state && state.mode) ON.mode = state.mode;
  if (state && state.gameMode) ON.gameMode = normalizeOnlineGameMode(state.gameMode);
  var gmMatch = normalizeOnlineGameMode((state && state.gameMode) || ON.gameMode || 'solo');
@@ -10434,8 +10450,6 @@ function onlineSurrender(silent, reasonText) {
 function onlineOpponentLeft(message) {
  if (!ON || ON.leftHandled) return;
  ON.leftHandled = true;
- hideRematchInvite();
- rematchInviteShown = null;
  clearOnlineSession();
  var roomId = ON.roomId;
  var seq = (ON.seq || 0) + 1;
@@ -10456,8 +10470,6 @@ function onlineOpponentLeft(message) {
   '<button class="btn ghost" data-act="modal-close">対戦メニューへ</button></div>');
 }
 function onlineLeave() {
- hideRematchInvite();
- rematchInviteShown = null;
  clearOnlineSession();
  if (ON) {
   var roomId = ON.roomId;
@@ -10468,145 +10480,11 @@ function onlineLeave() {
  show('home');
 }
 
-/* ================= v37: 再戦招待の受信箱ポーリング＆全画面モーダル =================
-   Cloudflare D1（GASは中継）に保存された自分宛ての再戦招待を、ホーム・ショップ・設定などの
-   非プレイ画面や、オンライン対戦の結果画面にいるときにも軽量ポーリングで確認する。
-   タブ重複ロックでブロックされたタブはポーリングしない。 */
-var rematchInboxTimer = null;
-var rematchInboxBusy = false;
-var rematchInviteShown = null;
-var rematchInviteSkipId = '';
-function hideRematchInvite() {
- var el = document.getElementById('rematchInviteOverlay');
- if (el && el.parentNode) el.parentNode.removeChild(el);
-}
-function rematchInboxEligible() {
- if (tabLockBlocked()) return false;
- if (!playerId) return false;
- if (screen !== 'play') return true;
- return !!(G && G.mode === 'online' && G.finished);
-}
-function scheduleRematchInbox(ms) {
- if (rematchInboxTimer) clearTimeout(rematchInboxTimer);
- rematchInboxTimer = setTimeout(pollRematchInbox, ms || 3000);
-}
-function pollRematchInbox() {
- rematchInboxTimer = null;
- if (tabLockBlocked()) return; /* ブロックされたタブはここで止まる */
- if (!rematchInboxEligible()) { scheduleRematchInbox(document.hidden ? 6000 : 2500); return; }
- if (rematchInboxBusy) { scheduleRematchInbox(1500); return; }
- rematchInboxBusy = true;
- api('/api/rematch/inbox?playerId=' + encodeURIComponent(playerId)).then(function (res) {
-  rematchInboxBusy = false;
-  if (tabLockBlocked()) return;
-  var inv = res && res.invite;
-  if (inv && inv.id) {
-   if (inv.id === rematchInviteSkipId) { /* ことわった直後の同じ招待は出し直さない */ }
-   else if (!rematchInviteShown || rematchInviteShown.id !== inv.id) showRematchInvite(inv);
-  } else if (rematchInviteShown) {
-   hideRematchInvite();
-   rematchInviteShown = null;
-  }
-  if (!inv) rematchInviteSkipId = '';
-  /* 結果画面を離れているときも、自分の進行中の部屋（終了後）を見に行き、相手が受けたら自動で再戦へ入る */
-  if (screen !== 'play' && ON && ON.roomId && G && G.mode === 'online') {
-   var watchRoomId = ON.roomId;
-   api('/api/room/poll', { playerId: playerId, roomId: watchRoomId, since: ON.lastVersion || 0, sinceVersion: ON.lastVersion || 0, sessionId: onlineSessionId }).then(function (r2) {
-    if (!ON || ON.roomId !== watchRoomId) return;
-    if (r2 && !r2.unchanged && r2.state) applyOnlineState(r2.state);
-   }).catch(function () { /* 通信エラーは次回に任せる */ });
-  }
-  scheduleRematchInbox(document.hidden ? 8000 : 3000);
- }, function () {
-  rematchInboxBusy = false;
-  scheduleRematchInbox(6000);
- });
-}
-function startRematchInboxWatch() {
- if (rematchInboxTimer || tabLockBlocked()) return;
- scheduleRematchInbox(1600);
-}
-function showRematchInvite(inv) {
- if (!inv || !inv.id || tabLockBlocked()) return;
- rematchInviteShown = inv;
- hideRematchInvite();
- var fromName = String(inv.fromName || '対戦相手');
- var el = document.createElement('div');
- el.id = 'rematchInviteOverlay';
- el.className = 'rematch-invite-backdrop';
- el.innerHTML = '<div class="rematch-invite-card" role="alertdialog" aria-modal="true" aria-labelledby="rematchInviteTitle">' +
-  '<div class="rematch-invite-ico" aria-hidden="true">' + ico('swords', 44) + '</div>' +
-  '<div class="rematch-invite-kicker">REMATCH INVITE</div>' +
-  '<h2 id="rematchInviteTitle">' + esc(fromName) + 'さんから再戦の招待が届きました！</h2>' +
-  '<p class="rematch-invite-lead">' + (inv.code ? '部屋コード <b>' + esc(String(inv.code)) + '</b> の部屋で、もう一戦いっしょに遊ぼう。' : 'もう一戦いっしょに遊ぼう。') + '</p>' +
-  '<div class="rematch-invite-actions">' +
-   '<button type="button" class="rematch-invite-btn primary" id="rematchInviteAccept">受ける</button>' +
-   '<button type="button" class="rematch-invite-btn ghost" id="rematchInviteDecline">ことわる</button>' +
-  '</div>' +
-  '<div class="rematch-invite-note" id="rematchInviteNote"></div>' +
- '</div>';
- document.body.appendChild(el);
- try { audioCall('uiConfirm'); } catch (eSnd) { /* noop */ }
- var noteEl = el.querySelector('#rematchInviteNote');
- var acceptBtn = el.querySelector('#rematchInviteAccept');
- var declineBtn = el.querySelector('#rematchInviteDecline');
- acceptBtn.addEventListener('click', function () {
-  if (acceptBtn.disabled) return;
-  acceptBtn.disabled = true; declineBtn.disabled = true;
-  if (noteEl) noteEl.textContent = '参加の準備をしています…';
-  api('/api/rematch/respond', { playerId: playerId, inviteId: inv.id, accept: true }).then(function (res) {
-   hideRematchInvite();
-   rematchInviteShown = null; rematchInviteSkipId = '';
-   var st = res && res.state;
-   if (!st) { toast('再戦の部屋に入れなかったよ'); return; }
-   try { closeModal(true); } catch (eC) { /* noop */ }
-   ON = {
-    roomId: res.roomId, role: res.role, seq: 0, mode: st.mode || res.mode || inv.mode || 'normal',
-    gameMode: normalizeOnlineGameMode(st.gameMode || res.gameMode || inv.gameMode || 'solo'),
-    code: null, showCode: false, state: st, lastVersion: roomVersionOf(st),
-    junkBaseline: 0, finishedRound: Math.max(0, (Number(st.round) || 1) - 1),
-    rematchSent: false, leftHandled: false, fromInvite: true
-   };
-   saveOnlineSession();
-   if (st.status === 'playing') {
-    beginOnlineMatch(st);
-   } else {
-    show('onlineWait');
-    startWaitPoll();
-   }
-  }).catch(function (err) {
-   acceptBtn.disabled = false; declineBtn.disabled = false;
-   var msg = (err && err.json && err.json.error) || (err && err.message && err.message !== 'tab-blocked' ? err.message : '') || '招待を受けられなかったよ';
-   if (noteEl) noteEl.textContent = msg;
-   if (err && (err.status === 404 || err.status === 410)) {
-    rematchInviteShown = null;
-    setTimeout(function () { if (noteEl && noteEl.textContent) hideRematchInvite(); }, 2000);
-   }
-  });
- });
- declineBtn.addEventListener('click', function () {
-  if (declineBtn.disabled) return;
-  declineBtn.disabled = true; acceptBtn.disabled = true;
-  if (noteEl) noteEl.textContent = 'ことわるね…';
-  var doneHide = function () {
-   hideRematchInvite();
-   rematchInviteShown = null;
-   rematchInviteSkipId = inv.id;
-   try { toast('再戦の招待をことわったよ'); } catch (eT) { /* noop */ }
-  };
-  api('/api/rematch/respond', { playerId: playerId, inviteId: inv.id, accept: false }).catch(function () { /* noop */ }).then(doneHide);
- });
- try { acceptBtn.focus({ preventScroll: true }); } catch (eF) { /* noop */ }
-}
-
 function leaveOnlineAfterFinish() {
- /* v37: 結果画面からホームへ戻っても部屋には残り、相手からの再戦招待を待てるようにする */
+ /* v46: 再戦招待の受信箱は廃止。結果画面からホームへ戻るときは部屋を出る。 */
  if (G) G.paused = false;
- saveOnlineSession();
- hideRematchInvite();
- rematchInviteShown = null;
- toast('ホームに戻ったよ。相手から再戦の招待が届いたらお知らせするね', 3400);
- show('home');
+ onlineLeave();
+ toast('ホームに戻ったよ', 2600);
 }
 
 /* ================= v43: 連続ログイン・連勝の3段階ドパドパ炎演出 =================
@@ -10792,7 +10670,7 @@ function bannerCostBase(b) {
 }
 function bannerCost(b, count) {
  var base = bannerCostBase(b);
- var discount = clamp(todaysEvent().gachaDiscount + skinMods(false).gachaDiscount, 0, 0.9);
+ var discount = 0; /* v46: 曜日イベント等のガチャ割引は廃止（価格を下げる効果なし） */
  /* v37: 10連ごとに9回分の価格（まとめて引く「全部」でも10連セットごとに割引） */
  var mul = b.costType === 'ten' ? count / 10 : (Math.floor(count / 10) * 9 + (count % 10));
  return {
@@ -11337,7 +11215,7 @@ function gachaFooterNote(kind) {
   missionDaily: 'デイリーミッションを全部クリアすると無料で10連引けるよ。',
   missionWeekly: 'ウィークリーミッションを全部クリアすると無料で10連引けるよ。'
  };
- return (notes[kind] || '') + ' スキン（キャラ）・アイコン・フレーム・ネームプレート・アイテム・コイン・エメラルドが出るよ。'+
+ return (notes[kind] || '') + ' スキン（キャラ）・アイコン・フレーム・ネームプレート・アイテム・コイン・エメラルド、さらに所持キャラの解放済みスロットから未解放の強化パーツ（ガジェット／ギア／スターパワー／ハイパーチャージ・重複なし）も出るよ（バフィーはショップのクレーンゲーム限定）。'+
   'ガチャでしか手に入らない限定品もある！流れ星が虹色ならUR、金色ならSSR、紫ならSR、青ならR以下！ダブりはコイン等に変換されるよ。';
 }
 /* ガチャの便利オプション（演出スキップのみ。v42で「コインがなくなるまでずっと回す」は削除） */
@@ -11368,11 +11246,66 @@ function addTicketsToProfile(obj) {
   if (add) P.tickets[k] = Math.max(0, Math.floor(Number(P.tickets[k]) || 0)) + add;
  });
 }
+/* v46: ガチャの強化パーツ（所持キャラの解放済みスロット限定・重複なし・バフィー除外） */
+function charUpgradeCandidates() {
+ try {
+  var snap = { ownedSkins: arr(P && P.owned && P.owned.skin), chars: (P && P.chars) || {}, charGears: (P && P.charGears) || {} };
+  return (window.BB_CHAR_UPGRADES && window.BB_CHAR_UPGRADES.eligible(snap)) || [];
+ } catch (eUp) { return []; }
+}
+function charUpgradePseudoItem(desc) {
+ return (window.BB_CHAR_UPGRADES && window.BB_CHAR_UPGRADES.pseudoItem) ? window.BB_CHAR_UPGRADES.pseudoItem(desc) : { id: desc.uid, name: desc.name, rarity: desc.rarity, icon: desc.icon, desc: desc.desc, upgrade: desc };
+}
+function applyCharUpgradeReward(item) {
+ var up = item && item.upgrade; if (!up) return false;
+ if (up.kind === 'gear') {
+  if (!P.charGears) P.charGears = {};
+  if (P.charGears[up.refId]) return false;
+  P.charGears[up.refId] = 1;
+  return true;
+ }
+ var st = charStateOf(up.skinId);
+ if (up.kind === 'gadget') {
+  if (!st.gadgetOwn) st.gadgetOwn = [0, 0];
+  if (st.gadgetOwn[up.idx]) return false;
+  st.gadgetOwn[up.idx] = 1;
+  if (st.gadget < 0 && charSlotUnlocked(st, 'gadget')) st.gadget = up.idx;
+  return true;
+ }
+ if (up.kind === 'star') {
+  if (!st.starOwn) st.starOwn = [0, 0];
+  if (st.starOwn[up.idx]) return false;
+  st.starOwn[up.idx] = 1;
+  if (st.star < 0 && charSlotUnlocked(st, 'star')) st.star = up.idx;
+  return true;
+ }
+ if (up.kind === 'hyper') {
+  if (st.hyperOwn) return false;
+  st.hyperOwn = 1; st.hyper = 1;
+  return true;
+ }
+ return false;
+}
+function gachaResultCatLabel(r) {
+ if (!r) return '';
+ if (r.cat === 'item') return 'アイテム';
+ if (r.cat === 'upgrade') return '強化パーツ' + (r.item && r.item.ownerName ? '・' + r.item.ownerName : '');
+ return (CAT_BY_KEY[r.cat] && CAT_BY_KEY[r.cat].label) || '';
+}
 /* ガチャ結果の付与（アイテム加算・所持済みはコイン変換）。pullGacha と共通 */
 function applyGachaResults(results) {
  var newEquips = [], dupCoin = 0;
  var resultInfos = results.map(function (res) {
   if (!res) return null;
+  if (res.cat === 'upgrade') {
+   var upOk = applyCharUpgradeReward(res.item);
+   if (!upOk) {
+    var upCoin = RARITY_COIN[rarityOf(res.item)] || 0;
+    dupCoin += upCoin;
+    return { cat: 'upgrade', item: res.item, isNew: false, dupCoin: upCoin };
+   }
+   return { cat: 'upgrade', item: res.item, isNew: true, dupCoin: 0 };
+  }
   if (res.cat === 'item') {
    P.items[res.item.id] = Number(P.items[res.item.id] || 0) + 1;
    return { cat: 'item', item: res.item, isNew: false, dupCoin: 0, itemGain: 1 };
@@ -11496,7 +11429,7 @@ function renderTicketGacha() {
    '</div>' +
   '</div>' +
   TICKET_UI_ORDER.map(ticketPanelHTML).join('') +
-  '<p class="gacha-note">通常ガチャチケットは無料ブロパス、レアガチャチケットはブロパスプレミアムの報酬でもらえるよ。スキン（キャラ）・アイコン・フレーム・ネームプレート・アイテム・コイン・エメラルドが出るよ。</p>' +
+  '<p class="gacha-note">通常ガチャチケットは無料ブロパス、レアガチャチケットはブロパスプレミアムの報酬でもらえるよ。スキン（キャラ）・アイコン・フレーム・ネームプレート・アイテム・コイン・エメラルド、さらに所持キャラの解放済みスロットから未解放の強化パーツ（ガジェット／ギア／スターパワー／ハイパーチャージ・重複なし）も出るよ（バフィーはショップのクレーンゲーム限定）。</p>' +
  '</div></div>';
  return html;
 }
@@ -11572,7 +11505,7 @@ function showTicketGachaResults(type, ticketsUsed, results, newEquips) {
     '<div class="rc-stars">' + stars + '</div>' +
     '<div>' + rarityBadge(r.item) + '</div>' +
     '<div class="rc-name">' + esc(r.item.name) + '</div>' +
-    '<div class="muted" style="color:rgba(255,255,255,.9);font-weight:800">' + (r.cat === 'item' ? 'アイテム' : CAT_BY_KEY[r.cat].label) + '</div>' +
+    '<div class="muted" style="color:rgba(255,255,255,.9);font-weight:800">' + esc(gachaResultCatLabel(r)) + '</div>' +
     (r.itemGain ? '<div class="dup">アイテム +1個</div>' : '') +
     (r.dupCoin ? '<div class="dup">ダブり → コイン+' + fmt(r.dupCoin) + '</div>' : '') +
     '</div>';
@@ -11602,7 +11535,6 @@ function renderGacha() {
  var cost1 = bannerCost(b, 1), cost10 = bannerCost(b, 10);
  var bulk = gachaBulkInfo(b, kind);
  var free = cost1.coin === 0 && cost1.gem === 0;
- var discountPct = Math.round((cost1.discount || 0) * 100);
  var kickers = { standard: 'コインで引ける基本ガチャ', high: 'エメラルドで引ける高レアガチャ', level: 'レベルでレア率アップ！',
   ur3: 'URが3つ確定する特別ガチャ', urKakutei: 'URが確定で当たる超・高額ガチャ', daily: '毎日引けるお手軽ガチャ', weekly: '週に一度のお楽しみ',
   weekend: '土日だけの限定ガチャ', holiday: '祝日だけの特別ガチャ', seasonal: '季節限定ピックアップ開催中',
@@ -11635,7 +11567,6 @@ function renderGacha() {
   '<span class="hero-sparkles" aria-hidden="true"></span>'+
   (isRare ? '<span class="hero-aura" aria-hidden="true"></span><span class="hero-sheen" aria-hidden="true"></span><span class="hero-rare-badge">'+ ico('sparkle', 15) + 'レア確定級</span>' : '') +
   (kind === 'level' ? '<span class="level-hero-badge">Lv'+ P.level + '</span>' : '') +
-  (discountPct >0 && !free ? '<span class="off-badge">'+ discountPct + '%OFF！</span>': '') +
   '<div class="b-kicker">'+ esc(kicker) + '</div>'+
   '<div class="b-name">'+ esc(b.name) + '</div>'+
   '<div class="b-desc">'+ esc(heroDesc) + '</div>'+
@@ -11744,6 +11675,12 @@ function gachaPool(rarity, banner) {
  arr(D.ITEMS).forEach(function (item) {
   if (!item.passOnly && rarityOf(item) === rarity) pool.push({ cat: 'item', item: item });
  });
+ /* v46: 所持キャラの解放済みスロットの未解放「強化パーツ」も同じレア度プールに追加（バフィーは入らない） */
+ try {
+  charUpgradeCandidates().forEach(function (desc) {
+   if (desc.rarity === rarity) pool.push({ cat: 'upgrade', item: charUpgradePseudoItem(desc) });
+  });
+ } catch (eUpPool) { /* noop */ }
  return pool;
 }
 function pullGacha(count) {
@@ -11979,7 +11916,7 @@ function urKakuteiCardHTML(r, idx) {
  var rar = rarityOf(r.item);
  var stars = '';
  for (var i = 0; i < 5; i++) stars += ico('star', 18);
- var catLabel = r.cat === 'item' ? 'アイテム' : (CAT_BY_KEY[r.cat] ? CAT_BY_KEY[r.cat].label : '');
+ var catLabel = gachaResultCatLabel(r);
  return '<div class="urk-card" data-i="' + idx + '" style="background:' + RARITY_GRAD[rar] + ';--k:' + idx + '">' +
   '<span class="urk-card-shock" aria-hidden="true"></span>' +
   '<span class="urk-card-sheen" aria-hidden="true"></span>' +
@@ -12008,7 +11945,7 @@ function rareTicketCardHTML(r, idx) {
  var rar = rarityOf(r.item);
  var stars = '';
  for (var i = 0; i < 5; i++) stars += ico('star', 18);
- var catLabel = r.cat === 'item' ? 'アイテム' : (CAT_BY_KEY[r.cat] ? CAT_BY_KEY[r.cat].label : '');
+ var catLabel = gachaResultCatLabel(r);
  return '<div class="urk-card rare-card" data-i="' + idx + '" style="background:' + RARITY_GRAD[rar] + ';--k:' + idx + '">' +
   '<span class="urk-card-shock" aria-hidden="true"></span>' +
   '<span class="urk-card-sheen" aria-hidden="true"></span>' +
@@ -12269,7 +12206,7 @@ function showGachaResults(banner, count, results, newEquips) {
     '<div class="rc-stars">'+ stars + '</div>'+
     '<div>'+ rarityBadge(r.item) + '</div>'+
     '<div class="rc-name">'+ esc(r.item.name) + '</div>'+
-    '<div class="muted" style="color:rgba(255,255,255,.9);font-weight:800">'+ (r.cat === 'item'? 'アイテム': CAT_BY_KEY[r.cat].label) + '</div>'+
+    '<div class="muted" style="color:rgba(255,255,255,.9);font-weight:800">'+ esc(gachaResultCatLabel(r)) + '</div>'+
     (r.itemGain ? '<div class="dup">アイテム +1個</div>': '') +
     (r.dupCoin ? '<div class="dup">ダブり → コイン+'+ fmt(r.dupCoin) + '</div>': '') +
     '</div>';
@@ -12288,6 +12225,11 @@ function showGachaResults(banner, count, results, newEquips) {
 function previewIconOnly(cat, item) {
  if (!item) return ico('gift', 44);
  if (cat === 'item') return itemIcon(item, 46);
+ if (cat === 'upgrade') {
+  var upk = item.upgrade ? item.upgrade.kind : '';
+  var upIc = item.icon || (upk === 'hyper' ? 'hyper' : upk === 'star' ? 'star_s' : upk === 'gadget' ? 'gadget_s' : 'gear_d');
+  return '<span class="upgrade-prev up-' + esc(upk) + '">' + ico(upIc, 46) + '</span>';
+ }
  if (cat === 'skin') {
   var cols = skinPalette9(item);
   var fxd = skinFxOfItem(item);
@@ -12355,6 +12297,157 @@ function renderMobileShop() {
  html += renderCollection(shopTab);
  return html;
 }
+/* ================= v46: バフィー用クレーンゲーム（ショップ） =================
+   ・初回1回無料（P.buffyCraneFreeUsed）。2回目以降は1回1,000コイン（割引・セールなし）。
+   ・抽選対象は所持キャラの未所持バフィー（ガジェット用／スタパ用／ハイパー用の3種×キャラ）から重複なしでランダム1個。
+   ・全コンプリート時は「すべて獲得済み」表示で引けない。
+   ・獲得したバフィーはそのキャラに自動で永久装着される（着脱UIなし）。 */
+var CRANE_COST = 1000;
+var craneState = { busy: false, phase: 'idle', result: null, free: false, timers: [] };
+function craneClearTimers() {
+ try { craneState.timers.forEach(function (t) { clearTimeout(t); }); } catch (e) { /* noop */ }
+ craneState.timers = [];
+}
+function craneResetState() {
+ craneClearTimers();
+ craneState.busy = false; craneState.phase = 'idle'; craneState.result = null; craneState.free = false;
+}
+function craneFreeAvailable() { return !(P && P.buffyCraneFreeUsed); }
+function craneRandInt(n) {
+ n = Math.max(1, Math.floor(Number(n) || 1));
+ try { var buf = new Uint32Array(1); window.crypto.getRandomValues(buf); return buf[0] % n; } catch (e) { return Math.floor(Math.random() * n); }
+}
+function craneOwnedCharCount() { return arr(D && D.SKINS).filter(function (sk) { return isOwned('skin', sk.id); }).length; }
+function craneStatusLine() {
+ var pool = craneBuffyPool();
+ if (!pool.length) return craneOwnedCharCount() ? 'すべて獲得済み！' : 'バフィーを狙うにはキャラを入手してね';
+ return '未所持のバフィー 残り' + pool.length + '体';
+}
+function craneMachineSvg() {
+ return '<svg viewBox="0 0 90 76" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">' +
+  '<rect x="8" y="4" width="74" height="68" rx="10" fill="#1b3f8f" stroke="#0b1f52" stroke-width="3"/>' +
+  '<rect x="14" y="10" width="62" height="46" rx="6" fill="#bfe6ff" opacity=".9"/>' +
+  '<path d="M14 40 Q28 30 42 40 T70 40 V52 Q70 56 66 56 H18 Q14 56 14 52 Z" fill="#ffd83d" opacity=".55"/>' +
+  '<rect x="44" y="8" width="18" height="5" rx="2.5" fill="#0c255e"/>' +
+  '<rect x="51" y="12" width="4" height="12" fill="#dbe9ff"/>' +
+  '<path d="M47 24 Q53 20 59 24 L57 30 53 27 49 30 Z" fill="#eaf4ff" stroke="#0c255e" stroke-width="2" stroke-linejoin="round"/>' +
+  '<circle cx="28" cy="47" r="7" fill="#ff8ab3" stroke="#7a1f44" stroke-width="2"/><circle cx="26" cy="45" r="1.4" fill="#fff"/><circle cx="30" cy="45" r="1.4" fill="#fff"/>' +
+  '<circle cx="40" cy="49" r="6" fill="#8de08a" stroke="#1f6a3a" stroke-width="2"/><circle cx="38" cy="47" r="1.3" fill="#fff"/><circle cx="42" cy="47" r="1.3" fill="#fff"/>' +
+  '<rect x="16" y="62" width="58" height="8" rx="4" fill="#0b1f52"/><rect x="58" y="56" width="14" height="8" rx="3" fill="#0a1636"/>' +
+  '</svg>';
+}
+function craneShopCardHTML() {
+ if (!featureUnlocked('shop')) return '';
+ var pool = craneBuffyPool();
+ var free = craneFreeAvailable();
+ var status = pool.length ? ((free ? '初回無料' : '1回 ' + fmt(CRANE_COST) + 'コイン') + ' ・ ' + craneStatusLine()) : craneStatusLine();
+ return '<div class="crane-shop-card" id="craneShopCard">' +
+  '<span class="crane-shop-art" aria-hidden="true">' + craneMachineSvg() + '</span>' +
+  '<div class="crane-shop-main"><div class="crane-shop-kicker">BUFFY CRANE GAME</div>' +
+   '<b class="crane-shop-title">バフィー用クレーンゲーム</b>' +
+   '<small class="crane-shop-sub">' + esc(status) + '</small></div>' +
+  '<button type="button" class="crane-shop-btn' + (free && pool.length ? ' free' : '') + '" data-act="crane-open"' + (pool.length ? '' : ' disabled') + '>' +
+   (pool.length ? (free ? '初回無料で挑戦' : '挑戦する') : 'すべて獲得済み') + '</button></div>';
+}
+function craneStagePrizeHTML(def) {
+ return def ? buffySvg(def.skinId, def.kind, {}) : '';
+}
+function craneInnerHTML() {
+ var pool = craneBuffyPool();
+ var free = craneFreeAvailable();
+ var target = craneState.result || pool[0] || null;
+ var ownedCount = craneOwnedCharCount();
+ var cost = free ? 0 : CRANE_COST;
+ var shortCoin = cost > 0 && P.coins < cost;
+ var stagePrize = craneStagePrizeHTML(target);
+ var isFreeTag = free ? '<span class="crane-free-tag">初回無料</span>' : '<span class="crane-coin-tag">' + coinIco(15) + fmt(CRANE_COST) + '</span>';
+ var html = '<div class="crane-top"><div class="crane-head"><span class="crane-kicker">BUFFY CRANE GAME</span><h2>' + ico('gift', 24) + 'バフィー用クレーンゲーム</h2>' +
+  '<p class="crane-lead">所持キャラの未所持バフィー（ガジェット用／スタパ用／ハイパー用）を1体ゲット！重複なし・獲得したバフィーはそのキャラに自動で永久装着されるよ。</p></div>' +
+  '<div class="crane-meta">' + isFreeTag + '<span class="crane-count">' + esc(craneStatusLine()) + '</span></div></div>';
+ html += '<div class="crane-stage' + (craneState.phase === 'anim' ? ' is-anim' : '') + (craneState.phase === 'result' ? ' is-result' : '') + '" id="craneStage" data-phase="' + esc(craneState.phase) + '">' +
+  '<div class="crane-glass" aria-hidden="true"></div>' +
+  '<div class="crane-rail" aria-hidden="true"><i></i></div>' +
+  '<div class="crane-trolley" aria-hidden="true"><span class="crane-node"></span>' +
+   '<div class="crane-rope"><span class="crane-handle"></span><span class="crane-claw c1"></span><span class="crane-claw c2"></span>' +
+    (stagePrize ? '<span class="crane-prize">' + stagePrize + '</span>' : '') +
+   '</div>' +
+  '</div>' +
+  '<div class="crane-floor" aria-hidden="true"><span class="crane-pile p1"></span><span class="crane-pile p2"></span><span class="crane-pile p3"></span></div>' +
+  '<div class="crane-chute" aria-hidden="true"><span></span></div>' +
+  (craneState.phase === 'anim' ? '<div class="crane-status-live">クレーンを動かしているよ…</div>' : '') +
+  '</div>';
+ if (craneState.phase === 'result' && craneState.result) {
+  var r = craneState.result;
+  var skinItem = itemById('skin', r.skinId);
+  html += '<div class="crane-result" id="craneResult">' +
+   '<div class="crane-result-glow" aria-hidden="true"></div>' +
+   '<div class="crane-result-plush">' + buffySvg(r.skinId, r.kind, {}) + '</div>' +
+   '<div class="crane-result-main"><span class="crane-result-kicker">' + (craneState.free ? '初回無料でGET！' : 'GET！') + '</span>' +
+    '<b class="crane-result-name">' + esc(r.name) + '</b>' +
+    '<span class="crane-result-sub">' + esc(skinItem ? skinItem.name : '') + ' ・ ' + esc(BUFFY_KIND_LABEL[r.kind] || 'バフィー') + '</span>' +
+    '<small class="crane-result-desc">' + esc(r.desc || '') + '</small>' +
+    '<em class="crane-result-auto">キャラに自動で装着されたよ！</em></div></div>';
+ }
+ html += '<div class="crane-actions">';
+ if (craneState.phase === 'anim') {
+  html += '<button type="button" class="btn big green crane-pull-btn" disabled>クレーン作動中…</button>';
+ } else if (!pool.length) {
+  html += '<div class="crane-done-note">' + ico('check', 18) + '<span>' + (ownedCount ? 'すべて獲得済み！' : 'バフィーを狙うにはまずキャラを入手してね') + '</span></div>' +
+   '<button type="button" class="btn ghost" data-act="modal-close">閉じる</button>';
+ } else {
+  html += '<button type="button" class="btn big green crane-pull-btn' + (free ? ' is-free' : '') + '" data-act="crane-pull"' + (shortCoin ? ' disabled' : '') + '>' +
+   (free ? '初回無料で引く' : coinIco(18) + fmt(CRANE_COST) + 'コインで引く') + '</button>' +
+   '<button type="button" class="btn ghost" data-act="modal-close">' + (craneState.phase === 'result' ? 'とじる' : 'やめる') + '</button>';
+  if (shortCoin) html += '<p class="crane-warn">コインが足りないよ（必要: ' + fmt(CRANE_COST) + '）</p>';
+ }
+ html += '</div>';
+ return html;
+}
+function repaintCrane() {
+ var root = document.getElementById('craneRoot');
+ if (root) root.innerHTML = craneInnerHTML();
+}
+function refreshCraneShopBehind() {
+ try {
+  if (screen !== 'shop' || shopTab !== 'buy') return;
+  var host = document.querySelector('.coll-main') || document.querySelector('.m-shop-wrap');
+  if (host) host.innerHTML = renderShopBuy();
+ } catch (e) { /* noop */ }
+ try { syncHeaderHUD(); } catch (e2) { /* noop */ }
+}
+function openCraneGame() {
+ if (!craneState.busy) craneResetState();
+ openModal('<div id="craneRoot" class="crane-root">' + craneInnerHTML() + '</div>', { wide: true, cls: 'crane-modal' });
+ try { var md = document.querySelector('.modal'); if (md) md.classList.add('crane-modal'); } catch (eM) { /* noop */ }
+}
+function cranePull() {
+ if (craneState.busy) return;
+ var pool = craneBuffyPool();
+ if (!pool.length) { toast(craneStatusLine()); audioCall('error'); return; }
+ var free = craneFreeAvailable();
+ var cost = free ? 0 : CRANE_COST;
+ if (cost > 0 && P.coins < cost) { toast('コインが足りないよ（必要: ' + fmt(CRANE_COST) + '）'); audioCall('error'); return; }
+ var pick = pool[craneRandInt(pool.length)];
+ if (cost > 0) P.coins -= cost;
+ P.buffyCraneFreeUsed = true;
+ ownBuffyId(pick.id);
+ track('purchases', 1);
+ save();
+ craneState.busy = true; craneState.phase = 'anim'; craneState.result = pick; craneState.free = free;
+ craneClearTimers();
+ repaintCrane();
+ try { syncHeaderHUD(); } catch (eH) { /* noop */ }
+ audioCall('gachaStar');
+ craneState.timers.push(setTimeout(function () {
+  craneState.busy = false; craneState.phase = 'result';
+  repaintCrane();
+  try { syncHeaderHUD(); } catch (e1) { /* noop */ }
+  try { updateCurrencyUI(); } catch (e2) { /* noop */ }
+  refreshCraneShopBehind();
+  try { confetti(110); flashScreen(); audioCall('claimAll'); vibrate([25, 20, 50]); } catch (e3) { /* noop */ }
+ }, 2700));
+}
+
 function renderShop() {
  if (isMobileUI()) return renderMobileShop();
  var tabs = [{ key: 'buy', label: 'お買い物', sub: 'アイテム・両替', ico: 'gift' }].concat(CATS.map(function (c) {
@@ -12441,6 +12534,7 @@ return '<div class="shop-card item-shop-card" data-shop-item="'+ esc(item.id) + 
 }
 function renderShopBuy() {
  var html = '';
+ html += '<h3 class="section-title">バフィーのクレーンゲーム</h3>' + craneShopCardHTML();
  html += '<h3 class="section-title">アイテム</h3><div class="shop-grid item-shop-grid">'+
   arr(D.ITEMS).slice().sort(function (a, b) {
    var ia = ITEM_ORDER.indexOf(a.id), ib = ITEM_ORDER.indexOf(b.id);
@@ -12922,13 +13016,30 @@ function charSlotBoxHTML(slot, kind, iconName, label, state, sub, extraCls) {
   (sub ? '<span class="cd-slot-sub">' + esc(sub) + '</span>' : '') +
   '</button>';
 }
-function charBuffyHTML(slot, kind, iconName, label, on, owned) {
- var active = (charPopupSlot === slot) ? ' active' : '';
- return '<button type="button" class="cd-buffy cd-bf-' + kind + (on ? '' : ' off') + (owned ? '' : ' locked') + active + '" data-act="char-slot" data-arg="' + slot + '" aria-label="' + esc(label) + ' バフィー">' +
-  '<span class="cd-buffy-ico">' + ico(owned ? iconName : 'buffy_k', 24) + '</span>' +
+/* v46: キャラ詳細のミニ表示。タップしても設定は開かず「自動装着済み / クレーンゲームで入手」を出すだけ */
+function charBuffyMiniHTML(skinId, kind, label) {
+ var owned = hasBuffy(skinId, kind);
+ var slotOn = owned && charSlotUnlocked(charStateOf(skinId), kind);
+ var stateTxt = owned ? (slotOn ? '自動装着済み' : '装着済み・Lv.' + charSlotUnlockLv(kind) + 'で有効') : 'クレーンゲームで入手';
+ return '<div class="cd-buffy cd-bf-' + kind + (owned ? ' owned' : ' locked') + (slotOn ? ' active' : '') + '" data-buffy-mini="' + kind + '" aria-label="' + esc(label) + ' バフィー：' + esc(stateTxt) + '">' +
+  '<span class="cd-buffy-chain" aria-hidden="true"></span>' +
+  '<span class="cd-buffy-ico">' + buffySvg(skinId, kind, { dim: !owned }) + '</span>' +
   '<span class="cd-buffy-lbl">' + esc(label) + '</span>' +
-  (owned ? (on ? '' : '<span class="cd-buffy-off">OFF</span>') : '<span class="cd-buffy-off">未解放</span>') +
-  '</button>';
+  '<span class="cd-buffy-state">' + esc(stateTxt) + '</span>' +
+  '</div>';
+}
+/* 吹き出しポップアップの右端に、上部キーチェーンからぶら下がるぬいぐるみバフィー */
+function charPopupBuffyHTML(skinId, kind) {
+ var def = charBuffyDef(skinId, kind);
+ if (!def) return '';
+ var owned = hasBuffy(skinId, kind);
+ var slotOn = owned && charSlotUnlocked(charStateOf(skinId), kind);
+ var cap = owned
+  ? '<b>' + esc(def.name) + '</b><small>' + esc(def.desc) + '</small><em>' + (slotOn ? '自動装着済み' : '自動装着済み（Lv.' + charSlotUnlockLv(kind) + 'で有効）') + '</em>'
+  : '<span class="cd-hang-locked">ショップのクレーンゲームで入手</span>';
+ return '<div class="cd-pop-hang' + (owned ? ' owned' : ' locked') + '" data-buffy-pop="' + esc(kind) + '">' +
+  '<div class="cd-hang-plush">' + buffySvg(skinId, kind, { dim: !owned }) + '</div>' +
+  '<div class="cd-hang-cap">' + cap + '</div></div>';
 }
 function charDetailInnerHTML(skinId) {
  var item = itemById('skin', skinId);
@@ -12945,27 +13056,29 @@ function charDetailInnerHTML(skinId) {
  var roleIcon = item.roleIcon || 'sword';
  var power = Math.max(1, Math.min(11, Number(st.power) || 1));
  var hyperDef = D.CHAR_HYPERS[kit.hyper] || null;
- var hyperOn = !!(st.hyperOwn && st.hyper >= 0 && hyperDef);
+ var hyperOn = !!(power >= CHAR_SLOT_LV.hyper && st.hyperOwn && st.hyper >= 0 && hyperDef);
  var gadgetOwn = 0, starOwn = 0;
  if (st.gadgetOwn && st.gadgetOwn[0]) gadgetOwn++;
  if (st.gadgetOwn && st.gadgetOwn[1]) gadgetOwn++;
  if (st.starOwn && st.starOwn[0]) starOwn++;
  if (st.starOwn && st.starOwn[1]) starOwn++;
- var gSelIdx = (st.gadget >= 0 && st.gadgetOwn[st.gadget]) ? st.gadget : -1;
- var sSelIdx = (st.star >= 0 && st.starOwn[st.star]) ? st.star : -1;
+ var gSelIdx = (power >= CHAR_SLOT_LV.gadget && st.gadget >= 0 && st.gadgetOwn[st.gadget]) ? st.gadget : -1;
+ var sSelIdx = (power >= CHAR_SLOT_LV.star && st.star >= 0 && st.starOwn[st.star]) ? st.star : -1;
  var gSel = gSelIdx >= 0 ? D.CHAR_GADGETS[kit.gadgets[gSelIdx]] : null;
  var sSel = sSelIdx >= 0 ? D.CHAR_STARS[kit.stars[sSelIdx]] : null;
  function gearOf(i) { var gid = st.gears && st.gears[i]; var g = gid ? charGearById(gid) : null; return (g && P.charGears && P.charGears[gid]) ? g : null; }
  var g0 = gearOf(0), g1 = gearOf(1);
+ var buffyCount = buffyOwnedCount(skinId);
+ var hasBuffyAny = buffyCount > 0;
+ var evoCls = (hyperOn ? ' evo-hyper' : '') + (hasBuffyAny ? ' evo-irid' : '');
  var price = priceOf(item);
  var ctaLabel, ctaCls = 'cd-select';
  if (equipped) { ctaLabel = '選択中'; ctaCls += ' equipped'; }
  else if (owned) ctaLabel = '選択';
  else if (price) ctaLabel = '入手して選択';
  else ctaLabel = '入手先を見る';
- var html = '<div class="cd-root rar-' + rar + (hyperOn ? ' hyper-unlocked' : '') + '" data-char-id="' + esc(skinId) + '" style="--band:' + band + ';--c1:' + esc((item.colors && item.colors[0]) || '#2f6fd6') + ';--c2:' + esc((item.colors && item.colors[1]) || '#5aa7ff') + '">';
+ var html = '<div class="cd-root rar-' + rar + (hyperOn ? ' hyper-unlocked' : '') + (hasBuffyAny ? ' buffy-equipped' : '') + evoCls + '" data-char-id="' + esc(skinId) + '" data-evo="' + (hyperOn ? (hasBuffyAny ? 'hyper-buffy' : 'hyper') : (hasBuffyAny ? 'buffy' : 'normal')) + '" style="--band:' + band + ';--c1:' + esc((item.colors && item.colors[0]) || '#2f6fd6') + ';--c2:' + esc((item.colors && item.colors[1]) || '#5aa7ff') + '">';
  html += '<div class="cd-bg" aria-hidden="true"></div>';
- html += '<button type="button" class="cd-close" data-act="modal-close" aria-label="閉じる">' + ico('close', 24) + '</button>';
  /* ---- 左カラム ---- */
  html += '<div class="cd-left">' +
   '<div class="cd-band">' +
@@ -12980,31 +13093,52 @@ function charDetailInnerHTML(skinId) {
    '<button type="button" class="' + ctaCls + '" data-act="char-select" data-arg="' + esc(skinId) + '"' + (equipped ? ' disabled' : '') + '>' + esc(ctaLabel) + '</button>' +
   '</div>' +
  '</div>';
- /* ---- 中央ビジュアル ---- */
+ /* ---- 中央ビジュアル（v46: そのスキンの実際の3×2ブロックプレビューを大きく立体的に） ---- */
+ var vc = skinPalette9(item);
+ var vfx = skinFxOfItem(item);
+ var visBlocks = '';
+ for (var vb = 0; vb < 6; vb++) {
+  var vbSvg = (E && typeof E.blockHTML === 'function') ? E.blockHTML(vb, null, vc, item.id) : '';
+  visBlocks += '<i style="--c:' + esc(vc[vb % vc.length]) + '">' + vbSvg + '</i>';
+ }
  html += '<div class="cd-center">' +
   '<div class="cd-visual' + (hyperOn ? ' hyper-on' : '') + '">' +
    '<span class="cd-visual-ring r1"></span><span class="cd-visual-ring r2"></span>' +
-   (hyperOn ? '<span class="cd-hyper-aura" aria-hidden="true"></span>' : '') +
-   '<span class="cd-visual-ico">' + ico(item.icon || 'brick', 220) + '</span>' +
+   (hyperOn ? '<span class="cd-hyper-aura" aria-hidden="true">' +
+    '<svg class="cd-hyper-flame" viewBox="0 0 240 240" xmlns="http://www.w3.org/2000/svg">' +
+     '<path class="hf-out" d="M120 8C150 48 200 66 200 132c0 60-36 100-80 100s-80-40-80-100c0-34 18-56 32-76 6 28 20 38 28 26-8-28 0-56 20-74z"/>' +
+     '<path class="hf-side l" d="M58 112c-22 14-34 34-34 58 0 22 12 42 30 52-6-18-8-34-2-52 4-14 4-38 6-58z"/>' +
+     '<path class="hf-side r" d="M182 112c22 14 34 34 34 58 0 22-12 42-30 52 6-18 8-34 2-52-4-14-4-38-6-58z"/>' +
+     '<path class="hf-mid" d="M120 44c22 32 54 48 54 94 0 46-24 74-54 74s-54-28-54-74c0-24 12-42 24-58 4 22 16 30 22 20-6-22-2-40 8-56z"/>' +
+     '<path class="hf-in" d="M120 92c14 20 32 32 32 62 0 28-14 44-32 44s-32-16-32-44c0-16 8-28 16-38 4 12 12 16 16 10-2-12-4-22 0-34z"/>' +
+     '<path class="hf-core" d="M120 128c8 10 16 18 16 34 0 14-8 24-16 24s-16-10-16-24c0-10 6-16 10-22 2 6 4 8 6 4z"/>' +
+    '</svg></span>' : '') +
+   '<span class="cd-visual-blocks' + skinEffectClass(item) + '" data-fx="' + esc(vfx.fam) + '" style="--skin-glow:' + esc(vfx.glow) + '">' + visBlocks + '</span>' +
    '<span class="cd-visual-floor"></span>' +
   '</div>' +
  '</div>';
  /* ---- 右カラム ---- */
  html += '<div class="cd-right">' +
   '<div class="cd-slots-top">' +
-   charSlotBoxHTML('gear0', 'gear', g0 ? g0.icon : 'gear_d', 'ギア1', !!g0, g0 ? g0.name : '未装備') +
-   charSlotBoxHTML('gear1', 'gear', g1 ? g1.icon : 'gear_d', 'ギア2', !!g1, g1 ? g1.name : '未装備') +
-   charSlotBoxHTML('gadget', 'gadget', gSel ? gSel.icon : 'gadget_s', 'ガジェット', !!gSel, gSel ? gSel.name : (gadgetOwn + '/2 解放済み')) +
-   charSlotBoxHTML('star', 'star', sSel ? sSel.icon : 'star_s', 'スターパワー', !!sSel, sSel ? sSel.name : (starOwn + '/2 解放済み')) +
-   charSlotBoxHTML('hyper', 'hyper', hyperOn ? 'hyper' : 'hyper', 'ハイパーチャージ', hyperOn, hyperOn ? hyperDef.name : '未解放') +
+   (power < CHAR_SLOT_LV.gadget ? charSlotBoxHTML('gadget', 'gadget', 'lock', 'ガジェット', false, charSlotLockText('gadget'), 'locked') : charSlotBoxHTML('gadget', 'gadget', gSel ? gSel.icon : 'gadget_s', 'ガジェット', !!gSel, gSel ? gSel.name : (gadgetOwn + '/2 解放済み'))) +
+   (power < CHAR_SLOT_LV.gear0 ? charSlotBoxHTML('gear0', 'gear', 'lock', 'ギア1', false, charSlotLockText('gear0'), 'locked') : charSlotBoxHTML('gear0', 'gear', g0 ? g0.icon : 'gear_d', 'ギア1', !!g0, g0 ? g0.name : '未装備')) +
+   (power < CHAR_SLOT_LV.star ? charSlotBoxHTML('star', 'star', 'lock', 'スターパワー', false, charSlotLockText('star'), 'locked') : charSlotBoxHTML('star', 'star', sSel ? sSel.icon : 'star_s', 'スターパワー', !!sSel, sSel ? sSel.name : (starOwn + '/2 解放済み'))) +
+   (power < CHAR_SLOT_LV.gear1 ? charSlotBoxHTML('gear1', 'gear', 'lock', 'ギア2', false, charSlotLockText('gear1'), 'locked') : charSlotBoxHTML('gear1', 'gear', g1 ? g1.icon : 'gear_d', 'ギア2', !!g1, g1 ? g1.name : '未装備')) +
+   (power < CHAR_SLOT_LV.hyper ? charSlotBoxHTML('hyper', 'hyper', 'lock', 'ハイパーチャージ', false, charSlotLockText('hyper'), 'locked') : charSlotBoxHTML('hyper', 'hyper', hyperOn ? 'hyper' : 'hyper', 'ハイパーチャージ', hyperOn, hyperOn ? hyperDef.name : '未解放')) +
   '</div>' +
   '<div class="cd-buffies">' +
-   charBuffyHTML('buffyGadget', 'gadget', gSel && gSel.buffy ? gSel.buffy.icon : 'buffy_k', 'ガジェット用', !!(st.buffyGadget && st.buffyGadgetOwn), !!st.buffyGadgetOwn) +
-   charBuffyHTML('buffyStar', 'star', sSel && sSel.buffy ? sSel.buffy.icon : 'buffy_k', 'スタパ用', !!(st.buffyStar && st.buffyStarOwn), !!st.buffyStarOwn) +
-   charBuffyHTML('buffyHyper', 'hyper', hyperDef && hyperDef.buffy ? hyperDef.buffy.icon : 'buffy_k', 'ハイパー用', !!(st.buffyHyper && st.buffyHyperOwn), !!st.buffyHyperOwn) +
+   charBuffyMiniHTML(skinId, 'gadget', 'ガジェット用') +
+   charBuffyMiniHTML(skinId, 'star', 'スタパ用') +
+   charBuffyMiniHTML(skinId, 'hyper', 'ハイパー用') +
   '</div>' +
   '<div class="cd-power">' +
-   '<div class="cd-power-head"><span class="cd-power-badge">' + power + '</span><b>パワー</b><span class="cd-power-max">最大11</span></div>' +
+   '<div class="cd-power-head"><span class="cd-power-badge' + (hyperOn ? ' flame' : '') + (hasBuffyAny ? ' irid' : '') + '" data-badge-evo="' + (hyperOn ? (hasBuffyAny ? 'irid-flame' : 'flame') : (hasBuffyAny ? 'irid' : 'normal')) + '">' +
+    (hyperOn ? '<svg class="cd-flame-badge" viewBox="0 0 44 50" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">' +
+     '<path class="fb-out" d="M22 2c7 9 17 13 17 28 0 11-7 18-17 18S5 41 5 30c0-7 4-12 8-17 1 6 4 8 6 5-2-6 0-12 3-16z"/>' +
+     '<path class="fb-mid" d="M22 12c5 7 11 10 11 20 0 8-5 12-11 12s-11-4-11-12c0-6 3-10 6-14 1 5 4 6 5 4-1-4-1-7 0-10z"/>' +
+     '<path class="fb-in" d="M22 26c3 4 6 6 6 12 0 5-3 8-6 8s-6-3-6-8c0-4 2-6 4-8 1 2 2 3 2 1z"/>' +
+     '</svg>' : '') +
+    '<b class="cd-power-num">' + power + '</b></span><b>パワー</b><span class="cd-power-max">最大11</span></div>' +
    '<div class="cd-power-bar">' + (function () { var o = ''; for (var i = 1; i <= 11; i++) o += '<i class="' + (i <= power ? 'on' : '') + '"></i>'; return o; })() + '</div>' +
    (power < 11
     ? '<button type="button" class="cd-power-up" data-act="char-power-up" data-arg="' + esc(skinId) + '">' + ico('power', 18) + '<span>パワーアップ</span><b>' + coinIco(16) + fmt(D.CHAR_POWER_COST[power - 1] || 500) + '</b></button>'
@@ -13023,19 +13157,36 @@ function charPopupInnerHTML(skinId) {
  var kitItem = charKitData(skinId) || {};
  var kit = kitItem.kit || { gadgets: [], stars: [], hyper: '' };
  var st = charStateOf(skinId);
+ var pwr = Number(st.power) || 1;
  var head = '<button type="button" class="cd-pop-x" data-act="char-popup-close" aria-label="閉じる">' + ico('close', 16) + '</button>';
+ /* v46: ポップアップ上部の5タブも本家準拠の並び（ガジェット→ギア1→スターパワー→ギア2→ハイパーチャージ）に統一 */
+ var POP_TABS = [
+  { slot: 'gadget', ico: 'gadget_s', label: 'ガジェット' },
+  { slot: 'gear0', ico: 'gear_d', label: 'ギア1' },
+  { slot: 'star', ico: 'star_s', label: 'スターパワー' },
+  { slot: 'gear1', ico: 'gear_d', label: 'ギア2' },
+  { slot: 'hyper', ico: 'hyper', label: 'ハイパー' }
+ ];
+ head += '<div class="cd-pop-tabs" role="tablist" aria-label="キャラ装備スロット">' + POP_TABS.map(function (tb) {
+  return '<button type="button" role="tab" aria-selected="' + (charPopupSlot === tb.slot ? 'true' : 'false') + '" class="cd-pop-tab cd-pt-' + tb.slot + (charPopupSlot === tb.slot ? ' active' : '') + '" data-act="char-pop-tab" data-arg="' + tb.slot + '">' +
+   '<span class="cd-pt-ico">' + ico(tb.ico, 16) + '</span><span>' + esc(tb.label) + '</span></button>';
+ }).join('') + '</div>';
  if (slot === 'gear0' || slot === 'gear1') {
   var gi = slot === 'gear1' ? 1 : 0;
   var curId = st.gears[gi] || '';
-  var out = head + '<div class="cd-pop-title">' + ico('gear_d', 20) + 'ギア' + (gi + 1) + '（2つまで装備）</div><div class="cd-gear-grid">';
+  var gearLocked = pwr < charSlotUnlockLv(slot);
+  var out = head + '<div class="cd-pop-title">' + ico('gear_d', 20) + 'ギア' + (gi + 1) + '（2つまで装備）</div>' +
+   (gearLocked ? '<div class="cd-lock-banner">' + ico('lock', 15) + '<span>パワー' + charSlotLockText(slot) + '（いまLv.' + pwr + '）</span></div>' : '') +
+   '<div class="cd-gear-grid">';
   (D.CHAR_GEARS || []).forEach(function (g) {
    var unlocked = !!(P.charGears && P.charGears[g.id]);
-   var isEq = curId === g.id;
+   var isEq = !gearLocked && curId === g.id;
    var usedOther = st.gears[1 - gi] === g.id;
-   out += '<button type="button" class="cd-gear-item' + (isEq ? ' eq' : '') + (unlocked ? '' : ' lock') + (usedOther ? ' used' : '') + '" data-act="char-gear" data-arg="' + esc(g.id) + ':' + gi + '"' + (usedOther ? ' disabled' : '') + '>' +
+   var dis = gearLocked || usedOther;
+   out += '<button type="button" class="cd-gear-item' + (isEq ? ' eq' : '') + (unlocked ? '' : ' lock') + (usedOther ? ' used' : '') + (gearLocked ? ' slotlocked' : '') + '" data-act="char-gear" data-arg="' + esc(g.id) + ':' + gi + '"' + (dis ? ' disabled' : '') + '>' +
     '<span class="cd-gi-ico">' + ico(g.icon, 24) + '</span>' +
     '<span class="cd-gi-main"><b>' + esc(g.name) + '</b><small>' + esc(g.desc) + '</small></span>' +
-    '<span class="cd-gi-state">' + (isEq ? '装備中' : (unlocked ? '装備' : coinIco(13) + fmt(g.cost))) + '</span></button>';
+    '<span class="cd-gi-state">' + (gearLocked ? charSlotLockText(slot) : (isEq ? '装備中' : (unlocked ? '装備' : coinIco(13) + fmt(g.cost)))) + '</span></button>';
   });
   out += '</div>';
   return out;
@@ -13046,57 +13197,42 @@ function charPopupInnerHTML(skinId) {
   var map = isG ? D.CHAR_GADGETS : D.CHAR_STARS;
   var selected = isG ? st.gadget : st.star;
   var owns = isG ? st.gadgetOwn : st.starOwn;
-  var buffyOwn = isG ? st.buffyGadgetOwn : st.buffyStarOwn;
-  var out2 = head + '<div class="cd-pop-title">' + ico(isG ? 'gadget_s' : 'star_s', 20) + (isG ? 'ガジェット（2択）' : 'スターパワー（2択）') + '</div>';
+  var gsSlot = isG ? 'gadget' : 'star';
+  var gsLocked = pwr < charSlotUnlockLv(gsSlot);
+  var gsTitle = '<div class="cd-pop-title">' + ico(isG ? 'gadget_s' : 'star_s', 20) + (isG ? 'ガジェット（2択）' : 'スターパワー（2択）') + '</div>';
+  var out2 = (gsLocked ? '<div class="cd-lock-banner">' + ico('lock', 15) + '<span>パワー' + charSlotLockText(gsSlot) + '（いまLv.' + pwr + '）</span></div>' : '');
   for (var i = 0; i < ids.length; i++) {
    var d = map[ids[i]]; if (!d) continue;
-   var ownI = !!owns[i], selI = ownI && selected === i;
-   out2 += '<div class="cd-opt' + (selI ? ' eq' : '') + '">' +
+   var ownI = !!owns[i], selI = !gsLocked && ownI && selected === i;
+   out2 += '<div class="cd-opt' + (selI ? ' eq' : '') + (gsLocked ? ' locked' : '') + '">' +
     '<span class="cd-opt-ico">' + ico(d.icon, 30) + '</span>' +
-    '<span class="cd-opt-main"><b>' + esc(d.name) + '</b><small>' + esc(d.desc) + '</small>' +
-     (d.buffy ? '<em class="cd-opt-buffy">' + ico(d.buffy.icon, 13) + 'バフィー「' + esc(d.buffy.name) + '」：' + esc(d.buffy.desc) + '</em>' : '') + '</span>' +
-    (selI ? '<span class="cd-opt-tag">選択中</span>'
+    '<span class="cd-opt-main"><b>' + esc(d.name) + '</b><small>' + esc(d.desc) + '</small></span>' +
+    (gsLocked ? '<span class="cd-opt-tag lock">' + charSlotLockText(gsSlot) + '</span>'
+     : selI ? '<span class="cd-opt-tag">選択中</span>'
      : ownI ? '<button type="button" class="cd-opt-btn" data-act="char-opt" data-arg="' + (isG ? 'gadget' : 'star') + ':' + i + ':select">選ぶ</button>'
      : '<button type="button" class="cd-opt-btn buy" data-act="char-opt" data-arg="' + (isG ? 'gadget' : 'star') + ':' + i + ':unlock">' + coinIco(13) + fmt(isG ? D.CHAR_UNLOCK_COST.gadget : D.CHAR_UNLOCK_COST.star) + 'で解放</button>') +
     '</div>';
   }
-  out2 += '<div class="cd-pop-note">' + ico('buffy_k', 14) + 'バフィー：' + (buffyOwn ? '解放済み（下のバフィー枠でON/OFF切替）' : '未解放（バフィー枠から ' + coinIco(12) + fmt(D.CHAR_UNLOCK_COST.buffy) + ' で解放）') + '</div>';
-  return out2;
+  return head + gsTitle +
+   '<div class="cd-pop-flex"><div class="cd-pop-body">' + out2 + '</div>' +
+   charPopupBuffyHTML(skinId, isG ? 'gadget' : 'star') + '</div>';
  }
  if (slot === 'hyper') {
   var hd = D.CHAR_HYPERS[kit.hyper];
   if (!hd) return head + '<div class="cd-pop-title">ハイパーチャージ</div><div class="cd-pop-note">このキャラにハイパーチャージはありません。</div>';
-  var ownH = !!st.hyperOwn;
-  var pwr = Number(st.power) || 1;
-  var out3 = head + '<div class="cd-pop-title">' + ico('hyper', 22) + 'ハイパーチャージ</div>' +
+  var hLocked = pwr < charSlotUnlockLv('hyper');
+  var ownH = !!st.hyperOwn && !hLocked;
+  var out3 = (hLocked ? '<div class="cd-lock-banner">' + ico('lock', 15) + '<span>パワー' + charSlotLockText('hyper') + '（いまLv.' + pwr + '）</span></div>' : '') +
    '<div class="cd-opt' + (ownH ? ' eq' : '') + '">' +
     '<span class="cd-opt-ico hyper">' + ico(hd.icon || 'hyper', 32) + '</span>' +
     '<span class="cd-opt-main"><b>' + esc(hd.name) + '</b><small>' + esc(hd.desc) + '</small>' +
-     '<em class="cd-opt-buffy">ゲージMAXで発動・' + (Number(hd.turns) || 5) + '手のあいだ効果が続く（プレイ画面のゲージで確認）</em>' +
-     (hd.buffy ? '<em class="cd-opt-buffy">' + ico(hd.buffy.icon, 13) + 'バフィー「' + esc(hd.buffy.name) + '」：' + esc(hd.buffy.desc) + '</em>' : '') + '</span>' +
-    (ownH ? '<span class="cd-opt-tag hyper">解放済み</span>'
-     : '<button type="button" class="cd-opt-btn buy hyper" data-act="char-hyper-unlock">' + (pwr < 11 ? 'パワーLv.11で解放可' : coinIco(13) + fmt(D.CHAR_UNLOCK_COST.hyper) + 'で解放') + '</button>') +
+     '<em class="cd-opt-buffy">ゲージMAXで発動・' + (Number(hd.turns) || 5) + '手のあいだ効果が続く（プレイ画面のゲージで確認）</em></span>' +
+    (hLocked ? '<span class="cd-opt-tag lock">' + charSlotLockText('hyper') + '</span>'
+     : ownH ? '<span class="cd-opt-tag hyper">解放済み</span>'
+     : '<button type="button" class="cd-opt-btn buy hyper" data-act="char-hyper-unlock">' + coinIco(13) + fmt(D.CHAR_UNLOCK_COST.hyper) + 'で解放</button>') +
    '</div>';
-  return out3;
- }
- if (slot === 'buffyGadget' || slot === 'buffyStar' || slot === 'buffyHyper') {
-  var kind = slot === 'buffyGadget' ? 'gadget' : (slot === 'buffyStar' ? 'star' : 'hyper');
-  var bd = null, needOwn = false;
-  if (kind === 'gadget') { var gIdx = (st.gadget >= 0 && st.gadgetOwn[st.gadget]) ? st.gadget : -1; bd = gIdx >= 0 && D.CHAR_GADGETS[kit.gadgets[gIdx]] ? D.CHAR_GADGETS[kit.gadgets[gIdx]].buffy : null; }
-  else if (kind === 'star') { var sIdx = (st.star >= 0 && st.starOwn[st.star]) ? st.star : -1; bd = sIdx >= 0 && D.CHAR_STARS[kit.stars[sIdx]] ? D.CHAR_STARS[kit.stars[sIdx]].buffy : null; }
-  else { var hDef = D.CHAR_HYPERS[kit.hyper]; bd = hDef ? hDef.buffy : null; }
-  var bOwn = kind === 'gadget' ? !!st.buffyGadgetOwn : (kind === 'star' ? !!st.buffyStarOwn : !!st.buffyHyperOwn);
-  var bOn = kind === 'gadget' ? !!st.buffyGadget : (kind === 'star' ? !!st.buffyStar : !!st.buffyHyper);
-  var title = (kind === 'gadget' ? 'ガジェット用バフィー' : (kind === 'star' ? 'スタパ用バフィー' : 'ハイパーチャージ用バフィー'));
-  if (!bd) return head + '<div class="cd-pop-title">' + ico('buffy_k', 20) + title + '</div><div class="cd-pop-note">先に' + (kind === 'gadget' ? 'ガジェット' : (kind === 'star' ? 'スターパワー' : 'ハイパーチャージ')) + 'を選ぶと、対応するバフィーが使えるようになるよ。</div>';
-  var out4 = head + '<div class="cd-pop-title">' + ico('buffy_k', 20) + title + '</div>' +
-   '<div class="cd-opt' + (bOwn && bOn ? ' eq' : '') + '">' +
-    '<span class="cd-opt-ico buffy">' + ico(bd.icon, 32) + '</span>' +
-    '<span class="cd-opt-main"><b>' + esc(bd.name) + '</b><small>' + esc(bd.desc) + '</small><em class="cd-opt-buffy">キーホルダー相棒として効果をプラス</em></span>' +
-    (bOwn ? '<button type="button" class="cd-opt-btn" data-act="char-buffy" data-arg="' + kind + '">' + (bOn ? 'OFFにする' : 'ONにする') + '</button>'
-     : '<button type="button" class="cd-opt-btn buy" data-act="char-buffy" data-arg="' + kind + '">' + coinIco(13) + fmt(D.CHAR_UNLOCK_COST.buffy) + 'で解放</button>') +
-   '</div>';
-  return out4;
+  return head + '<div class="cd-pop-title">' + ico('hyper', 22) + 'ハイパーチャージ</div>' +
+   '<div class="cd-pop-flex"><div class="cd-pop-body">' + out3 + '</div>' + charPopupBuffyHTML(skinId, 'hyper') + '</div>';
  }
  return head;
 }
@@ -13105,13 +13241,27 @@ function paintCharDetail() {
  if (!root) return;
  root.innerHTML = charDetailInnerHTML(charDetailId);
 }
+/* v46: キャラ詳細はブロパスと同じ通常画面（ヘッダーを映したままの全画面ビュー） */
+function renderCharaScreen() {
+ var item = itemById('skin', charDetailId);
+ var head = topbar(ico('people', 24) + 'キャラ詳細', { backAct: 'nav', backArg: 'shop' });
+ if (!item) return head + '<div class="card">キャラが見つからなかったよ</div>';
+ return head +
+  '<div class="cd-page">' +
+   '<div class="cd-page-top">' +
+    '<button type="button" class="cd-back-btn" data-act="nav" data-arg="shop">' + ico('back', 18) + '<span>一覧へ戻る</span></button>' +
+    '<div class="cd-page-crumb">コレクション ＞ ' + esc(item.name) + '</div>' +
+   '</div>' +
+   '<div id="charDetailRoot" class="cd-modal-wrap">' + charDetailInnerHTML(charDetailId) + '</div>' +
+  '</div>';
+}
 function openCharDetail(skinId) {
  var item = itemById('skin', skinId);
  if (!item) { toast('キャラが見つからなかったよ'); return; }
  charDetailId = String(skinId);
  charPopupSlot = '';
- openModal('<div id="charDetailRoot" class="cd-modal-wrap">' + charDetailInnerHTML(charDetailId) + '</div>', { wide: true, cls: 'cd-modal' });
- try { document.querySelector('.modal').classList.add('cd-modal'); } catch (eM) { /* noop */ }
+ try { closeModal(true); } catch (eM) { /* noop */ }
+ show('chara');
 }
 function charRefreshBehind() {
  try { if (typeof refreshCollectionCard === 'function' && CAT_BY_KEY[shopTab]) refreshCollectionCard('skin', charDetailId); } catch (e) { /* noop */ }
@@ -13150,7 +13300,8 @@ function charPowerUp(skinId) {
  save();
  audioCall('buy');
  confetti(40);
- toast('パワー Lv.' + st.power + 'にアップ！');
+ var unlockMsg = st.power === 7 ? 'ガジェットが解放されたよ！' : (st.power === 8 ? 'ギア1が解放されたよ！' : (st.power === 9 ? 'スターパワーが解放されたよ！' : (st.power === 10 ? 'ギア2が解放されたよ！' : (st.power === 11 ? 'ハイパーチャージが解放できるようになったよ！' : ''))));
+ toast('パワー Lv.' + st.power + 'にアップ！' + (unlockMsg ? ' ' + unlockMsg : ''));
  charRefreshBehind();
  paintCharDetail();
 }
@@ -13159,6 +13310,8 @@ function charGearAction(gearId, gi) {
  if (!g) return;
  var st = charStateOf(charDetailId);
  gi = Number(gi) === 1 ? 1 : 0;
+ var gSlot = gi === 1 ? 'gear1' : 'gear0';
+ if (!charSlotUnlocked(st, gSlot)) { toast('ギア' + (gi + 1) + 'はパワー' + charSlotLockText(gSlot) + 'されるよ'); audioCall('error'); return; }
  if (!P.charGears) P.charGears = {};
  if (st.gears[gi] === gearId) { st.gears[gi] = ''; save(); audioCall('uiTap'); charRefreshBehind(); paintCharDetail(); return; }
  if (!P.charGears[gearId]) {
@@ -13180,6 +13333,8 @@ function charOptAction(type, idx, mode) {
  var isG = type === 'gadget';
  var owns = isG ? st.gadgetOwn : st.starOwn;
  idx = Number(idx) === 1 ? 1 : 0;
+ var oSlot = isG ? 'gadget' : 'star';
+ if (!charSlotUnlocked(st, oSlot)) { toast((isG ? 'ガジェット' : 'スターパワー') + 'はパワー' + charSlotLockText(oSlot) + 'されるよ'); audioCall('error'); return; }
  if (mode === 'unlock') {
   if (owns[idx]) return;
   var cost = isG ? D.CHAR_UNLOCK_COST.gadget : D.CHAR_UNLOCK_COST.star;
@@ -13210,26 +13365,6 @@ function charHyperUnlock() {
  audioCall('buy');
  confetti(60);
  toast('ハイパーチャージを解放！紫オーラが目覚めたよ');
- charRefreshBehind();
- paintCharDetail();
-}
-function charBuffyAction(kind) {
- var st = charStateOf(charDetailId);
- var ownKey = kind === 'gadget' ? 'buffyGadgetOwn' : (kind === 'star' ? 'buffyStarOwn' : 'buffyHyperOwn');
- var onKey = kind === 'gadget' ? 'buffyGadget' : (kind === 'star' ? 'buffyStar' : 'buffyHyper');
- if (!st[ownKey]) {
-  var cost = D.CHAR_UNLOCK_COST.buffy;
-  if (P.coins < cost) { toast('コインが足りないよ（必要: ' + fmt(cost) + '）'); audioCall('error'); return; }
-  P.coins -= cost;
-  st[ownKey] = 1; st[onKey] = 1;
-  audioCall('buy');
-  toast('バフィーを解放してONにしたよ！');
- } else {
-  st[onKey] = st[onKey] ? 0 : 1;
-  audioCall('uiTap');
-  toast('バフィーを' + (st[onKey] ? 'ON' : 'OFF') + 'にしたよ');
- }
- save();
  charRefreshBehind();
  paintCharDetail();
 }
@@ -13571,305 +13706,8 @@ function applyFavicon() {
  link.href = 'data:image/svg+xml,' + encodeURIComponent(svg);
 }
 
-/* ================= 引き継ぎ（5分だけ有効なワンタイムコード） ================= */
-var TRANSFER_STORE_KEY = 'bbe_transfer_ticket';
-var transferTicket = null;      /* { code, token, expiresAt } */
-var transferTickTimer = null;
-var transferWatchTimer = null;
-var transferBusy = false;
-
-function loadTransferTicket() {
- try { transferTicket = JSON.parse(localStorage.getItem(TRANSFER_STORE_KEY) || 'null'); } catch (e) { transferTicket = null; }
- if (transferTicket && (!transferTicket.code || !transferTicket.token)) transferTicket = null;
-}
-/* 引き継ぎチケットの後片付け（4か所で重複していた定型を集約） */
-function clearTransferTicket() {
- transferTicket = null;
- saveTransferTicket();
- if (transferWatchTimer) { clearInterval(transferWatchTimer); transferWatchTimer = null; }
-}
-function saveTransferTicket() {
- try {
-  if (transferTicket) localStorage.setItem(TRANSFER_STORE_KEY, JSON.stringify(transferTicket));
-  else localStorage.removeItem(TRANSFER_STORE_KEY);
- } catch (e) { /* noop */ }
-}
-function transferRemainMs() {
- if (!transferTicket) return 0;
- return Math.max(0, Number(transferTicket.expiresAt || 0) - Date.now());
-}
-function fmtRemain(ms) {
- var s = Math.max(0, Math.ceil(ms / 1000));
- return ('0' + Math.floor(s / 60)).slice(-2) + ':' + ('0' + (s % 60)).slice(-2);
-}
-function renderTransferBoxHTML() {
- if (!transferTicket) {
-  return '<button class="btn green" data-act="issue-transfer">引き継ぎコードを発行する（5分有効）</button>';
- }
- if (transferRemainMs() <= 0) {
-  return '<div class="transfer-expired">このコードは期限切れ。もう一度発行してね。</div>'+
-   '<button class="btn green" data-act="issue-transfer">もう一度発行する</button>';
- }
- return '<div class="room-code transfer-code">'+ esc(transferTicket.code) + '</div>'+
-  '<div class="transfer-remain">残り <b id="transferRemain">'+ fmtRemain(transferRemainMs()) + '</b> で自動的に無効になるよ</div>'+
-  '<div class="row center transfer-actions" style="justify-content:center">'+
-  '<button class="btn small blue" data-act="copy-transfer">コピー</button>'+
-  '<button class="btn small ghost" data-act="issue-transfer">発行しなおす</button>'+
-  '<button class="btn small red" data-act="cancel-transfer">キャンセル</button></div>';
-}
-function paintTransferBox() {
- var box = $('#transferBox');
- if (box) box.innerHTML = renderTransferBoxHTML();
-}
-function startTransferTick() {
- if (transferTickTimer) return;
- transferTickTimer = setInterval(function () {
-  if (!transferTicket) return;
-  var remain = $('#transferRemain');
-  if (remain) {
-   if (transferRemainMs() <= 0) paintTransferBox();
-   else remain.textContent = fmtRemain(transferRemainMs());
-  }
- }, 1000);
-}
-function issueTransferCode() {
- if (transferBusy) return;
- transferBusy = true;
- api('/api/transfer/issue', { playerId: playerId, data: P, chromebook: isChromebookDevice() }).then(function (res) {
-  transferTicket = { code: res.code, token: res.token, expiresAt: res.expiresAt };
-  saveTransferTicket();
-  paintTransferBox();
-  startTransferTick();
-  startTransferWatch();
-  toast('引き継ぎコードを発行したよ。5分だけ有効だよ');
- }).catch(function (err) {
-  toast('発行できなかったよ（'+ esc(err.message || '通信エラー') + '）');
-  audioCall('error');
- }).then(function () { transferBusy = false; });
-}
-function startTransferWatch() {
- if (transferWatchTimer) return;
- transferWatchTimer = setInterval(checkTransferTicket, 10000);
-}
-function checkTransferTicket() {
- if (!transferTicket || !P || document.hidden) return;
- var code = transferTicket.code, token = transferTicket.token;
- api('/api/transfer/status?code='+ encodeURIComponent(code) + '&token='+ encodeURIComponent(token)).then(function (res) {
-  if (!transferTicket || transferTicket.code !== code) return;
-  if (res.state === 'consumed') {
-   var cmode = res.mode || '';
-   if (cmode === 'sync') {
-    /* 同期モード: 元の端末も同じプレイヤーIDのまま同期をONにする（初期化しない） */
-    clearTransferTicket();
-    if (!P.settings) P.settings = {};
-    P.settings.sharedSync = true;
-    try { localStorage.setItem('bbe_shared_sync', '1'); } catch (eS1) { /* noop */ }
-    save();
-    paintTransferBox();
-    toast('別の端末と同期モードになったよ！保存のたびに自動で同期するよ', 3200);
-    return;
-   }
-   if (cmode === 'copy') {
-    /* コピー: 元の端末のデータはそのまま残す */
-    clearTransferTicket();
-    paintTransferBox();
-    toast('別の端末にデータがコピーされたよ（この端末のデータはそのまま）', 3200);
-    return;
-   }
-   resetTransferredDevice(); return;
-  }
-  if (res.state === 'expired' || res.state === 'invalid') {
-   if (res.state === 'invalid') { transferTicket = null; saveTransferTicket(); }
-   paintTransferBox();
-  }
- }).catch(function () { /* オフラインでは何もしない */ });
-}
-/* 引き継ぎで何が移るかを明記（発行・受け取りの両方に出す） */
-function transferWhatHTML() {
- return '<div class="transfer-what">'+
-  '<div class="tw-title">引き継がれるもの</div>'+
-  '<ul class="tw-list">'+
-  '<li>プレイヤー名・レベル・経験値・コイン・エメラルド・レート</li>'+
-  '<li>戦績（最高スコア・コンボ・勝敗など）と連続ログイン日数</li>'+
-  '<li>所持アイテム・スキン（キャラ）・アイコン・フレーム・ネームプレート・キャラの育成状況</li>'+
-  '<li>ステージの進捗・ミッション/実績の記録・設定（音量・振動・パニックボタンなど）</li>'+
-  '<li>プレイ中のセーブデータ（ソロ／ステージのつづき）</li>'+
-  '</ul>'+
-  '<div class="tw-note">「データを全部引き継ぐ（コピー）」は元の端末のデータをそのまま残して別端末で遊べるよ。「データを同期する」は同じプレイヤーIDを共有して、どちらの端末でも同じ続きから遊べるよ。Chromebook同士では連携できないよ。</div></div>';
-}
-/* 発行したコードをキャンセル: サーバー側で即無効化してポーリングを止める */
-function cancelTransfer() {
- if (!transferTicket) { paintTransferBox(); return; }
- var code = transferTicket.code, token = transferTicket.token;
- api('/api/transfer/cancel', { code: code, token: token }).then(function () {
-  clearTransferTicket();
-  paintTransferBox();
-  toast('引き継ぎコードをキャンセルしたよ。このコードはもう使えないよ');
- }).catch(function (err) {
-  toast('キャンセルできなかったよ（'+ esc(err.message || '通信エラー') + '）');
-  audioCall('error');
- });
-}
-
-/* 引き継がれた側の端末: 二重所持を防ぐため、この端末のデータを消して初期化する */
-function resetTransferredDevice() {
- clearTransferTicket();
- if ($('#modalRoot')) closeModal(true);
- try { localStorage.clear(); } catch (e) { /* noop */ }
- playerId = (window.crypto && crypto.randomUUID) ? crypto.randomUUID()
-  : 'p-'+ Date.now().toString(36) + '-'+ Math.random().toString(36).slice(2, 12);
- try { localStorage.setItem('bbe_player_id', playerId); } catch (e) { /* noop */ }
- P = mergeProfile(null);
- ensureMissions();
- saveLocal();
- syncProfile();
- applyEquipped();
- setPanicButton();
- show('home');
- openModal('<h2>この端末のデータは引き継がれたよ</h2>'+
-  '<div class="center" style="line-height:1.8;font-weight:800">別の端末で引き継ぎコードが使われたので、同じデータを2台で持たないように、この端末のデータは初期化したよ。この端末では最初から新しく遊べるよ。</div>'+
-  '<div class="actions"><button class="btn green" data-act="modal-close">OK</button></div>', { sticky: true });
-}
-
-/* ================= パニックボタン ================= */
-var panicCapture = false;
-var panicCaptureTimer = null;
-function panicSettings() {
- if (!P) return null;
- if (!P.settings) P.settings = {};
- return P.settings;
-}
-function panicUrlValue() {
- var s = panicSettings();
- var url = (s && s.panicUrl) ? String(s.panicUrl).trim() : 'https://www.google.com';
- if (!url) url = 'https://www.google.com';
- if (!/^https?:\/\//i.test(url)) url = 'https://' + url;
- return url;
-}
-function keyLabel(key) {
- if (!key) return '未設定';
- var map = { ' ': 'Space', 'Escape': 'Esc', 'ArrowUp': '↑', 'ArrowDown': '↓', 'ArrowLeft': '←', 'ArrowRight': '→', 'Control': 'Ctrl' };
- return map[key] || (key.length === 1 ? key.toUpperCase() : key);
-}
-function firePanic() {
- /* 抜ける前に、いま遊んでいる途中の状態を残す（次に開いたら自動で続きから） */
- var saved = false;
- try { saved = savePanicResume(); } catch (e0) { saved = false; }
- if (saved) { try { audioCall('panicSave'); } catch (e1) { /* noop */ } }
- flushSaveLocal();
- try { location.href = panicUrlValue(); } catch (e) { /* noop */ }
-}
-function panicPos() {
- var pos = null;
- try { pos = JSON.parse(localStorage.getItem('bbe_panic_pos') || 'null'); } catch (e) { pos = null; }
- if (!pos || typeof pos.x !== 'number' || typeof pos.y !== 'number') return null;
- return pos;
-}
-function applyPanicPos(btn) {
- var size = btn.offsetWidth || 46;
- var pos = panicPos();
- /* 横画面のプレイでは、右レールの一番下にパニックボタン用の空きを作ってあるので
-    画面の右下すみに置く（アイテムと重ならない）。縦画面は従来どおり上に逃がす。 */
- var land = false;
- try { land = window.matchMedia('(orientation:landscape) and (min-width:760px)').matches; } catch (e) { land = window.innerWidth > window.innerHeight; }
- var x = pos ? pos.x : window.innerWidth - size - 12;
- var y = pos ? pos.y : window.innerHeight - size - (land ? 12 : 96);
- x = Math.min(Math.max(4, x), Math.max(4, window.innerWidth - size - 2));
- y = Math.min(Math.max(4, y), Math.max(4, window.innerHeight - size - 2));
- btn.style.left = x + 'px';
- btn.style.top = y + 'px';
-}
-function setPanicButton() {
- var s = panicSettings();
- var on = !s || s.panicShow !== false;
- var btn = document.getElementById('panicBtn');
- if (!on) { if (btn) btn.remove(); return; }
- if (!btn) {
-  btn = document.createElement('button');
-  btn.id = 'panicBtn';
-  btn.type = 'button';
-  btn.className = 'panic-btn';
-  btn.setAttribute('data-tour', 'panic-btn');
-  btn.setAttribute('aria-label', 'パニックボタン');
-  btn.setAttribute('title', 'パニックボタン（ドラッグで移動）');
-  btn.innerHTML = ico('shield', 22);
-  document.body.appendChild(btn);
-  installPanicDrag(btn);
- }
- applyPanicPos(btn);
-}
-function installPanicDrag(btn) {
- var st = null;
- function clearPanicDrag() { st = null; btn.classList.remove('dragging'); }
- btn.addEventListener('pointerdown', function (ev) {
-  ev.preventDefault();
-  if (ev.button != null && ev.button > 0) return;
-  clearPanicDrag(); /* 前の操作の取り残しを掃除 */
-  var r = btn.getBoundingClientRect();
-  st = { id: ev.pointerId, sx: ev.clientX, sy: ev.clientY, left: r.left, top: r.top, moved: false };
-  try { btn.setPointerCapture(ev.pointerId); } catch (e) { /* noop */ }
-  btn.classList.add('dragging');
- });
- btn.addEventListener('pointermove', function (ev) {
-  if (!st || ev.pointerId !== st.id) return;
-  var dx = ev.clientX - st.sx, dy = ev.clientY - st.sy;
-  if (!st.moved && (Math.abs(dx) > 9 || Math.abs(dy) > 9)) st.moved = true;
-  if (!st.moved) return;
-  var size = btn.offsetWidth || 46;
-  var x = Math.min(Math.max(4, st.left + dx), Math.max(4, window.innerWidth - size - 2));
-  var y = Math.min(Math.max(4, st.top + dy), Math.max(4, window.innerHeight - size - 2));
-  btn.style.left = x + 'px';
-  btn.style.top = y + 'px';
- });
- btn.addEventListener('pointerup', function (ev) {
-  if (!st || ev.pointerId !== st.id) return;
-  var moved = st.moved;
-  st = null;
-  btn.classList.remove('dragging');
-  if (moved) {
-   var r = btn.getBoundingClientRect();
-   try { localStorage.setItem('bbe_panic_pos', JSON.stringify({ x: Math.round(r.left), y: Math.round(r.top) })); } catch (e) { /* noop */ }
-   return;
-  }
-  firePanic();
- });
- btn.addEventListener('pointercancel', function (ev) {
-  if (!st || ev.pointerId !== st.id) return;
-  clearPanicDrag();
- });
- btn.addEventListener('lostpointercapture', function () { clearPanicDrag(); });
- window.addEventListener('blur', function () { clearPanicDrag(); });
-}
-function startPanicCapture() {
- panicCapture = true;
- if (panicCaptureTimer) clearTimeout(panicCaptureTimer);
- panicCaptureTimer = setTimeout(function () {
-  if (!panicCapture) return;
-  panicCapture = false;
-  finishPanicCapture();
- }, 12000);
- var btn = $('#panicKeyBtn');
- if (btn) { btn.classList.add('capturing'); btn.textContent = 'キーを押してね…'; }
- var tbtn = $('#tourPanicKey');
- if (tbtn) { tbtn.classList.add('capturing'); tbtn.textContent = 'キーを押してね…'; }
- toast('パニックボタンにしたいキーを1つ押してね', 3200);
-}
-function finishPanicCapture() {
- var btn = $('#panicKeyBtn');
- if (btn) { btn.classList.remove('capturing'); btn.textContent = 'キーを押して設定'; }
- var tbtn = $('#tourPanicKey');
- if (tbtn) { tbtn.classList.remove('capturing'); tbtn.textContent = 'キーを押しなおす'; }
-}
-function updateTourKeyState() {
- if (!P.settings) P.settings = {};
- var label = $('#tourKeyLabel');
- if (label) label.textContent = keyLabel(P.settings.panicKey);
- var next = $('#tourNext');
- if (next && P.settings.panicKey) next.disabled = false;
-}
-
 /* ================= v30: スマホ専用設定 =================
-   ・よく使うもの（引換コード・レビュー・引き継ぎ）は上部の大きなタイルに
+   ・よく使うもの（引換コード）は上部の大きなタイルに
    ・細かい設定はアコーディオン（<details>）にたたんで、縦スクロールを短く */
 function renderMobileSettings() {
  var st = P.settings || (P.settings = {});
@@ -13877,36 +13715,12 @@ function renderMobileSettings() {
 
  html += '<div class="m-set-actions">' +
   '<button type="button" class="m-set-tile redeem" data-act="open-redeem">' + ico('gift', 26) + '<span>引換コード</span></button>' +
-  '<button type="button" class="m-set-tile transfer" data-act="open-transfer-acc">' + ico('swap', 26) + '<span>引き継ぎ<br>・同期</span></button>' +
-  '<button type="button" class="m-set-tile review" data-act="open-review">' + ico('star', 26) + '<span>レビュー<small>500コイン</small></span></button>' +
   '</div>';
 
  html += '<div class="m-set-card"><div class="m-set-h">' + ico('people', 20) + 'アカウント</div>' +
   '<div class="m-set-name-row"><input type="text" id="nameInput" value="' + esc(P.name) + '" maxlength="12" aria-label="プレイヤー名">' +
   '<button class="btn small green" data-act="save-name">保存</button></div>' +
   '<div class="m-set-note">オンライン対戦で表示される名前だよ</div></div>';
-
- /* パニックボタン */
- html += '<details class="m-acc"><summary>' + ico('vibe', 20) + '<span>パニックボタン</span>' + ico('chev', 18) + '</summary><div class="m-acc-body">' +
-  '<p class="muted" style="font-weight:700;line-height:1.7;margin:4px 0 6px">とっさに画面を隠したいときに、設定したキーを押すか、右下の小さなボタンを押すと、飛び先URLがすぐ開くよ。</p>' +
-  '<div class="setting-row"><div><div class="lbl">発動キー</div><div class="sub" id="panicKeyLabel">' + esc(keyLabel(st.panicKey)) + '</div>' +
-   '<div class="sub">このキーを押すと飛び先URLを開くよ（入力欄では反応しないよ）</div></div>' +
-   '<button type="button" class="btn small blue" id="panicKeyBtn" data-act="panic-key-capture">キーを押して設定</button></div>' +
-  '<div class="setting-row"><div><div class="lbl">飛び先URL</div><div class="sub">右下のボタンと発動キーで開くページ</div></div>' +
-   '<div class="row" style="gap:6px"><input type="text" id="panicUrlInput" value="' + esc(panicUrlValue()) + '"><button class="btn small" data-act="save-panic-url">保存</button></div></div>' +
-  '<div class="setting-row"><div><div class="lbl">右下のボタンを表示</div><div class="sub">ドラッグで位置を変えられるよ。タップで飛び先URLを開くよ</div></div>' +
-   switchHTML('toggle-setting', 'panicShow', st.panicShow !== false, '右下のボタンを表示') + '</div>' +
-  '</div></details>';
-
- /* 引き継ぎ・同期 */
- html += '<details class="m-acc" id="mTransferAcc"><summary>' + ico('swap', 20) + '<span>引き継ぎ・同期コード</span>' + ico('chev', 18) + '</summary><div class="m-acc-body">' +
-  '<p class="muted" style="font-weight:700;line-height:1.7;margin:4px 0 6px">別の端末で続きを遊ぶときに使うよ。「発行する」を押したときだけコードができて、5分で自動的に消えるよ。受け取る側で「コピー（別端末として遊ぶ）」か「同期（同じIDを共有して自動同期）」を選べるよ。</p>' +
-  transferWhatHTML() +
-  '<div id="transferBox" style="margin:12px 0">' + renderTransferBoxHTML() + '</div>' +
-  '<div class="m-set-h" style="margin-top:12px">' + ico('key', 18) + 'コードで引き継ぐ／同期する</div>' +
-  '<div class="row link-code-row" style="gap:6px"><input type="text" id="transferInput" placeholder="BB-XXXX-XXXX" style="text-transform:uppercase">' +
-  '<button class="btn small green" data-act="apply-transfer">コードを使う</button></div>' +
-  '</div></details>';
 
  html += '<button class="btn red settings-reset m-reset" data-act="data-reset">セーブデータリセット</button>';
  return html;
@@ -13916,7 +13730,6 @@ function renderSettings() {
  var st = P.settings || (P.settings = {});
  var html = topbar(ico('gear', 26) + '設定');
  html += '<div class="settings-top-actions">'+
-  '<button class="btn pink" data-act="open-review">'+ ico('star', 21) + 'レビューを書く（500コイン）</button>'+
   '<button class="btn blue" data-act="open-redeem">'+ ico('gift', 21) + '引換コード</button></div>';
  html += '<div class="card">'+
   '<div class="setting-group-t">アカウント</div>'+
@@ -13924,82 +13737,8 @@ function renderSettings() {
    '<div class="row"><input type="text" id="nameInput" value="'+ esc(P.name) + '" maxlength="12" style="width:150px">'+
    '<button class="btn small" data-act="save-name">保存</button></div></div>'+
   '</div>';
- html += '<div class="card" style="margin-top:13px"><h3 style="font-size:18px;font-weight:800;margin-bottom:9px">パニックボタン</h3>'+
-  '<p class="muted" style="font-weight:700;line-height:1.7">とっさに画面を隠したいときに、設定したキーを押すか、右下の小さなボタンを押すと、飛び先URLがすぐ開くよ。</p>'+
-  '<div class="setting-row"><div><div class="lbl">発動キー</div><div class="sub" id="panicKeyLabel">'+ esc(keyLabel(st.panicKey)) +'</div>'+
-   '<div class="sub">このキーを押すと飛び先URLを開くよ（入力欄では反応しないよ）</div></div>'+
-   '<button type="button" class="btn small blue" id="panicKeyBtn" data-act="panic-key-capture">キーを押して設定</button></div>'+
-  '<div class="setting-row"><div><div class="lbl">飛び先URL</div><div class="sub">右下のボタンと発動キーで開くページ</div></div>'+
-   '<div class="row"><input type="text" id="panicUrlInput" value="'+ esc(panicUrlValue()) +'" style="width:180px"><button class="btn small" data-act="save-panic-url">保存</button></div></div>'+
-  '<div class="setting-row"><div><div class="lbl">右下のボタンを表示</div><div class="sub">ドラッグで位置を変えられるよ。タップで飛び先URLを開くよ</div></div>'+
-   switchHTML('toggle-setting', 'panicShow', st.panicShow !== false, '右下のボタンを表示') +'</div>'+
-  '</div>';
- html += '<div class="card" style="margin-top:13px"><h3 style="font-size:18px;font-weight:800;margin-bottom:9px">引き継ぎ／同期コード（5分だけ有効）</h3>'+
-  '<p class="muted" style="font-weight:700;line-height:1.7">別の端末で続きを遊ぶときに使うよ。「発行する」を押したときだけコードができて、5分で自動的に消えるよ。受け取る側で「コピー（別端末として遊ぶ）」か「同期（同じIDを共有して自動同期）」を選べるよ。</p>'+
-  transferWhatHTML()+
-  '<div id="transferBox" style="margin:12px 0">'+ renderTransferBoxHTML() +'</div>'+
-  '<div class="setting-row" style="border:none;flex-direction:column;align-items:stretch"><div class="lbl">コードで引き継ぐ／同期する</div>'+
-   '<div class="row link-code-row"><input type="text" id="transferInput" placeholder="BB-XXXX-XXXX" style="text-transform:uppercase">'+
-   '<button class="btn small green" data-act="apply-transfer">コードを使う</button></div></div></div>';
  html += '<button class="btn red settings-reset" data-act="data-reset">セーブデータリセット</button>';
  return html;
-}
-
-function applyTransfer() {
- var input = $('#transferInput');
- var code = input ? String(input.value || '').trim().toUpperCase() : '';
- openLinkCodeModal(code);
- if (code) linkCodePeek();
-}
-
-/* ================= v27: 強制アップデート（サーバーの latestVersion と不一致） ================= */
-var forceUpdateShown = false;
-function checkLatestVersion(lv) {
- try {
-  if (!lv) return false;
-  var serverV = String(lv).trim();
-  if (!serverV) return false;
-  if (serverV !== APP_VERSION) { showForceUpdateModal(serverV); return true; }
- } catch (e) { /* noop */ }
- return false;
-}
-function reloadLatestApp() {
- flushSaveLocal();
- try { if (window.top && window.top !== window) { window.top.location.reload(); return; } } catch (e) { /* iframe cross-origin */ }
- try { window.location.reload(); } catch (e2) { try { location.href = location.href; } catch (e3) { /* noop */ } }
-}
-function showForceUpdateModal(serverV) {
- if (forceUpdateShown) return;
- forceUpdateShown = true;
- try { closeModal(true); } catch (e) { /* noop */ }
- try { closeDrawer(); } catch (e1) { /* noop */ }
- var ov = document.createElement('div');
- ov.id = 'forceUpdateOverlay';
- ov.className = 'force-update';
- ov.setAttribute('role', 'alertdialog');
- ov.setAttribute('aria-modal', 'true');
- ov.innerHTML = '<div class="fu-card"><div class="fu-ico">' + ico('bolt', 48) + '</div>' +
-  '<h2>新しいバージョンが公開されたよ</h2>' +
-  '<p class="fu-msg">ゲームを最新版（<b>' + esc(serverV) + '</b>）に更新するために、<br>読み込み直してください。<br>古いバージョンのままでは遊べないよ。</p>' +
-  '<div class="actions"><button type="button" class="btn big green" id="forceUpdateReload">再読み込み</button></div></div>';
- document.body.appendChild(ov);
- var btn = document.getElementById('forceUpdateReload');
- if (btn) btn.addEventListener('click', function (ev) { try { ev.stopPropagation(); } catch (eS) { /* noop */ } reloadLatestApp(); });
- try { document.documentElement.style.overflow = 'hidden'; } catch (e2) { /* noop */ }
- /* 閉じるボタンなし・背景タップ不可・ESC不可。操作を一切受け付けない */
- document.addEventListener('keydown', function (ev) {
-  if (ev.target && ev.target.id === 'forceUpdateReload' && (ev.key === 'Enter' || ev.key === ' ')) return;
-  ev.preventDefault(); ev.stopPropagation();
- }, true);
- document.addEventListener('keyup', function (ev) { ev.preventDefault(); ev.stopPropagation(); }, true);
- document.addEventListener('click', function (ev) {
-  if (ev.target && ev.target.closest && ev.target.closest('#forceUpdateReload')) return;
-  ev.preventDefault(); ev.stopPropagation();
- }, true);
- document.addEventListener('pointerdown', function (ev) {
-  if (ev.target && ev.target.closest && ev.target.closest('#forceUpdateReload')) return;
-  ev.stopPropagation();
- }, true);
 }
 
 /* ================= v27: PWA（Cloudflare版だけ Service Worker 登録） ================= */
@@ -14442,123 +14181,6 @@ function openPwaGuideModal() {
   '<div class="actions"><button class="btn ghost" data-act="modal-close">閉じる</button></div>');
 }
 
-/* ================= v27: 引き継ぎコード（コピー／同期の選択・Chromebook同士は不可） ================= */
-var linkState = { code: '', info: null, busy: false };
-function linkErrText(err) {
- var m = (err && err.message) ? String(err.message) : '通信エラー';
- return m;
-}
-function openLinkCodeModal(prefill) {
- linkState = { code: prefill || '', info: null, busy: false };
- var backBtn = nameNeedsSetup()
-  ? '<button class="btn ghost" data-act="link-cancel">名前の入力にもどる</button>'
-  : '<button class="btn ghost" data-act="modal-close">閉じる</button>';
- openModal('<h2 class="link-h">' + ico('swap', 26) + ' 引き継ぎコード</h2>' +
-  '<p class="center link-lead">別の端末で発行した「引き継ぎコード（BB-XXXX-XXXX）」を入力してね。<br>コードは5分だけ有効だよ。</p>' +
-  '<div class="link-row"><input type="text" id="linkCodeInput" maxlength="12" placeholder="BB-XXXX-XXXX" style="text-transform:uppercase" value="' + esc(prefill || '') + '" autocomplete="off" autocapitalize="characters">' +
-  '<button class="btn green" id="linkCodeCheckBtn" data-act="link-peek">確認する</button></div>' +
-  '<div class="name-msg" id="linkMsg"></div>' +
-  '<div class="link-note">Chromebook同士では連携できないよ（スマホや別のPCのコードを使ってね）。</div>' +
-  '<div class="actions">' + backBtn + '</div>', { sticky: true });
- var inp = document.getElementById('linkCodeInput');
- if (inp) {
-  setTimeout(function () { try { inp.focus(); } catch (e) { /* noop */ } }, 120);
-  inp.addEventListener('keydown', function (ev) { if (ev.key === 'Enter') { ev.preventDefault(); ev.stopPropagation(); linkCodePeek(); } });
- }
-}
-function linkCodePeek() {
- if (linkState.busy) return;
- var inp = document.getElementById('linkCodeInput');
- var code = inp ? String(inp.value || '').trim().toUpperCase() : '';
- var msg = document.getElementById('linkMsg');
- function bad(t) { if (msg) msg.innerHTML = '<span class="ng">' + esc(t) + '</span>'; audioCall('error'); }
- if (!code) { bad('コードを入力してね'); return; }
- linkState.busy = true;
- if (msg) msg.innerHTML = '<span class="checking">確認中…</span>';
- api('/api/transfer/peek', { code: code, chromebook: isChromebookDevice() }).then(function (res) {
-  linkState.busy = false;
-  linkState.code = code;
-  linkState.info = res || {};
-  showLinkModeModal(res || {}, code);
- }).catch(function (err) {
-  linkState.busy = false;
-  bad(linkErrText(err) || 'コードを確認できなかったよ');
- });
-}
-function showLinkModeModal(info, code) {
- var nm = info.name || 'プレイヤー';
- var lines = '<div class="link-summary">' +
-  '<div class="ls-title">' + ico('check', 18) + ' データを確認したよ</div>' +
-  '<div class="ls-row"><span>プレイヤー名</span><b>' + esc(nm) + '</b></div>' +
-  '<div class="ls-row"><span>レベル</span><b>Lv.' + esc(String(info.level || 1)) + '</b></div>' +
-  '<div class="ls-row"><span>最高スコア</span><b>' + fmt(info.bestScore || 0) + '</b></div>' +
-  '<div class="ls-row"><span>コイン／エメラルド</span><b>' + fmt(info.coins || 0) + ' ／ ' + fmt(info.gems || 0) + '</b></div>' +
-  '</div>';
- openModal('<h2 class="link-h">' + ico('swap', 26) + ' どうやって引き継ぐ？</h2>' +
-  '<p class="center link-lead">コード「' + esc(code) + '」のデータが見つかったよ。どちらかを選んでね。</p>' +
-  lines +
-  '<div class="link-choices">' +
-  '<button class="link-choice copy" data-act="link-mode" data-arg="copy">' +
-   '<span class="lc-ico">' + ico('save', 30) + '</span>' +
-   '<span class="lc-body"><b>データを全部引き継ぐ</b><small>コピーして別端末として遊ぶ。元の端末のデータはそのまま残るよ。</small></span></button>' +
-  '<button class="link-choice sync" data-act="link-mode" data-arg="sync">' +
-   '<span class="lc-ico">' + ico('swap', 30) + '</span>' +
-   '<span class="lc-body"><b>データを同期する</b><small>同じプレイヤーIDを共有して、プレイ・保存のたびに自動で同期するよ。</small></span></button>' +
-  '</div>' +
-  '<div class="actions"><button class="btn ghost" data-act="link-back">コードを入れなおす</button>' +
-  (nameNeedsSetup() ? '' : '<button class="btn ghost" data-act="modal-close">やめる</button>') + '</div>', { sticky: true });
-}
-function applyLinkMode(mode) {
- if (linkState.busy) return;
- var code = linkState.code;
- if (!code) { openLinkCodeModal(); return; }
- var m = (mode === 'sync') ? 'sync' : 'copy';
- linkState.busy = true;
- api('/api/transfer', { code: code, mode: m, chromebook: isChromebookDevice() }).then(function (res) {
-  linkState.busy = false;
-  var prof = res.profile || {};
-  playerId = res.playerId || playerId;
-  noteProfileToken(res);
-  try { localStorage.setItem('bbe_player_id', playerId); } catch (e) { /* noop */ }
-  P = mergeProfile(prof);
-  if (!P.settings) P.settings = {};
-  if (m === 'sync') {
-   P.settings.sharedSync = true;
-   try { localStorage.setItem('bbe_shared_sync', '1'); } catch (e1) { /* noop */ }
-  } else {
-   P.settings.sharedSync = false;
-   try { localStorage.removeItem('bbe_shared_sync'); } catch (e2) { /* noop */ }
-  }
-  transferTicket = null;
-  saveTransferTicket();
-  saveLocal();
-  ensureMissions();
-  applyEquipped();
-  setPanicButton();
-  closeModal(true);
-  show('home');
-  audioCall('allClear');
-  confetti(80);
-  if (m === 'sync') {
-   toast('同期モードをONにしたよ！保存のたびにほかの端末と自動で同期するよ', 3200);
-   save();
-   setTimeout(function () { sharedSyncPull(true); }, 800);
-  } else {
-   toast('引き継ぎ完了！コピーしたデータで遊べるよ', 2800);
-   save();
-  }
-  if (nameNeedsSetup()) setTimeout(function () { openNameModal(true); }, 200);
-  else setTimeout(afterNameReady, 300);
- }).catch(function (err) {
-  linkState.busy = false;
-  audioCall('error');
-  openModal('<h2>' + ico('close', 24) + ' 連携できなかったよ</h2>' +
-   '<div class="center link-err">' + esc(linkErrText(err)) + '</div>' +
-   '<div class="actions"><button class="btn ghost" data-act="link-back">コードを入れなおす</button>' +
-   (nameNeedsSetup() ? '<button class="btn ghost" data-act="link-cancel">名前の入力にもどる</button>' : '<button class="btn ghost" data-act="modal-close">閉じる</button>') + '</div>', { sticky: true });
- });
-}
-
 /* ================= v21: プレイヤー名の設定（初回は必須） ================= */
 /* 名前が初期値「プレイヤー」または空の人は、ゲーム開始時に名前を決めるまで先へ進めない。
    スキップ・閉じる（×）・背景タップ・Escのどれでも閉じられない。
@@ -14573,8 +14195,6 @@ function nameModalBody(msg) {
   '<input type="text" id="forceNameInput" maxlength="12" placeholder="なまえを入力（12文字まで）" value="' + esc(P && P.name && P.name !== 'プレイヤー' ? P.name : '') + '" autocomplete="off">' +
   '<div class="name-msg" id="nameMsg">' + (msg || '') + '</div>' +
   '<div class="actions"><button class="btn green big" data-act="name-force-ok">この名前で決定</button></div>' +
-  '<div class="name-link-sep"><span>すでに別の端末で遊んでいる人</span></div>' +
-  '<div class="actions"><button class="btn blue big name-link-btn" data-act="open-link-code">' + ico('swap', 20) + '引き継ぎコードを利用する</button></div>' +
   '<p class="center muted" style="font-weight:700;font-size:13px">名前を決めるまでゲームは始められないよ</p></div>';
 }
 function openNameModal(forced, msg) {
@@ -14681,71 +14301,6 @@ function afterNameReady() {
  setTimeout(function () { checkDailyBonus(); }, 300);
 }
 
-/* ================= v21: 設定のレビュー（500コイン・1日3回） ================= */
-var reviewStarSel = 0;
-function reviewTodayCount() {
- if (!P) return 0;
- if (!P.reviewDays || P.reviewDays.date !== todayStr()) return 0;
- return Number(P.reviewDays.count || 0);
-}
-function reviewRemaining() { return Math.max(0, 3 - reviewTodayCount()); }
-function openReviewModal() {
- reviewStarSel = 0;
- openModal('<div class="review-modal"><h2>' + ico('star', 26) + 'レビューを書いてね</h2>' +
-  '<p class="center muted" style="font-weight:800;line-height:1.7">星をえらんで送信すると <b>500コイン</b>！<br>1日3回まで（今日あと <b>' + reviewRemaining() + '</b> 回）</p>' +
-  '<div class="review-stars" id="reviewStars">' + [1, 2, 3, 4, 5].map(function (n) {
-   return '<button class="review-star" data-act="review-star" data-arg="' + n + '" aria-label="星' + n + 'つ">' + ico('star', 44) + '</button>';
-  }).join('') + '</div>' +
-  '<textarea id="reviewReason" maxlength="300" rows="3" placeholder="よかったところや、こうしてほしいところ（任意）"></textarea>' +
-  '<div class="actions"><button class="btn green" id="reviewSend" data-act="review-submit">OK（送信する）</button>' +
-  '<button class="btn ghost" data-act="modal-close">やめる</button></div>' +
-  '<p class="center muted" style="font-weight:700;font-size:13px">星をえらぶと黄色く光るよ。送信すると500コイン獲得！</p></div>', { wide: false });
-}
-function paintReviewStars() {
- var root = document.getElementById('reviewStars');
- if (!root) return;
- var btns = root.querySelectorAll('.review-star');
- for (var i = 0; i < btns.length; i++) {
-  btns[i].classList.toggle('on', i < reviewStarSel);
- }
-}
-function submitReviewStars(n) {
- if (!(n >= 1 && n <= 5)) return;
- reviewStarSel = n;
- paintReviewStars();
- audioCall('uiTap');
-}
-function submitReviewReason() {
- if (reviewStarSel < 1) { toast('星を1〜5から選んでね'); audioCall('error'); return; }
- if (reviewRemaining() <= 0) { toast('今日はもう3回送ったよ。また明日ね'); audioCall('error'); return; }
- var ta = document.getElementById('reviewReason');
- var reason = ta ? String(ta.value || '').trim() : '';
- api('/api/review', { playerId: playerId, name: P.name, stars: reviewStarSel, reason: reason }).then(function (res) {
-  var coin = Number(res && res.coinAwarded) || 0;
-  if (coin > 0) {
-   P.coins += coin;
-   track('coinsEarned', coin);
-   if (!P.reviewDays || P.reviewDays.date !== todayStr()) P.reviewDays = { date: todayStr(), count: 0 };
-   P.reviewDays.count = Number(res.count != null ? res.count : (P.reviewDays.count + 1));
-   audioCall('buy');
-   confetti(80);
-   flashScreen();
-   save();
-   openModal('<h2>レビューありがとう！</h2>' +
-    '<div class="review-thanks"><div class="rt-coin">' + coinIco(30) + '<b>500コイン獲得！</b></div>' +
-    '<p class="center" style="font-weight:800;line-height:1.7">今日はあと <b>' + reviewRemaining() + '</b> 回書けるよ（1日3回まで）</p></div>' +
-    '<div class="actions"><button class="btn green big" data-act="modal-close">やった！</button></div>', { sticky: true });
-  } else {
-   toast(res && res.message ? res.message : '今日はもう送れないよ（1日3回まで）', 2800);
-   audioCall('error');
-  }
- }).catch(function () {
-  toast('送信できなかったよ。電波の良いところでもう一度試してね');
-  audioCall('error');
- });
-}
-function maybeAskReview() { /* v21: 自動のレビューお願いポップアップは廃止（設定のボタンからのみ） */ }
-
 /* ================= 全体イベント配線 ================= */
 function copyText(text, label) {
  function done() { toast(label + 'をコピーしたよ'); }
@@ -14797,11 +14352,6 @@ document.addEventListener('click', function (ev) {
    }
    break;
   }
-  case 'open-transfer-acc': {
-   var macc = document.getElementById('mTransferAcc');
-   if (macc) { macc.open = true; try { macc.scrollIntoView({ block: 'start', behavior: 'smooth' }); } catch (eSc) { /* noop */ } }
-   break;
-  }
   case 'nav': {
    closeModal(true);
    if (G && G.mode === 'online'&& screen === 'play'&& arg === 'home') {
@@ -14829,7 +14379,6 @@ document.addEventListener('click', function (ev) {
   case 'item-buy-giveup': closeModal(true); if (G) G.paused = false; gameOverJam(); break;
   case 'upgrade-item': upgradeModal(String(arg).split(':')[0], String(arg).split(':').slice(1).join(':')); break;
   case 'do-upgrade': doUpgrade(String(arg).split(':')[0], String(arg).split(':').slice(1).join(':')); break;
-  case 'open-review': openReviewModal(); break;
   case 'dungeon-choice': dungeonPickChoice(Number(arg)); break;
   case 'dungeon-next': dungeonNext(); break;
   case 'dungeon-save-home': dungeonSaveAndHome(); break;
@@ -14860,23 +14409,12 @@ document.addEventListener('click', function (ev) {
    try { window.scrollTo(0, keepY); } catch (eScr) { /* noop */ }
    break;
   }
-  case 'open-link-code': openLinkCodeModal(); break;
-  case 'link-peek': linkCodePeek(); break;
-  case 'link-mode': applyLinkMode(arg); break;
-  case 'link-back': openLinkCodeModal(); break;
-  case 'link-cancel': {
-   closeModal(true);
-   if (nameNeedsSetup()) openNameModal(true);
-   break;
-  }
   case 'rank-reward-claim': claimRankReward(); break;
   case 'open-redeem': closeDrawer(); openRedeemModal(); break;
+  case 'crane-open': audioCall('uiTap'); openCraneGame(); break;
+  case 'crane-pull': cranePull(); break;
   case 'redeem-submit': submitRedeem(); break;
   case 'redeem-retry': openRedeemModal(); break;
-  case 'review-star': submitReviewStars(Number(arg)); break;
-  case 'review-send': submitReviewReason(); break;
-  case 'review-submit': submitReviewReason(); break;
-  case 'review-close': closeModal(); break;
   case 'auto-equip': openAutoEquipModal(); break;
   case 'auto-equip-go': applyAutoEquip(arg); break;
   case 'tourney-go': startTourneyWithDiff(arg); break;
@@ -15176,10 +14714,10 @@ document.addEventListener('click', function (ev) {
    if (!ON) break;
    el.disabled = true;
    var status = $('#rematchStatus');
-   if (status) status.textContent = '再戦の招待を相手に送っているよ…';
+   if (status) status.textContent = '再戦の準備をしているよ…';
    ON.rematchSent = true;
    onlineAction('rematch', {}).then(function () {
-    if (status && G && G.finished) status.textContent = '再戦の招待を送ったよ！相手が「受ける」を押したら始まるよ（相手がホームにいても届くよ）';
+    if (status && G && G.finished) status.textContent = '再戦の準備OK！相手も準備完了になると次のラウンドが始まるよ';
    });
    break;
   }
@@ -15283,12 +14821,12 @@ document.addEventListener('click', function (ev) {
    break;
   }
   case 'char-popup-close': charPopupClose(); break;
+  case 'char-pop-tab': charPopupSlot = String(arg || ''); audioCall('uiTap'); paintCharDetail(); break;
   case 'char-select': charSelectSkin(arg); break;
   case 'char-power-up': charPowerUp(arg); break;
   case 'char-gear': { var cg = String(arg || '').split(':'); charGearAction(cg[0], cg[1]); break; }
   case 'char-opt': { var co = String(arg || '').split(':'); charOptAction(co[0], co[1], co[2]); break; }
   case 'char-hyper-unlock': charHyperUnlock(); break;
-  case 'char-buffy': charBuffyAction(String(arg || 'gadget')); break;
   case 'skin-try': skinTryOn(arg); break;
   case 'skin-try-equip': {
    var prevSkinId = P.equipped.skin;
@@ -15379,7 +14917,6 @@ document.addEventListener('click', function (ev) {
     audioCall('setBgmEnabled', !!P.settings.bgm);
     if (P.settings.bgm && currentBgmScene && !bgmPauseHold) audioCall('playBgm', currentBgmScene);
    }
-   if (arg === 'panicShow') setPanicButton();
    if (arg === 'screenShake' || arg === 'comboCutin' || arg === 'ghostOpacity' || arg === 'flashLevel') applyVisualSettings();
    save();
    updateSwitchDom(arg, !!P.settings[arg]);
@@ -15401,23 +14938,6 @@ document.addEventListener('click', function (ev) {
    P.name = name.slice(0, 12);
    save();
    toast('名前を変更したよ');
-   break;
-  }
-  case 'copy-transfer': if (transferTicket && transferTicket.code) copyText(transferTicket.code, '引き継ぎコード'); break;
-  case 'issue-transfer': issueTransferCode(); break;
-  case 'apply-transfer': applyTransfer(); break;
-  case 'cancel-transfer': cancelTransfer(); break;
-  case 'panic-key-capture': startPanicCapture(); break;
-  case 'save-panic-url': {
-   var urlInput = $('#panicUrlInput');
-   var raw = urlInput ? urlInput.value.trim() : '';
-   if (!raw) { toast('URLを入力してね'); break; }
-   var url = /^https?:\/\//i.test(raw) ? raw : 'https://' + raw;
-   if (!/^https?:\/\/[^\s]+$/i.test(url)) { toast('URLの形が正しくないよ'); break; }
-   P.settings.panicUrl = url;
-   save();
-   if (urlInput) urlInput.value = url;
-   toast('飛び先URLを保存したよ');
    break;
   }
   case 'data-reset':
@@ -15485,42 +15005,13 @@ document.addEventListener('input', function (ev) {
  save();
 });
 document.addEventListener('keydown', function (ev) {
- /* パニックボタンの発動キーを押している最中 */
- if (panicCapture) {
-  ev.preventDefault();
-  ev.stopImmediatePropagation();
-  panicCapture = false;
-  if (panicCaptureTimer) { clearTimeout(panicCaptureTimer); panicCaptureTimer = null; }
-  finishPanicCapture();
-  var key = String(ev.key || '');
-  if (key === 'Enter' || key === ' ' || key === 'Tab' || key === 'Shift' || key === 'Control' || key === 'Alt' || key === 'Meta') {
-   toast('Enter・Space・Tab・Shiftなどはゲーム操作で使うので選べないよ。EscやF9、p などにしてね', 4000);
-   return;
-  }
-  if (!P.settings) P.settings = {};
-  P.settings.panicKey = key;
-  save();
-  var pLabel = $('#panicKeyLabel');
-  if (pLabel) pLabel.textContent = keyLabel(P.settings.panicKey);
-  updateTourKeyState();
-  audioCall('uiTap');
-  toast('パニックボタンの発動キーを ' + keyLabel(key) + ' にしたよ', 3000);
-  return;
- }
  if (ev.key === 'Escape') { closeDrawer(); }
- var pk = (P && P.settings) ? P.settings.panicKey : '';
- if (pk && !isEditableTarget(ev.target)) {
-  var hit = ev.key === pk || (pk.length === 1 && String(ev.key).toLowerCase() === pk.toLowerCase());
-  if (hit) { ev.preventDefault(); firePanic(); }
- }
 });
 document.addEventListener('visibilitychange', function () {
  if (document.hidden && P) {
   if (G && G.mode === 'solo' && !G.over) saveSolo();
   if (G && G.mode === 'stage' && !G.over) saveStage();
   saveLocal(); flushSaveLocal(); syncProfile();
- } else if (!document.hidden && P) {
-  checkTransferTicket();
  }
 });
 window.addEventListener('beforeunload', function () { if (P) { saveLocal(); flushSaveLocal(); } });
@@ -15533,8 +15024,6 @@ window.addEventListener('resize', function () {
   if (screen === 'home') fitHomeStats();
   if (screen === 'home') fitRankStats();
   v33SyncTabbarHeight();
-  var pb = document.getElementById('panicBtn');
-  if (pb) applyPanicPos(pb);
  }, 120);
 });
 
@@ -15614,6 +15103,7 @@ function featureKeyFromLockArg(arg) {
 function screenFeatureKey(next, params) {
  if (next === 'home' || next === 'versus') return null;
  if (next === 'shop' || next === 'gacha' || next === 'missions' || next === 'stages' || next === 'settings' || next === 'tournament' || next === 'daily') return next;
+ if (next === 'chara') return 'shop';
  if (next === 'play' && G) {
   if (G.mode === 'solo') return null;
   if (G.mode === 'cpu') return 'cpu';
@@ -15664,8 +15154,11 @@ function showFeatureLock(arg) {
 }
 
 /* ---------------- ランキング（上位10位・7日間／今日／日替わりカップ） ---------------- */
-var rankingState = { weekly: [], daily: [], cup: [], mode: 'weekly', fetchedAt: 0, loading: false, error: '' };
-/* 順位報酬: 通算・今日のランキングそれぞれで1日1回もらえる（1位エメラルド10 / 2位エメラルド5 / 3位コイン1000） */
+var rankingState = { weekly: [], daily: [], cup: [], mode: 'weekly', date: '', fetchedAt: 0, loading: false, error: '' };
+/* 順位報酬（v46: セーブデータ内の日付記録に統合・追加通信なし）
+   7日間・今日のランキングそれぞれで1日1回（JST日付）もらえる。
+   1位エメラルド10 / 2位エメラルド5 / 3位コイン1,000。
+   受取済みは P.rankRewardClaims = { week: 'YYYY-MM-DD', day: 'YYYY-MM-DD' } で判定する。 */
 var rankRewardState = { weekly: null, daily: null, date: '', loading: false, fetchedAt: 0, error: '', claiming: false };
 var RANK_REWARD_RULES = [
  { rank: 1, kind: 'gem', amount: 10, label: 'エメラルド10' },
@@ -15677,6 +15170,61 @@ function rankRewardLabel(reward) {
  if (reward.gem) return 'エメラルド' + fmt(reward.gem);
  if (reward.coin) return 'コイン' + fmt(reward.coin);
  return '';
+}
+function rankRewardJstDate() {
+ var d = rankingState && rankingState.date ? String(rankingState.date) : '';
+ if (/^\d{4}-\d{2}-\d{2}$/.test(d)) return d;
+ try { return new Date(Date.now() + 9 * 3600 * 1000).toISOString().slice(0, 10); } catch (e) { return ''; }
+}
+function rankRewardClaims() {
+ if (!P) return { week: '', day: '' };
+ if (!P.rankRewardClaims || typeof P.rankRewardClaims !== 'object' || Array.isArray(P.rankRewardClaims)) P.rankRewardClaims = { week: '', day: '' };
+ if (typeof P.rankRewardClaims.week !== 'string') P.rankRewardClaims.week = '';
+ if (typeof P.rankRewardClaims.day !== 'string') P.rankRewardClaims.day = '';
+ return P.rankRewardClaims;
+}
+function rankRewardForRank(rank) {
+ if (rank === 1) return { gem: 10 };
+ if (rank === 2) return { gem: 5 };
+ if (rank === 3) return { coin: 1000 };
+ return null;
+}
+function myRankInfoInList(list) {
+ var rows = arr(list).filter(function (r) { return r && !isDefaultPlayerName(r.name); });
+ for (var i = 0; i < rows.length; i++) {
+  if (rows[i].isMe === true) return { rank: i + 1, score: Number(rows[i].score) || 0 };
+ }
+ return { rank: 0, score: 0 };
+}
+function recomputeRankReward() {
+ var date = rankRewardJstDate();
+ var claims = rankRewardClaims();
+ var hasData = rankingState.fetchedAt > 0;
+ rankRewardState.date = date;
+ if (!hasData) {
+  rankRewardState.weekly = null;
+  rankRewardState.daily = null;
+  rankRewardState.loading = !!rankingState.loading;
+  rankRewardState.error = rankingState.error || '';
+  return rankRewardState;
+ }
+ var out = {};
+ ['weekly', 'daily'].forEach(function (cat) {
+  var key = cat === 'weekly' ? 'week' : 'day';
+  var mi = myRankInfoInList(cat === 'weekly' ? rankingState.weekly : rankingState.daily);
+  var reward = rankRewardForRank(mi.rank);
+  var claimed = !!(reward && date && claims[key] === date);
+  out[cat] = {
+   category: cat, rank: mi.rank, score: mi.score, reward: reward || null,
+   eligible: !!reward, claimed: claimed, claimable: !!reward && !claimed
+  };
+ });
+ rankRewardState.weekly = out.weekly;
+ rankRewardState.daily = out.daily;
+ rankRewardState.loading = false;
+ rankRewardState.error = rankingState.error || '';
+ rankRewardState.fetchedAt = rankingState.fetchedAt || Date.now();
+ return rankRewardState;
 }
 function rankRewardCatInfo(cat) { return rankRewardState[cat] || null; }
 function rankRewardCatText(cat) {
@@ -15718,67 +15266,44 @@ function rankRewardPanelHTML() {
    ico('gift', 15) + esc(rankRewardState.claiming ? '受け取り中…' : btnLabel) + '</button>' +
   '</div>';
 }
-function refreshRankReward(force) {
- if (!playerId || rankRewardState.loading) return;
- if (!force && rankRewardState.fetchedAt && Date.now() - rankRewardState.fetchedAt < 15000) return;
- rankRewardState.loading = true;
- api('/api/rank-reward?playerId=' + encodeURIComponent(playerId)).then(function (res) {
-  rankRewardState.weekly = res.weekly || res.total || null;
-  rankRewardState.daily = res.daily || null;
-  rankRewardState.date = res.date || '';
-  rankRewardState.error = '';
-  rankRewardState.fetchedAt = Date.now();
-  rankRewardState.loading = false;
-  paintRanking();
- }).catch(function () {
-  rankRewardState.loading = false;
-  rankRewardState.fetchedAt = Date.now();
-  rankRewardState.error = 'offline';
-  paintRanking();
- });
-}
+function refreshRankReward(force) { return recomputeRankReward(); }
 function claimRankReward() {
  if (rankRewardState.claiming) return;
+ recomputeRankReward();
  var claimable = rankRewardClaimableList();
  if (!claimable.length) { toast('いま受け取れる順位報酬はないよ'); audioCall('error'); return; }
- rankRewardState.claiming = true;
- paintRanking();
- api('/api/rank-reward', { playerId: playerId }).then(function (res) {
-  rankRewardState.claiming = false;
-  var granted = arr(res.granted);
-  var gem = 0, coin = 0, lines = [];
-  granted.forEach(function (g) {
-   var rw = g.reward || {};
-   gem += Number(rw.gem) || 0;
-   coin += Number(rw.coin) || 0;
-   lines.push('<div class="rr-item"><span class="rr-ico">' + ico(rw.gem ? 'gem' : 'coin', 30) + '</span><b>' +
-    (g.category === 'daily' ? '今日のランキング ' : '7日間ランキング ') + g.rank + '位　' + esc(rankRewardLabel(rw)) + '</b></div>');
-  });
-  if (gem) { P.gems += gem; track('gemsEarned', gem); }
-  if (coin) { P.coins += coin; track('coinsEarned', coin); }
-  if (granted.length) save();
-  if (res.weekly !== undefined || res.total !== undefined) rankRewardState.weekly = (res.weekly !== undefined ? res.weekly : res.total) || null;
-  if (res.daily !== undefined) rankRewardState.daily = res.daily || null;
-  if (res.date) rankRewardState.date = res.date;
-  rankRewardState.fetchedAt = Date.now();
-  paintRanking();
-  refreshRankings(true);
-  if (granted.length) {
-   confetti(120); flashScreen(); audioCall('claimAll'); vibrate([30, 20, 60]);
-   openModal('<h2>' + ico('medal', 26) + '順位報酬を受け取ったよ！</h2>' +
-    '<div class="rr-list">' + lines.join('') + '</div>' +
-    '<p class="center muted" style="font-weight:800">7日間と今日は別枠だから、両方で上位なら両方もらえるよ。また明日も1位を目指そう！</p>' +
-    '<div class="actions"><button class="btn big green" data-act="modal-close">やった！</button></div>', { sticky: true });
-  } else {
-   toast('いま受け取れる報酬はなかったよ（もう受け取り済みかも）');
-   refreshRankReward(true);
-  }
- }).catch(function (err) {
-  rankRewardState.claiming = false;
-  paintRanking();
-  toast('順位報酬を受け取れなかったよ（' + ((err && err.message) || '通信エラー') + '）');
-  audioCall('error');
+ var date = rankRewardJstDate();
+ if (!date) { toast('順位報酬を受け取れなかったよ'); audioCall('error'); return; }
+ var claims = rankRewardClaims();
+ var gem = 0, coin = 0, lines = [], granted = 0;
+ claimable.forEach(function (info) {
+  var key = info.category === 'weekly' ? 'week' : 'day';
+  if (claims[key] === date) return;
+  var rw = info.reward || {};
+  claims[key] = date;
+  granted++;
+  gem += Number(rw.gem) || 0;
+  coin += Number(rw.coin) || 0;
+  lines.push('<div class="rr-item"><span class="rr-ico">' + ico(rw.gem ? 'gem' : 'coin', 30) + '</span><b>' +
+   (info.category === 'daily' ? '今日のランキング ' : '7日間ランキング ') + info.rank + '位　' + esc(rankRewardLabel(rw)) + '</b></div>');
  });
+ if (!granted) {
+  recomputeRankReward();
+  paintRanking();
+  toast('いま受け取れる報酬はなかったよ（もう受け取り済みかも）');
+  return;
+ }
+ if (gem) { P.gems += gem; track('gemsEarned', gem); }
+ if (coin) { P.coins += coin; track('coinsEarned', coin); }
+ save();
+ try { syncHeaderHUD(); } catch (eH) { try { updateCurrencyUI(); } catch (eU) { /* noop */ } }
+ recomputeRankReward();
+ paintRanking();
+ confetti(120); flashScreen(); audioCall('claimAll'); vibrate([30, 20, 60]);
+ openModal('<h2>' + ico('medal', 26) + '順位報酬を受け取ったよ！</h2>' +
+  '<div class="rr-list">' + lines.join('') + '</div>' +
+  '<p class="center muted" style="font-weight:800">7日間と今日は別枠だから、両方で上位なら両方もらえるよ。また明日も1位を目指そう！</p>' +
+  '<div class="actions"><button class="btn big green" data-act="modal-close">やった！</button></div>', { sticky: true });
 }
 /* ---------- v33: ランキング大幅リッチ化 ----------
    ・1〜3位: 表彰台風の金・銀・鋼カード（光沢グラデ・グロー枠・王冠/メダルSVG・アバター・Lv・スコア強調）
@@ -15871,23 +15396,23 @@ function refreshRankings(force) {
  if (rankingState.loading) return;
  if (!force && Date.now() - rankingState.fetchedAt < 20000) return;
  rankingState.loading = true;
+ recomputeRankReward();
  paintRanking();
  api('/api/rankings?playerId=' + encodeURIComponent(playerId || '')).then(function (res) {
   rankingState.weekly = arr(res.weekly || res.total);
   rankingState.daily = arr(res.daily);
+  rankingState.date = res.date || '';
   rankingState.fetchedAt = Date.now();
   rankingState.loading = false;
   rankingState.error = '';
+  recomputeRankReward();
   paintRanking();
-  refreshRankReward(true);
-  /* v27: サーバーの最新バージョンと照合。古いクライアントは強制更新 */
-  checkLatestVersion(res.latestVersion);
  }).catch(function () {
   rankingState.loading = false;
   rankingState.fetchedAt = Date.now();
   rankingState.error = 'offline';
+  recomputeRankReward();
   paintRanking();
-  refreshRankReward(true);
  });
 }
 function setRankingMode(mode) {
@@ -16742,7 +16267,7 @@ function gadgetCharges() {
  if (!gd) return 0;
  var mods = skinMods(false);
  var n = 2 + Math.round(Number(mods.gadgetCharges || 0));
- if (st.gadget >= 0 && st.gadgetOwn[st.gadget] && st.buffyGadget && st.buffyGadgetOwn) n += 1; /* ガジェット用バフィー */
+ if (hasBuffy(skinId, 'gadget') && (Number(st.power) || 1) >= CHAR_SLOT_LV.gadget) n += 1; /* ガジェット用バフィー（Lv.7以上で有効） */
  return clamp(n, 1, 6);
 }
 function gadgetButtonHTML() {
@@ -17697,11 +17222,6 @@ if (isDebugMode()) {
     startGame('stage', { stage: st });
     return want + ':' + (st.gimmicks || []).join(',');
    },
-   /* パニック保存・復帰の確認用 */
-   panicSave: function () { return savePanicResume(); },
-   panicPeek: function () { return readPanicResume(); },
-   panicResume: function () { return resumePanic(); },
-   panicClear: function () { clearPanicResume(); return true; },
    /* モードを直接開く（レイアウト検証用） */
    openMode: function (mode, arg) {
     if (mode === 'cpu') { var c = cpuChars()[Number(arg) || 0]; if (c) startGame('cpu', { cpu: c }); return !!c; }
@@ -17888,7 +17408,7 @@ window.BB_APP = {
   return {
    name: ev.name || '今日のイベント', names: arr(ev.names), desc: ev.desc || '', themeLabel: ev.themeLabel || '',
    scoreMul: Number(ev.scoreMul || 1), coinMul: Number(ev.coinMul || 1),
-   gachaDiscount: Number(ev.gachaDiscount || 0), gemGift: Number(ev.gemGift || 0),
+   gachaDiscount: 0, gemGift: Number(ev.gemGift || 0),
    gemClaimed: !!(ev.gemGift > 0 && P && P.eventClaimed && P.eventClaimed['gemGift:' + todayStr()])
   };
  },
@@ -17918,7 +17438,7 @@ window.BB_APP = {
 };
 function boot() {
  document.title = 'ブラストパズル';
- try { registerPwa(); v29RemeasureViewport(); installViewportGuard(); installSharedSyncListeners(); } catch (ePwa) { /* noop */ }
+ try { registerPwa(); v29RemeasureViewport(); installViewportGuard(); } catch (ePwa) { /* noop */ }
  /* data.js が読めていないと、ガチャが「準備中」・ブロックが1マスだけ・
     フォントが欠ける、といった原因の分かりにくい壊れ方をする。
     別スクリプトとして後から来たデータはここで拾い直し、それでも
@@ -17929,13 +17449,10 @@ function boot() {
   showDataError();
   return;
  }
- loadTransferTicket();
- startTransferTick();
  installUiSounds();
  /* ローカル先行描画: localStorage のセーブで即ホームを出し、
     サーバー照合はバックグラウンドで進める（遅い回線でも読み込み中で止まらない） */
  loadLocalProfile();
- startRematchInboxWatch();
  if (!seasonOverride && P.settings && P.settings.seasonPreview && SEASON_LABELS[P.settings.seasonPreview]) {
   seasonOverride = P.settings.seasonPreview;
  }
@@ -17943,10 +17460,7 @@ function boot() {
  ensureMissions();
  applyEquipped();
  applyVisualSettings();
- setPanicButton();
- var resumedByPanicLocal = false;
- try { resumedByPanicLocal = resumePanic(); } catch (eP) { resumedByPanicLocal = false; }
- if (!resumedByPanicLocal) show('home');
+ show('home');
  /* 名前未設定ならサーバー応答を待たずに名前モーダルを出す（必須フローは維持）。
     サーバー側に名前があった場合は、入力が空のときだけ自動で閉じる。 */
  var bootNameModal = false;
@@ -17964,9 +17478,6 @@ function boot() {
   ensureMissions();
   applyEquipped();
   applyVisualSettings();
-  setPanicButton();
-  if (transferTicket) startTransferWatch();
-  checkTransferTicket();
   /* サーバー側に名前があったら、先行表示した名前モーダルを閉じる（入力中は閉じない） */
   if (bootNameModal && !nameNeedsSetup()) {
    var nameInp = document.getElementById('forceNameInput');
@@ -18000,7 +17511,6 @@ function boot() {
  }).catch(function () {
   if (!P) P = mergeProfile(null);
   applyEquipped();
-  setPanicButton();
   if (screen === 'home' && !$('#modalRoot').innerHTML) show('home');
  });
 }

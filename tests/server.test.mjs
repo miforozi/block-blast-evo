@@ -183,44 +183,73 @@ test("name claim: 旧データの重複名は保存を通して警告だけ返�
 
 // ------------------------------------------------------------------ races
 
-test("redeem: 同時リクエストでも全体上限・1人上限を超えない", async () => {
+test("v46 redeem: GASシート判定のみ（D1の予備コードへフォールバックしない）", async () => {
   const env = makeEnv();
-  await saveProfile(env, "seed", "seeduser"); // テーブル初期化
+  await saveProfile(env, "seed", "seeduser");
+  // 旧D1予備コードがテーブルに残っていても読まれないこと
   env.DB.db.prepare(
-    "INSERT INTO redeem_codes (code, enabled, rewards, max_uses, per_player_limit) VALUES ('CAP3', 1, 'coin:10', 3, 1)"
+    "INSERT INTO redeem_codes (code, enabled, rewards, max_uses, per_player_limit) VALUES ('ONLYD1', 1, 'coin:10', 0, 1)"
   ).run();
-  const players = Array.from({ length: 10 }, (_, i) => "redeemer" + i);
-  const results = await Promise.all(
-    players.map((p) => call(env, "/api/redeem", { playerId: p, code: "cap3" }))
-  );
-  assert.equal(results.filter((r) => r.json.ok).length, 3, "先着3人だけ成功");
-  assert.equal(env.DB.get("SELECT COUNT(*) AS n FROM redeem_logs WHERE code='CAP3'").n, 3);
-
-  // 同じ人が同時に何度送っても1回だけ
-  env.DB.db.prepare(
-    "INSERT INTO redeem_codes (code, enabled, rewards, max_uses, per_player_limit) VALUES ('ONCE', 1, 'coin:10', 0, 1)"
-  ).run();
-  const same = await Promise.all(
-    Array.from({ length: 8 }, () => call(env, "/api/redeem", { playerId: "greedy", code: "ONCE" }))
-  );
-  assert.equal(same.filter((r) => r.json.ok).length, 1);
+  const origFetch = globalThis.fetch;
+  let gasResponse = null;
+  let calls = 0;
+  globalThis.fetch = async (url, init) => {
+    if (String(url).indexOf("script.google.com") >= 0) {
+      calls++;
+      if (gasResponse === "throw") throw new Error("network down");
+      return new Response(JSON.stringify(gasResponse), { status: 200, headers: { "content-type": "application/json" } });
+    }
+    return origFetch(url, init);
+  };
+  try {
+    // GAS が「シートに無い」を返したら、D1 に予備コードがあっても 404
+    gasResponse = { status: 404, body: { ok: false, error: "そのコードは見つかりません" } };
+    let r = await call(env, "/api/redeem", { playerId: "p1", code: "ONLYD1" });
+    assert.equal(calls, 1, "GAS /api/redeem へ問い合わせる");
+    assert.equal(r.status, 404);
+    assert.equal(r.json.error, "そのコードは見つかりません");
+    assert.equal(r.json.source, undefined, "D1 フォールバックの source は付かない");
+    // GAS が成功を返したらそのまま透過（source: sheet）
+    gasResponse = { status: 200, body: { ok: true, code: "GOBLOCK", rewards: [{ kind: "coin", amount: 2000 }], source: "sheet" } };
+    r = await call(env, "/api/redeem", { playerId: "p1", code: "goblock" });
+    assert.equal(r.status, 200);
+    assert.equal(r.json.ok, true);
+    assert.equal(r.json.source, "sheet");
+    // GAS に届かないときは 502 の日本語エラー
+    gasResponse = "throw";
+    r = await call(env, "/api/redeem", { playerId: "p1", code: "GOBLOCK" });
+    assert.equal(r.status, 502);
+    assert.equal(r.json.error, "引換コードの確認に失敗しました。少し待ってからもう一度お試しください");
+    // 入力検証
+    r = await call(env, "/api/redeem", { playerId: "p1", code: "" });
+    assert.equal(r.status, 400);
+    r = await call(env, "/api/redeem", { code: "GOBLOCK" });
+    assert.equal(r.status, 400);
+    assert.equal((await call(env, "/api/redeem")).status, 405, "GET は 405");
+  } finally {
+    globalThis.fetch = origFetch;
+  }
 });
 
-test("review: 同時送信でも1日3回を超えない", async () => {
+test("v46: 削除したAPI（review / rank-reward / transfer / rematch inbox）は 404", async () => {
   const env = makeEnv();
-  const results = await Promise.all(
-    Array.from({ length: 10 }, () =>
-      call(env, "/api/review", { playerId: "reviewer", name: "rev", stars: 5, reason: "good" })
-    )
-  );
-  const awarded = results.filter((r) => r.json.coinAwarded > 0);
-  assert.equal(awarded.length, 3, "コイン付与は3回だけ");
-  assert.deepEqual(
-    awarded.map((r) => r.json.count).sort(),
-    [1, 2, 3]
-  );
-  const row = env.DB.get("SELECT count FROM review_logs WHERE player_id='reviewer'");
-  assert.equal(row.count, 3);
+  await saveProfile(env, "seed", "seeduser");
+  const paths = [
+    ["POST", "/api/review", { playerId: "p1", stars: 5 }],
+    ["GET", "/api/rank-reward?playerId=p1", undefined],
+    ["POST", "/api/rank-reward", { playerId: "p1" }],
+    ["POST", "/api/transfer/issue", { playerId: "p1" }],
+    ["POST", "/api/transfer/peek", { code: "BB-ABCD-EFGH" }],
+    ["GET", "/api/transfer/status?code=BB-ABCD-EFGH", undefined],
+    ["POST", "/api/transfer", { code: "BB-ABCD-EFGH" }],
+    ["POST", "/api/transfer/cancel", { code: "BB-ABCD-EFGH" }],
+    ["GET", "/api/rematch/inbox?playerId=p1", undefined],
+    ["POST", "/api/rematch/respond", { playerId: "p1", inviteId: "x", accept: true }],
+  ];
+  for (const [m, p, b] of paths) {
+    const r = await call(env, p, m === "GET" ? undefined : b);
+    assert.equal(r.status, 404, `${m} ${p} は 404`);
+  }
 });
 
 // --------------------------------------------------------------- rankings
@@ -255,54 +284,39 @@ test("rankings: playerId を含まず isMe と通算レートを返す（v37: �
   assert.equal(me2.rating, 1250);
 });
 
-test("rank-reward: 順位は COUNT で正しく出る", async () => {
-  const env = makeEnv();
-  for (let i = 0; i < 5; i++) {
-    await saveProfile(env, "ranker" + i, "ranker" + i, {
-      stats: { maxScore: 1000, scoreHistory: [{ at: Date.now(), score: 1000 - i * 100 }] },
-    });
-  }
-  const r = await call(env, "/api/rank-reward?playerId=ranker2");
-  assert.equal(r.json.weekly.rank, 3);
-  assert.equal(r.json.daily.rank, 3);
-  const claim = await call(env, "/api/rank-reward", { playerId: "ranker2" });
-  assert.equal(claim.json.granted.length, 2);
-  const again = await call(env, "/api/rank-reward", { playerId: "ranker2" });
-  assert.equal(again.json.granted.length, 0, "二重受取できない");
-});
-
 // ---------------------------------------------------------- profile token
 
-test("profile token: 発行後はトークンなしで取得・上書きできない", async () => {
+test("v46 profile: profileToken なしで GET/POST が確実に成功する（旧トークンも無視）", async () => {
   const env = makeEnv();
-  // 旧クライアント (profileToken を送らない) は従来どおり
-  const legacy = await saveProfile(env, "legacy", "legacyuser");
-  assert.equal(legacy.json.ok, true);
-  assert.equal("profileToken" in legacy.json, false);
-  const legacyGet = await call(env, "/api/profile?id=legacy");
-  assert.equal(legacyGet.json.ok, true);
+  // 旧クライアント（プロフィール未作成）は profile:null
+  const empty = await call(env, "/api/profile?id=legacy");
+  assert.equal(empty.status, 200);
+  assert.equal(empty.json.ok, true);
+  assert.equal(empty.json.profile, null);
 
-  // 対応クライアントの初回保存でトークン発行
-  const first = await saveProfile(env, "alice", "alice", {}, { profileToken: null });
-  assert.equal(first.json.ok, true);
-  const token = first.json.profileToken;
-  assert.ok(token, "トークンが発行される");
+  // トークンなしで保存・取得できる（GAS版・Cloudflare版のどちらからでも）
+  const saved = await saveProfile(env, "alice", "alice", { coins: 120 });
+  assert.equal(saved.status, 200);
+  assert.equal(saved.json.ok, true);
+  assert.equal("profileToken" in saved.json, false, "トークンは発行しない");
+  assert.equal("transferCode" in saved.json, false, "引き継ぎコードは返さない");
+  const got = await call(env, "/api/profile?id=alice");
+  assert.equal(got.status, 200);
+  assert.equal(got.json.profile.coins, 120);
 
-  // トークンなし・不一致では上書きできない
-  const noToken = await saveProfile(env, "alice", "alice", { coins: 99999, updatedAt: Date.now() + 5000 });
-  assert.equal(noToken.status, 403);
-  assert.equal(noToken.json.code, "profile_token_mismatch");
-  const wrong = await saveProfile(env, "alice", "alice", {}, { profileToken: "wrong-token-value" });
-  assert.equal(wrong.status, 403);
-  // 取得もできない
-  const getNoToken = await call(env, "/api/profile?id=alice");
-  assert.equal(getNoToken.status, 403);
-  // 正しいトークンなら取得・保存できる
-  const getOk = await call(env, "/api/profile?id=alice", undefined, { "x-profile-token": token });
-  assert.equal(getOk.json.ok, true);
-  assert.equal(getOk.json.profile.coins, 100, "上書きされていない");
-  const saveOk = await saveProfile(env, "alice", "alice", { coins: 200, updatedAt: Date.now() + 6000 }, { profileToken: token });
-  assert.equal(saveOk.json.ok, true);
+  // 旧クライアントが profileToken / x-profile-token を送ってきても無視して成功する
+  const legacySave = await saveProfile(env, "alice", "alice", { coins: 200, updatedAt: Date.now() + 5000 }, { profileToken: "old-token" });
+  assert.equal(legacySave.status, 200);
+  assert.equal(legacySave.json.ok, true);
+  const gotHeader = await call(env, "/api/profile?id=alice", undefined, { "x-profile-token": "old-token" });
+  assert.equal(gotHeader.status, 200);
+  assert.equal(gotHeader.json.profile.coins, 200);
+
+  // 別の端末（トークンなし）から上書きしても拒否されない
+  const other = await saveProfile(env, "alice", "alice", { coins: 350, updatedAt: Date.now() + 9000 });
+  assert.equal(other.status, 200);
+  const got2 = await call(env, "/api/profile?id=alice");
+  assert.equal(got2.json.profile.coins, 350);
 });
 
 // ------------------------------------------------------------------ rooms
@@ -539,112 +553,21 @@ test("rematch: 両者 ready で次ラウンド、観戦者は残る", async () =
   assert.equal(r.json.state.spectatorCount, 1);
 });
 
-test("rematch invite (v37): 再戦を押すと相手の受信箱に招待が届き、受けると次ラウンドが同時スタート", async () => {
-  const env = makeEnv();
-  const created = await createRoom(env);
-  await joinRoom(env, created.code);
-  const roomId = created.roomId;
-  await call(env, "/api/room/action", { playerId: "host1", roomId, seq: 1, type: "ko", payload: {} });
-
-  // ホストが再戦を押す → ルームは finished のまま、ゲスト宛てに招待が保存される
-  let r = await call(env, "/api/room/action", { playerId: "host1", roomId, seq: 2, type: "rematch", payload: {} });
-  assert.equal(r.json.state.status, "finished");
-  let inbox = await call(env, "/api/rematch/inbox?playerId=guest1");
-  assert.equal(inbox.json.ok, true);
-  assert.ok(inbox.json.invite, "ゲスト宛ての招待がある");
-  assert.equal(inbox.json.invite.fromName, "host");
-  assert.equal(inbox.json.invite.roomId, roomId);
-  assert.equal(inbox.json.invite.code, created.code);
-  assert.equal(inbox.json.invite.mode, "normal");
-  const inviteId = inbox.json.invite.id;
-
-  // 送り主側の受信箱には出ない
-  const hostInbox = await call(env, "/api/rematch/inbox?playerId=host1");
-  assert.equal(hostInbox.json.invite, null);
-
-  // ゲストはルームをポーリングせずに（ホームに戻っていても）招待を受けるだけで入れる
-  const accept = await call(env, "/api/rematch/respond", { playerId: "guest1", inviteId, accept: true });
-  assert.equal(accept.json.ok, true);
-  assert.equal(accept.json.accepted, true);
-  assert.equal(accept.json.started, true);
-  assert.equal(accept.json.role, "guest");
-  assert.equal(accept.json.state.status, "playing");
-  assert.equal(accept.json.state.round, 2);
-  assert.ok(accept.json.state.startAt > 0, "同時スタート時刻が入る");
-
-  // ホスト側のポーリングでも次ラウンド開始が見える
-  const poll = await call(env, "/api/room/poll", { playerId: "host1", roomId });
-  assert.equal(poll.json.state.status, "playing");
-  assert.equal(poll.json.state.round, 2);
-  // 処理済み招待は受信箱から消える
-  inbox = await call(env, "/api/rematch/inbox?playerId=guest1");
-  assert.equal(inbox.json.invite, null);
-});
-
-test("rematch invite (v37): ことわる・期限切れ・断線だけで部屋を閉じない", async () => {
-  const env = makeEnv();
-  const created = await createRoom(env);
-  await joinRoom(env, created.code);
-  const roomId = created.roomId;
-  await call(env, "/api/room/action", { playerId: "host1", roomId, seq: 1, type: "ko", payload: {} });
-  await call(env, "/api/room/action", { playerId: "host1", roomId, seq: 2, type: "rematch", payload: {} });
-  let inbox = await call(env, "/api/rematch/inbox?playerId=guest1");
-  const inviteId = inbox.json.invite.id;
-
-  // ことわる
-  const decline = await call(env, "/api/rematch/respond", { playerId: "guest1", inviteId, accept: false });
-  assert.equal(decline.json.ok, true);
-  assert.equal(decline.json.accepted, false);
-  inbox = await call(env, "/api/rematch/inbox?playerId=guest1");
-  assert.equal(inbox.json.invite, null);
-
-  // すでに処理済みの招待はもう受けられない
-  const again = await call(env, "/api/rematch/respond", { playerId: "guest1", inviteId, accept: true });
-  assert.equal(again.status, 410);
-
-  // もう一度招待を作り、期限切れにする
-  await call(env, "/api/room/action", { playerId: "host1", roomId, seq: 3, type: "rematch", payload: {} });
-  inbox = await call(env, "/api/rematch/inbox?playerId=guest1");
-  assert.ok(inbox.json.invite, "再送で新しい招待ができる");
-  env.DB.db.prepare("UPDATE rematch_invites SET expires_at = ?").run(Date.now() - 1000);
-  inbox = await call(env, "/api/rematch/inbox?playerId=guest1");
-  assert.equal(inbox.json.invite, null, "期限切れの招待は返らない");
-
-  // 相手が長時間ポーリングしなくても（ホームに戻っていても）finished の部屋を閉じない
-  const row = env.DB.get("SELECT state, updated_at FROM rooms WHERE room_id = ?", roomId);
-  const st = JSON.parse(row.state);
-  const old = Date.now() - 60 * 1000;
-  st.players.guest.lastSeen = old;
-  st.players.host.lastSeen = old;
-  env.DB.db.prepare("UPDATE rooms SET state = ?, updated_at = ? WHERE room_id = ?").run(JSON.stringify(st), row.updated_at, roomId);
-  const p = await call(env, "/api/room/poll", { playerId: "host1", roomId });
-  assert.equal(p.json.state.status, "finished");
-  assert.ok(!p.json.state.closedBy, "無通信だけでは閉じない");
-});
-
 // ---------------------------------------------------------------- cleanup
 
-test("cleanup: 期限切れルーム・チケット・古いレビューログを消す", async () => {
+test("cleanup: 期限切れルームだけを消す（v46: 削除機能のテーブルには触らない）", async () => {
   const env = makeEnv();
   const created = await createRoom(env);
   await saveProfile(env, "alice", "alice");
   const now = Date.now();
-  // ルームを31分前にする
   env.DB.db.prepare("UPDATE rooms SET updated_at = ? WHERE room_id = ?")
     .run(now - 31 * 60 * 1000, created.roomId);
-  // 期限切れチケット (2日前) と古いレビューログ
-  await call(env, "/api/transfer/issue", { playerId: "alice" });
-  env.DB.db.prepare("UPDATE transfer_tickets SET expires_at = ?").run(now - 2 * 24 * 3600 * 1000);
-  env.DB.db.prepare("INSERT INTO review_logs (player_id, date, count) VALUES ('alice', '2020-01-01', 3)").run();
-
   const counts = await cleanupExpired(env, now);
   assert.equal(counts.rooms, 1);
-  assert.equal(counts.transferTickets, 1);
-  assert.equal(counts.reviewLogs, 1);
-  // 消えた部屋は poll 404
+  assert.equal("transferTickets" in counts, false);
+  assert.equal("reviewLogs" in counts, false);
   const poll = await call(env, "/api/room/poll", { playerId: "host1", roomId: created.roomId });
   assert.equal(poll.status, 404);
-  // scheduled ハンドラも存在する
   assert.equal(typeof worker.scheduled, "function");
 });
 
@@ -875,7 +798,7 @@ test("v44 rankings: gid が各行に付き、playerId は漏れない", async ()
   await saveProfile(env, "alice", "alice", {}, { profileToken: null });
   await saveProfile(env, "bob", "bob", {}, { profileToken: null });
   const r = await call(env, "/api/rankings?playerId=alice");
-  assert.equal(r.json.latestVersion, "v44");
+  assert.equal("latestVersion" in r.json, false, "v46: latestVersion は返さない");
   assert.equal(r.json.weekly.length, 2);
   for (const row of r.json.weekly) {
     assert.ok(/^g[0-9a-f]{12}$/.test(row.gid), "gid が付く");

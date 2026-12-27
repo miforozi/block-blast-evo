@@ -451,9 +451,6 @@ html.no-shake.bbfx-shaking body{animation:none}
  border:3px solid rgba(255,255,255,.16);box-shadow:0 26px 70px rgba(0,0,0,.55),inset 0 1px 0 rgba(255,255,255,.2);color:#eaf4ff}
 .cd-bg{position:absolute;inset:0;pointer-events:none;background-image:radial-gradient(rgba(255,255,255,.08) 2.2px,transparent 2.6px);background-size:36px 36px;opacity:.75}
 .cd-bg::after{content:"";position:absolute;inset:0;background:radial-gradient(circle at 50% 36%,rgba(130,210,255,.32) 0%,rgba(130,210,255,0) 46%)}
-.cd-close{position:absolute;right:10px;top:10px;z-index:6;width:44px;height:44px;border-radius:12px;display:flex;align-items:center;justify-content:center;
- background:linear-gradient(180deg,#ff5a4a,#c62418);color:#fff;border:2px solid rgba(255,255,255,.35);box-shadow:0 4px 0 #7a120c,0 6px 12px rgba(0,0,0,.35);cursor:pointer}
-.cd-close:active{transform:translateY(2px);box-shadow:0 2px 0 #7a120c}
 
 /* ---- 左カラム ---- */
 .cd-left{position:relative;z-index:2;display:flex;flex-direction:column;gap:10px;min-width:0;padding:6px 0 0}
@@ -591,11 +588,10 @@ html.no-shake.bbfx-shaking body{animation:none}
  .cd-actions{margin-top:2px}
  .cd-select{min-height:44px;font-size:17px}
  .cd-right{order:3;gap:6px}
- .cd-close{width:36px;height:36px;right:6px;top:6px}
  .cd-slot{padding:4px 1px;border-radius:11px}
  .cd-slot-ico{width:36px;height:36px}
- .cd-slot-lbl{font-size:8.5px}
- .cd-slot-sub{font-size:7.5px}
+ .cd-slot-lbl{font-size:7.2px;letter-spacing:-.02em}
+ .cd-slot-sub{font-size:7px}
  .cd-power{padding:6px 8px}
  .cd-power-head{padding-right:34px}
  .cd-power-up{min-height:38px;font-size:13px}
@@ -648,3 +644,238 @@ html.no-shake.bbfx-shaking body{animation:none}
 
 /* ---- エメラルド通貨チップの視認性 ---- */
 .m-cur-chip.gem,.currency-chip:has(.amt-gem){position:relative}
+
+/* =====================================================================
+   v46: キャラ詳細フルスクリーン / 3×2ブロック / 進化ビジュアル
+        / 吹き出し右端バフィー / 5スロットLv解放 / クレーンゲーム
+   ===================================================================== */
+/* ---- キャラ詳細: 通常画面（ヘッダーはそのまま映る） ---- */
+.cd-page{max-width:1440px;margin:0 auto;padding:2px 8px 18px}
+.cd-page-top{display:flex;align-items:center;gap:10px;margin:4px 2px 8px;flex-wrap:wrap}
+.cd-back-btn{display:inline-flex;align-items:center;gap:6px;border:2px solid rgba(255,255,255,.38);border-radius:12px;padding:8px 14px;font-size:15px;font-weight:900;color:#fff;
+ background:linear-gradient(180deg,#2f79e6,#1748a8);box-shadow:0 3px 0 #0a2a6a;cursor:pointer}
+.cd-back-btn:active{transform:translateY(2px);box-shadow:0 1px 0 #0a2a6a}
+.cd-back-btn .ico-svg{color:#fff}
+.cd-page-crumb{margin-left:auto;font-size:12.5px;font-weight:800;color:#cfe4ff;opacity:.9}
+.cd-page .cd-modal-wrap{width:100%}
+.cd-page .cd-root{min-height:min(720px,calc(100dvh - 185px))}
+@media (orientation:landscape) and (min-height:700px){
+  .cd-page .cd-root{min-height:calc(100dvh - 192px)}
+}
+.cd-page .cd-popup{position:fixed;left:50%;right:auto;top:clamp(72px,11vh,128px);transform:translateX(-50%);width:min(940px,94vw);max-height:min(560px,74dvh);z-index:90;
+ border-radius:20px;box-shadow:0 24px 60px rgba(0,0,10,.6),0 0 0 3px rgba(255,255,255,.35);overflow-y:auto;overscroll-behavior:contain}
+.cd-page .cd-popup.open{animation:v46Pop .2s ease-out both}
+.cd-page .cd-popup::before{display:none}
+@keyframes v46Pop{from{opacity:0;transform:translateX(-50%) translateY(-10px) scale(.97)}to{opacity:1;transform:translateX(-50%) translateY(0) scale(1)}}
+@media (max-width:760px),(orientation:portrait){
+  .cd-page{padding:0 4px 12px}
+  .cd-page-top{margin:2px 0 6px}
+  .cd-back-btn{padding:7px 12px;font-size:13.5px}
+  .cd-page .cd-root{min-height:0;border-radius:18px}
+  .cd-page .cd-popup{top:calc(env(safe-area-inset-top,0px) + 62px);width:95vw;max-height:68dvh;border-radius:16px;padding:10px 10px 8px}
+}
+/* ---- 吹き出しポップアップ上部の5タブ（ガジェット→ギア1→スタパ→ギア2→ハイパー） ---- */
+.cd-pop-tabs{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:4px;margin:0 32px 8px 0}
+.cd-pop-tab{display:flex;align-items:center;justify-content:center;gap:3px;min-width:0;padding:5px 3px;border-radius:9px;border:2px solid #a9cdf5;background:#fff;color:#0c2247;
+ font-size:11px;font-weight:900;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;cursor:pointer}
+.cd-pop-tab span:last-child{overflow:hidden;text-overflow:ellipsis}
+.cd-pop-tab.active{background:linear-gradient(180deg,#ffe45c,#ffb300);border-color:#fff4b8;color:#4a2a00;box-shadow:0 2px 0 #a35c00}
+.cd-pop-tab.cd-pt-hyper.active{background:linear-gradient(180deg,#d48aff,#8a2be2);color:#fff;border-color:#f0c8ff;box-shadow:0 2px 0 #3a0a7a}
+.cd-pop-tab .cd-pt-ico{display:inline-flex;flex:0 0 auto}
+@media (max-width:760px){
+  .cd-pop-tabs{gap:2px;margin-right:30px}
+  .cd-pop-tab{font-size:9px;padding:4px 1px;gap:1px}
+  .cd-pop-tab .cd-pt-ico{display:none}
+}
+/* ---- 吹き出しレイアウト＋右端にぶら下がるぬいぐるみバフィー ---- */
+.cd-pop-flex{display:flex;align-items:flex-start;gap:10px}
+.cd-pop-body{flex:1 1 auto;min-width:0}
+.cd-pop-hang{flex:0 0 132px;display:flex;flex-direction:column;align-items:center;text-align:center;margin-top:-16px;pointer-events:none}
+.cd-hang-plush{width:118px;height:auto;display:flex;justify-content:center;filter:drop-shadow(0 8px 8px rgba(0,10,40,.3))}
+.cd-hang-plush .buffy-svg{width:100%;height:auto;display:block}
+.cd-pop-hang.owned .cd-hang-plush{animation:v46Hang 3.4s ease-in-out infinite alternate}
+@keyframes v46Hang{0%{transform:rotate(-2deg)}100%{transform:rotate(2deg)}}
+.cd-hang-cap{display:flex;flex-direction:column;gap:1px;font-size:10.5px;font-weight:900;color:#0c2247;line-height:1.35;padding:2px 4px 0}
+.cd-hang-cap b{font-size:12px}
+.cd-hang-cap small{font-size:9.5px;font-weight:800;color:#3c5a86}
+.cd-hang-cap em{font-style:normal;font-size:9.5px;font-weight:900;color:#0d7a40}
+.cd-pop-hang.locked .cd-hang-plush{opacity:.85}
+.cd-hang-locked{display:inline-block;font-size:10px;font-weight:900;color:#41557a;background:#e6f0ff;border:1.5px solid #a9cdf5;border-radius:8px;padding:3px 5px;line-height:1.35}
+.buffy-svg .dim{opacity:.3}
+svg.buffy-svg.dim{opacity:.3;filter:grayscale(1) contrast(.8)}
+@media (max-width:760px){
+  .cd-pop-hang{flex:0 0 96px;margin-top:-12px}
+  .cd-hang-plush{width:88px}
+  .cd-hang-cap{font-size:9px}
+  .cd-hang-cap b{font-size:10.5px}
+  .cd-hang-cap small{font-size:8.5px}
+  .cd-hang-locked{font-size:9px;padding:2px 4px}
+}
+/* ---- スロットのロック表示（Lv.7/8/9/10/11解放） ---- */
+.cd-slot.locked .cd-slot-ico{opacity:.72;background:rgba(4,16,44,.8);border-color:rgba(150,200,255,.3);box-shadow:none;color:#b9d2f2}
+.cd-slot.locked .cd-slot-sub{color:#ffb0a0 !important}
+.cd-lock-banner{display:flex;align-items:center;gap:6px;margin:0 0 8px;padding:7px 10px;border-radius:11px;background:linear-gradient(180deg,#3a1d6e,#24104a);
+ color:#ffe2a8;font-size:12px;font-weight:900;border:2px solid rgba(255,210,120,.45)}
+.cd-opt.locked{opacity:.72;background:#eef4ff;border-color:#b7cbe6}
+.cd-opt-tag.lock{color:#4a2a00;background:#ffe0a0}
+.cd-gear-item.slotlocked{opacity:.62;cursor:not-allowed}
+.cd-gear-item.slotlocked .cd-gi-state{background:#6a3a10}
+/* ---- 中央ビジュアル: 3×2のカラフル立体ブロック ---- */
+.cd-visual-blocks{position:relative;z-index:2;display:grid;grid-template-columns:repeat(3,1fr);gap:8px;width:min(80%,336px);padding:10px;border-radius:22px;
+ transform:perspective(900px) rotateX(9deg);filter:drop-shadow(0 18px 16px rgba(0,0,12,.55));animation:cdFloat 3.6s ease-in-out infinite}
+.cd-visual-blocks i{display:block;aspect-ratio:1;border-radius:13px;overflow:hidden;filter:drop-shadow(0 5px 4px rgba(0,0,12,.35))}
+.cd-visual-blocks i svg{display:block;width:100%;height:100%}
+.cd-root.hyper-unlocked .cd-visual-blocks{filter:drop-shadow(0 0 22px rgba(196,110,255,.9)) drop-shadow(0 16px 14px rgba(0,0,12,.55))}
+@media (max-width:760px){
+  .cd-visual-blocks{width:min(62%,250px);gap:6px;padding:6px;border-radius:16px}
+  .cd-visual-blocks i{border-radius:10px}
+}
+/* ---- 紫炎オーラ（ハイパー解放時）: ゆったり揺らめくSVGの炎・点滅なし ---- */
+.cd-hyper-aura{position:absolute;z-index:1;width:114%;max-width:540px;aspect-ratio:1;display:flex;align-items:center;justify-content:center;pointer-events:none;filter:drop-shadow(0 0 34px rgba(160,40,255,.7));animation:v46FlameSway 4.2s ease-in-out infinite alternate}
+.cd-hyper-aura .cd-hyper-flame{width:100%;height:100%;display:block}
+.cd-hyper-flame .hf-out{fill:#7b00e0}
+.cd-hyper-flame .hf-mid{fill:#b829ff}
+.cd-hyper-flame .hf-in{fill:#ff55ee}
+.cd-hyper-flame .hf-core{fill:#ffd0ff;opacity:.85}
+.cd-hyper-flame .hf-side{fill:#7b00e0;opacity:.9}
+.cd-hyper-flame .hf-mid{animation:v46FlamePulse 2.8s ease-in-out infinite alternate;transform-origin:120px 220px}
+.cd-hyper-flame .hf-in{animation:v46FlamePulse 2.4s ease-in-out infinite alternate-reverse;transform-origin:120px 220px}
+@keyframes v46FlameSway{0%{transform:scale(.97) rotate(-2.5deg)}100%{transform:scale(1.04) rotate(2.5deg)}}
+@keyframes v46FlamePulse{0%{transform:scaleY(.95) scaleX(.97)}100%{transform:scaleY(1.06) scaleX(1.03)}}
+/* ---- パワーレベルバッジ: 通常 → 紫炎（ハイパー） → 白っぽい虹色（バフィー） ---- */
+.cd-power-badge{position:relative;flex:0 0 auto;overflow:visible}
+.cd-power-badge .cd-power-num{position:relative;z-index:2;font-size:14px;font-weight:900;line-height:1}
+.cd-power-badge.flame{width:38px;height:42px;background:none;border:0;box-shadow:none;border-radius:0;display:inline-flex;align-items:center;justify-content:center}
+.cd-power-badge.flame .cd-flame-badge{position:absolute;inset:0;width:100%;height:100%;filter:drop-shadow(0 0 8px rgba(170,60,255,.8))}
+.cd-flame-badge .fb-out{fill:#3a0a7a}
+.cd-flame-badge .fb-mid{fill:#7b00e0}
+.cd-flame-badge .fb-in{fill:#b829ff}
+.cd-power-badge.flame .cd-power-num{color:#fff;text-shadow:0 1px 0 #2a065a,0 0 6px rgba(180,60,255,.8);font-size:15px;margin-top:4px}
+.cd-power-badge.irid:not(.flame){background:linear-gradient(135deg,#ffffff 0%,#d6f6ff 24%,#ffe0f5 48%,#e6e0ff 72%,#e9ffd9 100%);border-color:#ffffff;box-shadow:0 0 12px rgba(255,255,255,.85),0 0 20px rgba(190,220,255,.6),inset 0 0 6px rgba(255,255,255,.9)}
+.cd-power-badge.irid:not(.flame) .cd-power-num{color:#fff;text-shadow:0 1px 0 #7f74b8,0 0 6px rgba(120,90,200,.6),0 0 2px #8c7fd0}
+.cd-power-badge.flame.irid .cd-flame-badge{filter:drop-shadow(0 0 10px rgba(230,225,255,.95)) drop-shadow(0 0 18px rgba(190,225,255,.7))}
+.cd-power-badge.flame.irid .fb-out{fill:#bda8ff}
+.cd-power-badge.flame.irid .fb-mid{fill:#bfe9ff}
+.cd-power-badge.flame.irid .fb-in{fill:#ffe0f5}
+.cd-power-badge.flame.irid .cd-power-num{text-shadow:0 1px 0 #8d7fc8,0 0 8px rgba(255,255,255,.95)}
+/* ---- キャラ詳細のミニバフィー表示（タップ不可・状態だけ） ---- */
+.cd-buffies{align-items:flex-start;padding-top:12px}
+.cd-buffy{position:relative;flex:1 1 0;min-width:0;display:flex;flex-direction:column;align-items:center;gap:1px;padding:3px 2px 4px;border-radius:12px;cursor:default;user-select:none;
+ background:linear-gradient(180deg,rgba(10,30,72,.9),rgba(4,14,40,.95));border:2px solid rgba(150,200,255,.25);color:#eaf4ff;box-shadow:0 3px 0 rgba(0,0,0,.35)}
+.cd-buffy-chain{position:absolute;left:50%;top:-11px;width:3px;height:12px;margin-left:-1.5px;border-radius:2px;background:linear-gradient(180deg,#dfe9f7,#8fa6c8)}
+.cd-buffy .cd-buffy-ico{width:40px;height:56px;border-radius:10px;display:flex;align-items:center;justify-content:center;background:rgba(4,16,44,.65);border:2px solid rgba(255,255,255,.2);margin-top:-6px;overflow:hidden;padding:1px}
+.cd-buffy .cd-buffy-ico .buffy-svg{width:100%;height:100%;display:block}
+.cd-buffy.cd-bf-gadget .cd-buffy-ico{border-color:#8affa0}
+.cd-buffy.cd-bf-star .cd-buffy-ico{border-color:#ffe45c}
+.cd-buffy.cd-bf-hyper .cd-buffy-ico{border-color:#e0a0ff}
+.cd-buffy.locked .cd-buffy-ico{filter:grayscale(.85);opacity:.7}
+.cd-buffy.active{box-shadow:0 0 0 2px rgba(255,228,92,.35),0 3px 0 rgba(0,0,0,.35)}
+.cd-buffy-lbl{font-size:9px;font-weight:900;color:#cfe4ff;white-space:nowrap}
+.cd-buffy-state{font-size:8px;font-weight:900;color:#8ff0b0;text-align:center;line-height:1.25;white-space:normal}
+.cd-buffy.locked .cd-buffy-state{color:#ffc0a8}
+@media (max-width:760px){
+  .cd-buffy .cd-buffy-ico{width:32px;height:46px}
+  .cd-buffy-state{font-size:7px}
+}
+/* ---- コレクション一覧スキンカードの進化バッジ ---- */
+.skin-preview{position:relative}
+.skin-evo-badge{position:absolute;right:5px;top:5px;width:24px;height:24px;border-radius:50%;display:flex;align-items:center;justify-content:center;z-index:3;
+ background:radial-gradient(circle at 35% 30%,#ff8ae0,#c2189a 70%,#6a0a5a);border:2px solid #ffd0f0;box-shadow:0 2px 0 rgba(0,0,0,.35)}
+.skin-evo-badge .seb-num{font-size:11px;font-weight:900;color:#fff;text-shadow:0 1px 0 rgba(0,0,0,.4);line-height:1}
+.skin-evo-badge.flame{background:linear-gradient(180deg,#b829ff,#5a0ab0);border-color:#f0c8ff;border-radius:46% 54% 50% 50%/60% 60% 40% 40%}
+.skin-evo-badge.irid{background:linear-gradient(135deg,#ffffff 0%,#d6f6ff 24%,#ffe0f5 48%,#e6e0ff 72%,#e9ffd9 100%);border-color:#ffffff;box-shadow:0 0 8px rgba(255,255,255,.9),0 2px 0 rgba(0,0,0,.25)}
+.skin-evo-badge.irid .seb-num{color:#fff;text-shadow:0 1px 0 #8d7fc8,0 0 4px rgba(120,90,200,.7)}
+.skin-evo-badge.flame.irid{background:linear-gradient(180deg,#ffffff 0%,#d6f6ff 30%,#ffe0f5 60%,#e6e0ff 100%);border-color:#fff;box-shadow:0 0 10px rgba(230,225,255,.95)}
+
+/* ---- クレーンゲーム（ショップ） ---- */
+.crane-shop-card{display:flex;align-items:center;gap:12px;padding:12px 14px;border-radius:18px;margin-bottom:12px;
+ background:radial-gradient(circle at 12% 20%,#3d7bf0 0%,#1a3a9a 48%,#0a1a52 100%);border:2px solid rgba(160,210,255,.45);box-shadow:0 6px 0 rgba(0,0,0,.35),inset 0 1px 0 rgba(255,255,255,.25);color:#fff}
+.crane-shop-art{flex:0 0 auto;width:78px;height:66px;display:flex;align-items:center;justify-content:center;border-radius:14px;background:rgba(4,14,44,.45);border:2px solid rgba(255,255,255,.2)}
+.crane-shop-art svg{width:68px;height:58px;display:block}
+.crane-shop-main{flex:1 1 auto;min-width:0;display:flex;flex-direction:column;gap:1px}
+.crane-shop-kicker{font-size:9.5px;font-weight:900;letter-spacing:.12em;color:#9fd0ff}
+.crane-shop-title{font-size:17px;font-weight:900;color:#fff;text-shadow:0 2px 0 rgba(0,0,0,.4)}
+.crane-shop-sub{font-size:11.5px;font-weight:800;color:#d8e8ff}
+.crane-shop-btn{flex:0 0 auto;border:0;cursor:pointer;border-radius:12px;padding:10px 14px;font-size:14px;font-weight:900;color:#052a12;
+ background:linear-gradient(180deg,#8dffbe,#2ad17e 60%,#13a85c);box-shadow:0 4px 0 #0a6a3a,inset 0 2px 0 rgba(255,255,255,.5);white-space:nowrap}
+.crane-shop-btn.free{background:linear-gradient(180deg,#ffe45c,#ffb300 60%,#f09a00);color:#4a2a00;box-shadow:0 4px 0 #a35c00,inset 0 2px 0 rgba(255,255,255,.6)}
+.crane-shop-btn:disabled{filter:grayscale(.4);opacity:.7;cursor:default}
+.crane-shop-btn:active{transform:translateY(2px);box-shadow:0 2px 0 rgba(0,0,0,.4)}
+@media (max-width:760px){
+  .crane-shop-card{padding:10px;gap:8px;border-radius:14px}
+  .crane-shop-art{width:58px;height:52px}
+  .crane-shop-art svg{width:52px;height:46px}
+  .crane-shop-title{font-size:14.5px}
+  .crane-shop-btn{padding:9px 10px;font-size:12.5px}
+}
+.modal.crane-modal{max-width:min(760px,96vw);width:min(760px,96vw);padding:16px 16px 14px;border-radius:22px;
+ background:radial-gradient(circle at 50% 0%,#1d3f96 0%,#0b1c54 55%,#050e30 100%);border:2px solid rgba(160,210,255,.4);color:#fff}
+.crane-root{display:flex;flex-direction:column;gap:10px}
+.crane-top{display:flex;align-items:flex-start;gap:10px;flex-wrap:wrap}
+.crane-head{flex:1 1 300px;min-width:0}
+.crane-kicker{font-size:9.5px;font-weight:900;letter-spacing:.12em;color:#9fd0ff}
+.crane-head h2{display:flex;align-items:center;gap:6px;margin:2px 0 4px;font-size:20px;font-weight:900;color:#fff;text-align:left}
+.crane-lead{margin:0;font-size:11.5px;font-weight:800;color:#cfe0ff;line-height:1.55}
+.crane-meta{display:flex;flex-direction:column;align-items:flex-end;gap:4px;flex:0 0 auto}
+.crane-free-tag{display:inline-block;padding:5px 12px;border-radius:999px;font-size:13px;font-weight:900;color:#4a2a00;background:linear-gradient(180deg,#ffe45c,#ffb300);box-shadow:0 3px 0 #a35c00}
+.crane-coin-tag{display:inline-flex;align-items:center;gap:4px;padding:5px 12px;border-radius:999px;font-size:13px;font-weight:900;color:#ffe9a8;background:rgba(255,200,60,.16);border:1.5px solid rgba(255,210,90,.5)}
+.crane-count{font-size:10.5px;font-weight:900;color:#bcd6ff}
+.crane-stage{position:relative;width:100%;height:280px;border-radius:18px;overflow:hidden;
+ background:linear-gradient(180deg,#9fd4ff 0%,#cfeaff 46%,#eaf6ff 62%,#7fb1e8 63%,#3d6fc0 100%);border:3px solid #12357e;box-shadow:inset 0 0 30px rgba(20,60,140,.35),0 5px 0 rgba(0,0,0,.35)}
+.crane-glass{position:absolute;inset:0;pointer-events:none;background:linear-gradient(115deg,rgba(255,255,255,.35) 0%,rgba(255,255,255,.05) 28%,transparent 46%,rgba(255,255,255,.12) 100%)}
+.crane-rail{position:absolute;left:14px;right:14px;top:16px;height:10px;border-radius:6px;background:linear-gradient(180deg,#5a7fc0,#1c3a7a);box-shadow:inset 0 2px 0 rgba(255,255,255,.35)}
+.crane-rail i{position:absolute;left:0;right:0;top:4px;height:2px;background:rgba(255,255,255,.45)}
+.crane-trolley{position:absolute;left:50%;top:20px;width:44px;height:26px;margin-left:-22px;z-index:3;transform:translateX(0)}
+.crane-node{position:absolute;left:7px;top:0;width:30px;height:18px;border-radius:7px;background:linear-gradient(180deg,#fff 0%,#bcd4f5 40%,#5a7fc0 100%);border:2px solid #16336e;box-shadow:0 2px 0 rgba(0,0,0,.3)}
+.crane-rope{position:absolute;left:22px;top:16px;width:0;height:0;z-index:2}
+.crane-handle{position:absolute;left:-4px;top:0;width:8px;height:10px;border-radius:3px;background:#e8f1ff;border:2px solid #16336e}
+.crane-claw{position:absolute;top:8px;width:16px;height:30px;border:3px solid #16336e;border-top:0;border-radius:0 0 12px 12px;background:linear-gradient(180deg,#dbe9ff,#7fa6e0);transform-origin:top center}
+.crane-claw.c1{left:-14px;transform:rotate(-22deg)}
+.crane-claw.c2{left:-2px;transform:rotate(22deg)}
+.crane-prize{position:absolute;left:50%;top:26px;width:70px;margin-left:-35px;display:block;filter:drop-shadow(0 6px 5px rgba(0,10,40,.35))}
+.crane-prize .buffy-svg{width:100%;height:auto;display:block}
+.crane-floor{position:absolute;left:0;right:0;bottom:0;height:92px;background:linear-gradient(180deg,#6d9ee0 0%,#2f55a8 100%);border-top:3px solid #1a3a86}
+.crane-pile{position:absolute;bottom:8px;border-radius:50% 50% 42% 42%;background:rgba(255,255,255,.28);border:2px solid rgba(255,255,255,.35)}
+.crane-pile.p1{left:16%;width:64px;height:44px;background:rgba(255,138,179,.45)}
+.crane-pile.p2{left:40%;width:78px;height:52px;background:rgba(141,224,138,.45)}
+.crane-pile.p3{left:66%;width:66px;height:42px;background:rgba(166,150,255,.42)}
+.crane-chute{position:absolute;left:14px;bottom:10px;width:74px;height:58px;border-radius:12px;border:3px solid #102a63;background:rgba(8,20,58,.72);box-shadow:inset 0 4px 10px rgba(0,0,0,.5)}
+.crane-chute span{position:absolute;left:8px;right:8px;top:8px;bottom:8px;border-radius:7px;border:2px dashed rgba(160,210,255,.5)}
+.crane-status-live{position:absolute;left:50%;bottom:10px;transform:translateX(-50%);padding:4px 12px;border-radius:999px;background:rgba(8,20,58,.82);border:1.5px solid rgba(160,210,255,.5);font-size:11.5px;font-weight:900;color:#ffe9a8;white-space:nowrap}
+/* クレーンアニメーション（2.6秒・白ストロボなし） */
+.crane-stage.is-anim .crane-trolley{animation:v46Trolley 2.6s ease-in-out both}
+.crane-stage.is-anim .crane-rope{animation:v46Rope 2.6s ease-in-out both}
+.crane-stage.is-anim .crane-claw.c1{animation:v46ClawL 2.6s ease-in-out both}
+.crane-stage.is-anim .crane-claw.c2{animation:v46ClawR 2.6s ease-in-out both}
+.crane-stage.is-anim .crane-prize{animation:v46Prize 2.6s ease-in-out both}
+@keyframes v46Trolley{0%,10%{transform:translateX(-16px)}22%,70%{transform:translateX(42px)}82%,100%{transform:translateX(-16px)}}
+@keyframes v46Rope{0%,22%{transform:translateY(0)}38%,48%{transform:translateY(104px)}64%{transform:translateY(8px)}76%{transform:translateY(104px)}90%,100%{transform:translateY(34px)}}
+@keyframes v46ClawL{0%,34%{transform:rotate(-22deg)}46%,74%{transform:rotate(8deg)}84%,100%{transform:rotate(-22deg)}}
+@keyframes v46ClawR{0%,34%{transform:rotate(22deg)}46%,74%{transform:rotate(-8deg)}84%,100%{transform:rotate(22deg)}}
+@keyframes v46Prize{0%,32%{opacity:0;transform:translateY(-14px) scale(.88)}40%{opacity:1;transform:translateY(0) scale(1)}74%{opacity:1;transform:translateY(0) scale(1)}86%{opacity:0;transform:translateY(26px) scale(.82)}100%{opacity:0}}
+.crane-result{position:relative;display:flex;align-items:center;gap:12px;padding:10px 12px;border-radius:16px;overflow:hidden;
+ background:linear-gradient(135deg,#3a2a00 0%,#15336b 55%,#0b1c54 100%);border:2px solid rgba(255,220,90,.6);box-shadow:0 4px 0 rgba(0,0,0,.35);animation:v46ResultIn .35s ease-out both}
+@keyframes v46ResultIn{from{opacity:0;transform:translateY(8px) scale(.97)}to{opacity:1;transform:none}}
+.crane-result-glow{position:absolute;left:-30px;top:-40px;width:220px;height:220px;border-radius:50%;background:radial-gradient(circle,rgba(255,220,90,.35) 0%,transparent 65%);pointer-events:none}
+.crane-result-plush{position:relative;flex:0 0 auto;width:82px;height:auto;filter:drop-shadow(0 6px 6px rgba(0,0,0,.4))}
+.crane-result-plush .buffy-svg{width:100%;height:auto;display:block}
+.crane-result-main{position:relative;flex:1 1 auto;min-width:0;display:flex;flex-direction:column;gap:1px}
+.crane-result-kicker{font-size:10.5px;font-weight:900;color:#ffe45c;letter-spacing:.06em}
+.crane-result-name{font-size:20px;font-weight:900;color:#fff;text-shadow:0 2px 0 rgba(0,0,0,.45)}
+.crane-result-sub{font-size:12px;font-weight:900;color:#ffe9a8}
+.crane-result-desc{font-size:11px;font-weight:800;color:#cfe0ff;line-height:1.45}
+.crane-result-auto{align-self:flex-start;margin-top:4px;font-style:normal;font-size:11.5px;font-weight:900;color:#05381a;background:linear-gradient(180deg,#8dffbe,#2ad17e);padding:3px 9px;border-radius:999px}
+.crane-actions{display:flex;gap:8px;align-items:center;flex-wrap:wrap;justify-content:center}
+.crane-pull-btn{min-width:220px;min-height:52px;font-size:17px;font-weight:900;display:inline-flex;align-items:center;justify-content:center;gap:6px}
+.crane-pull-btn.is-free{background:linear-gradient(180deg,#ffe45c,#ffb300 55%,#f09a00) !important;color:#4a2a00 !important;box-shadow:0 4px 0 #a35c00 !important}
+.crane-warn{flex:1 1 100%;text-align:center;margin:0;font-size:12px;font-weight:900;color:#ffb0a0}
+.crane-done-note{flex:1 1 auto;display:flex;align-items:center;gap:6px;font-size:15px;font-weight:900;color:#ffe45c}
+@media (max-width:760px){
+  .modal.crane-modal{padding:12px 10px 10px;width:96vw;max-width:96vw}
+  .crane-stage{height:236px}
+  .crane-head h2{font-size:17px}
+  .crane-lead{font-size:10.5px}
+  .crane-pull-btn{min-width:0;flex:1 1 100%}
+  .crane-result-name{font-size:17px}
+  .crane-result-plush{width:64px}
+}

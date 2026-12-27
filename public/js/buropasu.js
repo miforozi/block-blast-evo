@@ -1217,9 +1217,13 @@ function cellNameAndTile(r) {
   } else if (r.type === 'coin') {
     tile = '<span class="bp-tile coin">' + ico('coin', 24) + '</span>';
     name = 'コイン' + fmt(r.amount); sub = 'COIN';
-  } else {
+  } else if (r.type === 'gem' && Number(r.amount) > 0) {
     tile = '<span class="bp-tile gem">' + ico('gem', 24) + '</span>';
     name = 'エメラルド' + fmt(r.amount); sub = 'GEM';
+  } else {
+    /* v46: 見つからない枠・数量0の枠に「エメラルド0」と出さない（報酬名をそのまま出す） */
+    tile = '<span class="bp-tile">' + ico('gift', 24) + '</span>';
+    name = rewardLabel(r) || '報酬'; sub = 'REWARD';
   }
   return { item: item, cons: cons, tile: tile, name: name, sub: sub };
 }

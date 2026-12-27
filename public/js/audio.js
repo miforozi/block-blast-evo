@@ -1260,23 +1260,6 @@
     tone(t + 0.27, 1568 * (ch.pitch || 1), 0.4 * (ch.decay || 1), { wave: 'triangle', gain: 0.06, lowpass: 9000 });
     noiseBurst(t + 0.24, { filterType: 'highpass', freq: 5000 * (ch.bright || 1), dur: 0.25, gain: 0.10 });
   }
-  // パニックボタンで保存したとき（すぐ消える音）
-  function panicSave() {
-    if (!ready()) return;
-    var ch = sfxCharacter(sfxPack);
-    var t = now();
-    tone(t, 660 * (ch.pitch || 1), 0.09, { wave: 'triangle', gain: 0.08, lowpass: 6000 });
-    tone(t + 0.08, 990 * (ch.pitch || 1), 0.14, { wave: 'triangle', gain: 0.06, lowpass: 6000 });
-  }
-  // パニックボタンで抜けた続きを再開したとき
-  function panicResume() {
-    if (!ready()) return;
-    var ch = sfxCharacter(sfxPack);
-    var t = now();
-    [523, 784].forEach(function (f, i) {
-      tone(t + i * 0.09, f * (ch.pitch || 1), 0.2, { wave: ch.wave, gain: 0.07, lowpass: 8000 });
-    });
-  }
   // 相手が退出して対戦が終わったとき（残念だけど静かに）
   function rematchEnd() {
     if (!ready()) return;
@@ -1975,8 +1958,6 @@
     uiSwoosh: uiSwoosh,
     claim: claim,
     claimAll: claimAll,
-    panicSave: panicSave,
-    panicResume: panicResume,
     rematchEnd: rematchEnd,
     coinGain: coinGain,
     recordNew: recordNew,

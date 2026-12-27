@@ -16,14 +16,14 @@ import vm from 'node:vm';
 
 // 共通化の対象。ここに足すのは「env / D1 / Sheets / Response に触らない」ものだけ。
 const CORE_CONSTS = [
-  'APP_VERSION', 'ROOM_TTL_MS', 'TRANSFER_TTL_MS', 'PROFILE_MAX_BYTES',
+  'ROOM_TTL_MS', 'PROFILE_MAX_BYTES',
   'BODY_MAX_BYTES', 'SMALL_BODY_MAX_BYTES', 'DISCONNECT_MS', 'BOTH_GONE_MS',
   'MATCH_START_DELAY_MS', 'MATCH_START_LEAD_MS', 'CODE_CHARS', 'ACTION_TYPES',
 ];
 const CORE_FUNCTIONS = [
   'clampInt', 'isPlainObject', 'normalizeName',
   'validPlayerId', 'playerStats', 'sanitizeCard', 'jstDateStr',
-  'rankRewardForRank', 'parseRewards', 'makePlayer', 'makeRoomState',
+  'makePlayer', 'makeRoomState',
   'roleOf', 'armMatchStart', 'maybeConfirmMatchStart',
   // validateActionPayload は HttpError に依存するため第2段階（docs/COMMON-CORE.md）
 ];

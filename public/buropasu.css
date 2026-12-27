@@ -1126,8 +1126,10 @@
 .bp-premium-card .bp-cell-tile,.bp-col.premium .bp-cell-tile{background-color:rgba(70,20,130,.5)}
 
 /* 光る進行レール */
-.bp-progress,.bp-hero-xp{position:relative;overflow:hidden;border-radius:999px !important}
-.bp-progress i,.bp-hero-xp i{background:linear-gradient(90deg,#3ddc84,#8dffbe,#3ddc84) !important;background-size:200% 100%;
+.bp-progress,.bp-xp-bar{position:relative;overflow:hidden;border-radius:999px !important}
+.bp-hero-xp{overflow:visible !important;border-radius:0 !important}
+.bp-hero-xp-top,.bp-hero-xp-sub{padding-left:2px}
+.bp-progress i,.bp-xp-bar i{background:linear-gradient(90deg,#3ddc84,#8dffbe,#3ddc84) !important;background-size:200% 100%;
  box-shadow:0 0 10px rgba(61,220,132,.8) !important;animation:bpRail 2.6s linear infinite}
 @keyframes bpRail{0%{background-position:100% 0}100%{background-position:-100% 0}}
 .bp-xp-tick{filter:drop-shadow(0 0 4px rgba(255,228,92,.8))}

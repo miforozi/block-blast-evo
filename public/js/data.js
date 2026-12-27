@@ -1273,63 +1273,63 @@
 
   // ---------- イベント ----------
   // 曜日ごとのイベント（月〜日）＋祝日・季節・期間イベント。
-  // effects: scoreMultiplier / coinMultiplier / gachaDiscount(0..1) / gemGift
+  // effects: scoreMultiplier / coinMultiplier / gemGift（v46: 価格を下げるガチャ割引は廃止）
   // イベントでスキンはもらえない（スキン報酬なし）。
   var EVENTS = [
     { id: 'event_monday_coin', name: '月曜コインデー', icon: 'coin', type: 'weekday', weekday: 1,
       desc: '月曜日はコイン獲得2倍で週の始まりを元気に！',
-      effects: { scoreMultiplier: 1, coinMultiplier: 2, gachaDiscount: 0, gemGift: 0 } },
+      effects: { scoreMultiplier: 1, coinMultiplier: 2, gemGift: 0 } },
     { id: 'event_tuesday_gem', name: '火曜エメラルドデー', icon: 'gem', type: 'weekday', weekday: 2,
       desc: '火曜日はエメラルド1個プレゼント＆スコア1.2倍！',
-      effects: { scoreMultiplier: 1.2, coinMultiplier: 1.1, gachaDiscount: 0, gemGift: 1 } },
-    { id: 'event_wednesday_gacha', name: '水曜ガチャデー', icon: 'dice', type: 'weekday', weekday: 3,
-      desc: '水曜日はガチャ20%オフ！',
-      effects: { scoreMultiplier: 1, coinMultiplier: 1.1, gachaDiscount: 0.20, gemGift: 0 } },
+      effects: { scoreMultiplier: 1.2, coinMultiplier: 1.1, gemGift: 1 } },
+    { id: 'event_wednesday_bonus', name: '水曜ボーナスデー', icon: 'gem', type: 'weekday', weekday: 3,
+      desc: '水曜日はエメラルド1個プレゼント＆コイン1.1倍！',
+      effects: { scoreMultiplier: 1, coinMultiplier: 1.1, gemGift: 1 } },
     { id: 'event_thursday_item', name: '木曜アイテムデー', icon: 'sparkle', type: 'weekday', weekday: 4,
       desc: '木曜日はエメラルド1個プレゼント＆コイン1.3倍！',
-      effects: { scoreMultiplier: 1.1, coinMultiplier: 1.3, gachaDiscount: 0, gemGift: 1 } },
+      effects: { scoreMultiplier: 1.1, coinMultiplier: 1.3, gemGift: 1 } },
     { id: 'event_friday_score', name: '金曜スコアデー', icon: 'flame', type: 'weekday', weekday: 5,
       desc: '金曜日はスコア1.5倍！',
-      effects: { scoreMultiplier: 1.5, coinMultiplier: 1, gachaDiscount: 0, gemGift: 0 } },
+      effects: { scoreMultiplier: 1.5, coinMultiplier: 1, gemGift: 0 } },
     { id: 'event_saturday', name: '土曜コイン祭り', icon: 'gift', type: 'weekday', weekday: 6,
       desc: '土曜はコイン1.5倍！土日限定ガチャも開催中だよ。',
-      effects: { scoreMultiplier: 1.2, coinMultiplier: 1.5, gachaDiscount: 0, gemGift: 0 } },
-    { id: 'event_sunday_gacha', name: '日曜ガチャ祭り', icon: 'dice', type: 'weekday', weekday: 0,
-      desc: 'ガチャ30%OFF・エメラルド5個プレゼント！',
-      effects: { scoreMultiplier: 1.2, coinMultiplier: 1.2, gachaDiscount: 0.30, gemGift: 5 } },
+      effects: { scoreMultiplier: 1.2, coinMultiplier: 1.5, gemGift: 0 } },
+    { id: 'event_sunday_gem', name: '日曜エメラルド祭り', icon: 'gem', type: 'weekday', weekday: 0,
+      desc: '日曜日はエメラルド5個プレゼント＆スコア1.2倍・コイン1.2倍！',
+      effects: { scoreMultiplier: 1.2, coinMultiplier: 1.2, gemGift: 5 } },
     { id: 'event_holiday', name: '祝日イベント', icon: 'flag', type: 'holiday',
-      desc: '祝日はスコア1.5倍＆ガチャ10%オフ！',
-      effects: { scoreMultiplier: 1.5, coinMultiplier: 1.2, gachaDiscount: 0.10, gemGift: 0 } },
+      desc: '祝日はスコア1.5倍＆コイン1.2倍＆エメラルド1個プレゼント！',
+      effects: { scoreMultiplier: 1.5, coinMultiplier: 1.2, gemGift: 1 } },
     { id: 'event_spring', name: '春イベント', icon: 'flower', type: 'season', season: 'spring',
       desc: '春はスコア1.2倍＆コイン1.1倍！',
-      effects: { scoreMultiplier: 1.2, coinMultiplier: 1.1, gachaDiscount: 0, gemGift: 0 } },
+      effects: { scoreMultiplier: 1.2, coinMultiplier: 1.1, gemGift: 0 } },
     { id: 'event_summer', name: '夏イベント', icon: 'flower', type: 'season', season: 'summer',
       desc: '夏はコイン1.3倍＆スコア1.2倍！',
-      effects: { scoreMultiplier: 1.2, coinMultiplier: 1.3, gachaDiscount: 0, gemGift: 0 } },
+      effects: { scoreMultiplier: 1.2, coinMultiplier: 1.3, gemGift: 0 } },
     { id: 'event_autumn', name: '秋イベント', icon: 'leaf', type: 'season', season: 'autumn',
       desc: '秋はスコア1.2倍＆コイン1.1倍！',
-      effects: { scoreMultiplier: 1.2, coinMultiplier: 1.1, gachaDiscount: 0, gemGift: 0 } },
+      effects: { scoreMultiplier: 1.2, coinMultiplier: 1.1, gemGift: 0 } },
     { id: 'event_winter', name: '冬イベント', icon: 'snow', type: 'season', season: 'winter',
       desc: '冬はコイン1.2倍＆エメラルド1個プレゼント！',
-      effects: { scoreMultiplier: 1.2, coinMultiplier: 1.2, gachaDiscount: 0, gemGift: 1 } },
+      effects: { scoreMultiplier: 1.2, coinMultiplier: 1.2, gemGift: 1 } },
     { id: 'event_new_year', name: 'お正月イベント', icon: 'tree', type: 'dateRange', from: [1, 1], to: [1, 3],
-      desc: 'お正月はスコア2倍＆ガチャ30%オフ！',
-      effects: { scoreMultiplier: 2, coinMultiplier: 1.5, gachaDiscount: 0.30, gemGift: 3 } },
+      desc: 'お正月はスコア2倍＆コイン1.5倍＆エメラルド3個プレゼント！',
+      effects: { scoreMultiplier: 2, coinMultiplier: 1.5, gemGift: 3 } },
     { id: 'event_valentine', name: 'バレンタインイベント', icon: 'candy', type: 'dateRange', from: [2, 13], to: [2, 14],
-      desc: 'バレンタインはコイン1.5倍＆ガチャ10%オフ！',
-      effects: { scoreMultiplier: 1.3, coinMultiplier: 1.5, gachaDiscount: 0.10, gemGift: 3 } },
+      desc: 'バレンタインはコイン1.5倍＆エメラルド3個プレゼント！',
+      effects: { scoreMultiplier: 1.3, coinMultiplier: 1.5, gemGift: 3 } },
     { id: 'event_golden_week', name: 'ゴールデンウィーク', icon: 'sparkle', type: 'dateRange', from: [4, 29], to: [5, 5],
-      desc: 'GWはスコア1.5倍・コイン1.5倍・ガチャ15%オフ！',
-      effects: { scoreMultiplier: 1.5, coinMultiplier: 1.5, gachaDiscount: 0.15, gemGift: 0 } },
+      desc: 'GWはスコア1.5倍・コイン1.5倍・エメラルド2個プレゼント！',
+      effects: { scoreMultiplier: 1.5, coinMultiplier: 1.5, gemGift: 2 } },
     { id: 'event_halloween', name: 'ハロウィンイベント', icon: 'ghost', type: 'dateRange', from: [10, 30], to: [10, 31],
       desc: 'ハロウィンはコイン1.5倍＆エメラルド3個プレゼント！',
-      effects: { scoreMultiplier: 1.3, coinMultiplier: 1.5, gachaDiscount: 0.10, gemGift: 3 } },
+      effects: { scoreMultiplier: 1.3, coinMultiplier: 1.5, gemGift: 3 } },
     { id: 'event_christmas', name: 'クリスマスイベント', icon: 'tree', type: 'dateRange', from: [12, 24], to: [12, 25],
-      desc: 'クリスマスはスコア1.5倍＆ガチャ20%オフ！',
-      effects: { scoreMultiplier: 1.5, coinMultiplier: 1.5, gachaDiscount: 0.20, gemGift: 3 } },
+      desc: 'クリスマスはスコア1.5倍＆コイン1.5倍＆エメラルド3個プレゼント！',
+      effects: { scoreMultiplier: 1.5, coinMultiplier: 1.5, gemGift: 3 } },
     { id: 'event_new_years_eve', name: '大晦日イベント', icon: 'effect', type: 'dateRange', from: [12, 31], to: [12, 31],
-      desc: '大晦日はスコア2倍で年越し！',
-      effects: { scoreMultiplier: 2, coinMultiplier: 1.5, gachaDiscount: 0.10, gemGift: 0 } }
+      desc: '大晦日はスコア2倍＆コイン1.5倍で年越し！',
+      effects: { scoreMultiplier: 2, coinMultiplier: 1.5, gemGift: 0 } }
   ];
   function inDateRange(d, from, to) {
     var v = (d.getMonth() + 1) * 100 + d.getDate();
@@ -1371,7 +1371,6 @@
       var e = ev.effects || {};
       if (e.scoreMultiplier > summary.scoreMultiplier) summary.scoreMultiplier = e.scoreMultiplier;
       if (e.coinMultiplier > summary.coinMultiplier) summary.coinMultiplier = e.coinMultiplier;
-      if (e.gachaDiscount > summary.gachaDiscount) summary.gachaDiscount = e.gachaDiscount;
       if (e.gemGift > summary.gemGift) summary.gemGift = e.gemGift;
     });
     return summary;
@@ -1758,4 +1757,70 @@
       window.BB_DATA[alias] = window.BB_DATA[canonical];
     });
   });
+
+  /* ================= v46: ガチャ排出対象のキャラ強化パーツ（純粋関数・テスト用） =================
+     条件:
+       1. 所持しているスキン（キャラ）のものだけ（未所持キャラは絶対に含めない）
+       2. そのキャラのパワーレベルで解放済みの枠だけ:
+          Lv.7以上→ガジェット / Lv.8以上→ギア1 / Lv.9以上→スターパワー
+          / Lv.10以上→ギア2 / Lv.11→ハイパーチャージ
+       3. 重複なし（すでに解放済みの強化は除外）
+       4. バフィーは含めない（ショップのクレーンゲーム限定）
+     スナップショット snap = { ownedSkins: [id...], chars: { id: { power, gadgetOwn:[0,0], starOwn:[0,0], hyperOwn } }, charGears: { gearId: 1 } } */
+  function _upGrandArr(v) { return Array.isArray(v) ? v : (v ? [v] : []); }
+  window.BB_CHAR_UPGRADES = {
+    SLOT_LV: { gadget: 7, gear0: 8, star: 9, gear1: 10, hyper: 11 },
+    RARITY: { gear: 'R', gadget: 'SR', star: 'SSR', hyper: 'UR' },
+    eligible: function (snap) {
+      snap = snap || {};
+      var owned = {};
+      _upGrandArr(snap.ownedSkins).forEach(function (id) { owned[String(id)] = true; });
+      var chars = snap.chars || {}, charGears = snap.charGears || {};
+      var out = [], seen = {};
+      function add(desc) { if (seen[desc.uid]) return; seen[desc.uid] = 1; out.push(desc); }
+      var gearMaxLv = 0;
+      Object.keys(owned).forEach(function (sid) {
+        var s = CHAR_BY_ID[sid];
+        if (!s || !s.kit) return;
+        var cs = chars[sid] || {};
+        var pv = Math.max(1, Math.min(11, Math.floor(Number(cs.power) || 1)));
+        var k = s.kit;
+        if (pv >= 7) {
+          for (var gi = 0; gi < k.gadgets.length; gi++) {
+            if (cs.gadgetOwn && cs.gadgetOwn[gi]) continue;
+            var gd = CHAR_GADGETS[k.gadgets[gi]];
+            if (!gd) continue;
+            add({ uid: 'up_' + sid + '_gadget_' + gi, skinId: sid, skinName: s.name, kind: 'gadget', slot: 'gadget', idx: gi, refId: gd.id, name: gd.name, icon: gd.icon, desc: gd.desc, rarity: 'SR' });
+          }
+        }
+        if (pv >= 8) gearMaxLv = Math.max(gearMaxLv, pv);
+        if (pv >= 9) {
+          for (var si = 0; si < k.stars.length; si++) {
+            if (cs.starOwn && cs.starOwn[si]) continue;
+            var sd = CHAR_STARS[k.stars[si]];
+            if (!sd) continue;
+            add({ uid: 'up_' + sid + '_star_' + si, skinId: sid, skinName: s.name, kind: 'star', slot: 'star', idx: si, refId: sd.id, name: sd.name, icon: sd.icon, desc: sd.desc, rarity: 'SSR' });
+          }
+        }
+        if (pv >= 11 && !cs.hyperOwn) {
+          var hd = CHAR_HYPERS[k.hyper];
+          if (hd) add({ uid: 'up_' + sid + '_hyper', skinId: sid, skinName: s.name, kind: 'hyper', slot: 'hyper', idx: 0, refId: hd.id, name: hd.name, icon: hd.icon || 'hyper', desc: hd.desc, rarity: 'UR' });
+        }
+      });
+      if (gearMaxLv >= 8) {
+        (CHAR_GEARS || []).forEach(function (g) {
+          if (charGears[g.id]) return;
+          add({ uid: 'up_gear_' + g.id, skinId: '', skinName: '', kind: 'gear', slot: gearMaxLv >= 10 ? 'gear1' : 'gear0', idx: 0, refId: g.id, name: g.name, icon: g.icon, desc: g.desc, rarity: 'R' });
+        });
+      }
+      return out;
+    },
+    pseudoItem: function (desc) {
+      return {
+        id: desc.uid, name: desc.name, rarity: desc.rarity, icon: desc.icon, desc: desc.desc, custom: true,
+        ownerName: desc.kind === 'gear' ? '共通ギア' : (desc.skinName || ''),
+        upgrade: desc
+      };
+    }
+  };
 })();

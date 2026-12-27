@@ -2718,7 +2718,7 @@ function hubEventInfo() {
       var sm = d.eventSummaryForDate(new Date());
       var ev = (sm.events && sm.events[0]) || {};
       return { name: ev.name || '今日のイベント', desc: ev.desc || '', scoreMul: Number(sm.scoreMultiplier || 1),
-        coinMul: Number(sm.coinMultiplier || 1), gachaDiscount: Number(sm.gachaDiscount || 0), gemGift: Number(sm.gemGift || 0) };
+        coinMul: Number(sm.coinMultiplier || 1), gachaDiscount: 0, gemGift: Number(sm.gemGift || 0) };
     } catch (e) { /* noop */ }
   }
   return { name: '今日のイベント', desc: '', scoreMul: 1, coinMul: 1, gachaDiscount: 0, gemGift: 0 };
@@ -2895,7 +2895,6 @@ function hubEventHTML() {
   var chips = '';
   if (ev.scoreMul > 1) chips += '<span class="bbf-hub-ev-chip score">' + ico('flame', 13) + 'スコア' + mulText(ev.scoreMul) + '倍</span>';
   if (ev.coinMul > 1) chips += '<span class="bbf-hub-ev-chip coin">' + ico('coin', 13) + 'コイン' + mulText(ev.coinMul) + '倍</span>';
-  if (ev.gachaDiscount > 0) chips += '<span class="bbf-hub-ev-chip gacha">' + ico('dice', 13) + 'ガチャ' + Math.round(ev.gachaDiscount * 100) + '%OFF</span>';
   var giftHTML;
   if (ev.gemGift > 0) {
     giftHTML = '<div class="bbf-hub-ev-gift' + (st.event.gemClaimed ? ' claimed' : '') + '">' +

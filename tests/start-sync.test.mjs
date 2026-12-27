@@ -144,7 +144,8 @@ test("開始前は attack/update/ko がサーバーで適用されない（ど�
   const board = new Array(64).fill(1);
   r = await act("guest1", roomId, "update", { board, score: 999, combo: 9 });
   assert.equal(r.json.state.players.guest.score, 0, "スコアも進まない");
-  assert.ok(r.json.state.players.guest.board.every((c) => c === 0));
+  assert.equal("board" in r.json.state.players.guest, false, "v45: 応答に盤面を含めない");
+  assert.equal(r.json.state.players.guest.score, 0);
   r = await act("guest1", roomId, "ko");
   assert.equal(r.json.state.status, "playing", "開始前KOで終わらない");
   // 両者 ack で確定したあと、開始時刻まではまだ適用されない
@@ -176,28 +177,6 @@ test("再戦（両者ready）でも開始時刻は両者ackで確定する", asy
   r = await act("host1", roomId, "startAck");
   assert.equal(r.json.state.startConfirmed, true);
   assert.ok(r.json.state.startAt >= ackAt + MATCH_START_LEAD_MS - 1000);
-});
-
-test("再戦招待を受けた側も、両者ackまでは開始時刻が確定しない", async () => {
-  const env = makeEnv();
-  const { roomId, act } = await makeMatch(env);
-  forceStarted(env, roomId);
-  await act("guest1", roomId, "ko");
-  await act("host1", roomId, "rematch"); // 招待を送る側
-  const inbox = await call(env, "/api/rematch/inbox?playerId=guest1");
-  assert.ok(inbox.json.invite && inbox.json.invite.id, "招待が届く");
-  const accept = await call(env, "/api/rematch/respond", {
-    playerId: "guest1", inviteId: inbox.json.invite.id, accept: true,
-  });
-  assert.equal(accept.json.state.status, "playing");
-  assert.equal(
-    accept.json.state.startConfirmed, false,
-    "受けた側が即座に開始時刻を確定させて先行しない"
-  );
-  let r = await act("guest1", roomId, "startAck");
-  assert.equal(r.json.state.startConfirmed, false, "招待した側の入場待ち");
-  r = await act("host1", roomId, "startAck");
-  assert.equal(r.json.state.startConfirmed, true);
 });
 
 test("ルーム応答に serverRecvAt/serverNow が付き、処理時間を除いて推定できる", async () => {

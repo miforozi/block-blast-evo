@@ -1852,20 +1852,6 @@ button{min-height:40px}
 .gacha-src-line{color:#ffe9a8;font-weight:800}
 .gacha-only-btn{display:inline-flex;align-items:center;justify-content:center;gap:5px}
 
-/* ---------- パニックボタン（右下・ドラッグ移動） ---------- */
-.panic-btn{
-  position:fixed;z-index:120;width:46px;height:46px;border-radius:50%;
-  display:flex;align-items:center;justify-content:center;color:#eaf4ff;
-  background:linear-gradient(160deg,rgba(24,50,96,.94),rgba(11,28,60,.94));
-  border:2.5px solid rgba(150,190,255,.6);
-  box-shadow:0 6px 18px rgba(0,8,30,.5);
-  opacity:.8;transition:opacity .2s,transform .15s;
-  touch-action:none;user-select:none;-webkit-user-select:none;cursor:grab;
-}
-.panic-btn:hover{opacity:1}
-.panic-btn.dragging{opacity:1;transform:scale(1.08);cursor:grabbing}
-.panic-btn svg{pointer-events:none}
-
 /* ---------- 曜日イベント ---------- */
 .event-theme-chip{
   display:inline-block;margin-top:5px;padding:3px 10px;border-radius:999px;
@@ -1879,7 +1865,7 @@ button{min-height:40px}
 .transfer-remain b{color:#ffe9a8;font-size:16px;letter-spacing:1px}
 .transfer-expired{font-weight:800;color:#ffb3b3;margin:6px 0 10px;line-height:1.6}
 
-/* ---------- ツアー: パニックボタンの発動キー設定 ---------- */
+/* ---------- ツアー: 発動キー設定 ---------- */
 .tour-card.tour-red{background:linear-gradient(160deg,#ff6b6b,#c92a2a)}
 .tour-key-box{margin-top:11px;background:rgba(4,16,44,.55);border:2px solid rgba(255,255,255,.3);border-radius:16px;padding:11px 12px}
 .tour-key-now{font-weight:800;font-size:14px;margin-bottom:8px}
@@ -3843,7 +3829,7 @@ html.no-cutin .turn-cutin{display:none!important}
    2026-12-16 v14: プレイ画面の右レール再構成
    ・トレイ（ブロック3つ）を右カラムの真ん中より少し上に置き、その下にアイテム
    ・余った幅をレールに回して、文字・アイテム・トレイを今より大きく
-   ・右下はパニックボタン用に空けておく（アイテムと重ならない）
+   ・右下はアイテムと重ならないよう空けておく
    ============================================================ */
 @media (orientation:landscape) and (min-width:760px){
   .play-rail{
@@ -4868,7 +4854,6 @@ body.gacha-punch #app{animation:gachaPunchShake .42s cubic-bezier(.36,.07,.19,.9
    PWA・強制更新・引き継ぎ/同期・QR・PC2列・ランキングスクロール
    ============================================================ */
 /* --- 強制更新モーダル（閉じるボタンなし・前面固定） --- */
-.force-update{position:fixed;inset:0;z-index:99999;background:rgba(2,10,32,.9);display:flex;align-items:center;justify-content:center;padding:20px;animation:fadeIn .18s}
 .fu-card{width:min(440px,94vw);background:linear-gradient(180deg,#15408a,#0c2b5f);border:3px solid #ffd83d;border-radius:24px;padding:24px 20px;text-align:center;box-shadow:0 20px 60px rgba(0,5,30,.7)}
 .fu-ico{display:flex;justify-content:center;color:#ffd83d;margin-bottom:8px}
 .fu-card h2{font-size:21px;font-weight:800;margin-bottom:10px;line-height:1.35}
@@ -5149,7 +5134,6 @@ body.gacha-punch #app{animation:gachaPunchShake .42s cubic-bezier(.36,.07,.19,.9
   .link-choice .lc-body small{font-size:12px;line-height:1.5}
 
   /* 強制更新モーダル */
-  .force-update{padding:14px}
   .fu-card{padding:22px 16px;border-radius:22px}
   .fu-card h2{font-size:19px}
   .fu-msg{font-size:14.5px}
@@ -5259,7 +5243,6 @@ button,[data-act],a,input,select,textarea{touch-action:manipulation}
   .modal-backdrop{padding:calc(12px + var(--sat)) calc(10px + var(--sar)) calc(12px + var(--sab)) calc(10px + var(--sal))!important;align-items:flex-end}
   .modal{max-height:calc(100dvh - 24px - var(--sat) - var(--sab))!important;padding-bottom:calc(20px + var(--sab))}
   #toastRoot{top:var(--toast-top, calc(76px + var(--sat) + 10px))}
-  .force-update{padding:calc(14px + var(--sat)) calc(14px + var(--sar)) calc(14px + var(--sab)) calc(14px + var(--sal))}
   .vs-intro{padding:calc(14px + var(--sat)) calc(14px + var(--sar)) calc(14px + var(--sab)) calc(14px + var(--sal))}
   .verdict{padding:calc(14px + var(--sat)) calc(14px + var(--sar)) calc(14px + var(--sab)) calc(14px + var(--sal))}
   /* プレイ画面はモバイルヘッダーが無いので、HUDごとステータスバーの下へ確実に下げる */
