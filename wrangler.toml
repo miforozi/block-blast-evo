@@ -10,6 +10,9 @@ compatibility_date = "2025-01-01"
 [assets]
 directory = "./public"
 binding = "ASSETS"
+# v46: /gas-bundle.html だけは Worker を先に通す（GAS自動更新の単一HTMLを 200 text/html で返すため。
+# Assets の既定 html_handling では /gas-bundle.html → /gas-bundle へ 307 になるのを回避）
+run_worker_first = ["/gas-bundle.html"]
 
 # データベース（D1）。
 # 手順:
