@@ -812,3 +812,26 @@ test("v44 rankings: gid が各行に付き、playerId は漏れない", async ()
   assert.equal(op.json.hasReplay, false);
 });
 
+
+test("v46 /gas-bundle.html: ASSETS の実体(/gas-bundle)を 200 text/html で直接返す（GAS自動更新用）", async () => {
+  const env = makeEnv();
+  let seenPath = "";
+  env.ASSETS = {
+    fetch: async (req) => {
+      const u = new URL(typeof req === "string" ? req : req.url);
+      seenPath = u.pathname;
+      if (u.pathname === "/gas-bundle") return new Response("<!DOCTYPE html><html><body>v46-bundle</body></html>", { status: 200 });
+      return new Response("", { status: 307 });
+    },
+  };
+  const res = await fetchHandler(new Request("http://test/gas-bundle.html"), env);
+  assert.equal(seenPath, "/gas-bundle", "307する.htmlではなく実体を取得する");
+  assert.equal(res.status, 200);
+  assert.match(res.headers.get("content-type") || "", /^text\/html; charset=utf-8$/);
+  assert.match(await res.text(), /v46-bundle/);
+
+  // 実体が無ければ 404
+  env.ASSETS = { fetch: async () => new Response("", { status: 404 }) };
+  const res2 = await fetchHandler(new Request("http://test/gas-bundle.html"), env);
+  assert.equal(res2.status, 404);
+});

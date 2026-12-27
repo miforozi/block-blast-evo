@@ -2255,6 +2255,23 @@ export async function fetchHandler(request, env, ctx) {
       return errorResponse(500, "サーバーエラーが発生しました");
     }
   }
+  // v46: GAS 版の単一HTMLバンドル（/gas-bundle.html）を 200・text/html で直接配信する。
+  // Cloudflare Assets の既定 html_handling は /gas-bundle.html を /gas-bundle へ 307 するため、
+  // Worker 側で実体（/gas-bundle）を取得し Content-Type を付けてそのまま返す。
+  if (url.pathname === "/gas-bundle.html" && env && env.ASSETS && typeof env.ASSETS.fetch === "function") {
+    const assetUrl = new URL(request.url);
+    assetUrl.pathname = "/gas-bundle";
+    assetUrl.search = "";
+    const assetRes = await env.ASSETS.fetch(new Request(assetUrl.toString(), { method: "GET" }));
+    if (assetRes && assetRes.ok) {
+      const headers = new Headers();
+      headers.set("content-type", "text/html; charset=utf-8");
+      headers.set("cache-control", "public, max-age=60");
+      headers.set("x-content-type-options", "nosniff");
+      return new Response(assetRes.body, { status: 200, headers });
+    }
+    return new Response("Not Found", { status: 404 });
+  }
   if (env && env.ASSETS && typeof env.ASSETS.fetch === "function") {
     return env.ASSETS.fetch(request);
   }
