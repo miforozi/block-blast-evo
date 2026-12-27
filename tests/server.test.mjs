@@ -362,15 +362,37 @@ test("action: 順序逆転した attack が消えない / 再送は二重適用�
   assert.equal(r.json.applied, false);
   assert.equal(r.json.duplicate, true);
   assert.equal(r.json.state.players.guest.pendingJunk, 4);
-  // 古い update で盤面を巻き戻さない
+  // 古い update で巻き戻さない（v45: 応答 state に board は含まれないので score/combo で検証）
   r = await act(3, "update", { board: boardWith(5), score: 200, combo: 2 });
   assert.equal(r.json.applied, true);
   r = await act(4, "update", { board: boardWith(6), score: 300, combo: 3 });
-  assert.equal(r.json.state.players.host.board[0], 6);
+  assert.equal(r.json.state.players.host.score, 300);
+  assert.equal("board" in r.json.state.players.host, false, "v45: ポーリング応答に盤面を含めない");
   // seq=3 の再送 (update) は duplicate
   r = await act(3, "update", { board: boardWith(5), score: 200, combo: 2 });
   assert.equal(r.json.applied, false);
-  assert.equal(r.json.state.players.host.board[0], 6);
+  assert.equal(r.json.state.players.host.score, 300);
+});
+
+test("v45: update は score/combo だけの軽量ペイロードも受け入れる（board 任意）", async () => {
+  const env = makeEnv();
+  const created = await createRoom(env);
+  await joinRoom(env, created.code);
+  const roomId = created.roomId;
+  let r = await call(env, "/api/room/action", { playerId: "host1", roomId, seq: 1, type: "update", payload: { score: 123, combo: 2 } });
+  assert.equal(r.status, 200);
+  assert.equal(r.json.applied, true);
+  assert.equal(r.json.state.players.host.score, 123);
+  assert.equal(r.json.state.players.host.combo, 2);
+  assert.equal("board" in r.json.state.players.host, false);
+  // 空の update は 400
+  r = await call(env, "/api/room/action", { playerId: "host1", roomId, seq: 2, type: "update", payload: {} });
+  assert.equal(r.status, 400);
+  // 旧クライアントの board 付き update も従来どおり受け入れる（互換）
+  r = await call(env, "/api/room/action", { playerId: "host1", roomId, seq: 3, type: "update", payload: { board: boardWith(4), score: 234, combo: 3 } });
+  assert.equal(r.status, 200);
+  assert.equal(r.json.applied, true);
+  assert.equal(r.json.state.players.host.score, 234);
 });
 
 test("action: sessionId が変われば seq を振り直せる (復帰で全部 noop にならない)", async () => {
@@ -436,6 +458,7 @@ test("poll: sinceVersion で unchanged を返し、変化時はフル state", as
   r = await call(env, "/api/room/poll", { playerId: "host1", roomId, sinceVersion: version });
   assert.equal(r.json.unchanged, false);
   assert.ok(r.json.state);
+  assert.equal("board" in r.json.state.players.guest, false, "v45: poll 応答に相手盤面を含めない");
   assert.ok(r.json.version > version);
 
   // sinceVersion なし (旧クライアント) は常にフル state

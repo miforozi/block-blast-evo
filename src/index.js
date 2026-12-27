@@ -5,7 +5,7 @@
 // 「読み直し → 変更 → 条件付きUPDATE（state/updated_at 一致）」の
 // 楽観ロック＋リトライで行うため、両者の同時攻撃も両方適用される。
 
-const APP_VERSION = "v44"; // クライアントの APP_VERSION と一致させる（不一致なら強制更新）
+const APP_VERSION = "v45"; // クライアントの APP_VERSION と一致させる（不一致なら強制更新）
 // v34: 引換コードはスプレッドシート管理が主。Cloudflare直アクセス時も下の GAS へ
 //      シート判定を問い合わせ、シートに無いコードだけ D1 の予備コードへフォールバックする。
 const GAS_EXEC_URL = "https://script.google.com/macros/s/AKfycbxe-qs10M8v4QyAFG5BQDx0fs8ZB5WDwYW1BHyJ186H9OV520bGHOvsEAzKtnGWY76E/exec";
@@ -990,7 +990,7 @@ async function handleRankings(env, url) {
 
 // ------------------------------------------------- ranking rewards
 // 順位報酬: 通算ランキングと今日のランキングを別枠で判定し、1日1回（JSTの日付）だけ受け取れる。
-//   1位: ジェム10 / 2位: ジェム5 / 3位: コイン1,000
+//   1位: エメラルド10 / 2位: エメラルド5 / 3位: コイン1,000
 // 受取履歴は rank_rewards テーブル（player_id, date, category が主キー）で二重受取を防ぐ。
 
 function rankRewardForRank(rank) {
@@ -1867,6 +1867,9 @@ function publicState(state) {
     p.role = role;
     delete p.sessionId;
     delete p.appliedSeqs;
+    /* v45: オンライン通信の軽量化。盤面データ（64/256マス）はポーリング応答に含めない。
+       相手盤面のミニ表示は全対戦で廃止し、自分の盤面復帰は端末側の退避データを使う。 */
+    delete p.board;
   }
   if (out.surrenderedBy) out.surrenderedBy = idToRole[out.surrenderedBy] || null;
   if (Array.isArray(out.spectators)) {
@@ -2448,13 +2451,19 @@ function validateActionPayload(type, payload) {
   if (payload === undefined || payload === null) payload = {};
   if (!isPlainObject(payload)) throw new HttpError(400, "payloadが不正です");
   if (type === "update") {
+    /* v45: 軽量ペイロード対応。score/combo だけの update を受け入れ、board は任意（旧クライアント互換で届いた場合だけ検証して保存）。 */
     const { board, score, combo } = payload;
-    if (
-      !Array.isArray(board) ||
-      (board.length !== 64 && board.length !== 256) /* 64=8x8, 256=巨大盤面16x16 */ ||
-      !board.every((c) => Number.isInteger(c) && c >= 0 && c <= 10) /* 1〜9=色, 10=おじゃま(JUNK) */
-    ) {
-      throw new HttpError(400, "boardが不正です");
+    if (board !== undefined) {
+      if (
+        !Array.isArray(board) ||
+        (board.length !== 64 && board.length !== 256) /* 64=8x8, 256=巨大盤面16x16 */ ||
+        !board.every((c) => Number.isInteger(c) && c >= 0 && c <= 10) /* 1〜9=色, 10=おじゃま(JUNK) */
+      ) {
+        throw new HttpError(400, "boardが不正です");
+      }
+    }
+    if (board === undefined && score === undefined && combo === undefined) {
+      throw new HttpError(400, "updateが空です");
     }
     for (const v of [score, combo]) {
       if (v !== undefined && (typeof v !== "number" || !Number.isFinite(v) || v < 0)) {
@@ -2616,7 +2625,7 @@ async function handleRoomAction(env, request) {
           return { kind: "touch", value: noopValue({ stale: true }) };
         }
         me.lastUpdateSeq = seq;
-        me.board = payload.board.slice();
+        if (Array.isArray(payload.board)) me.board = payload.board.slice(); /* v45: boardは任意 */
         if (payload.score !== undefined) me.score = clampInt(payload.score, 0, 9999999, 0);
         if (payload.combo !== undefined) me.combo = clampInt(payload.combo, 0, 9999, 0);
         consumeSeq();

@@ -1286,7 +1286,7 @@
       tone(t + i * 0.12, f * (ch.pitch || 1), 0.24 * (ch.decay || 1), { wave: 'triangle', gain: 0.06, lowpass: 5000 });
     });
   }
-  // コイン・ジェムが増えたときのチャリン
+  // コイン・エメラルドが増えたときのチャリン
   function coinGain() {
     if (!ready()) return;
     var ch = sfxCharacter(sfxPack);

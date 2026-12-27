@@ -120,10 +120,9 @@ test('data: BB_DATA のキー集合と別名', () => {
 });
 
 test('data: カタログ件数・id一意・レア度・価格の形', () => {
-  const expected = {
-    skin: 93, background: 67, title: 100, font: 15, bgm: 25, icon: 97,
-    frame: 88, nameplate: 64, effect: 70, boardframe: 58, item: 14,
-  };
+  /* v45: 背景・称号・フォント・BGM・エフェクト・盤面フレームの6カテゴリは概念ごと廃止。
+     残るのは スキン（キャラ）/アイコン/フレーム/ネームプレート/アイテム の5つ。 */
+  const expected = { skin: 125, icon: 157, frame: 136, nameplate: 136, item: 14 };
   const allIds = [];
   for (const cat of D.CATALOGS) {
     assert.equal(cat.items.length, expected[cat.kind], `${cat.kind} の件数`);
@@ -139,8 +138,47 @@ test('data: カタログ件数・id一意・レア度・価格の形', () => {
       }
     }
   }
-  assert.equal(allIds.length, 691);
-  assert.equal(new Set(allIds).size, 691, 'カタログ全体で id が一意');
+  assert.equal(allIds.length, 568);
+  assert.equal(new Set(allIds).size, 568, 'カタログ全体で id が一意');
+  const kinds = D.CATALOGS.map((c) => c.kind).sort();
+  assert.deepEqual(kinds, ['frame', 'icon', 'item', 'nameplate', 'skin'], 'v45: 6カテゴリ完全消去');
+});
+
+test('v45: キャラクター（スキン）システム — 全スキンにキット・新キャラ8体・割引効果なし', () => {
+  for (const s of D.SKINS) {
+    assert.ok(s.kit && s.kit.gadgets.length === 2 && s.kit.stars.length === 2 && s.kit.hyper, `${s.id} のキャラキット`);
+    assert.ok(D.CHAR_ROLES[s.role], `${s.id} の役割`);
+    assert.ok(D.CHAR_GADGETS[s.kit.gadgets[0]] && D.CHAR_GADGETS[s.kit.gadgets[1]], `${s.id} ガジェット実在`);
+    assert.ok(D.CHAR_STARS[s.kit.stars[0]] && D.CHAR_STARS[s.kit.stars[1]], `${s.id} スタパ実在`);
+    assert.ok(D.CHAR_HYPERS[s.kit.hyper], `${s.id} ハイパー実在`);
+  }
+  assert.equal(D.SKINS.length, 125, '新キャラ8体を追加して125体');
+  assert.ok(D.SKINS.some((s) => s.id === 'skin_ember_knight'), '新キャラ エンバーナイト');
+  assert.ok(D.SKINS.some((s) => s.id === 'skin_golden_knight'), '新キャラ ゴールデンナイト');
+  assert.equal(D.CHAR_GEARS.length, 10, 'ギア10種');
+  assert.ok(D.CHAR_GEARS.every((g) => !/discount|割引|安く|セール/.test(JSON.stringify(g))), '価格を下げる効果は禁止');
+  assert.ok(D.SKINS.every((s) => s.effect == null || !/discount|割引|セール/.test(String(s.effect.key) + String(s.effect.desc))), 'スキンに割引効果なし');
+  assert.equal(D.CHAR_POWER_MAX, 11, 'パワーLv.1〜11');
+  assert.equal(D.CHAR_POWER_COST.length, 10, 'Lv.1→11の10段階コスト');
+});
+
+test('v45: ガチャ通貨 — ウィークリー＆季節限定はコイン', () => {
+  const weekly = D.GACHA_BANNERS.find((b) => b.id === 'gacha_weekly');
+  const seasonal = D.GACHA_BANNERS.find((b) => b.id === 'gacha_seasonal');
+  assert.ok(weekly.cost.coin > 0 && weekly.cost.gem === 0, 'ウィークリーはコイン');
+  assert.ok(seasonal.cost.coin > 0 && seasonal.cost.gem === 0, '季節限定はコイン');
+  assert.ok(weekly.cost10.coin === weekly.cost.coin, '10連価格');
+  assert.ok(seasonal.cost10.coin === seasonal.cost.coin, '10連価格');
+});
+
+test('v45: クエスト — モード指定クエストと文言バリエーション', () => {
+  assert.ok(D.MODE_MISSIONS_DAILY.length >= 10, 'デイリーのモード指定クエスト');
+  assert.ok(D.MODE_MISSIONS_WEEKLY.length >= 10, 'ウィークリーのモード指定クエスト');
+  assert.ok(D.MODE_MISSIONS_DAILY.some((q) => /カオスを5回遊ぶ/.test(q.desc)), '今日はカオスを5回遊ぶ');
+  assert.ok(D.MODE_MISSIONS_DAILY.some((q) => q.metric === 'reversalAllClears' && /全消し/.test(q.desc)), '逆転モードで全消し');
+  assert.ok(D.MODE_MISSIONS_DAILY.some((q) => /タイムアタック/.test(q.desc) && /点|スコア/.test(q.desc)), 'タイムアタックで◯点');
+  const names = new Set(D.DAILY_MISSIONS.map((q) => q.name));
+  assert.ok(names.size >= 25, 'デイリーの文言バリエーション');
 });
 
 test('data: 形状・ステージ・その他コレクション', () => {

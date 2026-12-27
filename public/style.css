@@ -1987,7 +1987,7 @@ button{min-height:40px}
   /* 全画面で同じ最大幅・同じ左右余白（ホームと他画面でヘッダーの幅が変わらないように） */
   #app{max-width:1920px;padding:8px clamp(12px,1.2vw,24px) calc(10px + env(safe-area-inset-bottom))}
 
-  /* 上部ナビ: 横一列に全項目＋コイン/ジェムを収める。
+  /* 上部ナビ: 横一列に全項目＋コイン/エメラルドを収める。
      入りきらない幅では折り返して見せ、途中で切らない・重ねない。 */
   .topnav{gap:8px;padding:6px 10px}
   .nav-items{flex:1 1 auto;flex-wrap:wrap;row-gap:2px;overflow:visible}
@@ -2136,7 +2136,7 @@ button{min-height:40px}
 .hold-btn .hold-label{position:relative;z-index:1;display:inline-block;line-height:1.25}
 .hold-btn.holding{filter:brightness(1.07)}
 .hold-btn.hold-done{filter:brightness(1.2)}
-/* ホームのプレイヤーカードの通貨は、ヘッダー右のコイン/ジェムと同じなので重複を避ける */
+/* ホームのプレイヤーカードの通貨は、ヘッダー右のコイン/エメラルドと同じなので重複を避ける */
 .player-card .player-currencies{display:none}
 
 /* 画面を切り替えてもヘッダーの位置が動かないよう、スクロールバー分の幅を常に確保する

@@ -75,12 +75,12 @@ function calendarDays(visitDays, today, days, bonusStreak, dailyBonusDate) {
 var ROULETTE_SEGMENTS = [
   { label: 'コイン100', short: '100', kind: 'coin', amount: 100, weight: 22, color: '#42a5f5' },
   { label: 'コイン300', short: '300', kind: 'coin', amount: 300, weight: 16, color: '#7e57c2' },
-  { label: 'ジェム3', short: 'ジェム3', kind: 'gem', amount: 3, weight: 14, color: '#26c6da' },
+  { label: 'エメラルド3', short: 'エメラルド3', kind: 'gem', amount: 3, weight: 14, color: '#26c6da' },
   { label: 'コイン500', short: '500', kind: 'coin', amount: 500, weight: 12, color: '#3ddc84' },
   { label: 'ハンマー1個', short: 'ハンマー', kind: 'item', itemId: 'item_hammer', amount: 1, weight: 12, color: '#ffb03a' },
-  { label: 'ジェム5', short: 'ジェム5', kind: 'gem', amount: 5, weight: 9, color: '#ec407a' },
+  { label: 'エメラルド5', short: 'エメラルド5', kind: 'gem', amount: 5, weight: 9, color: '#ec407a' },
   { label: 'コイン1000', short: '1000', kind: 'coin', amount: 1000, weight: 8, color: '#ff8a3d' },
-  { label: 'ジェム10', short: 'ジェム10', kind: 'gem', amount: 10, weight: 7, color: '#ffd83d' }
+  { label: 'エメラルド10', short: 'エメラルド10', kind: 'gem', amount: 10, weight: 7, color: '#ffd83d' }
 ];
 function roulettePick(r) {
   var total = 0, i;
@@ -120,7 +120,7 @@ function branchRoutes(floor) {
       coin: 150 + f * 20, gem: 0, itemId: 'item_junk_cleaner', risk: '安全' },
     { key: 'treasure', name: '宝箱ルート', desc: 'アイテム1個とコイン' + (80 + f * 10) + '。何が出るかはお楽しみ。',
       coin: 80 + f * 10, gem: 0, itemId: itemId, risk: 'ふつう' },
-    { key: 'danger', name: '危険ルート', desc: 'ジェム' + (2 + Math.floor(f / 5)) + 'とコイン' + (300 + f * 30) + '。報酬は大きいが気を引き締めて。',
+    { key: 'danger', name: '危険ルート', desc: 'エメラルド' + (2 + Math.floor(f / 5)) + 'とコイン' + (300 + f * 30) + '。報酬は大きいが気を引き締めて。',
       coin: 300 + f * 30, gem: 2 + Math.floor(f / 5), itemId: null, risk: '危険' }
   ];
 }
@@ -351,17 +351,12 @@ function ico(name, size) {
   return '';
 }
 function data() { return window.BB_DATA || {}; }
+/* v45: 旧6カテゴリ（背景・称号・フォント・BGM・エフェクト・盤面フレーム）は概念ごと廃止 */
 var CATS = [
   { key: 'skin', label: 'スキン', data: 'SKINS' },
-  { key: 'background', label: '背景', data: 'BACKGROUNDS' },
-  { key: 'title', label: '称号', data: 'TITLES' },
-  { key: 'font', label: 'フォント', data: 'FONTS' },
-  { key: 'bgm', label: 'BGM', data: 'BGMS' },
   { key: 'icon', label: 'アイコン', data: 'ICONS' },
   { key: 'frame', label: 'フレーム', data: 'FRAMES' },
-  { key: 'nameplate', label: 'ネームプレート', data: 'NAMEPLATES' },
-  { key: 'effect', label: 'エフェクト', data: 'EFFECTS' },
-  { key: 'boardframe', label: '盤面フレーム', data: 'BOARDFRAMES' }
+  { key: 'nameplate', label: 'ネームプレート', data: 'NAMEPLATES' }
 ];
 function catItems(key) {
   var c = null;
@@ -425,7 +420,7 @@ document.addEventListener('keydown', function (ev) {
 function rewardText(r) {
   var parts = [];
   if (r.coin) parts.push('コイン' + fmt(r.coin));
-  if (r.gem) parts.push('ジェム' + fmt(r.gem));
+  if (r.gem) parts.push('エメラルド' + fmt(r.gem));
   if (r.itemId) {
     var it = itemName('item', r.itemId);
     parts.push((it ? it.name : r.itemId) + '×' + (r.itemCount || 1));
@@ -2236,8 +2231,9 @@ function tickResultModal() {
     cardBtn.setAttribute('data-bbfeat', 'result-card');
     cardBtn.textContent = '結果カード';
     actions.appendChild(cardBtn);
-    var hasRematch = actions.querySelector('[data-act="cpu-rematch"], [data-act="online-rematch"], [data-act="local-rematch"], [data-act="solo-restart"]');
-    if (!hasRematch && /勝利|敗北|勝ち/.test(title)) {
+    /* v45: ゴースト対戦にも「再戦する」ボタンがあるので、重複する「もう一度対戦」は追加しない */
+    var hasRematch = actions.querySelector('[data-act="cpu-rematch"], [data-act="online-rematch"], [data-act="local-rematch"], [data-act="ghost-rematch"], [data-act="solo-restart"]');
+    if (!hasRematch && /勝利|敗北|勝ち/.test(title) && !/ゴースト/.test(title)) {
       var rematchBtn = document.createElement('button');
       rematchBtn.type = 'button';
       rematchBtn.className = 'btn green';
@@ -2252,6 +2248,23 @@ function tickResultModal() {
       replayBtn.setAttribute('data-bbfeat', 'replay');
       replayBtn.textContent = 'リプレイ';
       actions.appendChild(replayBtn);
+    }
+  }
+  /* v45: 全モードのリザルト画面に「一番近いクエスト」カード（1〜2件）を差し込む。
+     達成済みならその場で「受け取る」ボタン（受取確認なし・ヘッダー即時更新）。 */
+  if (isResultScreen && !root.querySelector('#nearestQuests')) {
+    var appMod = (typeof window !== 'undefined' && window.BB_APP) ? window.BB_APP : null;
+    if (appMod && typeof appMod.nearestQuestsHTML === 'function') {
+      var nqHtml = appMod.nearestQuestsHTML();
+      if (nqHtml) {
+        var nqHost = document.createElement('div');
+        nqHost.className = 'nearq-host';
+        nqHost.innerHTML = nqHtml;
+        var firstAction = actions || null;
+        var modalBox = root.querySelector('.modal') || root;
+        if (firstAction && firstAction.parentNode) firstAction.parentNode.insertBefore(nqHost, firstAction);
+        else modalBox.appendChild(nqHost);
+      }
     }
   }
   if (signature === lastModalSignature) return;
@@ -2335,7 +2348,7 @@ function openCollectionRewards() {
       var claimed = !!S.collectionClaimed[m.pct];
       var ready = prog.pct >= m.pct && !claimed;
       return '<div class="bbfeat-list-row"><b>' + m.pct + '%達成</b>' +
-        '<span>コイン' + fmt(m.coin) + '＋ジェム' + fmt(m.gem) + '</span>' +
+        '<span>コイン' + fmt(m.coin) + '＋エメラルド' + fmt(m.gem) + '</span>' +
         (claimed ? '<span class="bbfeat-done">受取済</span>'
           : ready ? '<button type="button" class="bbfeat-btn small primary" data-claim="' + m.pct + '">受け取る</button>'
           : '<span class="bbfeat-note-inline">あと' + (m.pct - prog.pct) + '%</span>') + '</div>';
@@ -2887,7 +2900,7 @@ function hubEventHTML() {
   if (ev.gemGift > 0) {
     giftHTML = '<div class="bbf-hub-ev-gift' + (st.event.gemClaimed ? ' claimed' : '') + '">' +
       '<div class="bbf-hub-ev-gift-ico">' + ico('gem', 34) + '</div>' +
-      '<div class="bbf-hub-ev-gift-main"><b>今日のイベント報酬</b><small>' + (st.event.gemClaimed ? 'ジェム+' + ev.gemGift + ' を受け取ったよ！' : 'ジェム+' + ev.gemGift + ' をプレゼント！') + '</small></div>' +
+      '<div class="bbf-hub-ev-gift-main"><b>今日のイベント報酬</b><small>' + (st.event.gemClaimed ? 'エメラルド+' + ev.gemGift + ' を受け取ったよ！' : 'エメラルド+' + ev.gemGift + ' をプレゼント！') + '</small></div>' +
       '<span class="bbf-reward-chip big gem bbf-pop-in">' + ico('gem', 24) + '<b>+<span data-countup="' + ev.gemGift + '">0</span></b></span>' +
     '</div>';
   } else {
@@ -3273,7 +3286,7 @@ document.addEventListener('click', function (ev) {
       }
       case 'rematch': {
         var existing = document.querySelector(
-          '[data-act="cpu-rematch"], [data-act="online-rematch"], [data-act="local-rematch"]');
+          '[data-act="cpu-rematch"], [data-act="online-rematch"], [data-act="local-rematch"], [data-act="ghost-rematch"]');
         if (existing) existing.click();
         else { navigate('versus'); toast('対戦メニューからもう一度相手を選んでね'); }
         break;
@@ -3281,6 +3294,18 @@ document.addEventListener('click', function (ev) {
     }
   }, 'click:' + act);
 });
+
+/* v45: データリセット時に features 側のローカル状態（連続記録・ルーレット等）も完全初期化する */
+if (typeof window !== 'undefined') {
+  window.BB_FEATURES_RESET = function () {
+    try { S = defaultState(); saveStateNow(); } catch (e) { /* noop */ }
+    try { closeFeatureModal(); } catch (e2) { /* noop */ }
+  };
+  window.BB_SYNC_BADGES = function () {
+    try { updateRouletteBadges(); } catch (e3) { /* noop */ }
+    try { syncMissionBadges(); } catch (e4) { /* noop */ }
+  };
+}
 
 /* ================= 監視ループ ================= */
 function refreshInjections() {

@@ -173,8 +173,8 @@ function applyXp(state, amount, multiplier) {
 }
 
 /* 報酬表: テーマごとに50レベル分。無料は data.js のスロット定義どおり
-   （SRまで＋時々コイン/ジェム/消費アイテム）、プレミアムは5レベルごとに
-   SSR品・10レベルごとにUR品・それ以外はコイン/ジェム。 */
+   （SRまで＋時々コイン/エメラルド/消費アイテム）、プレミアムは5レベルごとに
+   SSR品・10レベルごとにUR品・それ以外はコイン/エメラルド。 */
 function premiumCurrencyForLevel(level) {
   if (level % 3 === 0) return { type: 'gem', amount: 10 + level };
   return { type: 'coin', amount: 800 + level * 50 };
@@ -246,7 +246,7 @@ function settleSeason(state, table) {
 }
 
 /* プレミアム解放ゲート: ゴールド到達（最高レート1250以上、一度到達すれば
-   下がっても可）＋500ジェム（シーズンごとに毎回払う）。 */
+   下がっても可）＋500エメラルド（シーズンごとに毎回払う）。 */
 function premiumGate(state, gems) {
   var peak = Math.floor(Number(state.peak) || SEASON_RATING_START);
   var gold = peak >= GOLD_PEAK;
@@ -341,12 +341,12 @@ function statsBaselineOf(stats) {
 /* 月替わりルール変更（シーズン限定モードの小さな変化）。
    本体のコア判定（コンボ猶予・スコア計算そのもの）には触れないため、
    変化は「結果時にブロパス側から実際にボーナスを付与する」形で実装する。
-   表示だけでなく、コイン/ジェムが本当に入る。 */
+   表示だけでなく、コイン/エメラルドが本当に入る。 */
 var TWISTS = [
   { id: 'score_coin', name: 'スコアコインボーナス',
     desc: 'ソロ・ステージ・タイムアタックの結果で、スコア200点ごとにコイン1枚（最大500枚）追加でもらえる。' },
-  { id: 'win_gem', name: '勝利ジェムボーナス',
-    desc: '対戦勝利・ステージクリアのたびにジェム1個追加（1日3個まで）。' },
+  { id: 'win_gem', name: '勝利エメラルドボーナス',
+    desc: '対戦勝利・ステージクリアのたびにエメラルド1個追加（1日3個まで）。' },
   { id: 'combo_coin', name: 'コンボコインボーナス',
     desc: '1プレイで最大コンボ5以上を出すと、結果でコンボ数×15コイン（最大600枚）追加でもらえる。' },
   { id: 'allclear_coin', name: '全消しコインボーナス',
@@ -406,7 +406,7 @@ function rankingList(seasonKey, dayIndex, daysInMonth, player, rivalNames) {
   return rows;
 }
 
-/* 復刻: テーマのシーズン終了から3ヶ月経ったらコイン/ジェムで買える。
+/* 復刻: テーマのシーズン終了から3ヶ月経ったらコイン/エメラルドで買える。
    それまでは「復刻予定」。epoch より前のシーズンは存在しない扱い。 */
 function rerunStatus(themeSeasonKey, currentSeasonKey, epoch) {
   epoch = epoch || '2026-12';
@@ -452,6 +452,14 @@ function normalizePassState(raw, seasonKey) {
   if (!Array.isArray(base.history)) base.history = [];
   if (!base.twistDay || typeof base.twistDay !== 'object') base.twistDay = { date: '', gem: 0 };
   return base;
+}
+
+/* v45: データリセット時にブロパスのローカル状態も完全初期化する */
+if (typeof window !== 'undefined') {
+  window.BB_BUROPASU_RESET = function () {
+    try { S = defaultPassState(seasonKeyOf()); saveState(); } catch (e) { /* noop */ }
+    try { closeBpModal(); } catch (e2) { /* noop */ }
+  };
 }
 
 var PURE = {
@@ -660,6 +668,9 @@ function grantCatalogItem(itemId) {
   }
   p.owned[item.kind].push(item.id);
   saveProfile();
+  if (item.kind === 'skin') {
+    try { if (window.BB_APP && typeof window.BB_APP.addCharQuest === 'function') window.BB_APP.addCharQuest(item.id); } catch (eCq) { /* noop */ }
+  }
   return { item: item, isNew: true, dupCoin: 0 };
 }
 function ticketArt(type, size) {
@@ -686,7 +697,7 @@ function grantReward(r) {
     return { label: TICKET_NAME[tt] + '×' + r.amount, ticket: { type: tt, amount: r.amount } };
   }
   if (r.type === 'coin') { grantCurrency(r.amount, 0, null, 0); return { label: 'コイン' + fmt(r.amount) }; }
-  if (r.type === 'gem') { grantCurrency(0, r.amount, null, 0); return { label: 'ジェム' + fmt(r.amount) }; }
+  if (r.type === 'gem') { grantCurrency(0, r.amount, null, 0); return { label: 'エメラルド' + fmt(r.amount) }; }
   if (r.type === 'consumable') {
     grantCurrency(0, 0, r.itemId, r.amount);
     var c = consumableName(r.itemId);
@@ -703,7 +714,7 @@ function grantReward(r) {
 function rewardLabel(r) {
   if (r.type === 'ticket') return TICKET_NAME[r.ticket === 'rare' ? 'rare' : 'normal'] + '×' + r.amount;
   if (r.type === 'coin') return 'コイン' + fmt(r.amount);
-  if (r.type === 'gem') return 'ジェム' + fmt(r.amount);
+  if (r.type === 'gem') return 'エメラルド' + fmt(r.amount);
   if (r.type === 'consumable') {
     var c = consumableName(r.itemId);
     return (c ? c.name : r.itemId) + '×' + r.amount;
@@ -906,8 +917,10 @@ function equipItem(item) {
   audioCall('uiTap');
   return true;
 }
-/* 新しく手に入れた品を1つずつ「今すぐ使う？／あとで」と聞く */
+/* v45: 新しく手に入れた品の「今すぐ使う？」確認は廃止（所持数に加算するだけ） */
 function equipPromptQueue(results) {
+  try { if (window.BB_APP && typeof window.BB_APP.syncHeaderHUD === 'function') window.BB_APP.syncHeaderHUD(); } catch (e) { /* noop */ }
+  return;
   var queue = (results || []).filter(function (r) { return r && r.catalog && r.catalog.isNew; });
   if (!queue.length) return;
   var idx = 0;
@@ -983,16 +996,16 @@ function unlockPremium() {
     return;
   }
   if (!gate.afford) {
-    toast('ジェムが' + gate.needGems + '個足りないよ（解放には' + PREMIUM_GEM_COST + 'ジェム）', 4200);
+    toast('エメラルドが' + gate.needGems + '個足りないよ（解放には' + PREMIUM_GEM_COST + 'エメラルド）', 4200);
     return;
   }
   var theme = currentTheme();
   var back = openBpModal(
     '<h2 class="bp-h">' + ico('crown', 26) + 'ブロパスプレミアム解放</h2>' +
     '<p class="bp-sub">「' + esc(theme.name) + '」シーズンのブロパスプレミアムを解放するよ。<br>' +
-    '5レベルごとにSSR品、10レベルごとにUR品、それ以外はコイン/ジェム/レアガチャチケット。<br>' +
+    '5レベルごとにSSR品、10レベルごとにUR品、それ以外はコイン/エメラルド/レアガチャチケット。<br>' +
     'すでに到達したレベルの分も、さかのぼって全部受け取れるよ。</p>' +
-    '<div class="bp-reward-big">ジェム' + PREMIUM_GEM_COST + 'を使う（所持 ' + fmt(p.gems) + '）</div>' +
+    '<div class="bp-reward-big">エメラルド' + PREMIUM_GEM_COST + 'を使う（所持 ' + fmt(p.gems) + '）</div>' +
     '<div class="bp-actions">' +
     '<button type="button" class="bp-btn primary" id="bpUnlockYes">解放する</button>' +
     '<button type="button" class="bp-btn ghost" id="bpUnlockNo">やめておく</button></div>');
@@ -1020,7 +1033,7 @@ function unlockPremium() {
       '<div class="bp-unlock-rays" aria-hidden="true"></div>' +
       '<h2 class="bp-h big">' + ico('crown', 30) + 'ブロパスプレミアム解放！</h2>' +
       '<p class="bp-sub">「' + esc(theme.name) + '」シーズンのブロパスプレミアムが開いたよ。<br>' +
-      '解放の証として専用フレームと称号を受け取ったよ。</p>' +
+      '解放の証として専用フレームとネームプレートを受け取ったよ。</p>' +
       '<div class="bp-proof-row">' +
       proofResults.map(function (r) {
         return '<div class="bp-proof">' + itemTileHTML(r.catalog.item, 64) +
@@ -1059,7 +1072,7 @@ function claimFinalGift() {
   saveState();
   grantCurrency(2000, 20, 'item_mega_bomb', 1);
   gainXp(XP_FINAL_GIFT, '最終日イベント');
-  toast('最終日イベントの贈り物を受け取ったよ（コイン2000＋ジェム20＋メガボム）', 4200);
+  toast('最終日イベントの贈り物を受け取ったよ（コイン2000＋エメラルド20＋メガボム）', 4200);
   if (isBpScreen()) renderScreen();
 }
 function buyRerun(itemId) {
@@ -1078,7 +1091,7 @@ function buyRerun(itemId) {
   if (status.state !== 'available') { toast('まだ復刻販売の時期じゃないよ'); return; }
   var price = RERUN_PRICE[item.rarity] || { coin: 2000 };
   if (price.coin && Number(p.coins || 0) < price.coin) { toast('コインが足りないよ'); return; }
-  if (price.gem && Number(p.gems || 0) < price.gem) { toast('ジェムが足りないよ'); return; }
+  if (price.gem && Number(p.gems || 0) < price.gem) { toast('エメラルドが足りないよ'); return; }
   if (price.coin) p.coins = Number(p.coins || 0) - price.coin;
   if (price.gem) p.gems = Number(p.gems || 0) - price.gem;
   saveProfile();
@@ -1097,7 +1110,7 @@ var BP_TABS = [
   { id: 'track', label: '報酬トラック', short: '報酬', icon: 'gift' },
   { id: 'mission', label: 'パスミッション', short: 'ミッション', icon: 'flag' },
   { id: 'ranking', label: 'ランキング・ルール', short: 'ランキング', icon: 'trophy' },
-  { id: 'rerun', label: '復刻・称号', short: '復刻・称号', icon: 'swap' }
+  { id: 'rerun', label: '復刻・プレート', short: '復刻・プレート', icon: 'swap' }
 ];
 
 function hexToRgba(hex, a) {
@@ -1130,7 +1143,7 @@ function kindLabel(kind) {
   return ({
     skin: 'スキン', background: '背景', title: '称号', icon: 'アイコン', frame: 'フレーム',
     nameplate: 'ネームプレート', effect: 'エフェクト', boardframe: '盤面フレーム',
-    consumable: '消費アイテム', coin: 'コイン', gem: 'ジェム', ticket: 'ガチャチケット'
+    consumable: '消費アイテム', coin: 'コイン', gem: 'エメラルド', ticket: 'ガチャチケット'
   })[kind] || '報酬';
 }
 function heroBg(theme) {
@@ -1206,7 +1219,7 @@ function cellNameAndTile(r) {
     name = 'コイン' + fmt(r.amount); sub = 'COIN';
   } else {
     tile = '<span class="bp-tile gem">' + ico('gem', 24) + '</span>';
-    name = 'ジェム' + fmt(r.amount); sub = 'GEM';
+    name = 'エメラルド' + fmt(r.amount); sub = 'GEM';
   }
   return { item: item, cons: cons, tile: tile, name: name, sub: sub };
 }
@@ -1279,7 +1292,7 @@ function trackTabHTML(theme, info, lv, table, claimable, gate, p, seasonRating) 
       (S.finalGiftClaimed
         ? '<span class="bp-done">贈り物は受取済み</span>'
         : '<button type="button" class="bp-btn primary" data-bp-act="final-gift">' +
-          '贈り物を受け取る（経験値' + XP_FINAL_GIFT + '＋コイン2000＋ジェム20＋メガボム）</button>') +
+          '贈り物を受け取る（経験値' + XP_FINAL_GIFT + '＋コイン2000＋エメラルド20＋メガボム）</button>') +
       '</section>';
   }
   html += '<section class="bp-card bp-track-card">' +
@@ -1378,8 +1391,8 @@ function rerunTabHTML(theme) {
       return findCatalogItem(bp().itemId(theme.key, slot));
     }).filter(Boolean);
     if (proofItems.length) {
-      html += '<section class="bp-card"><h2>' + ico('crown', 20) + '今月の称号・解放の証</h2>' +
-        '<p class="bp-note">シーズン参加記念の称号と、ブロパスプレミアム解放の証だよ。</p>' +
+      html += '<section class="bp-card"><h2>' + ico('crown', 20) + '今月のプレート・解放の証</h2>' +
+        '<p class="bp-note">シーズン参加記念のネームプレートと、ブロパスプレミアム解放の証だよ。</p>' +
         '<div class="bp-proof-row">' + proofItems.map(function (it) {
           return '<div class="bp-proof">' + itemTileHTML(it, 52) + '<span>' + esc(it.name) + '</span>' + rarityChip(it.rarity) + '</div>';
         }).join('') + '</div></section>';
@@ -1389,11 +1402,11 @@ function rerunTabHTML(theme) {
     table.free.concat(table.premium).forEach(function (r) {
       if (r.type !== 'item') return;
       var it = findCatalogItem(r.itemId);
-      if (it && it.kind === 'title') titles.push(it);
+      if (it && it.kind === 'nameplate') titles.push(it);
     });
     if (titles.length) {
-      html += '<section class="bp-card"><h2>' + ico('tag', 20) + '今月の称号コレクション</h2>' +
-        '<p class="bp-note">「' + esc(theme.name) + '」シーズンで手に入る称号だよ。</p><div class="bp-list">' +
+      html += '<section class="bp-card"><h2>' + ico('tag', 20) + '今月のネームプレートコレクション</h2>' +
+        '<p class="bp-note">「' + esc(theme.name) + '」シーズンで手に入るネームプレートだよ。</p><div class="bp-list">' +
         titles.map(function (it) {
           return '<div class="bp-list-row"><span class="bp-tile" style="width:34px;height:34px;border-radius:10px;background:linear-gradient(150deg,' +
             esc(theme.c1) + ',' + esc(theme.c2) + ')">' + ico(it.icon || 'tag', 18) + '</span>' +
@@ -1535,7 +1548,7 @@ function rewardDetailHTML(track, level) {
   var desc = item ? (item.desc || '') : (cons ? (cons.desc || '') :
     (r.type === 'ticket' ? ((ticketDefInfo && ticketDefInfo.desc) || 'ガチャ画面の「チケットガチャ」から使えるチケットだよ。') :
       r.type === 'coin' ? 'ブロパスでもらえるコイン。コレクションやガチャに使えるよ。' :
-      r.type === 'gem' ? 'ブロパスでもらえるジェム。ブロパスプレミアム解放やガチャに使えるよ。' : ''));
+      r.type === 'gem' ? 'ブロパスでもらえるエメラルド。ブロパスプレミアム解放やガチャに使えるよ。' : ''));
   if (desc) html += '<p class="bp-detail-desc">' + esc(desc) + '</p>';
   if (item && item.effectDesc) html += '<div class="bp-detail-effect">' + ico('sparkle', 16) + esc(item.effectDesc) + '</div>';
   if (item) {
@@ -1696,7 +1709,7 @@ function rerunHTML() {
     } else if (status.state === 'available') {
       body = '<div class="bp-rerun-grid">' + unowned.map(function (it) {
         var price = RERUN_PRICE[it.rarity] || { coin: 2000 };
-        var priceLabel = price.coin ? 'コイン' + fmt(price.coin) : 'ジェム' + fmt(price.gem);
+        var priceLabel = price.coin ? 'コイン' + fmt(price.coin) : 'エメラルド' + fmt(price.gem);
         return '<div class="bp-rerun-cell">' + itemTileHTML(it, 46) +
           '<div class="bp-cell-name">' + esc(it.name) + '</div>' + rarityChip(it.rarity) +
           '<button type="button" class="bp-btn small" data-bp-act="rerun-buy" data-bp-arg="' +
@@ -1704,7 +1717,7 @@ function rerunHTML() {
       }).join('') + '</div>';
     } else {
       body = '<p class="bp-note">逃した品はシーズン終了から' + RERUN_AFTER_MONTHS +
-        'ヶ月後にコイン/ジェムで買えるようになるよ（未所持' + unowned.length + '点）。</p>';
+        'ヶ月後にコイン/エメラルドで買えるようになるよ（未所持' + unowned.length + '点）。</p>';
     }
     sections.push('<details class="bp-rerun"' + (status.state === 'available' ? ' open' : '') +
       '><summary>' + head + '</summary>' + body + '</details>');
@@ -1712,7 +1725,7 @@ function rerunHTML() {
   if (!sections.length) {
     return '<section class="bp-card"><h2>' + ico('swap', 20) + '過去シーズンの復刻</h2>' +
       '<p class="bp-note">過去テーマの品は、シーズン終了から' + RERUN_AFTER_MONTHS +
-      'ヶ月後にここでコイン/ジェムで買えるようになるよ。</p></section>';
+      'ヶ月後にここでコイン/エメラルドで買えるようになるよ。</p></section>';
   }
   return '<section class="bp-card"><h2>' + ico('swap', 20) + '過去シーズンの復刻</h2>' +
     sections.join('') + '</section>';
@@ -1915,13 +1928,18 @@ function fixCollectionCards() {
       huntBtn.setAttribute('data-bp-fixed', '1');
     }
   });
-  /* 所持数表示から未公開分を引く */
+  /* 所持数表示から未公開分を引く。
+     v45修正: 同じ描画に対して2回以上呼ばれても二重に引かないよう、描画時点の元の数値を
+     いったん data-bp-base に保存してから計算する（負数表示 所持 2/ -13 のバグ修正）。 */
   var countEl = document.querySelector('.coll-owned-count');
   if (countEl && hiddenUnowned + hiddenOwned > 0) {
     var m = String(countEl.textContent || '').match(/所持\s*(\d+)\s*\/\s*(\d+)/);
-    if (m && countEl.getAttribute('data-bp-total') !== m[2]) {
-      countEl.setAttribute('data-bp-total', m[2]);
-      countEl.textContent = '所持 ' + m[1] + '/ ' + (Number(m[2]) - hiddenUnowned - hiddenOwned);
+    if (m && countEl.getAttribute('data-bp-base-fixed') !== '1') {
+      countEl.setAttribute('data-bp-base-fixed', '1');
+      var baseOwned = Number(m[1]) || 0, baseTotal = Number(m[2]) || 0;
+      var shownOwned = Math.max(0, baseOwned - hiddenOwned);
+      var shownTotal = Math.max(shownOwned, baseTotal - hiddenUnowned - hiddenOwned);
+      countEl.textContent = '所持 ' + shownOwned + '/ ' + shownTotal;
     }
   }
 }
@@ -2040,7 +2058,7 @@ function tickResultModal() {
     toast('今月のルール「' + twist.name + '」ボーナス：' +
       (bonus.coin ? 'コイン' + fmt(bonus.coin) : '') +
       (bonus.coin && bonus.gem ? '＋' : '') +
-      (bonus.gem ? 'ジェム' + bonus.gem : ''), 3600);
+      (bonus.gem ? 'エメラルド' + bonus.gem : ''), 3600);
   }
   /* プレイ経験値 */
   gainXp(XP_PLAY + (won ? XP_PLAY_WIN : 0), won ? 'プレイ＋勝ち・クリア' : 'プレイ');

@@ -522,6 +522,10 @@ function saveState() {
   if (tabBlocked()) return;
   try { localStorage.setItem(STORE_KEY, JSON.stringify(S)); } catch (e) { /* 容量超過は無視 */ }
 }
+/* v45: データリセット時に modes2 のローカル状態も完全初期化する */
+if (typeof window !== 'undefined') {
+  window.BB_MODES2_RESET = function () { try { S = defaultState(); saveState(); } catch (e) { /* noop */ } };
+}
 
 /* ================= 本体との連携（features.js と同じ流儀） ================= */
 function app() { return (typeof window !== 'undefined' && window.BB_APP) || null; }
@@ -931,7 +935,7 @@ function attachPlacement(cfg) {
 function rewardHTML(reward) {
   var parts = [];
   if (reward.coin) parts.push('<span class="bbm2-reward-chip coin">' + ico('coin', 18) + 'コイン +' + fmt(reward.coin) + '</span>');
-  if (reward.gem) parts.push('<span class="bbm2-reward-chip gem">' + ico('gem', 18) + 'ジェム +' + fmt(reward.gem) + '</span>');
+  if (reward.gem) parts.push('<span class="bbm2-reward-chip gem">' + ico('gem', 18) + 'エメラルド +' + fmt(reward.gem) + '</span>');
   return parts.length ? '<div class="bbm2-rewards">' + parts.join('') + '</div>' : '';
 }
 
@@ -1117,7 +1121,7 @@ function openGiant() {
         S.giantGames++;
         saveState();
         if (grantReward(reward)) {
-          toast('巨大盤面の報酬 コイン+' + fmt(reward.coin) + (reward.gem ? '・ジェム+' + reward.gem : ''));
+          toast('巨大盤面の報酬 コイン+' + fmt(reward.coin) + (reward.gem ? '・エメラルド+' + reward.gem : ''));
         }
       }
     };
@@ -1226,7 +1230,7 @@ function openCoop() {
         return '<button type="button" class="bbm2-chip' + (d.key === diff.key ? ' active' : '') +
           '" data-diff="' + d.key + '">' + d.label + '</button>';
       }).join('') + '</div>' +
-      '<p class="bbm2-note">勝つとコインとジェム、負けても少しもらえるよ。' +
+      '<p class="bbm2-note">勝つとコインとエメラルド、負けても少しもらえるよ。' +
       (S.coopGames ? 'いままで ' + S.coopGames + ' 戦 ' + S.coopWins + ' 勝。' : '') + '</p>' +
       '<div class="bbm2-actions"><button type="button" class="bbm2-btn primary big" data-bbm2="coop-start">' +
       ico('swords', 18) + '協力バトル開始</button></div>';

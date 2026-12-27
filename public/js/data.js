@@ -5,7 +5,7 @@
 
   // ---------- 小さなヘルパー ----------
   var C = function (n) { return { coin: n }; };   // コイン価格
-  var G = function (n) { return { gem: n }; };    // ジェム価格
+  var G = function (n) { return { gem: n }; };    // エメラルド価格
   // 共通カタログ形式: {id,name,rarity,price:{coin}|{gem}|null,gachaOnly,desc,...}
   // price:null は購入不可（ガチャ限定など）。gachaOnly は price:null のとき自動で true。
   function it(id, name, rarity, price, desc, extra) {
@@ -107,7 +107,7 @@
     skin('skin_sakura', 'さくら', 'R', C(1500), '桜の花びらが舞う春ブロック。', 'flower', null, 0, '', '', ['#f8bbd0', '#ec407a']),
     skin('skin_cat', 'ねこブロック', 'R', C(1800), '肉球つき。置くたびに癒される。', 'cat', null, 0, '', '', ['#ffcc80', '#8d6e63']),
     skin('skin_panda', 'ぱんだブロック', 'R', C(1800), '白黒もふもふパンダ柄。', 'panda', null, 0, '', '', ['#fafafa', '#424242']),
-    skin('skin_robot', 'ロボット', 'SR', G(35), 'メカメカしい金属ブロック。', 'robot', 'item_discount', 0.10, 'ratio', 'アイテム価格-10%', ['#90a4ae', '#42a5f5']),
+    skin('skin_robot', 'ロボット', 'SR', G(35), 'メカメカしい金属ブロック。', 'robot', 'clear_bonus', 0.10, 'ratio', 'ライン消去ボーナス+10%', ['#90a4ae', '#42a5f5']),
     skin('skin_ninja', 'にんじゃ', 'SR', G(40), '忍び寄る影のブロック。', 'ninja', 'junk_cut', 1, 'count', 'おじゃまブロック-1個', ['#37474f', '#ef5350']),
     skin('skin_wizard', 'まほうつかい', 'SR', G(45), '魔法の星がきらめくブロック。', 'wizard', 'clear_bonus', 0.10, 'ratio', 'ライン消去ボーナス+10%', ['#7e57c2', '#ffeb3b']),
     skin('skin_dragon', 'ドラゴン', 'SR', G(55), '炎をまとう竜のうろこブロック。', 'dragon', 'damage_up', 0.07, 'ratio', '対戦ダメージ+7%', ['#ef5350', '#ff9800']),
@@ -357,17 +357,17 @@
   var ICONS = [
     it('icon_block_classic', 'クラシックブロック', 'N', C(200), '本家を思わせる立体温キューブ。最初から使える。', { icon: 'cube_classic' }),
     it('icon_blocks_trio', 'ブロックトレイ', 'N', C(500), 'ピースが並ぶトレイアイコン。', { icon: 'three_blocks' }),
-    it('icon_gem_cube', 'ジェムキューブ', 'N', C(800), '宝石を削り出した六面体。', { icon: 'cube_gem' }),
+    it('icon_gem_cube', 'エメラルドキューブ', 'N', C(800), '宝石を削り出した六面体。', { icon: 'cube_gem' }),
     it('icon_crystal_block', 'クリスタルブロック', 'R', C(1200), '透き通る水晶のブロック。', { icon: 'cube_crystal' }),
     it('icon_gold_block', 'ゴールドブロック', 'R', C(1500), '純金を鋳込んだような重厚ブロック。', { icon: 'cube_gold' }),
     it('icon_puzzle_piece', 'パズルピース', 'R', C(1000), 'かみ合うパズルピース。', { icon: 'puzzle' }),
-    it('icon_galaxy_drop', 'ギャラクシードロップ', 'SR', G(35), '星雲を閉じ込めた雫型ジェム。', { icon: 'drop_galaxy' }),
+    it('icon_galaxy_drop', 'ギャラクシードロップ', 'SR', G(35), '星雲を閉じ込めた雫型エメラルド。', { icon: 'drop_galaxy' }),
     it('icon_crown_block', '王冠ブロック', 'SR', G(50), '王冠を戴いた格上のブロック。', { icon: 'cube_crown' }),
     it('icon_prism_block', 'プリズムブロック', 'SSR', G(85), '光を七色に分ける虹彩キューブ。', { icon: 'cube_prism' }),
     it('icon_obsidian_block', '黒曜ブロック', 'SSR', G(95), '黒曜石の鋭いエッジが光る。', { icon: 'cube_obsidian' }),
     it('icon_star_block', 'スターブロック', 'UR', null, 'ガチャ限定。星を宿した伝説のブロック。', { icon: 'block_star', gachaSources: ['gacha_high_rarity', 'gacha_standard'] }),
     it('icon_rainbow_shard', 'レインボーシャード', 'UR', null, 'ガチャ限定。虹色に砕けたかけら。', { icon: 'shard_rainbow', gachaSources: ['gacha_weekend', 'gacha_high_rarity'] }),
-    it('icon_diamond_gem', 'ダイヤモンドジェム', 'R', C(1300), 'カットがきれいな透明の宝石。', { icon: 'gem_diamond' }),
+    it('icon_diamond_gem', 'ダイヤモンド', 'R', C(1300), 'カットがきれいな透明の宝石。', { icon: 'gem_diamond' }),
     it('icon_emerald_gem', 'エメラルド', 'R', C(1400), '深い緑がきれいな六角の結晶。', { icon: 'gem_emerald' }),
     it('icon_sapphire_gem', 'サファイア', 'SR', G(38), '青く透ける高級宝石のカット。', { icon: 'gem_sapphire' }),
     it('icon_plasma_cube', 'プラズマキューブ', 'SR', G(42), '電気を閉じ込めた光るキューブ。', { icon: 'cube_plasma' }),
@@ -464,7 +464,7 @@
     plate('plate_fire', 'ファイア', 'R', C(1150), '炎がめらめら燃えるプレート。', 'flame', 'linear-gradient(90deg,#b71c1c,#ff7043,#ffca28)'),
     plate('plate_frost', 'こおり', 'R', C(1150), '氷の結晶がきらめくプレート。', 'ice', 'linear-gradient(90deg,#0277bd,#b3e5fc)'),
     plate('plate_thunder', 'かみなり', 'SR', G(52), 'いなずまが走るプレート。', 'bolt', 'linear-gradient(90deg,#1a1f4a,#ffd600)'),
-    plate('plate_gem', 'ジェム', 'SSR', G(92), '宝石がちりばめられたプレート。', 'gem', 'linear-gradient(90deg,#00695c,#4dd0e1,#ab47bc)'),
+    plate('plate_gem', 'エメラルド', 'SSR', G(92), '宝石がちりばめられたプレート。', 'gem', 'linear-gradient(90deg,#00695c,#4dd0e1,#ab47bc)'),
     plate('plate_royal', 'ロイヤル', 'UR', G(250), '王族の紋章が輝く最高級プレート。', 'crown_royal', 'linear-gradient(90deg,#3e2723,#ffd54f,#fff8e1,#ffd54f)')
   ];
 
@@ -556,9 +556,9 @@
   //   - app.js の gachaPool は全カタログから引くため、buropasu.js が
   //     ガチャ画面表示中だけカタログ配列から一時的に外して混入を防ぐ
   //     （本体側で passOnly を除外する1行が入ればそのガードは不要になる）
-  // 無料枠は SR まで（種類盛りだくさん＋時々コイン/ジェム/消費アイテム）、
+  // 無料枠は SR まで（種類盛りだくさん＋時々コイン/エメラルド/消費アイテム）、
   // プレミアム枠は5レベルごとに SSR、10レベルごとに UR、それ以外は
-  // コイン/ジェム（buropasu.js の rewardTable がこのスロット定義から組む）。
+  // コイン/エメラルド（buropasu.js の rewardTable がこのスロット定義から組む）。
   var BUROPASU_EPOCH = '2026-12'; // 最初のシーズン（これより前のテーマは未公開扱い）
   var BUROPASU_THEMES = [
     { month: 1, key: 'yukiakari', name: 'ゆきあかり', short: 'ゆきあかり', icon: 'snow', c1: '#a5f3ff', c2: '#0277bd', fam: 'crystal', particle: 'snow', desc: '雪明かりに包まれる、静かで澄んだ1ヶ月。' },
@@ -580,48 +580,48 @@
     1: { type: 'item', kind: 'icon', rarity: 'N' },
     2: { type: 'consumable', itemId: 'item_hammer', amount: 2 },
     3: { type: 'coin', amount: 400 },
-    4: { type: 'item', kind: 'title', rarity: 'N' },
+    4: { type: 'item', kind: 'icon', rarity: 'N' },
     5: { type: 'item', kind: 'frame', rarity: 'N' },
     6: { type: 'consumable', itemId: 'item_shuffle', amount: 2 },
     7: { type: 'gem', amount: 3 },
-    8: { type: 'item', kind: 'background', rarity: 'N' },
+    8: { type: 'item', kind: 'nameplate', rarity: 'N' },
     9: { type: 'consumable', itemId: 'item_bomb', amount: 1 },
     10: { type: 'item', kind: 'nameplate', rarity: 'R' },
     11: { type: 'coin', amount: 700 },
-    12: { type: 'item', kind: 'effect', rarity: 'R' },
+    12: { type: 'item', kind: 'frame', rarity: 'R' },
     13: { type: 'consumable', itemId: 'item_rotate', amount: 2 },
     14: { type: 'gem', amount: 5 },
-    15: { type: 'item', kind: 'boardframe', rarity: 'R' },
+    15: { type: 'item', kind: 'skin', rarity: 'R' },
     16: { type: 'item', kind: 'skin', rarity: 'R' },
     17: { type: 'consumable', itemId: 'item_hammer', amount: 3 },
     18: { type: 'coin', amount: 1000 },
-    19: { type: 'item', kind: 'title', rarity: 'R' },
+    19: { type: 'item', kind: 'icon', rarity: 'R' },
     20: { type: 'item', kind: 'icon', rarity: 'SR' },
     21: { type: 'consumable', itemId: 'item_junk_cleaner', amount: 1 },
     22: { type: 'gem', amount: 6 },
-    23: { type: 'item', kind: 'background', rarity: 'R' },
+    23: { type: 'item', kind: 'nameplate', rarity: 'R' },
     24: { type: 'item', kind: 'frame', rarity: 'R' },
     25: { type: 'consumable', itemId: 'item_combo_potion', amount: 1 },
     26: { type: 'coin', amount: 1400 },
-    27: { type: 'item', kind: 'effect', rarity: 'SR' },
+    27: { type: 'item', kind: 'frame', rarity: 'SR' },
     28: { type: 'consumable', itemId: 'item_bomb', amount: 2 },
     29: { type: 'gem', amount: 8 },
     30: { type: 'item', kind: 'nameplate', rarity: 'SR' },
     31: { type: 'item', kind: 'skin', rarity: 'SR' },
     32: { type: 'consumable', itemId: 'item_laser', amount: 1 },
     33: { type: 'coin', amount: 1800 },
-    34: { type: 'item', kind: 'boardframe', rarity: 'SR' },
+    34: { type: 'item', kind: 'skin', rarity: 'SR' },
     35: { type: 'item', kind: 'icon', rarity: 'SR' },
     36: { type: 'consumable', itemId: 'item_revive_feather', amount: 1 },
     37: { type: 'gem', amount: 10 },
-    38: { type: 'item', kind: 'title', rarity: 'SR' },
+    38: { type: 'item', kind: 'icon', rarity: 'SR' },
     39: { type: 'consumable', itemId: 'item_mega_bomb', amount: 1 },
     40: { type: 'item', kind: 'frame', rarity: 'SR' },
     41: { type: 'coin', amount: 2400 },
-    42: { type: 'item', kind: 'background', rarity: 'SR' },
+    42: { type: 'item', kind: 'nameplate', rarity: 'SR' },
     43: { type: 'consumable', itemId: 'item_score_drink', amount: 1 },
     44: { type: 'gem', amount: 12 },
-    45: { type: 'item', kind: 'effect', rarity: 'SR' },
+    45: { type: 'item', kind: 'frame', rarity: 'SR' },
     46: { type: 'consumable', itemId: 'item_bomb', amount: 3 },
     47: { type: 'coin', amount: 3200 },
     48: { type: 'consumable', itemId: 'item_mega_bomb', amount: 2 },
@@ -629,16 +629,16 @@
     50: { type: 'item', kind: 'skin', rarity: 'SR' }
   };
   // プレミアム枠アイテムスロット（5レベルごと SSR / 10レベルごと UR）。
-  // それ以外のレベルは buropasu.js がコイン/ジェムで埋める。
+  // それ以外のレベルは buropasu.js がコイン/エメラルドで埋める。
   var BUROPASU_PREMIUM_ITEMS = {
     5: { kind: 'frame', rarity: 'SSR' },
     10: { kind: 'skin', rarity: 'UR' },
-    15: { kind: 'background', rarity: 'SSR' },
+    15: { kind: 'icon', rarity: 'SSR' },
     20: { kind: 'icon', rarity: 'UR' },
     25: { kind: 'nameplate', rarity: 'SSR' },
-    30: { kind: 'effect', rarity: 'UR' },
-    35: { kind: 'title', rarity: 'SSR' },
-    40: { kind: 'boardframe', rarity: 'UR' },
+    30: { kind: 'nameplate', rarity: 'UR' },
+    35: { kind: 'icon', rarity: 'SSR' },
+    40: { kind: 'frame', rarity: 'UR' },
     45: { kind: 'icon', rarity: 'SSR' },
     50: { kind: 'skin', rarity: 'UR' }
   };
@@ -684,6 +684,7 @@
       var extra = passExtra(theme, slot, track);
       var grad = 'linear-gradient(150deg,' + theme.c1 + ',' + theme.c2 + ')';
       var o = null;
+      if (kind === 'background' || kind === 'title' || kind === 'effect' || kind === 'boardframe') return null;
       if (kind === 'skin') {
         var eff = null;
         if (RARITY_ORDER[rarity] >= RARITY_ORDER.SR) {
@@ -741,9 +742,9 @@
         if (prem) makeItem(theme, 'p' + lv, 'premium', prem.kind, prem.rarity);
       }
       // シーズン参加記念スタンプ称号（全員に配布）とプレミアム解放の証
-      makeItem(theme, 'stamp', 'stamp', 'title', 'R', theme.short + '参加の証');
+      makeItem(theme, 'stamp', 'stamp', 'nameplate', 'R', theme.short + '参加の証');
       makeItem(theme, 'proof_frame', 'proof', 'frame', 'SSR', theme.short + 'プレミアムフレーム');
-      makeItem(theme, 'proof_title', 'proof', 'title', 'SSR', theme.short + 'プレミアムの証');
+      makeItem(theme, 'proof_title', 'proof', 'nameplate', 'SSR', theme.short + 'プレミアムプレート');
     });
   })();
   var BUROPASU = {
@@ -753,17 +754,13 @@
   };
 
   // ---------- カタログ一覧メタデータ（ショップタブ用） ----------
+  /* v45: 背景・称号・エフェクト・BGM・盤面フレーム・フォントの6カテゴリは概念ごと廃止。
+    カタログに残すのは スキン（キャラ）/アイコン/フレーム/ネームプレート/アイテム の5つだけ。 */
   var CATALOGS = [
     { kind: 'skin', key: 'SKINS', label: 'スキン', icon: 'brick', items: SKINS },
-    { kind: 'background', key: 'BACKGROUNDS', label: '背景', icon: 'image', items: BACKGROUNDS },
-    { kind: 'title', key: 'TITLES', label: '称号', icon: 'tag', items: TITLES },
-    { kind: 'font', key: 'FONTS', label: 'フォント', icon: 'font', items: FONTS },
-    { kind: 'bgm', key: 'BGMS', label: 'BGM', icon: 'music', items: BGMS },
     { kind: 'icon', key: 'ICONS', label: 'アイコン', icon: 'cube_classic', items: ICONS },
     { kind: 'frame', key: 'FRAMES', label: 'フレーム', icon: 'frame', items: FRAMES },
     { kind: 'nameplate', key: 'NAMEPLATES', label: 'ネームプレート', icon: 'tag', items: NAMEPLATES },
-    { kind: 'effect', key: 'EFFECTS', label: 'エフェクト', icon: 'sparkle', items: EFFECTS },
-    { kind: 'boardframe', key: 'BOARDFRAMES', label: '盤面フレーム', icon: 'board', items: BOARDFRAMES },
     { kind: 'item', key: 'ITEMS', label: 'アイテム', icon: 'backpack', items: ITEMS }
   ];
   var CATALOG_BY_KIND = {};
@@ -949,7 +946,16 @@
     best_score:      { label: 'ベストスコア', unit: '点', daily: [6000, 15000], weekly: [24000, 45000], ach: [3000, 9000, 15000, 24000, 36000, 54000, 75000, 105000, 150000, 225000, 300000, 450000, 750000] },
     timeattack_games:{ label: 'タイムアタック', unit: '回', daily: [1, 3], weekly: [8, 15], ach: [1, 5, 10, 25, 50, 80, 120, 180, 260, 380, 550, 800, 1200] },
     junk_sent:       { label: 'おじゃま送信', unit: '個', daily: [5, 15], weekly: [50, 120], ach: [10, 50, 100, 250, 500, 900, 1500, 2400, 3600, 5500, 8000, 12000, 20000] },
-    damage_dealt:    { label: '対戦ダメージ', unit: 'ダメージ', daily: [50, 150], weekly: [500, 1200], ach: [100, 500, 1000, 2500, 5000, 9000, 15000, 24000, 36000, 55000, 80000, 120000, 200000] }
+    damage_dealt:    { label: '対戦ダメージ', unit: 'ダメージ', daily: [50, 150], weekly: [500, 1200], ach: [100, 500, 1000, 2500, 5000, 9000, 15000, 24000, 36000, 55000, 80000, 120000, 200000] },
+    chaos_games:     { label: 'カオスプレイ', unit: '回', daily: [2, 5], weekly: [8, 18], ach: [1, 5, 15, 40, 80, 150, 250, 400, 600, 900, 1300, 1800, 2500] },
+    oneblock_games:  { label: 'ワンブロックプレイ', unit: '回', daily: [1, 3], weekly: [6, 14], ach: [1, 5, 15, 40, 80, 150, 250, 400, 600, 900, 1300, 1800, 2500] },
+    reversal_games:  { label: '逆転モードプレイ', unit: '回', daily: [1, 3], weekly: [6, 12], ach: [1, 5, 15, 40, 80, 150, 250, 400, 600, 900, 1300, 1800, 2500] },
+    reversal_allclear:{ label: '逆転モードで全消し', unit: '回', daily: [1, 1], weekly: [2, 4], ach: [1, 3, 8, 15, 30, 50, 80, 120, 180, 260, 380, 550, 800] },
+    giant_games:     { label: '巨大盤面プレイ', unit: '回', daily: [1, 3], weekly: [6, 12], ach: [1, 5, 15, 40, 80, 150, 250, 400, 600, 900, 1300, 1800, 2500] },
+    dungeon_games:   { label: 'ダンジョン挑戦', unit: '回', daily: [1, 2], weekly: [4, 10], ach: [1, 5, 15, 40, 80, 150, 250, 400, 600, 900, 1300, 1800, 2500] },
+    ghost_wins:      { label: 'ゴースト対戦勝利', unit: '勝', daily: [1, 2], weekly: [4, 8], ach: [1, 3, 8, 15, 30, 50, 80, 120, 180, 260, 380, 550, 800] },
+    ghost_games:     { label: 'ゴースト対戦', unit: '回', daily: [1, 3], weekly: [6, 12], ach: [1, 5, 15, 40, 80, 150, 250, 400, 600, 900, 1300, 1800, 2500] },
+    cup_games:       { label: '日替わりカップ', unit: '回', daily: [1, 2], weekly: [4, 8], ach: [1, 3, 8, 15, 30, 50, 80, 120, 180, 260, 380, 550, 800] }
   };
   var METRIC_KEYS = Object.keys(METRICS);
   function missionDesc(metric, target) {
@@ -963,9 +969,13 @@
       m[kind].forEach(function (target, vi) {
         if (kind === 'daily' && metric === 'login_days' && vi === 1) return; // ログインは1日1回だけ
         var big = vi === 1;
+        var nameVariants = big
+          ? [m.label + 'をたくさん達成！', 'ぐんぐん' + m.label + '！', m.label + 'マラソン（' + target + m.unit + '）', 'まとめて' + m.label + '！']
+          : [m.label + 'に挑戦！', m.label + 'を' + target + m.unit, 'まずは' + m.label + '！', m.label + 'チャレンジ'];
+        var nameIdx = (function (str) { var h = 2166136261; for (var i = 0; i < str.length; i++) { h ^= str.charCodeAt(i); h = Math.imul(h, 16777619); } return (h >>> 0); })(kind + metric + target) % nameVariants.length;
         pool.push({
           id: kind + '_' + metric + '_' + target,
-          name: m.label + (big ? 'をたくさん達成！' : 'に挑戦！'),
+          name: nameVariants[nameIdx],
           desc: missionDesc(metric, target),
           target: target,
           metric: metric,
@@ -996,11 +1006,49 @@
     });
     return pool;
   }
-  var DAILY_MISSIONS = buildMissionPool('daily');   // 候補45個（毎日7個抽選）
-  var WEEKLY_MISSIONS = buildMissionPool('weekly'); // 候補46個（毎週15個、月曜リセット）
+  /* v45: モード指定クエスト（「今日はカオスを5回遊ぶ」など）。日替わり・週替わりで
+     必ず数件混ざるように daily 7件中2件、weekly 15件中3件をここから抽選する。 */
+  function modeMission(kind, id, name, desc, metric, target, reward, modeKey) {
+    return { id: kind + '_m_' + id, name: name, desc: desc, target: target, metric: metric,
+      counterKey: metric, modeKey: modeKey || '', reward: reward };
+  }
+  var MODE_MISSIONS_DAILY = [
+    modeMission('daily', 'chaos5', '今日はカオスを5回遊ぶ', '今日はカオスを5回遊ぼう', 'chaosGames', 5, { coin: 360, gem: 3 }, 'chaos'),
+    modeMission('daily', 'chaos3', 'カオスに3回挑戦', 'カオスモードを3回遊ぼう', 'chaosGames', 3, { coin: 260, gem: 2 }, 'chaos'),
+    modeMission('daily', 'rev_allclear', '逆転モードで全消し', '逆転モードで全消しを1回達成しよう', 'reversalAllClears', 1, { coin: 420, gem: 4 }, 'reversal'),
+    modeMission('daily', 'rev3', '逆転モードを3回', '逆転モードを3回遊ぼう', 'reversalGames', 3, { coin: 280, gem: 2 }, 'reversal'),
+    modeMission('daily', 'time_score', 'タイムアタックで高得点', 'タイムアタックのベストスコアを更新しよう', 'timeBest', 5000, { coin: 380, gem: 3 }, 'time'),
+    modeMission('daily', 'time3', 'タイムアタック3回', 'タイムアタックを3回遊ぼう', 'timeGames', 3, { coin: 240, gem: 2 }, 'time'),
+    modeMission('daily', 'oneblock3', 'ワンブロックに3回挑戦', 'ワンブロックモードを3回遊ぼう', 'oneBlockGames', 3, { coin: 280, gem: 2 }, 'oneblock'),
+    modeMission('daily', 'giant2', '巨大盤面を2回遊ぶ', '16×16の巨大盤面を2回遊ぼう', 'giantGames', 2, { coin: 300, gem: 2 }, 'giant'),
+    modeMission('daily', 'dungeon2', 'ダンジョンに2回挑戦', 'ダンジョンを2回遊ぼう', 'dungeonGames', 2, { coin: 300, gem: 2 }, 'dungeon'),
+    modeMission('daily', 'ghost2', 'ゴースト対戦を2回', 'ゴースト対戦に2回挑戦しよう', 'ghostGames', 2, { coin: 280, gem: 2 }, 'ghost'),
+    modeMission('daily', 'ghost_win1', 'ゴーストに1勝', 'ゴースト対戦で1回勝とう', 'ghostWins', 1, { coin: 360, gem: 3 }, 'ghost'),
+    modeMission('daily', 'cup1', '日替わりカップに挑戦', '今日のカップに挑戦しよう', 'cupGames', 1, { coin: 340, gem: 3 }, 'cup'),
+    modeMission('daily', 'cpu3', 'CPU対戦を3回', 'CPU対戦を3回遊ぼう', 'cpuWins', 1, { coin: 280, gem: 2 }, 'cpu'),
+    modeMission('daily', 'stage4', 'ステージを4回クリア', 'ステージを4回クリアしよう', 'stageClears', 4, { coin: 320, gem: 2 }, 'stage')
+  ];
+  var MODE_MISSIONS_WEEKLY = [
+    modeMission('weekly', 'chaos20', 'カオスを20回遊ぶ', '今週はカオスモードを20回遊ぼう', 'chaosGames', 20, { coin: 1400, gem: 10 }, 'chaos'),
+    modeMission('weekly', 'rev_allclear5', '逆転で全消し5回', '逆転モードで全消しを5回達成しよう', 'reversalAllClears', 5, { coin: 1600, gem: 12 }, 'reversal'),
+    modeMission('weekly', 'rev15', '逆転モードを15回', '逆転モードを15回遊ぼう', 'reversalGames', 15, { coin: 1200, gem: 8 }, 'reversal'),
+    modeMission('weekly', 'time12', 'タイムアタックを12回', 'タイムアタックを12回遊ぼう', 'timeGames', 12, { coin: 1100, gem: 8 }, 'time'),
+    modeMission('weekly', 'time_best', 'タイムアタックで高得点', 'タイムアタックのベストスコアを12000点以上にしよう', 'timeBest', 12000, { coin: 1500, gem: 10 }, 'time'),
+    modeMission('weekly', 'oneblock12', 'ワンブロックを12回', 'ワンブロックモードを12回遊ぼう', 'oneBlockGames', 12, { coin: 1200, gem: 8 }, 'oneblock'),
+    modeMission('weekly', 'giant10', '巨大盤面を10回', '巨大盤面を10回遊ぼう', 'giantGames', 10, { coin: 1300, gem: 9 }, 'giant'),
+    modeMission('weekly', 'dungeon10', 'ダンジョンに10回挑戦', 'ダンジョンを10回遊ぼう', 'dungeonGames', 10, { coin: 1200, gem: 8 }, 'dungeon'),
+    modeMission('weekly', 'ghost8', 'ゴースト対戦を8回', 'ゴースト対戦を8回遊ぼう', 'ghostGames', 8, { coin: 1200, gem: 8 }, 'ghost'),
+    modeMission('weekly', 'ghost_win5', 'ゴーストに5勝', 'ゴースト対戦で5回勝とう', 'ghostWins', 5, { coin: 1500, gem: 10 }, 'ghost'),
+    modeMission('weekly', 'cup5', '日替わりカップを5回', '日替わりカップに5回挑戦しよう', 'cupGames', 5, { coin: 1300, gem: 9 }, 'cup'),
+    modeMission('weekly', 'stage25', 'ステージを25回クリア', 'ステージを25回クリアしよう', 'stageClears', 25, { coin: 1400, gem: 9 }, 'stage')
+  ];
+  var DAILY_MISSIONS = buildMissionPool('daily');   // 候補（毎日7個抽選）
+  var WEEKLY_MISSIONS = buildMissionPool('weekly'); // 候補（毎週15個、月曜リセット）
   var MISSIONS = {
     daily: DAILY_MISSIONS,
     weekly: WEEKLY_MISSIONS,
+    modeDaily: MODE_MISSIONS_DAILY,
+    modeWeekly: MODE_MISSIONS_WEEKLY,
     dailyCount: 7,
     weeklyCount: 15,
     weeklyResetWeekday: 1 // 月曜
@@ -1066,8 +1114,8 @@
     }),
     banner({
       id: 'gacha_weekly', name: 'ウィークリーガチャ', icon: 'calendar',
-      desc: '週に1回だけ引ける特別な10連！R以上1個確定で、デイリーより豪華だよ。',
-      availability: { type: 'always' }, costType: 'ten', pulls: 10, cost: { coin: 0, gem: 150 },
+      desc: '週に1回だけ引ける特別な10連！コインで引けて、R以上1個確定でデイリーより豪華だよ。',
+      availability: { type: 'always' }, costType: 'ten', pulls: 10, cost: { coin: 2000, gem: 0 },
       rates: { N: 50, R: 38, SR: 10, SSR: 1.7, UR: 0.3 },
       pickup: pickup([['skin', 'skin_sakura'], ['skin', 'skin_cat'], ['skin', 'skin_panda']])
     }),
@@ -1087,9 +1135,9 @@
     }),
     banner({
       id: 'gacha_seasonal', name: '冬の雪ガチャ', icon: 'snow',
-      desc: '冬だけの雪景色ピックアップ！UR1.5%、10連でR以上1個確定だよ。',
+      desc: '季節だけのピックアップ！コインで引けて、UR1.5%、10連でR以上1個確定だよ。',
       availability: { type: 'season', seasons: ['spring', 'summer', 'autumn', 'winter'] },
-      costType: 'ten', pulls: 10, cost: { coin: 0, gem: 200 },
+      costType: 'ten', pulls: 10, cost: { coin: 3500, gem: 0 },
       rates: { N: 50, R: 38, SR: 9.5, SSR: 2, UR: 0.5 },
       pickup: pickup([['skin', 'skin_gacha_aurora'], ['skin', 'skin_crystal'], ['skin', 'skin_phoenix']])
     }),
@@ -1133,7 +1181,7 @@
     }),
     banner({
       id: 'gacha_ur_kakutei', name: 'UR確定ガチャ', icon: 'crown_royal',
-      desc: '超・高額！コインとジェムの両方を使う特別ガチャ。10連でURが3つ確定するよ！（1回はUR1つ確定）',
+      desc: '超・高額！コインとエメラルドの両方を使う特別ガチャ。10連でURが3つ確定するよ！（1回はUR1つ確定）',
       availability: { type: 'always' }, costType: 'single', cost: { coin: 1500, gem: 15 }, guaranteedUR: 3,
       rates: { N: 30, R: 40, SR: 20, SSR: 8, UR: 2 },
       pickup: pickup([['skin', 'skin_gacha_god'], ['skin', 'skin_cosmos'], ['skin', 'skin_crystal']])
@@ -1231,14 +1279,14 @@
     { id: 'event_monday_coin', name: '月曜コインデー', icon: 'coin', type: 'weekday', weekday: 1,
       desc: '月曜日はコイン獲得2倍で週の始まりを元気に！',
       effects: { scoreMultiplier: 1, coinMultiplier: 2, gachaDiscount: 0, gemGift: 0 } },
-    { id: 'event_tuesday_gem', name: '火曜ジェムデー', icon: 'gem', type: 'weekday', weekday: 2,
-      desc: '火曜日はジェム1個プレゼント＆スコア1.2倍！',
+    { id: 'event_tuesday_gem', name: '火曜エメラルドデー', icon: 'gem', type: 'weekday', weekday: 2,
+      desc: '火曜日はエメラルド1個プレゼント＆スコア1.2倍！',
       effects: { scoreMultiplier: 1.2, coinMultiplier: 1.1, gachaDiscount: 0, gemGift: 1 } },
     { id: 'event_wednesday_gacha', name: '水曜ガチャデー', icon: 'dice', type: 'weekday', weekday: 3,
       desc: '水曜日はガチャ20%オフ！',
       effects: { scoreMultiplier: 1, coinMultiplier: 1.1, gachaDiscount: 0.20, gemGift: 0 } },
     { id: 'event_thursday_item', name: '木曜アイテムデー', icon: 'sparkle', type: 'weekday', weekday: 4,
-      desc: '木曜日はジェム1個プレゼント＆コイン1.3倍！',
+      desc: '木曜日はエメラルド1個プレゼント＆コイン1.3倍！',
       effects: { scoreMultiplier: 1.1, coinMultiplier: 1.3, gachaDiscount: 0, gemGift: 1 } },
     { id: 'event_friday_score', name: '金曜スコアデー', icon: 'flame', type: 'weekday', weekday: 5,
       desc: '金曜日はスコア1.5倍！',
@@ -1247,7 +1295,7 @@
       desc: '土曜はコイン1.5倍！土日限定ガチャも開催中だよ。',
       effects: { scoreMultiplier: 1.2, coinMultiplier: 1.5, gachaDiscount: 0, gemGift: 0 } },
     { id: 'event_sunday_gacha', name: '日曜ガチャ祭り', icon: 'dice', type: 'weekday', weekday: 0,
-      desc: 'ガチャ30%OFF・ジェム5個プレゼント！',
+      desc: 'ガチャ30%OFF・エメラルド5個プレゼント！',
       effects: { scoreMultiplier: 1.2, coinMultiplier: 1.2, gachaDiscount: 0.30, gemGift: 5 } },
     { id: 'event_holiday', name: '祝日イベント', icon: 'flag', type: 'holiday',
       desc: '祝日はスコア1.5倍＆ガチャ10%オフ！',
@@ -1262,7 +1310,7 @@
       desc: '秋はスコア1.2倍＆コイン1.1倍！',
       effects: { scoreMultiplier: 1.2, coinMultiplier: 1.1, gachaDiscount: 0, gemGift: 0 } },
     { id: 'event_winter', name: '冬イベント', icon: 'snow', type: 'season', season: 'winter',
-      desc: '冬はコイン1.2倍＆ジェム1個プレゼント！',
+      desc: '冬はコイン1.2倍＆エメラルド1個プレゼント！',
       effects: { scoreMultiplier: 1.2, coinMultiplier: 1.2, gachaDiscount: 0, gemGift: 1 } },
     { id: 'event_new_year', name: 'お正月イベント', icon: 'tree', type: 'dateRange', from: [1, 1], to: [1, 3],
       desc: 'お正月はスコア2倍＆ガチャ30%オフ！',
@@ -1274,7 +1322,7 @@
       desc: 'GWはスコア1.5倍・コイン1.5倍・ガチャ15%オフ！',
       effects: { scoreMultiplier: 1.5, coinMultiplier: 1.5, gachaDiscount: 0.15, gemGift: 0 } },
     { id: 'event_halloween', name: 'ハロウィンイベント', icon: 'ghost', type: 'dateRange', from: [10, 30], to: [10, 31],
-      desc: 'ハロウィンはコイン1.5倍＆ジェム3個プレゼント！',
+      desc: 'ハロウィンはコイン1.5倍＆エメラルド3個プレゼント！',
       effects: { scoreMultiplier: 1.3, coinMultiplier: 1.5, gachaDiscount: 0.10, gemGift: 3 } },
     { id: 'event_christmas', name: 'クリスマスイベント', icon: 'tree', type: 'dateRange', from: [12, 24], to: [12, 25],
       desc: 'クリスマスはスコア1.5倍＆ガチャ20%オフ！',
@@ -1311,7 +1359,7 @@
       return copy;
     });
   }
-  // 開催中イベントの効果を合算したサマリー（倍率は最大値、割引は最大値、ジェムは最大値）
+  // 開催中イベントの効果を合算したサマリー（倍率は最大値、割引は最大値、エメラルドは最大値）
   function eventSummaryForDate(date) {
     var active = eventForDate(date);
     var summary = {
@@ -1417,7 +1465,7 @@
     { id: 'chaos_random_line', kind: 'good', name: 'ラッキーライン', desc: '置くたびにランダムな1列が消える', dur: 14, ops: { randomLine: true } },
     { id: 'chaos_allclear_bonus', kind: 'good', name: '全消し倍増', desc: '全消しボーナスが3倍になる', dur: 20, ops: { allClearMul: 3 } },
     { id: 'chaos_coins', kind: 'good', name: 'コインボーナス降臨', desc: 'コインが降ってくる', dur: 0, ops: { coins: 300 } },
-    { id: 'chaos_gems', kind: 'good', name: 'ジェムボーナス降臨', desc: 'ジェムが降ってくる', dur: 0, ops: { gems: 2 } },
+    { id: 'chaos_gems', kind: 'good', name: 'エメラルドボーナス降臨', desc: 'エメラルドが降ってくる', dur: 0, ops: { gems: 2 } },
     { id: 'chaos_coins_big', kind: 'good', name: '大金降臨', desc: 'たくさんコインが降ってくる', dur: 0, ops: { coins: 900 } },
     { id: 'chaos_next_fast', kind: 'chaos', name: 'カオス加速', desc: '次のカオスが12秒後に来る', dur: 0, ops: { nextIn: 12 } },
     { id: 'chaos_next_slow', kind: 'good', name: 'カオス休憩', desc: '次のカオスが60秒後になる', dur: 0, ops: { nextIn: 60 } },
@@ -1456,19 +1504,207 @@
     { id: 'chaos_freeze_boost', kind: 'good', name: '時止めスコア2倍ブースト', desc: 'カオス停止＋スコア2倍', dur: 14, ops: { freeze: true, scoreMul: 2 } },
     { id: 'chaos_dark_freeze', kind: 'chaos', name: '暗闇の時止め', desc: '真っ暗＋カオス停止', dur: 14, ops: { dark: true, freeze: true } },
     { id: 'chaos_all_in', kind: 'chaos', name: '大カオス', desc: 'スコア3倍＋暗闇＋揺れ', dur: 12, ops: { scoreMul: 3, dark: true, shake: true } },
-    { id: 'chaos_gift', kind: 'good', name: 'カオスからの贈り物', desc: 'コイン500とジェム1', dur: 0, ops: { coins: 500, gems: 1 } },
+    { id: 'chaos_gift', kind: 'good', name: 'カオスからの贈り物', desc: 'コイン500とエメラルド1', dur: 0, ops: { coins: 500, gems: 1 } },
     { id: 'chaos_line_shower', kind: 'good', name: 'ラインシャワー', desc: 'ヨコ2列とタテ2列が消える', dur: 0, ops: { clearRows: 2, clearCols: 2 } },
   ];
 
   var DEFAULT_EQUIPMENT = {
-    skin: 'skin_classic', background: 'bg_classic_blue', title: 'title_beginner',
-    font: 'font_mplus_rounded', bgm: 'bgm_pop',
-    icon: 'icon_block_classic', frame: 'frame_simple', nameplate: 'plate_simple',
-    effect: 'effect_sparkle', boardframe: 'boardframe_classic'
+    skin: 'skin_classic',
+    icon: 'icon_block_classic', frame: 'frame_simple', nameplate: 'plate_simple'
   };
 
   var SHAPE_BY_ID = {};
   SHAPES.forEach(function (s) { SHAPE_BY_ID[s.id] = s; });
+
+
+  // ================= v45: キャラクター（スキン）システム =================
+  // スキン＝ブロスタ風キャラクター。見た目＋キャラ能力（ギア/ガジェット/スタパ/ハイパー/バフィー/パワー）に100%全振り。
+  // 背景・称号・エフェクト・BGM・盤面フレーム・フォントは概念ごと廃止。
+  var CHAR_ROLES = {
+    attacker:   { key: 'attacker',   name: 'アタッカー',   icon: 'swords', color: '#ff5a5a', desc: 'ライン消去とおじゃま送りが得意' },
+    fighter:    { key: 'fighter',    name: 'ファイター',   icon: 'sword',  color: '#ff8a2a', desc: '攻守のバランスに優れた万能型' },
+    tank:       { key: 'tank',       name: 'タンク',       icon: 'shield', color: '#3d8bfd', desc: 'おじゃまに強く長く生き残る' },
+    assassin:   { key: 'assassin',   name: 'アサシン',     icon: 'bolt',   color: '#b36bff', desc: 'コンボと小回りで一気に畳みかける' },
+    controller: { key: 'controller', name: 'コントローラー', icon: 'target', color: '#2ec4b6', desc: '盤面を操りゲージを加速する' },
+    support:    { key: 'support',    name: 'サポート',     icon: 'heart',  color: '#ffcf3f', desc: 'コインと経験値の稼ぎが得意' },
+    marksman:   { key: 'marksman',   name: 'マークスマン', icon: 'target', color: '#7d9bff', desc: '確実なライン消去スコアが得意' }
+  };
+  // ギア（全キャラ共通・2つまで装備。アイテム価格を下げる効果は一切なし）
+  var CHAR_GEARS = [
+    { id: 'gear_combo',   name: 'コンボマスター', icon: 'flame',   desc: 'コンボ1あたりのスコア倍率アップ +0.05', mod: { comboStepAdd: 0.05 }, cost: 500 },
+    { id: 'gear_line',    name: 'ライン職人',     icon: 'brick',   desc: 'ライン消去スコア +12%', mod: { lineScoreMul: 0.12 }, cost: 500 },
+    { id: 'gear_junkcut', name: 'おじゃまガード', icon: 'shield',  desc: '受けるおじゃまブロック -1個', mod: { junkCut: 1 }, cost: 500 },
+    { id: 'gear_junksend',name: 'おじゃまアタッカー', icon: 'bomb', desc: '送るおじゃまブロック +12%', mod: { junkSendMul: 0.12 }, cost: 500 },
+    { id: 'gear_small',   name: '小ピースの達人', icon: 'puzzle',  desc: '小さいピース（1〜3マス）の出現率アップ', mod: { smallRate: 0.10 }, cost: 500 },
+    { id: 'gear_gauge',   name: 'ゲージチャージ', icon: 'orb_energy', desc: 'ハイパーチャージゲージのたまり +18%', mod: { gaugeMul: 0.18 }, cost: 500 },
+    { id: 'gear_coin',    name: 'コインハンター', icon: 'coin',    desc: 'コイン獲得 +12%', mod: { coinMul: 0.12 }, cost: 500 },
+    { id: 'gear_xp',      name: '経験値ブースト', icon: 'chart',   desc: '経験値獲得 +12%', mod: { expMul: 0.12 }, cost: 500 },
+    { id: 'gear_allclear',name: '全消しマスター', icon: 'sparkle', desc: '全消しボーナス +18%', mod: { allClearMul: 0.18 }, cost: 500 },
+    { id: 'gear_score',   name: 'スコアブースト', icon: 'star',    desc: 'スコア +7%', mod: { scoreMul: 0.07 }, cost: 500 }
+  ];
+  // ガジェット（緑・キャラごとに2択）。effect はプレイ中の必殺技（app.js の GADGETS と対応）
+  // buffy: ガジェット用バフィー（相棒アイコン＋効果）
+  var CHAR_GADGETS = {
+    gd_cross:   { id: 'gd_cross',   name: 'クロスブレイカー', icon: 'bolt',     effect: 'cross',   desc: 'いちばん埋まっている横一列＋縦一列をまとめて消す',
+      buffy: { id: 'bf_cross',   name: 'ピコ',   icon: 'orb_energy', desc: 'ガジェットの効果 +15%', mod: { gadgetPower: 0.15 } } },
+    gd_bomb3:   { id: 'gd_bomb3',   name: 'メガボム',         icon: 'bomb',     effect: 'bomb3',   desc: 'いちばん埋まっている3×3を吹き飛ばす',
+      buffy: { id: 'bf_bomb3',   name: 'ボムりん', icon: 'bomb',       desc: 'ガジェットの効果 +15%', mod: { gadgetPower: 0.15 } } },
+    gd_redeal:  { id: 'gd_redeal',  name: 'おかわりトレイ',   icon: 'shuffle',  effect: 'redeal',  desc: '手持ちの3ピースをすぐ引き直す',
+      buffy: { id: 'bf_redeal',  name: 'くるり',  icon: 'shuffle',    desc: 'ガジェットの効果 +15%', mod: { gadgetPower: 0.15 } } },
+    gd_shield:  { id: 'gd_shield',  name: 'バリア',           icon: 'shield',   effect: 'shield',  desc: '次のおじゃまブロックを完全に防ぐ',
+      buffy: { id: 'bf_shield',  name: 'まもるん', icon: 'shield',     desc: 'ガジェットの効果 +15%', mod: { gadgetPower: 0.15 } } },
+    gd_fever:   { id: 'gd_fever',   name: 'スコア2倍ブースト', icon: 'sparkle',  effect: 'fever',   desc: '12秒間スコアが2倍になる',
+      buffy: { id: 'bf_fever',   name: 'きらり',  icon: 'sparkle',    desc: 'ガジェットの効果 +15%', mod: { gadgetPower: 0.15 } } },
+    gd_coin:    { id: 'gd_coin',    name: 'コインジャック',   icon: 'coin',     effect: 'coin',    desc: 'すぐにコイン+300もらえる',
+      buffy: { id: 'bf_coin',    name: 'チャリ太', icon: 'coin',       desc: 'ガジェットの効果 +15%', mod: { gadgetPower: 0.15 } } },
+    gd_junk:    { id: 'gd_junk',    name: 'おじゃまアタック', icon: 'skull',    effect: 'junk',    desc: '相手におじゃまブロックを3個送る（対戦以外は横一列消し）',
+      buffy: { id: 'bf_junk',    name: 'ドクロン', icon: 'skull',      desc: 'ガジェットの効果 +15%', mod: { gadgetPower: 0.15 } } },
+    gd_clean:   { id: 'gd_clean',   name: 'おそうじマグネット', icon: 'broom',  effect: 'clean',   desc: 'おじゃまを全部消して、さらに8マス消す',
+      buffy: { id: 'bf_clean',   name: 'ぴかし',  icon: 'broom',      desc: 'ガジェットの効果 +15%', mod: { gadgetPower: 0.15 } } },
+    gd_combo:   { id: 'gd_combo',   name: 'コンボキープ',     icon: 'flame',    effect: 'combo',   desc: 'コンボ+2＆コンボの猶予をMAXにする',
+      buffy: { id: 'bf_combo',   name: 'メラ', icon: 'flame',      desc: 'ガジェットの効果 +15%', mod: { gadgetPower: 0.15 } } },
+    gd_time:    { id: 'gd_time',    name: 'タイムブースト',   icon: 'hourglass',effect: 'time',    desc: 'タイムアタックは+15秒。ほかは15秒スコア2倍',
+      buffy: { id: 'bf_time',    name: 'とけい',  icon: 'hourglass',  desc: 'ガジェットの効果 +15%', mod: { gadgetPower: 0.15 } } },
+    gd_erase:   { id: 'gd_erase',   name: 'ピンポイント消し', icon: 'target',   effect: 'erase10', desc: '埋まっているマスを10個ランダムで消す',
+      buffy: { id: 'bf_erase',   name: 'ねら丸',  icon: 'target',     desc: 'ガジェットの効果 +15%', mod: { gadgetPower: 0.15 } } },
+    gd_lines2:  { id: 'gd_lines2',  name: 'ノヴァバースト',   icon: 'star',     effect: 'lines2',  desc: 'ランダムな2列をまとめて消す',
+      buffy: { id: 'bf_lines2',  name: 'ノヴァ',  icon: 'star',       desc: 'ガジェットの効果 +15%', mod: { gadgetPower: 0.15 } } },
+    gd_king:    { id: 'gd_king',    name: '王の一撃',         icon: 'crown',    effect: 'king',    desc: '相手におじゃま5個＋12秒スコア2倍',
+      buffy: { id: 'bf_king',    name: 'キング',  icon: 'crown_royal', desc: 'ガジェットの効果 +15%', mod: { gadgetPower: 0.15 } } },
+    gd_allclear:{ id: 'gd_allclear',name: 'オールクリア',     icon: 'sparkle',  effect: 'erase10', desc: '埋まっているマスを10個ランダムで消す',
+      buffy: { id: 'bf_allclear',name: 'ぜんぶ',  icon: 'sparkle',    desc: 'ガジェットの効果 +15%', mod: { gadgetPower: 0.15 } } }
+  };
+  // スターパワー（黄・キャラごとに2択のパッシブ）
+  var CHAR_STARS = {
+    st_combo:   { id: 'st_combo',   name: 'コンボ魂',       icon: 'flame',   desc: 'コンボ1あたりのスコア倍率アップ +0.07',
+      mod: { comboStepAdd: 0.07 }, buffy: { id: 'bfs_combo', name: 'ほのお', icon: 'flame', desc: 'コンボ倍率 +0.02', mod: { comboStepAdd: 0.02 } } },
+    st_line:    { id: 'st_line',    name: 'ラインの達人',   icon: 'brick',   desc: 'ライン消去スコア +18%',
+      mod: { lineScoreMul: 0.18 }, buffy: { id: 'bfs_line', name: 'ブロッくん', icon: 'brick', desc: 'ライン消去スコア +5%', mod: { lineScoreMul: 0.05 } } },
+    st_junkcut: { id: 'st_junkcut', name: '鉄壁ガード',     icon: 'shield',  desc: '受けるおじゃまブロック -1個',
+      mod: { junkCut: 1 }, buffy: { id: 'bfs_junkcut', name: 'ガード', icon: 'shield', desc: 'おじゃま軽減の強化', mod: { scoreMul: 0.04 } } },
+    st_junksend:{ id: 'st_junksend',name: 'おじゃま職人',   icon: 'bomb',    desc: '送るおじゃまブロック +20%',
+      mod: { junkSendMul: 0.20 }, buffy: { id: 'bfs_junksend', name: 'ばくだん', icon: 'bomb', desc: 'おじゃま送り +5%', mod: { junkSendMul: 0.05 } } },
+    st_small:   { id: 'st_small',   name: '小ピース名人',   icon: 'puzzle',  desc: '小さいピースの出現率アップ',
+      mod: { smallRate: 0.16 }, buffy: { id: 'bfs_small', name: 'ちび', icon: 'puzzle', desc: '小ピース出現率アップ', mod: { smallRate: 0.05 } } },
+    st_gauge:   { id: 'st_gauge',   name: 'ハイパー加速',   icon: 'orb_energy', desc: 'ハイパーチャージゲージのたまり +25%',
+      mod: { gaugeMul: 0.25 }, buffy: { id: 'bfs_gauge', name: 'ゲージ', icon: 'orb_energy', desc: 'ゲージ加速 +8%', mod: { gaugeMul: 0.08 } } },
+    st_coin:    { id: 'st_coin',    name: 'コインの達人',   icon: 'coin',    desc: 'コイン獲得 +18%',
+      mod: { coinMul: 0.18 }, buffy: { id: 'bfs_coin', name: 'コイン', icon: 'coin', desc: 'コイン獲得 +5%', mod: { coinMul: 0.05 } } },
+    st_xp:      { id: 'st_xp',      name: '経験値名人',     icon: 'chart',   desc: '経験値獲得 +18%',
+      mod: { expMul: 0.18 }, buffy: { id: 'bfs_xp', name: 'べんきょう', icon: 'chart', desc: '経験値 +5%', mod: { expMul: 0.05 } } },
+    st_allclear:{ id: 'st_allclear',name: '全消しの神事',   icon: 'sparkle', desc: '全消しボーナス +25%、全消しでおじゃま+2個',
+      mod: { allClearMul: 0.25, allClearJunk: 2 }, buffy: { id: 'bfs_allclear', name: 'ぱぁっ', icon: 'sparkle', desc: '全消しボーナス +6%', mod: { allClearMul: 0.06 } } },
+    st_score:   { id: 'st_score',   name: 'スコアの達人',   icon: 'star',    desc: 'スコア +9%',
+      mod: { scoreMul: 0.09 }, buffy: { id: 'bfs_score', name: 'スター', icon: 'star', desc: 'スコア +3%', mod: { scoreMul: 0.03 } } },
+    st_clearboom:{ id: 'st_clearboom', name: 'おそうじ爆発', icon: 'broom',  desc: '5回ラインを消すたびにランダムな3マスを消す',
+      mod: { randomClearEvery: 5, randomClearCells: 3 }, buffy: { id: 'bfs_clearboom', name: 'ふきふき', icon: 'broom', desc: 'スコア +4%', mod: { scoreMul: 0.04 } } },
+    st_charge:  { id: 'st_charge',  name: 'ガジェット名人', icon: 'bolt',    desc: 'ガジェットの使用回数 +1',
+      mod: { gadgetCharges: 1 }, buffy: { id: 'bfs_charge', name: 'でんき', icon: 'bolt', desc: 'ガジェットの効果 +10%', mod: { gadgetPower: 0.10 } } },
+    st_guard:   { id: 'st_guard',   name: '不屈の守り',     icon: 'heart',   desc: 'スコア +5%、受けるおじゃま -1個',
+      mod: { scoreMul: 0.05, junkCut: 1 }, buffy: { id: 'bfs_guard', name: 'ハート', icon: 'heart', desc: 'スコア +3%', mod: { scoreMul: 0.03 } } }
+  };
+  // ハイパーチャージ（紫炎・キャラごとに1種）: ゲージMAXで発動し、数ターン強力なブースト
+  var CHAR_HYPERS = {
+    hy_double:  { id: 'hy_double',  name: 'ダブルバレル',   icon: 'flame',   turns: 5, desc: 'ハイパー中：ライン消去スコア +35%・スコア +15%',
+      mod: { lineScoreMul: 0.35, scoreMul: 0.15 }, buffy: { id: 'bfh_double', name: 'ヒート', icon: 'flame', desc: 'ハイパー中：おじゃま送り +15%', mod: { junkSendMul: 0.15 } } },
+    hy_super:   { id: 'hy_super',   name: 'スーパーシェル', icon: 'shield',  turns: 5, desc: 'ハイパー中：受けるおじゃま -2個・スコア +18%',
+      mod: { junkCut: 2, scoreMul: 0.18 }, buffy: { id: 'bfh_super', name: 'カメちゃん', icon: 'shield', desc: 'ハイパー中：全消し +20%', mod: { allClearMul: 0.20 } } },
+    hy_over:    { id: 'hy_over',    name: 'オーバードライブ', icon: 'bolt',   turns: 5, desc: 'ハイパー中：コンボ倍率 +0.15・スコア +10%',
+      mod: { comboStepAdd: 0.15, scoreMul: 0.10 }, buffy: { id: 'bfh_over', name: 'ビリビリ', icon: 'bolt', desc: 'ハイパー中：ゲージ +10%', mod: { gaugeMul: 0.10 } } },
+    hy_storm:   { id: 'hy_storm',   name: 'イレイザーストーム', icon: 'broom', turns: 5, desc: 'ハイパー中：3回消すたびにランダムな3マスを消す・全消し +30%',
+      mod: { randomClearEvery: 3, randomClearCells: 3, allClearMul: 0.30 }, buffy: { id: 'bfh_storm', name: 'アラシ', icon: 'tornado', desc: 'ハイパー中：スコア +8%', mod: { scoreMul: 0.08 } } },
+    hy_bounty:  { id: 'hy_bounty',  name: 'バウンティ',     icon: 'coin',    turns: 5, desc: 'ハイパー中：コイン +40%・スコア +12%',
+      mod: { coinMul: 0.40, scoreMul: 0.12 }, buffy: { id: 'bfh_bounty', name: 'ザク', icon: 'coin', desc: 'ハイパー中：経験値 +20%', mod: { expMul: 0.20 } } },
+    hy_snipe:   { id: 'hy_snipe',   name: 'スナイプショット', icon: 'target', turns: 5, desc: 'ハイパー中：おじゃま送り +30%・ライン消去 +25%',
+      mod: { junkSendMul: 0.30, lineScoreMul: 0.25 }, buffy: { id: 'bfh_snipe', name: 'サイト', icon: 'target', desc: 'ハイパー中：スコア +8%', mod: { scoreMul: 0.08 } } },
+    hy_abyss:   { id: 'hy_abyss',   name: 'アビスゲート',   icon: 'orb_energy', turns: 6, desc: 'ハイパー中：受けるおじゃま -1個・コンボ倍率 +0.12',
+      mod: { junkCut: 1, comboStepAdd: 0.12 }, buffy: { id: 'bfh_abyss', name: 'クラゲ', icon: 'wave', desc: 'ハイパー中：スコア +10%', mod: { scoreMul: 0.10 } } },
+    hy_royal:   { id: 'hy_royal',   name: 'ロイヤルクラウン', icon: 'crown_royal', turns: 5, desc: 'ハイパー中：全効果 +18%',
+      mod: { hyperBoost: 0.18 }, buffy: { id: 'bfh_royal', name: 'オウ', icon: 'crown_royal', desc: 'ハイパー中：全消し +20%', mod: { allClearMul: 0.20 } } }
+  };
+  var CHAR_KIT_ROLE_BY_ID = {
+    skin_robot: 'tank', skin_ninja: 'assassin', skin_wizard: 'controller', skin_dragon: 'attacker',
+    skin_pirate: 'support', skin_galaxy: 'controller', skin_angel: 'support', skin_demon: 'attacker',
+    skin_rainbow: 'fighter', skin_gold: 'support', skin_crystal: 'marksman', skin_phoenix: 'fighter',
+    skin_cosmos: 'attacker', skin_gacha_star: 'assassin', skin_gacha_aurora: 'controller', skin_gacha_god: 'marksman',
+    skin_neon_city: 'assassin', skin_thunder: 'marksman', skin_starlight: 'controller', skin_sun_god: 'attacker',
+    skin_void: 'tank', skin_mint: 'support', skin_flower_garden: 'support', skin_candy_pop: 'fighter',
+    skin_classic: 'fighter', skin_candy: 'support', skin_soda: 'controller', skin_forest: 'tank',
+    skin_sunset: 'attacker', skin_ocean: 'marksman', skin_sakura: 'support', skin_cat: 'fighter', skin_panda: 'tank',
+    skin_ember_knight: 'attacker', skin_frost_queen: 'controller', skin_thunder_god: 'marksman',
+    skin_sakura_dancer: 'assassin', skin_pixel_mage: 'controller', skin_abyss: 'tank',
+    skin_golden_knight: 'fighter', skin_desert_rider: 'attacker'
+  };
+  var CHAR_ROLE_POOLS = {
+    attacker:   { gadgets: ['gd_junk', 'gd_king', 'gd_bomb3', 'gd_fever'], stars: ['st_junksend', 'st_combo', 'st_line', 'st_allclear'], hypers: ['hy_double', 'hy_snipe'] },
+    fighter:    { gadgets: ['gd_cross', 'gd_combo', 'gd_fever', 'gd_time'], stars: ['st_combo', 'st_score', 'st_guard', 'st_charge'], hypers: ['hy_over', 'hy_double'] },
+    tank:       { gadgets: ['gd_shield', 'gd_clean', 'gd_bomb3', 'gd_redeal'], stars: ['st_junkcut', 'st_guard', 'st_gauge', 'st_allclear'], hypers: ['hy_super', 'hy_abyss'] },
+    assassin:   { gadgets: ['gd_time', 'gd_redeal', 'gd_erase', 'gd_lines2'], stars: ['st_combo', 'st_small', 'st_line', 'st_charge'], hypers: ['hy_over', 'hy_snipe'] },
+    controller: { gadgets: ['gd_cross', 'gd_lines2', 'gd_erase', 'gd_time'], stars: ['st_gauge', 'st_small', 'st_line', 'st_clearboom'], hypers: ['hy_storm', 'hy_over'] },
+    support:    { gadgets: ['gd_coin', 'gd_redeal', 'gd_combo', 'gd_shield'], stars: ['st_coin', 'st_xp', 'st_allclear', 'st_charge'], hypers: ['hy_bounty', 'hy_storm'] },
+    marksman:   { gadgets: ['gd_erase', 'gd_lines2', 'gd_cross', 'gd_bomb3'], stars: ['st_line', 'st_score', 'st_allclear', 'st_junksend'], hypers: ['hy_snipe', 'hy_royal'] }
+  };
+  function charHash(str) { var h = 2166136261; str = String(str || ''); for (var i = 0; i < str.length; i++) { h ^= str.charCodeAt(i); h = Math.imul(h, 16777619); } return h >>> 0; }
+  function buildCharKit(s) {
+    var roleKey = CHAR_KIT_ROLE_BY_ID[s.id];
+    if (!roleKey) {
+      var order = ['attacker', 'fighter', 'tank', 'assassin', 'controller', 'support', 'marksman'];
+      roleKey = CHAR_ROLE_POOLS[s.id] ? s.id : order[charHash(s.id) % order.length];
+    }
+    var pool = CHAR_ROLE_POOLS[roleKey];
+    var h = charHash('kit|' + s.id);
+    var gadgets = pool.gadgets.slice(); var stars = pool.stars.slice();
+    var g0 = h % gadgets.length;
+    var g1 = (g0 + 1 + ((h >>> 4) % (gadgets.length - 1))) % gadgets.length;
+    var s0 = (h >>> 8) % stars.length;
+    var s1 = (s0 + 1 + ((h >>> 12) % (stars.length - 1))) % stars.length;
+    var hyp = pool.hypers[(h >>> 16) % pool.hypers.length];
+    var role = CHAR_ROLES[roleKey];
+    s.role = roleKey;
+    s.roleName = role.name;
+    s.roleIcon = role.icon;
+    s.roleColor = role.color;
+    s.kit = {
+      gadgets: [gadgets[g0], gadgets[g1]],
+      stars: [stars[s0], stars[s1]],
+      hyper: hyp
+    };
+  }
+  // 新キャラ8体を追加
+  var NEW_CHARS_V45 = [
+    skin('skin_ember_knight', 'エンバーナイト', 'SR', G(60), '燃え盛る剣を振るう炎の騎士。一撃の重さで押し切る。', 'flame', null, 0, '', '', ['#ff5722', '#ffd54f']),
+    skin('skin_frost_queen', 'フロストクイーン', 'SSR', G(110), '凍てつく氷をまとい、盤面ごと冷やし固める氷の女王。', 'ice', null, 0, '', '', ['#80deea', '#e1f5ff']),
+    skin('skin_thunder_god', 'ライジングサンダー', 'UR', G(280), '雷を呼ぶ嵐の神。荒れ狂う電気で一気に決める。', 'bolt', null, 0, '', '', ['#ffe066', '#5c6bc0']),
+    skin('skin_sakura_dancer', 'さくらダンサー', 'R', C(2200), '桜の舞で相手を魅了する踊り子。やわらかな動きで魅せる。', 'flower', null, 0, '', '', ['#f8bbd0', '#ec407a']),
+    skin('skin_pixel_mage', 'ピクセルメイジ', 'R', C(2400), 'ドットの魔法を操るレトロな魔術師。', 'gamepad', null, 0, '', '', ['#8bc34a', '#42a5f5']),
+    skin('skin_abyss', 'アビス', 'SSR', G(120), '深海から現れた謎の存在。じっとりと相手を追い詰める。', 'ghost', null, 0, '', '', ['#0d1b3e', '#26c6da']),
+    skin('skin_golden_knight', 'ゴールデンナイト', 'UR', G(290), '黄金の鎧に身を包む騎士王。すべてを金色に染め上げる。', 'crown_royal', null, 0, '', '', ['#ffd54f', '#ff9800']),
+    skin('skin_desert_rider', 'デザートライダー', 'N', C(1800), '砂漠を駆けるさすらいのライダー。', 'sun', null, 0, '', '', ['#ffe082', '#ff9800'])
+  ];
+  var NEW_CHAR_FX_V45 = {
+    skin_ember_knight:  { fam: 'ember',    a: '#ffd54f', b: '#ff5722', glow: 'rgba(255,130,50,.60)' },
+    skin_frost_queen:   { fam: 'crystal',  a: '#e1f5ff', b: '#4fc3f7', glow: 'rgba(150,230,255,.62)' },
+    skin_thunder_god:   { fam: 'neon',     a: '#fff59d', b: '#5c6bc0', glow: 'rgba(255,235,110,.62)' },
+    skin_sakura_dancer: { fam: 'washi',    a: '#ffd0e0', b: '#ec407a', glow: 'rgba(255,160,200,.45)' },
+    skin_pixel_mage:    { fam: 'neon',     a: '#b9f6ca', b: '#42a5f5', glow: 'rgba(120,220,120,.50)' },
+    skin_abyss:         { fam: 'arcane',   a: '#26c6da', b: '#0d1b3e', glow: 'rgba(40,190,220,.55)' },
+    skin_golden_knight: { fam: 'gold',     a: '#fff3c4', b: '#ff9800', glow: 'rgba(255,210,90,.66)' },
+    skin_desert_rider:  { fam: 'holo',     a: '#ffe082', b: '#ff9800', glow: 'rgba(255,190,90,.42)' }
+  };
+  NEW_CHARS_V45.forEach(function (s) {
+    SKINS.push(s);
+    s.fx = NEW_CHAR_FX_V45[s.id] || SKIN_FX.skin_classic;
+    SKIN_FX[s.id] = s.fx;
+    s.seId = skinSeOf(s.id);
+  });
+  // 全スキンをキャラデータ化（既存スキンも安全に保持）
+  SKINS.forEach(function (s) { if (!s.kit) buildCharKit(s); });
+  var CHAR_BY_ID = {};
+  SKINS.forEach(function (s) { CHAR_BY_ID[s.id] = s; });
+  function charKitOf(id) { return CHAR_BY_ID[String(id)] || null; }
+  var CHAR_POWER_MAX = 11;
+  var CHAR_POWER_COST = [150, 300, 500, 800, 1200, 1700, 2300, 3000, 4000, 5000];
+  var CHAR_UNLOCK_COST = { gear: 500, gadget: 800, star: 1200, hyper: 3000, buffy: 600 };
 
   // 公開契約 window.BB_DATA。正規名だけをここに書き、別名は下の
   // ALIASES 表で一元管理する（キー集合と参照先は従来と同一）。
@@ -1500,7 +1736,13 @@
     SEASONAL_PRESET: SEASONAL_PRESET, SEASONAL_ORDER: SEASONAL_ORDER,
     applySeasonalSeason: applySeasonalSeason,
     DEFAULT_EQUIPMENT: DEFAULT_EQUIPMENT,
-    BUROPASU: BUROPASU
+    BUROPASU: BUROPASU,
+    /* v45: キャラクターシステム */
+    CHAR_ROLES: CHAR_ROLES, CHAR_GEARS: CHAR_GEARS, CHAR_GADGETS: CHAR_GADGETS,
+    CHAR_STARS: CHAR_STARS, CHAR_HYPERS: CHAR_HYPERS, CHAR_KIT_ROLE_BY_ID: CHAR_KIT_ROLE_BY_ID,
+    CHAR_BY_ID: CHAR_BY_ID, charKitOf: charKitOf, buildCharKit: buildCharKit,
+    CHAR_POWER_MAX: CHAR_POWER_MAX, CHAR_POWER_COST: CHAR_POWER_COST, CHAR_UNLOCK_COST: CHAR_UNLOCK_COST,
+    MODE_MISSIONS_DAILY: MODE_MISSIONS_DAILY, MODE_MISSIONS_WEEKLY: MODE_MISSIONS_WEEKLY
   };
 
   // 互換用の別名（正規名 -> 別名）。app.js が使う getItem / ratesForLevel を含め、
