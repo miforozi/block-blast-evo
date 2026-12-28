@@ -8,7 +8,7 @@
 // v46: 引換コードはスプレッドシート管理のみ。Cloudflare直アクセス時も下の GAS へ
 //      シート判定を問い合わせる（D1 の予備コードは廃止）。
 const GAS_EXEC_URL = "https://script.google.com/macros/s/AKfycbxe-qs10M8v4QyAFG5BQDx0fs8ZB5WDwYW1BHyJ186H9OV520bGHOvsEAzKtnGWY76E/exec";
-const GAS_REDEEM_TIMEOUT_MS = 8000;
+const GAS_REDEEM_TIMEOUT_MS = 20000; // v53: GAS(スプレッドシート)起動待ちを延長（クライアント25秒より先に日本語エラーを返す）
 const ROOM_TTL_MS = 30 * 60 * 1000; // ルーム失効: 最終更新から30分
 const PROFILE_MAX_BYTES = 200 * 1024; // プロフィールJSON上限 200KB
 const BODY_MAX_BYTES = 512 * 1024;

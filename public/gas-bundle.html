@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="ja">
 <head>
-<!-- ブラストパズル (Google Apps Script 版 v52) — Cloudflare /gas-bundle.html 経由で配信する単一HTML。
+<!-- ブラストパズル (Google Apps Script 版 v53) — Cloudflare /gas-bundle.html 経由で配信する単一HTML。
      style.css / js/*.js をインライン化し、通信だけ google.script.run 経由に差し替えている。
      build/build_gas.py で再生成できる。 -->
 <meta charset="UTF-8">
@@ -11582,6 +11582,76 @@ svg.ico-svg[fill="none"][width="13"],svg.ico-svg[fill="none"][width="14"]{stroke
 .rv-mastery .rv-mst-txt{display:flex;flex-direction:column;gap:2px;min-width:0;flex:1 1 160px}
 .rv-mastery .rv-mst-txt small{font-size:10.5px;font-weight:800;opacity:.9}
 .rv-mastery .mst-bar{width:100%;height:6px}
+
+/* =====================================================================
+   v53: 本家スクショ準拠クレーン（広い空・低めの3層山盛り・ブルーグレー3本爪）
+        ＋コントローラーはステージ上に直接フローティング（専用スペースなし）
+        左=オレンジ立体台座＋赤玉シンプルレバー／右=オレンジ台座＋丸型ドクロ長押しボタン
+   ===================================================================== */
+/* ---- 空を広く見せるステージ背景（上42%が爽やかな水色〜白の空）と低めの山（下58%） ---- */
+.crane-stage{background:linear-gradient(180deg,#6fc0fb 0%,#98d6ff 20%,#c7ecff 36%,#effaff 50%,#c2e4ff 74%,#8cc6f4 100%)!important}
+.crane-pile-wrap{height:58%!important}
+.crane-pile .crane-cap-item.layer-haze{filter:none!important}
+.crane-pile .crane-cap-item.layer-mid{filter:drop-shadow(0 4px 3px rgba(0,25,70,.22))!important}
+/* ---- ブルーグレー3本爪（後ろ2本＝左右フック、手前中央1本＝持ち上げたカプセルの手前に重なる） ---- */
+.crane-claw-back,.crane-claw-front{position:absolute;top:100%;left:50%;width:calc(var(--cap-px,96px) * 1.38);height:auto;display:block;pointer-events:none;transform:translateX(-50%);will-change:transform}
+.crane-claw-back{z-index:2;filter:drop-shadow(0 4px 4px rgba(8,26,64,.28))}
+.crane-claw-front{z-index:6;filter:drop-shadow(0 3px 3px rgba(8,26,64,.3))}
+.crane-claw-back svg,.crane-claw-front svg{width:100%;height:auto;display:block;overflow:visible}
+.crane-claw-back .claw-arm{transform-box:view-box}
+.crane-claw-back .claw-arm-l{transform-origin:40px 60px;transform:rotate(calc(var(--co,1) * 18deg))}
+.crane-claw-back .claw-arm-r{transform-origin:120px 60px;transform:rotate(calc(var(--co,1) * -18deg))}
+/* ---- コントローラー：画面上の2台座だけをフローティング（中央と背面はカプセル山がそのまま見える） ---- */
+.crane-root.crane-screen .crane-inner{position:relative}
+.crane-controls{position:absolute!important;left:0;right:0;bottom:calc(10px + env(safe-area-inset-bottom,0px))!important;z-index:22;
+ display:flex!important;justify-content:space-between!important;align-items:flex-end!important;gap:8px;
+ width:100%!important;max-width:none!important;margin:0!important;padding:0 clamp(10px,3vw,26px)!important;
+ background:transparent!important;pointer-events:none!important;
+ --ped-w:clamp(96px,min(30vw,24vh),176px);--ped-h:clamp(52px,min(16vw,13vh),88px);
+ --btn-d:clamp(80px,min(23vw,19vh),132px);--ball:clamp(40px,min(11.5vw,9.5vh),62px);
+ --lever-h:clamp(54px,min(17vw,14vh),92px);--btn-lap:calc(var(--btn-d) * .22)}
+/* 左：シンプルな赤玉＋メタリック短棒レバー on オレンジ立体台座 */
+.crane-lever{position:relative;flex:0 0 auto;width:var(--ped-w);height:calc(var(--ped-h) + var(--lever-h));pointer-events:none;touch-action:none;user-select:none;-webkit-user-select:none}
+.crane-lever-base,.crane-drop-ped .crane-ped-base{position:absolute;left:0;right:0;bottom:0;height:var(--ped-h);border-radius:clamp(16px,4.6vw,26px);
+ border:4px solid #8a3a08;background:linear-gradient(150deg,#ff9a3c 0%,#f2791f 52%,#d55a12 100%);
+ box-shadow:0 6px 0 #7a3206,inset 0 4px 0 rgba(255,255,255,.5),inset 0 -7px 0 rgba(120,40,0,.28);pointer-events:none}
+.crane-lever-base::before,.crane-lever-base::after{content:"";position:absolute;top:58%;width:11px;height:11px;margin-top:-5px;border-top:4px solid rgba(255,255,255,.92);border-left:4px solid rgba(255,255,255,.92);pointer-events:none}
+.crane-lever-base::before{left:14%;transform:rotate(-45deg)}
+.crane-lever-base::after{right:14%;transform:rotate(135deg)}
+.crane-lever-stick{position:absolute;left:50%;bottom:calc(var(--ped-h) - var(--ball) * .5);width:var(--ball);aspect-ratio:1/1;
+ transform-origin:50% 150%;transform:translate(-50%,0) rotate(var(--tilt,0deg));transition:transform .12s ease-out;pointer-events:none;z-index:2}
+.crane-lever-stick::before{content:"";position:absolute;left:50%;top:72%;width:34%;height:132%;transform:translateX(-50%);border-radius:8px;
+ background:linear-gradient(90deg,#eef3fb,#a9b8d0 45%,#63779a);border:3px solid #374764;z-index:-1;box-shadow:inset 2px 0 0 rgba(255,255,255,.6)}
+.crane-lever-ball{position:absolute;inset:0;border-radius:50%;display:block;
+ background:radial-gradient(circle at 34% 30%,#ffa2a2 0%,#ff4141 38%,#d0122e 76%,#8a0a20 100%);border:4px solid #4a0612;
+ box-shadow:0 4px 0 rgba(0,0,0,.35),inset 0 7px 9px rgba(255,255,255,.32)}
+.crane-lever-hit,.crane-lever-hit:disabled,.crane-lever-hit.pressing,.crane-lever-hit:active{position:absolute;top:0;width:50%!important;height:100%!important;min-width:0;padding:0!important;margin:0;border:0!important;border-radius:14px;background:transparent!important;box-shadow:none!important;filter:none!important;opacity:0!important;transform:none!important;cursor:pointer;touch-action:none;z-index:3;pointer-events:auto!important}
+.crane-lever-hit.left{left:0!important}
+.crane-lever-hit.right{right:0!important}
+/* 右：オレンジ立体台座＋デカい丸型ドクロ長押しボタン（色・光り方・ドクロはそのまま） */
+.crane-drop-ped{position:relative;flex:0 0 auto;width:var(--ped-w);height:calc(var(--btn-d) + var(--ped-h) - var(--btn-lap));pointer-events:none}
+.crane-drop-ped .crane-drop-btn.skull{position:absolute;left:50%;top:0;transform:translateX(-50%);flex:0 0 auto;width:var(--btn-d);height:var(--btn-d);min-width:0;max-width:none;margin:0;padding:0;
+ border-radius:50%;border:5px solid #fff3dc;display:flex;align-items:center;justify-content:center;overflow:hidden;cursor:pointer;pointer-events:auto!important;
+ background:radial-gradient(circle at 34% 24%,#ff8a7a 0%,#ff2f3f 40%,#d10f2c 74%,#8f0a1e 100%);
+ box-shadow:0 7px 0 #6e0716,inset 0 5px 0 rgba(255,255,255,.42),0 0 22px rgba(255,70,80,.55);animation:craneSkullGlow 1.25s ease-in-out infinite;touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
+.crane-drop-ped .crane-drop-btn.skull::after{content:"";position:absolute;left:20%;top:9%;width:34%;height:20%;border-radius:50%;background:rgba(255,255,255,.34);transform:rotate(-20deg);z-index:2;pointer-events:none}
+.crane-drop-ped .crane-drop-btn.skull .crane-drop-skull{display:block;width:52%;height:auto;pointer-events:none;z-index:1}
+.crane-drop-ped .crane-drop-btn.skull .crane-drop-skull svg{width:100%;height:auto;display:block}
+.crane-drop-ped .crane-drop-btn.skull .crane-hold-fill{z-index:0}
+.crane-drop-ped .crane-drop-btn.skull.holding{transform:translateX(-50%) translateY(3px);animation:none;filter:brightness(1.08);
+ box-shadow:0 3px 0 #6e0716,inset 0 5px 0 rgba(255,255,255,.42),0 0 28px rgba(255,120,90,.85)}
+.crane-drop-ped .crane-drop-btn.skull:active{transform:translateX(-50%) translateY(4px);box-shadow:0 3px 0 #6e0716,inset 0 4px 0 rgba(255,255,255,.4)}
+.crane-drop-ped .crane-drop-btn.skull:disabled{transform:translateX(-50%);animation:none;filter:grayscale(.55) brightness(.85);opacity:.62;box-shadow:0 4px 0 #6e0716}
+.crane-drop-txt{position:absolute;left:0;right:0;bottom:5px;z-index:3;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;pointer-events:none;line-height:1.08}
+.crane-drop-lbl{display:block;font-size:clamp(9.5px,2.6vw,14px);font-weight:900;color:#fff;text-shadow:0 2px 0 rgba(90,30,0,.7);white-space:nowrap;letter-spacing:.01em}
+.crane-drop-sub{display:block;font-size:clamp(8px,2vw,10.5px);font-weight:900;color:#fff3dc;text-shadow:0 1px 0 rgba(90,30,0,.65);opacity:.95;white-space:nowrap;margin-top:1px}
+@media (max-width:360px){ .crane-drop-lbl{font-size:9.5px} .crane-drop-sub{font-size:7.5px} }
+@media (max-height:430px){ .crane-drop-sub{display:none} }
+/* ---- ヒントは上部に小さく浮かせる（下に帯を作らない） ---- */
+.crane-hint{position:absolute!important;left:50%!important;top:calc(22px + env(safe-area-inset-top,0px))!important;transform:translateX(-50%);z-index:11;
+ background:rgba(6,26,70,.42)!important;padding:2px 10px!important;border-radius:999px;pointer-events:none;white-space:nowrap;
+ font-size:9.5px!important;color:#f2f9ff!important;opacity:.9!important}
+.crane-msg{top:calc(44px + env(safe-area-inset-top,0px))!important}
 </style>
 </head>
 <body>
@@ -17640,7 +17710,7 @@ function apiFetchFallback(method, path, body) {
  }, function (e) { if (timer) clearTimeout(timer); throw e; });
 }
 
-function apiCall(method, path, body) {
+function apiCall(method, path, body, timeoutMs) {
  if (location.protocol === 'file:') return Promise.reject(new Error('offline'));
  var m = String(method || 'GET').toUpperCase();
  var parsed = parseApiPath(path);
@@ -17662,7 +17732,7 @@ function apiCall(method, path, body) {
    var terr = new Error('timeout');
    terr.status = 0;
    reject(terr);
-  }, 20000);
+  }, Number(timeoutMs) > 0 ? Number(timeoutMs) : 20000);
   function settle(ok, value) {
    if (settled) return;
    settled = true;
@@ -17703,9 +17773,9 @@ function apiCall(method, path, body) {
   });
  });
 }
-function api(path, body) {
+function api(path, body, timeoutMs) {
  if (typeof tabLockBlocked === 'function' ? tabLockBlocked() : false) return Promise.reject(new Error('tab-blocked'));
- return apiCall(body === undefined ? 'GET': 'POST', path, body === undefined ? undefined : body);
+ return apiCall(body === undefined ? 'GET': 'POST', path, body === undefined ? undefined : body, timeoutMs);
 }
 function syncProfile() {
  api('/api/profile', { playerId: playerId, data: P, chromebook: isChromebookDevice() }).then(function (res) {
@@ -20777,6 +20847,12 @@ function checkDailyBonus(onDone) {
 
 
 var APP_CHANGELOG = [
+ { ver: 'v53', date: '2026-12-28', items: [
+   'バフィー用クレーン画面を本家風に進化：上半分は爽やかな水色〜白の広い空、下半分に低めの山盛り（中央は少し低い谷・左右は高め）。奥行き3層構造（奥=青みがかった霞みカプセル／中=少し落ち着いた黄色×青／手前=くっきり太フチの黄色×青・最大48度の傾き・表情7種）で立体的に。取れるのは手前〜中層の黄色カプセルだけで、奥の霞みカプセルは飾り',
+   'クレーンアームを本家風のブルーグレー3本爪に刷新：左右のフックがジョイントを軸に開閉し、手前中央の爪が持ち上げたカプセルの手前にガシッと重なる',
+   'コントローラーを本家風オレンジ台座に刷新（左=先端赤玉のシンプルレバー／右=形だけ丸くデカいドクロ長押しボタン）。下に専用スペースを作らずステージ上に直接フローティングし、台座の間や後ろからもカプセル山がモコモコ見えるように（操作・長押しキープ・自動上昇はそのまま）',
+   '引換コードのタイムアウト（Fetch is aborted）対策：待ち時間を延長（クライアント25秒・サーバー20秒）し、時間切れ時は「確認に時間がかかってるよ。少し待ってからもう一度試してね！（すでに反映されている場合もあるよ）」と親切な日本語で案内'
+ ] },
  { ver: 'v52', date: '2026-12-28', items: [
    'スマホ：コレクション＆ショップを1ページに統合し、下タブに「ガチャ」を追加（あそぶ／コレクション／ガチャ／ブロパス）。PC：コレクションの左カテゴリレールを廃止して全幅1ページに統合＋「キャラへ／ショップへ」ページ内ジャンプ',
    'ホーム画面のダンジョン／巨大盤面／逆転／ゴーストのボタン色を追加・整理（PC・スマホ共通）。バフィー所持時の白っぽい虹色レベル進化はパワーLv.11以上に限定',
@@ -29591,9 +29667,15 @@ function craneSkullCapsuleInner(expr, tone) {
  var top = '#ffd526', topHi = '#fff29a', low = '#3b86ff', lowHi = '#7db4ff', low2 = '#2352c8', ink = '#151d33';
  if (tone === 'ice') { top = '#bfe6ff'; topHi = '#f2fbff'; low = '#3b7dff'; lowHi = '#9ccaff'; low2 = '#2352c8'; ink = '#1a2a4c'; }
  else if (tone === 'gold') { top = '#ffe15a'; topHi = '#fff7bd'; low = '#ff9a2e'; lowHi = '#ffc76a'; low2 = '#d8600a'; ink = '#2a1b00'; }
+ else if (tone === 'mid') { top = '#efc32a'; topHi = '#f9dd86'; low = '#336cd6'; lowHi = '#6f9fee'; low2 = '#1e44aa'; ink = '#131c33'; }
+ else if (tone === 'haze') { top = '#dcf1ff'; topHi = '#ffffff'; low = '#a8d2ff'; lowHi = '#d4eaff'; low2 = '#86b6ec'; ink = '#7e9dc4'; }
+ var haze = tone === 'haze';
+ var sw = haze ? 4.4 : 5.5;
  var E = '#11182c';
  var face = '';
- if (expr === 'wink') {
+ if (haze) {
+  face = '';
+ } else if (expr === 'wink') {
   face = '<circle cx="43" cy="55" r="12" fill="' + E + '"/>' +
    '<path d="M68 55 Q79 45 90 55" fill="none" stroke="' + E + '" stroke-width="8" stroke-linecap="round"/>' +
    '<path d="M56 69 Q62 63 68 69 Q69 76 62 79 Q55 76 56 69 Z" fill="' + E + '"/>';
@@ -29626,15 +29708,15 @@ function craneSkullCapsuleInner(expr, tone) {
  craneSkullCapSeq++;
  var cid = 'sck' + craneSkullCapSeq;
  return '<defs><clipPath id="' + cid + '"><circle cx="60" cy="60" r="54"/></clipPath></defs>' +
-  '<circle cx="60" cy="60" r="54" fill="' + top + '" stroke="' + ink + '" stroke-width="5.5"/>' +
+  '<circle cx="60" cy="60" r="54" fill="' + top + '" stroke="' + ink + '" stroke-width="' + sw + '"/>' +
   '<g clip-path="url(#' + cid + ')">' +
    '<path d="M2 74 C26 84 56 88 74 68 C86 54 102 52 122 60 L122 122 L-2 122 Z" fill="' + low2 + '"/>' +
    '<path d="M2 72 C26 82 54 84 72 65 C84 52 102 49 122 56 L122 72 C100 64 86 68 76 80 C58 100 28 96 2 86 Z" fill="' + low + '"/>' +
    '<path d="M4 72 C26 81 52 83 70 66" fill="none" stroke="' + lowHi + '" stroke-width="5" stroke-linecap="round" opacity=".85"/>' +
-   '<ellipse cx="37" cy="30" rx="18" ry="9" fill="#fff" opacity=".55" transform="rotate(-27 37 30)"/>' +
+   '<ellipse cx="37" cy="30" rx="18" ry="9" fill="#fff" opacity="' + (haze ? '.72' : '.55') + '" transform="rotate(-27 37 30)"/>' +
   '</g>' +
   face +
-  '<circle cx="60" cy="60" r="54" fill="none" stroke="' + ink + '" stroke-width="5.5"/>';
+  '<circle cx="60" cy="60" r="54" fill="none" stroke="' + ink + '" stroke-width="' + sw + '"/>';
 }
 function craneSkullCapsuleSVG(expr, tone) {
  return '<svg viewBox="0 0 120 120" class="skull-cap-svg" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">' + craneSkullCapsuleInner(expr, tone) + '</svg>';
@@ -29644,87 +29726,159 @@ function craneSkullCapsuleSVG(expr, tone) {
 
 
 
-var CRANE_PILE_FRAC = 0.78;   
-var CRANE_GRAB_OFFSET = 74;   
-function cranePileHTML() {
- var vw = 400, vh = 700;
- try { vw = Math.max(280, Number(window.innerWidth) || 390); vh = Math.max(320, Number(window.innerHeight) || 700); } catch (e0) {  }
- var pileH = Math.max(190, (vh - 110) * 0.8);
- var capPx = Math.max(58, Math.min(240, Math.min(vw * 0.268, pileH / 3.2)));
+
+
+
+var CRANE_PILE_FRAC = 0.58;        
+var CRANE_PILE_BOTTOM_CY = 97;     
+var CRANE_CLAW_W_SCALE = 1.38;     
+var CRANE_CLAW_TOP_PX = 40;        
+var CRANE_CLAW_POCKET_RATIO = 105 / 180;  
+function cranePileSpec(vw, vh) {
+ vw = Math.max(280, Number(vw) || 390); vh = Math.max(320, Number(vh) || 700);
+ var pileH = Math.max(180, vh * CRANE_PILE_FRAC);
+ var capPx = Math.max(40, Math.min(vw * 0.26, pileH * 0.255));
  var capW = (capPx / vw) * 100;
+ var dH = (capPx / pileH) * 100;
  var cols = Math.max(4, Math.min(12, Math.ceil((100 + capW * 0.62) / (capW * 0.78))));
- var rows = Math.max(3, Math.min(8, Math.ceil((pileH - capPx) / Math.max(1, capPx * 0.78)) + 1));
  var stepX = (100 + capW * 0.62) / (cols - 1);
  var firstX = -capW * 0.31;
- var y0 = Math.max(4, (capPx * 0.5 / pileH) * 100);
- var y1 = 92;
- var stepY = rows > 1 ? (y1 - y0) / (rows - 1) : 0;
- var seed = 20261229;
+ var stepY = dH * 0.60;
+ var bottomCy = 100 - dH * 0.14;
+ return { vw: vw, vh: vh, pileH: pileH, capPx: capPx, capW: capW, dH: dH, cols: cols, stepX: stepX, firstX: firstX, stepY: stepY, bottomCy: bottomCy };
+}
+function cranePileCells(vw, vh) {
+ var S = cranePileSpec(vw, vh);
+ var cols = S.cols, capW = S.capW, dH = S.dH, stepX = S.stepX, firstX = S.firstX, stepY = S.stepY, bottomCy = S.bottomCy;
+ var seed = 20261230;
  function rnd() { seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0; return seed / 4294967296; }
- var cells = [];
- var ri, ci;
- for (ri = 0; ri < rows; ri++) {
-  for (ci = 0; ci < cols; ci++) {
-   var cx = firstX + ci * stepX + ((ri % 2 === 1) ? stepX * 0.5 : 0);
-   var cy = y0 + ri * stepY;
-   cells.push({ ri: ri, ci: ci, cx: cx, cy: cy, w: capW, r: rnd(), tone: 'yellow' });
+ var front = [], topCyByCi = [], ri, ci;
+ var maxUp = Math.max(2, Math.floor((bottomCy - (dH * 0.5 + 2)) / stepY));
+ for (ci = 0; ci < cols; ci++) {
+  var t = cols > 1 ? ci / (cols - 1) : 0.5;
+  var edge = Math.abs(t - 0.5) * 2;
+  var sm = edge * edge * (3 - 2 * edge);
+  var rowsUp = Math.max(1, Math.min(maxUp, Math.round(maxUp - 0.75 + sm * 1.15))); 
+  topCyByCi.push(bottomCy - rowsUp * stepY);
+  for (ri = 0; ri <= rowsUp; ri++) {
+   front.push({ layer: 'front', ri: ri, ci: ci, cx: firstX + ci * stepX + ((ri % 2 === 1) ? stepX * 0.5 : 0), cy: bottomCy - ri * stepY, w: capW, tone: 'yellow', r: rnd(), r2: rnd(), r3: rnd() });
   }
  }
  
- var total = cells.length;
- var targetY = Math.round(total * 0.72);
- var iceNeed = total - targetY;
- var frontRow = cells.filter(function (c) { return c.ri === rows - 1; });
- var frontIceN = Math.min(frontRow.length - 1, Math.max(1, Math.round(cols * 0.22)));
- frontRow.sort(function (a, b) { return a.r - b.r; });
- for (ci = 0; ci < frontIceN && ci < frontRow.length; ci++) frontRow[ci].tone = 'ice';
- var remainIce = Math.max(0, iceNeed - Math.min(frontIceN, frontRow.length));
- 
- var backCells = cells.filter(function (c) { return c.ri < rows - 1; });
- backCells.sort(function (a, b) {
-  var sa = (1 - a.ri / Math.max(1, rows - 2)) * 100 + a.r * 55;
-  var sb = (1 - b.ri / Math.max(1, rows - 2)) * 100 + b.r * 55;
-  return sb - sa;
- });
- for (ci = 0; ci < remainIce && ci < backCells.length; ci++) backCells[ci].tone = 'ice';
+ var iceN = Math.max(1, Math.round(front.length * 0.17));
+ var bottomRow = front.filter(function (c) { return c.ri === 0; });
+ var bottomIce = Math.min(2, Math.max(1, Math.round(cols * 0.2)));
+ bottomRow.sort(function (a, b) { return a.r - b.r; });
+ for (ci = 0; ci < bottomIce && ci < bottomRow.length; ci++) bottomRow[ci].tone = 'ice';
+ var upper = front.filter(function (c) { return c.ri > 0; });
+ upper.sort(function (a, b) { return b.r2 - a.r2; });
+ for (ci = 0; ci < iceN - bottomIce && ci < upper.length; ci++) upper[ci].tone = 'ice';
  
  for (ci = 0; ci < cols; ci++) {
-  var ys = cells.filter(function (c) { return c.ci === ci && c.tone === 'yellow'; });
+  var ys = front.filter(function (c) { return c.ci === ci && c.tone === 'yellow'; });
   if (ys.length < 2) {
-   for (var k = 0; k < cells.length && ys.length < 2; k++) {
-    var cc = cells[k];
-    if (cc.ci === ci && cc.tone !== 'yellow' && cc.ri !== rows - 1) { cc.tone = 'yellow'; ys.push(cc); }
+   for (var k = 0; k < front.length && ys.length < 2; k++) {
+    var cc = front[k];
+    if (cc.ci === ci && cc.tone === 'ice') { cc.tone = 'yellow'; ys.push(cc); }
    }
   }
  }
- 
- cells.forEach(function (c, i) {
-  c.idx = i;
-  c.rot = Math.round((rnd() - 0.5) * 30);
-  c.expr = CRANE_SKULL_EXPRS[(c.ri * 5 + c.ci * 3 + 2) % CRANE_SKULL_EXPRS.length];
-  c.z = c.ri * 40 + (c.tone === 'yellow' ? 18 : 0) + (c.ci % 7);
+ front.forEach(function (c) {
+  c.rot = Math.round((c.r3 - 0.5) * 96);
+  c.expr = CRANE_SKULL_EXPRS[(c.ri * 5 + c.ci * 3 + Math.floor(c.r * 7)) % CRANE_SKULL_EXPRS.length];
+  c.z = 200 + (8 - c.ri) * 40 + (c.tone === 'yellow' ? 18 : 0) + (c.ci % 5);
  });
+ 
+ var mid = [];
+ for (ci = 0; ci < cols; ci++) {
+  var fm = 0.88 + rnd() * 0.08;
+  var dm = dH * fm;
+  var mx0 = firstX + ci * stepX + stepX * 0.5;
+  var mTop = Math.max(dm * 0.5 + 3.5, topCyByCi[ci] - dH * 0.36 + (rnd() - 0.5) * dH * 0.08);
+  for (ri = 0; ri < 2; ri++) {
+   mid.push({ layer: 'mid', ri: ri, ci: ci, cx: mx0 + (ri % 2 === 1 ? stepX * 0.5 : 0), cy: mTop + ri * dm * 0.56, w: capW * fm, tone: 'mid', rot: Math.round((rnd() - 0.5) * 72), expr: CRANE_SKULL_EXPRS[(ci * 3 + ri * 2 + 1) % CRANE_SKULL_EXPRS.length], z: 100 + ri * 25 + (ci % 3) });
+  }
+ }
+ 
+ var haze = [];
+ for (ci = 0; ci < cols; ci++) {
+  var fh = 0.72 + rnd() * 0.12;
+  var dh = dH * fh;
+  var hx0 = firstX + ci * stepX;
+  var hTop = Math.max(dh * 0.5 + 1.2, topCyByCi[ci] - dH * 0.95 + (rnd() - 0.5) * dH * 0.10);
+  for (ri = 0; ri < 2; ri++) {
+   haze.push({ layer: 'haze', ri: ri, ci: ci, cx: hx0 + (ri % 2 === 1 ? stepX * 0.5 : 0), cy: hTop + ri * dh * 0.56, w: capW * fh, tone: 'haze', rot: Math.round((rnd() - 0.5) * 44), expr: 'none', z: 10 + ri * 8 + (ci % 3) });
+  }
+ }
+ var cells = haze.concat(mid, front);
+ cells.forEach(function (c, i) { c.idx = i; });
+ return { spec: S, cells: cells, front: front, mid: mid, haze: haze };
+}
+function cranePileHTML() {
+ var vw = 400, vh = 700;
+ try { vw = Math.max(280, Number(window.innerWidth) || 390); vh = Math.max(320, Number(window.innerHeight) || 700); } catch (e0) {  }
+ var P = cranePileCells(vw, vh);
  var html = '';
- cells.forEach(function (c) { html += craneCapItemHTML(c); });
+ P.cells.forEach(function (c) { html += craneCapItemHTML(c); });
  return html;
 }
 
 function craneCapItemHTML(c) {
  c = c || {};
- var tone = c.tone === 'ice' ? 'ice' : 'yellow';
+ var tone = c.tone || 'yellow';
+ var layer = c.layer || 'front';
  var expr = c.expr || CRANE_SKULL_EXPRS[0];
- return '<div class="crane-cap-item tone-' + tone + '" data-cap-idx="' + (Number(c.idx) || 0) + '" data-cap-expr="' + esc(expr) + '"' +
-  ' data-tone="' + tone + '" data-cx="' + (Number(c.cx) || 0).toFixed(2) + '" data-cy="' + (Number(c.cy) || 0).toFixed(2) + '"' +
+ return '<div class="crane-cap-item tone-' + tone + ' layer-' + layer + '" data-cap-idx="' + (Number(c.idx) || 0) + '" data-cap-expr="' + esc(expr) + '"' +
+  ' data-tone="' + tone + '" data-layer="' + layer + '" data-cx="' + (Number(c.cx) || 0).toFixed(2) + '" data-cy="' + (Number(c.cy) || 0).toFixed(2) + '"' +
   ' data-w="' + (Number(c.w) || 0).toFixed(2) + '" data-z="' + (Number(c.z) || 0) + '"' +
   ' style="left:' + (Number(c.cx) || 0).toFixed(2) + '%;top:' + (Number(c.cy) || 0).toFixed(2) + '%;width:' + (Number(c.w) || 0).toFixed(2) + '%;z-index:' + (Number(c.z) || 0) + ';--rot:' + (Number(c.rot) || 0) + 'deg" aria-hidden="true">' +
   craneSkullCapsuleSVG(expr, tone) + '</div>';
 }
+function craneCapTakeable(tone) { return tone === 'yellow' || tone === 'mid'; }
 function craneDropSkullSVG() {
  return '<svg viewBox="0 0 48 48" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">' +
   '<path d="M24 4C12.4 4 4 12.7 4 23.6c0 6.2 2.8 10.7 7.1 13.6V42c0 1.7 1.3 3 3 3h19.8c1.7 0 3-1.3 3-3v-4.8C41.2 34.3 44 29.8 44 23.6 44 12.7 35.6 4 24 4z" fill="#fff6e4" stroke="#5a0a0a" stroke-width="3.6" stroke-linejoin="round"/>' +
   '<circle cx="16.5" cy="23" r="5.2" fill="#5a0a0a"/><circle cx="31.5" cy="23" r="5.2" fill="#5a0a0a"/>' +
   '<path d="M24 29 L21 34 H27 Z" fill="#5a0a0a"/>' +
   '<path d="M17 39 V42 M24 39 V42 M31 39 V42" stroke="#5a0a0a" stroke-width="3.2" stroke-linecap="round"/>' +
+ '</svg>';
+}
+
+
+
+
+
+function craneClawBackSVG() {
+ return '<svg viewBox="0 0 160 180" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">' +
+  '<g class="claw-core">' +
+   '<rect x="70" y="-2" width="20" height="28" rx="7" fill="#7e96c4" stroke="#556b96" stroke-width="5"/>' +
+   '<rect x="76" y="4" width="5" height="15" rx="2.5" fill="#b4c8ec" opacity=".9"/>' +
+   '<path d="M60 34 L41 58 L53 66 L67 44 Z" fill="#7e96c4" stroke="#556b96" stroke-width="5" stroke-linejoin="round"/>' +
+   '<path d="M100 34 L119 58 L107 66 L93 44 Z" fill="#7e96c4" stroke="#556b96" stroke-width="5" stroke-linejoin="round"/>' +
+   '<path d="M61 39 L47 56" fill="none" stroke="#b4c8ec" stroke-width="3.5" stroke-linecap="round"/>' +
+   '<path d="M99 39 L113 56" fill="none" stroke="#b4c8ec" stroke-width="3.5" stroke-linecap="round"/>' +
+   '<rect x="52" y="20" width="56" height="24" rx="10" fill="#8ea6d2" stroke="#556b96" stroke-width="5"/>' +
+   '<rect x="60" y="25" width="30" height="5" rx="2.5" fill="#b4c8ec" opacity=".85"/>' +
+  '</g>' +
+  '<g class="claw-arm claw-arm-l">' +
+   '<path d="M38.5 58.9 A62 62 0 0 0 63.9 164.9" fill="none" stroke="#556b96" stroke-width="28" stroke-linecap="round"/>' +
+   '<path d="M38.5 58.9 A62 62 0 0 0 63.9 164.9" fill="none" stroke="#7e96c4" stroke-width="20" stroke-linecap="round"/>' +
+   '<path d="M36.5 56.7 A65 65 0 0 0 23.7 137.5" fill="none" stroke="#b4c8ec" stroke-width="5" stroke-linecap="round" opacity=".95"/>' +
+  '</g>' +
+  '<g class="claw-arm claw-arm-r">' +
+   '<path d="M121.5 58.9 A62 62 0 0 1 96.1 164.9" fill="none" stroke="#556b96" stroke-width="28" stroke-linecap="round"/>' +
+   '<path d="M121.5 58.9 A62 62 0 0 1 96.1 164.9" fill="none" stroke="#7e96c4" stroke-width="20" stroke-linecap="round"/>' +
+   '<path d="M123.5 56.7 A65 65 0 0 1 136.3 137.5" fill="none" stroke="#b4c8ec" stroke-width="5" stroke-linecap="round" opacity=".95"/>' +
+  '</g>' +
+ '</svg>';
+}
+function craneClawFrontSVG() {
+ return '<svg viewBox="0 0 160 180" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">' +
+  '<rect x="73" y="40" width="14" height="86" rx="7" fill="#7e96c4" stroke="#556b96" stroke-width="5"/>' +
+  '<path d="M77 54 L77 113" fill="none" stroke="#b4c8ec" stroke-width="3.6" stroke-linecap="round" opacity=".9"/>' +
+  '<rect x="61" y="24" width="38" height="26" rx="11" fill="#8ea6d2" stroke="#556b96" stroke-width="5"/>' +
+  '<rect x="69" y="29" width="22" height="5" rx="2.5" fill="#b4c8ec" opacity=".85"/>' +
+  '<circle cx="80" cy="42" r="4.5" fill="#556b96"/>' +
  '</svg>';
 }
 
@@ -29877,11 +30031,21 @@ function craneFrontCapElAtClaw(m) {
  return best;
 }
 
+function craneCapPxFor(m) {
+ m = m || craneMetrics(); if (!m) return 96;
+ return Math.max(40, Math.min(m.width * 0.26, m.height * CRANE_PILE_FRAC * 0.255));
+}
+function craneClawWidthPx(m) { return craneCapPxFor(m) * CRANE_CLAW_W_SCALE; }
+
+function craneClawPocketPx(m) { return craneClawWidthPx(m) * (CRANE_CLAW_POCKET_RATIO * 180 / 160); }
+
+function craneGrabOffset(m) { return CRANE_CLAW_TOP_PX + craneClawPocketPx(m); }
+
 function craneDetectHit() {
  var m = craneMetrics(); if (!m) return -1;
  var el = craneFrontCapElAtClaw(m);
  if (!el) return -1;
- if (el.getAttribute('data-tone') !== 'yellow') return -2;
+ if (!craneCapTakeable(el.getAttribute('data-tone'))) return -2;
  return Number(el.getAttribute('data-cap-idx'));
 }
 
@@ -29889,12 +30053,13 @@ function craneCatchDepthFor(el, m) {
  m = m || craneMetrics(); if (!m || !el) return 24;
  var cy = Number(el.getAttribute('data-cy')) || 0;
  var capY = m.height * (1 - CRANE_PILE_FRAC) + (cy / 100) * m.height * CRANE_PILE_FRAC;
- return Math.max(24, capY - CRANE_GRAB_OFFSET);
+ return Math.max(24, capY - craneGrabOffset(m));
 }
+
 function craneMaxRopeH(m) {
  m = m || craneMetrics(); if (!m) return 300;
- var bottomY = m.height * (1 - CRANE_PILE_FRAC) + 0.92 * m.height * CRANE_PILE_FRAC;
- return Math.max(120, bottomY - CRANE_GRAB_OFFSET + 16);
+ var bottomY = m.height * (1 - CRANE_PILE_FRAC) + (CRANE_PILE_BOTTOM_CY / 100) * m.height * CRANE_PILE_FRAC;
+ return Math.max(120, bottomY - craneGrabOffset(m) + 26);
 }
 
 function craneDropHeight() {
@@ -29958,7 +30123,7 @@ function craneStartCatch(el, m) {
  if (heldEl) {
   heldEl.innerHTML = '<span class="crane-held-cap" aria-hidden="true">' + craneSkullCapsuleSVG(craneState.capExpr, 'yellow') + '</span>';
   
-  heldEl.style.top = 'calc(100% + ' + Math.max(6, craneState.heldW / 2 - 8).toFixed(1) + 'px)';
+  heldEl.style.top = 'calc(100% + ' + Math.max(6, craneClawPocketPx(m)).toFixed(1) + 'px)';
  }
  craneState.holding = false; craneState.holdT = 0; craneState.liftProg = 0; craneState.clawOpen = 1;
  craneState.msg = '';
@@ -29986,8 +30151,9 @@ function craneStepHold(ms) {
   if (front) {
    var need = craneCatchDepthFor(front, m);
    if (craneState.ropeH >= need) {
-    if (front.getAttribute('data-tone') === 'yellow') { craneStartCatch(front, m); return; }
-    craneStartSlip('ice'); return;
+    var ftone = front.getAttribute('data-tone') || '';
+    if (craneCapTakeable(ftone)) { craneStartCatch(front, m); return; }
+    craneStartSlip(ftone === 'haze' ? 'haze' : 'ice'); return;
    }
   }
   if (craneState.ropeH >= maxH - 0.01) craneStartSlip('bottom');
@@ -30034,7 +30200,7 @@ function craneStepHold(ms) {
    craneState.animating = false; craneState.hitIdx = -1; craneState.heldIdx = -1; craneState.caught = false;
    craneState.heldClone = false; craneState.heldDrop = 0;
    craneSetPhase('aim');
-   craneState.msg = craneState.missKind === 'ice' ? 'すべった！水色はつかめないよ・もう一度長押しでのばそう' : 'おしい！とどかなかった・もう一度長押しでのばそう';
+   craneState.msg = craneState.missKind === 'haze' ? 'おしい！奥の霞みカプセルはつかめないよ・もう一度長押しでのばそう' : (craneState.missKind === 'ice' ? 'すべった！水色はつかめないよ・もう一度長押しでのばそう' : 'おしい！とどかなかった・もう一度長押しでのばそう');
    try { audioCall('error'); } catch (e2) {  }
   }
   return;
@@ -30131,12 +30297,16 @@ function craneButtonState() {
  var maxH = m ? craneMaxRopeH(m) : 420;
  var f = Math.max(0.04, Math.min(1, craneState.ropeH / Math.max(1, maxH)));
  if (ph === 'drop') return { mode: 'hold', lbl: 'そのまま長押し！', sub: 'のびてるよ…', dis: false, fill: f };
- if (ph === 'keep') return { mode: 'keep', lbl: 'もう一度長押しでつづく', sub: 'この高さでキープ中（レバーで移動できるよ）', dis: false, fill: f };
+ if (ph === 'keep') return { mode: 'keep', lbl: 'もう一度長押しでつづく', sub: 'この高さでキープ中', dis: false, fill: f };
  return { mode: 'ready', lbl: '長押しでのばす！', sub: '押している間だけ下へとどく', dis: false, fill: 0 };
 }
 function craneApplyVisuals() {
  var stage = craneStageEl(); if (!stage) return;
  var m = craneMetrics(); if (!m) return;
+ 
+ var capPxNow = craneCapPxFor(m);
+ var capPxKey = capPxNow.toFixed(1);
+ if (stage.getAttribute('data-cap-px') !== capPxKey) { stage.style.setProperty('--cap-px', capPxKey + 'px'); stage.setAttribute('data-cap-px', capPxKey); }
  var px = cranePx(m);
  var trolley = document.getElementById('craneTrolley');
  if (trolley) trolley.style.left = px.toFixed(1) + 'px';
@@ -30171,9 +30341,9 @@ function craneApplyVisuals() {
  if (dropBtn) {
   var bs = craneButtonState();
   if (dropBtn.disabled !== bs.dis) dropBtn.disabled = bs.dis;
-  var lbl = dropBtn.querySelector('.crane-drop-lbl');
+  var lbl = document.getElementById('craneDropLbl') || dropBtn.querySelector('.crane-drop-lbl');
   if (lbl && lbl.textContent !== bs.lbl) lbl.textContent = bs.lbl;
-  var sub = dropBtn.querySelector('.crane-drop-sub');
+  var sub = document.getElementById('craneDropSub') || dropBtn.querySelector('.crane-drop-sub');
   if (sub && sub.textContent !== bs.sub) sub.textContent = bs.sub;
   if (dropBtn.getAttribute('data-mode') !== bs.mode) dropBtn.setAttribute('data-mode', bs.mode);
   if (dropBtn.classList.contains('holding') !== !!craneState.holding) dropBtn.classList.toggle('holding', !!craneState.holding);
@@ -30369,18 +30539,20 @@ function craneInnerHTML() {
  var isEmpty = craneState.phase === 'empty' || (!field.length && !isResult && !craneState.animating);
  var bs = craneButtonState();
  var lockMv = craneState.animating || craneState.phase !== 'aim' || isEmpty || isResult;
+ var vw0 = 390, vh0 = 700;
+ try { vw0 = Math.max(280, Number(window.innerWidth) || 390); vh0 = Math.max(320, Number(window.innerHeight) || 700); } catch (eC0) {  }
+ var capPx0 = cranePileSpec(vw0, vh0).capPx;
  var html = '<div class="crane-inner">';
  
- html += '<div class="crane-stage" id="craneStage" data-phase="' + esc(craneState.phase) + '" data-claw-x="0">' +
+ html += '<div class="crane-stage" id="craneStage" data-phase="' + esc(craneState.phase) + '" data-claw-x="0" style="--cap-px:' + capPx0.toFixed(1) + 'px">' +
   '<div class="crane-glass" aria-hidden="true"></div>' +
   '<div class="crane-rail" aria-hidden="true"><i></i></div>' +
   '<div class="crane-trolley" id="craneTrolley" aria-hidden="true">' +
    '<span class="crane-node"></span>' +
    '<div class="crane-rope" id="craneRope" style="--co:1">' +
-    '<span class="crane-hub"></span>' +
-    '<span class="crane-claw c1"></span><span class="crane-claw c2"></span>' +
+    '<span class="crane-claw-back">' + craneClawBackSVG() + '</span>' +
     '<span class="crane-held" id="craneHeld"></span>' +
-    '<span class="crane-claw-tips" aria-hidden="true"><i class="t1"></i><i class="t2"></i></span>' +
+    '<span class="crane-claw-front">' + craneClawFrontSVG() + '</span>' +
    '</div>' +
   '</div>' +
   '<div class="crane-pile-wrap" aria-hidden="true"><div class="crane-pile" id="cranePile">' + ((isResult || isEmpty) ? '' : cranePileHTML()) + '</div></div>' +
@@ -30401,10 +30573,14 @@ function craneInnerHTML() {
    '<button type="button" class="crane-move-btn left crane-lever-hit" data-crane-dir="-1" aria-label="クレーンを左へ動かす"' + (lockMv ? ' disabled' : '') + '></button>' +
    '<button type="button" class="crane-move-btn right crane-lever-hit" data-crane-dir="1" aria-label="クレーンを右へ動かす"' + (lockMv ? ' disabled' : '') + '></button>' +
   '</div>' +
-  '<button type="button" class="crane-drop-btn skull" id="craneDropBtn" data-mode="' + esc(bs.mode) + '" aria-pressed="false"' + (bs.dis ? ' disabled' : '') + '>' +
-   '<span class="crane-hold-fill" id="craneHoldFill" aria-hidden="true" data-w="0" style="width:0%"></span>' +
-   '<span class="crane-drop-skull" aria-hidden="true">' + craneDropSkullSVG() + '</span>' +
-   '<span class="crane-drop-txt"><span class="crane-drop-lbl">' + esc(bs.lbl) + '</span><small class="crane-drop-sub">' + esc(bs.sub) + '</small></span></button>' +
+  '<div class="crane-drop-ped" id="craneDropPed">' +
+   '<span class="crane-ped-base" aria-hidden="true"></span>' +
+   '<button type="button" class="crane-drop-btn skull" id="craneDropBtn" data-mode="' + esc(bs.mode) + '" aria-pressed="false" aria-label="' + esc(bs.lbl) + '"' + (bs.dis ? ' disabled' : '') + '>' +
+    '<span class="crane-hold-fill" id="craneHoldFill" aria-hidden="true" data-w="0" style="width:0%"></span>' +
+    '<span class="crane-drop-skull" aria-hidden="true">' + craneDropSkullSVG() + '</span>' +
+   '</button>' +
+   '<span class="crane-drop-txt"><span class="crane-drop-lbl" id="craneDropLbl">' + esc(bs.lbl) + '</span><small class="crane-drop-sub" id="craneDropSub">' + esc(bs.sub) + '</small></span>' +
+  '</div>' +
  '</div>';
  html += '<div class="crane-hint">' + ico('help', 12) + '<span>レバーで移動 → ドクロボタンを長押しで下降・キャッチ・持ち上げ（離すと戻る）</span></div>';
  if (isResult) html += craneRevealHTML(result);
@@ -30627,6 +30803,7 @@ document.addEventListener('pointerdown', function (ev) {
  var stage = t.closest('#craneStage');
  if (stage) {
   if (t.closest('button, [data-act]')) return;
+  if (t.closest('#craneControls')) return; 
   if (ev.button != null && ev.button !== 0) return;
   if (!craneEnsurePaidForAim()) return;
   if (ev.preventDefault) ev.preventDefault();
@@ -30678,8 +30855,12 @@ try {
   holdDown: craneHoldDown, holdUp: craneHoldUp, ensurePaid: craneEnsurePaid, buttonState: craneButtonState,
   revealStage: function () { return craneState.rvStage; },
   rarityOfResult: function () { return craneState.result ? rarityOf(itemById('skin', craneState.result.skinId)) : ''; },
-  skullSVG: craneSkullCapsuleSVG, pileHTML: cranePileHTML, modTexts: buffyModTexts
+  skullSVG: craneSkullCapsuleSVG, pileHTML: cranePileHTML, modTexts: buffyModTexts,
+  pileCells: cranePileCells, pileSpec: cranePileSpec, capTakeable: craneCapTakeable,
+  capPxFor: craneCapPxFor, grabOffset: craneGrabOffset, catchDepth: craneCatchDepthFor, maxRope: craneMaxRopeH,
+  clawBackSVG: craneClawBackSVG, clawFrontSVG: craneClawFrontSVG
  };
+ window.BB_CRANE_V53 = craneTestApi;
  window.BB_CRANE_V51 = craneTestApi;
  window.BB_CRANE_V50 = craneTestApi; 
  window.BB_CRANE_V49 = craneTestApi; 
@@ -34163,7 +34344,7 @@ function submitRedeem() {
  audioCall('uiConfirm');
  openModal(redeemCheckingHTML(code.toUpperCase()), { sticky: true });
  var progTimer = startRedeemProgress();
- api('/api/redeem', { playerId: playerId, code: code }).then(function (res) {
+ api('/api/redeem', { playerId: playerId, code: code }, 25000).then(function (res) {
   clearInterval(progTimer);
   var bar = document.getElementById('redeemProgress');
   if (bar) bar.style.width = '100%';
@@ -34171,7 +34352,11 @@ function submitRedeem() {
   setTimeout(function () { applyRedeemRewards(res.rewards || [], res.code || code, res.note || ''); }, 260);
  }).catch(function (err) {
   clearInterval(progTimer);
-  var m = (err && err.message) ? err.message : '通信エラー';
+  
+  var m = (err && err.message) ? String(err.message) : '通信エラー';
+  if ((err && err.name === 'AbortError') || /abort|timeout|timed out/i.test(m)) {
+   m = '確認に時間がかかってるよ。少し待ってからもう一度試してね！（すでに反映されている場合もあるよ）';
+  }
   openRedeemErrorModal(code.toUpperCase(), m);
   audioCall('error');
   vibrate([45, 40, 90]);

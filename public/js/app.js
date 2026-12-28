@@ -696,12 +696,13 @@ function save() {
  saveLocal();
  scheduleSyncProfile();
 }
-function api(path, body) {
+function api(path, body, timeoutMs) {
  if (typeof window !== 'undefined' && tabLockBlocked()) return Promise.reject(new Error('tab-blocked'));
  if (location.protocol === 'file:') return Promise.reject(new Error('offline'));
  var sentAt = Date.now();
+ var waitMs = Number(timeoutMs) > 0 ? Number(timeoutMs) : 8000; /* v53: 第3引数でタイムアウト(ms)を指定可能（既定は従来どおり8000） */
  var ctrl = (typeof AbortController !== 'undefined') ? new AbortController() : null;
- var timer = ctrl ? setTimeout(function () { ctrl.abort(); }, 8000) : null;
+ var timer = ctrl ? setTimeout(function () { ctrl.abort(); }, waitMs) : null;
  return fetch(path, {
   method: body === undefined ? 'GET': 'POST',
   headers: { 'Content-Type': 'application/json' },
@@ -3790,6 +3791,12 @@ function checkDailyBonus(onDone) {
    ・既存プレイヤー（保存済みセーブがある）に1回だけ表示。
      初回プレイ（セーブなし）では出さずに既読として記録する。 */
 var APP_CHANGELOG = [
+ { ver: 'v53', date: '2026-12-28', items: [
+   'バフィー用クレーン画面を本家風に進化：上半分は爽やかな水色〜白の広い空、下半分に低めの山盛り（中央は少し低い谷・左右は高め）。奥行き3層構造（奥=青みがかった霞みカプセル／中=少し落ち着いた黄色×青／手前=くっきり太フチの黄色×青・最大48度の傾き・表情7種）で立体的に。取れるのは手前〜中層の黄色カプセルだけで、奥の霞みカプセルは飾り',
+   'クレーンアームを本家風のブルーグレー3本爪に刷新：左右のフックがジョイントを軸に開閉し、手前中央の爪が持ち上げたカプセルの手前にガシッと重なる',
+   'コントローラーを本家風オレンジ台座に刷新（左=先端赤玉のシンプルレバー／右=形だけ丸くデカいドクロ長押しボタン）。下に専用スペースを作らずステージ上に直接フローティングし、台座の間や後ろからもカプセル山がモコモコ見えるように（操作・長押しキープ・自動上昇はそのまま）',
+   '引換コードのタイムアウト（Fetch is aborted）対策：待ち時間を延長（クライアント25秒・サーバー20秒）し、時間切れ時は「確認に時間がかかってるよ。少し待ってからもう一度試してね！（すでに反映されている場合もあるよ）」と親切な日本語で案内'
+ ] },
  { ver: 'v52', date: '2026-12-28', items: [
    'スマホ：コレクション＆ショップを1ページに統合し、下タブに「ガチャ」を追加（あそぶ／コレクション／ガチャ／ブロパス）。PC：コレクションの左カテゴリレールを廃止して全幅1ページに統合＋「キャラへ／ショップへ」ページ内ジャンプ',
    'ホーム画面のダンジョン／巨大盤面／逆転／ゴーストのボタン色を追加・整理（PC・スマホ共通）。バフィー所持時の白っぽい虹色レベル進化はパワーLv.11以上に限定',
@@ -12604,9 +12611,15 @@ function craneSkullCapsuleInner(expr, tone) {
  var top = '#ffd526', topHi = '#fff29a', low = '#3b86ff', lowHi = '#7db4ff', low2 = '#2352c8', ink = '#151d33';
  if (tone === 'ice') { top = '#bfe6ff'; topHi = '#f2fbff'; low = '#3b7dff'; lowHi = '#9ccaff'; low2 = '#2352c8'; ink = '#1a2a4c'; }
  else if (tone === 'gold') { top = '#ffe15a'; topHi = '#fff7bd'; low = '#ff9a2e'; lowHi = '#ffc76a'; low2 = '#d8600a'; ink = '#2a1b00'; }
+ else if (tone === 'mid') { top = '#efc32a'; topHi = '#f9dd86'; low = '#336cd6'; lowHi = '#6f9fee'; low2 = '#1e44aa'; ink = '#131c33'; }
+ else if (tone === 'haze') { top = '#dcf1ff'; topHi = '#ffffff'; low = '#a8d2ff'; lowHi = '#d4eaff'; low2 = '#86b6ec'; ink = '#7e9dc4'; }
+ var haze = tone === 'haze';
+ var sw = haze ? 4.4 : 5.5;
  var E = '#11182c';
  var face = '';
- if (expr === 'wink') {
+ if (haze) {
+  face = '';
+ } else if (expr === 'wink') {
   face = '<circle cx="43" cy="55" r="12" fill="' + E + '"/>' +
    '<path d="M68 55 Q79 45 90 55" fill="none" stroke="' + E + '" stroke-width="8" stroke-linecap="round"/>' +
    '<path d="M56 69 Q62 63 68 69 Q69 76 62 79 Q55 76 56 69 Z" fill="' + E + '"/>';
@@ -12639,105 +12652,177 @@ function craneSkullCapsuleInner(expr, tone) {
  craneSkullCapSeq++;
  var cid = 'sck' + craneSkullCapSeq;
  return '<defs><clipPath id="' + cid + '"><circle cx="60" cy="60" r="54"/></clipPath></defs>' +
-  '<circle cx="60" cy="60" r="54" fill="' + top + '" stroke="' + ink + '" stroke-width="5.5"/>' +
+  '<circle cx="60" cy="60" r="54" fill="' + top + '" stroke="' + ink + '" stroke-width="' + sw + '"/>' +
   '<g clip-path="url(#' + cid + ')">' +
    '<path d="M2 74 C26 84 56 88 74 68 C86 54 102 52 122 60 L122 122 L-2 122 Z" fill="' + low2 + '"/>' +
    '<path d="M2 72 C26 82 54 84 72 65 C84 52 102 49 122 56 L122 72 C100 64 86 68 76 80 C58 100 28 96 2 86 Z" fill="' + low + '"/>' +
    '<path d="M4 72 C26 81 52 83 70 66" fill="none" stroke="' + lowHi + '" stroke-width="5" stroke-linecap="round" opacity=".85"/>' +
-   '<ellipse cx="37" cy="30" rx="18" ry="9" fill="#fff" opacity=".55" transform="rotate(-27 37 30)"/>' +
+   '<ellipse cx="37" cy="30" rx="18" ry="9" fill="#fff" opacity="' + (haze ? '.72' : '.55') + '" transform="rotate(-27 37 30)"/>' +
   '</g>' +
   face +
-  '<circle cx="60" cy="60" r="54" fill="none" stroke="' + ink + '" stroke-width="5.5"/>';
+  '<circle cx="60" cy="60" r="54" fill="none" stroke="' + ink + '" stroke-width="' + sw + '"/>';
 }
 function craneSkullCapsuleSVG(expr, tone) {
  return '<svg viewBox="0 0 120 120" class="skull-cap-svg" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">' + craneSkullCapsuleInner(expr, tone) + '</svg>';
 }
-/* ================= v52: クレーン山盛り（黄色×青・水色×青の大きいドクロカプセルをクッキリ混在） =================
-   ・ちび5個の手前カプセル・薄い半透明の後ろ層は完全撤去。
-   ・黄色を約72%（優先的に手前＝高いz-index・下段）に多め、水色（ice）を約28%控えめに混ぜる。どちらも同じサイズ・不透明度1。
-   ・画面端まで少しはみ出させて隙間ゼロ（100vwエッジ・トゥ・エッジ）。
-   ・返り値はそのまま掴める .crane-cap-item 要素（掴める＝ヒットするのは黄色だけ）。 */
-var CRANE_PILE_FRAC = 0.78;   /* .crane-pile-wrap の高さ（ステージ高さに対する割合）と一致させる */
-var CRANE_GRAB_OFFSET = 74;   /* ロープの起点からキャッチ位置までの距離(px) */
-function cranePileHTML() {
- var vw = 400, vh = 700;
- try { vw = Math.max(280, Number(window.innerWidth) || 390); vh = Math.max(320, Number(window.innerHeight) || 700); } catch (e0) { /* noop */ }
- var pileH = Math.max(190, (vh - 110) * 0.8);
- var capPx = Math.max(58, Math.min(240, Math.min(vw * 0.268, pileH / 3.2)));
+/* ================= v53: 本家風クレーン山盛り（低めの山・広い空・3層の奥行き） =================
+   ・ステージ上42%は爽やかな水色〜白の空。山は下58%（CRANE_PILE_FRAC）にグッと低く貯める。
+   ・シルエットは左右の端がやや高く、中央が少し低めの谷（本家スクショ風）。
+   ・奥層(haze): 0.72〜0.84倍・青みがかった霞みカプセル（不透明な大気遠近・顔なし・飾り＝つかめない）
+   ・中層(mid): 0.88〜0.96倍・少し落ち着いた色調の黄色×青カプセル（つかめる）
+   ・手前層(yellow/ice): 等倍の主役カプセル。太い黒フチ・−48°〜+48°の傾き・表情7種（黄色だけつかめる）
+   ・どの列にも手前層の黄色が最低2個あり、画面下端＆左右端まで隙間ゼロ（100vwエッジ・トゥ・エッジ）。
+   ・z-index順は 奥(10台) → 中(100台) → 手前(200台〜)。同じ層では下段ほど手前。 */
+var CRANE_PILE_FRAC = 0.58;        /* .crane-pile-wrap の高さ（ステージ高さに対する割合）と一致させる */
+var CRANE_PILE_BOTTOM_CY = 97;     /* 最下段の黄色カプセル中心cy(%)の上限（ロープ最大長の計算に使う） */
+var CRANE_CLAW_W_SCALE = 1.38;     /* 3本爪SVGの幅 = 手前カプセル幅の何倍か */
+var CRANE_CLAW_TOP_PX = 40;        /* ステージ上端からロープ起点（trolley top 14 + rope top 26）までの距離 */
+var CRANE_CLAW_POCKET_RATIO = 105 / 180;  /* 爪SVG(viewBox 160x180)の掴みポケット中心の高さ割合 */
+function cranePileSpec(vw, vh) {
+ vw = Math.max(280, Number(vw) || 390); vh = Math.max(320, Number(vh) || 700);
+ var pileH = Math.max(180, vh * CRANE_PILE_FRAC);
+ var capPx = Math.max(40, Math.min(vw * 0.26, pileH * 0.255));
  var capW = (capPx / vw) * 100;
+ var dH = (capPx / pileH) * 100;
  var cols = Math.max(4, Math.min(12, Math.ceil((100 + capW * 0.62) / (capW * 0.78))));
- var rows = Math.max(3, Math.min(8, Math.ceil((pileH - capPx) / Math.max(1, capPx * 0.78)) + 1));
  var stepX = (100 + capW * 0.62) / (cols - 1);
  var firstX = -capW * 0.31;
- var y0 = Math.max(4, (capPx * 0.5 / pileH) * 100);
- var y1 = 92;
- var stepY = rows > 1 ? (y1 - y0) / (rows - 1) : 0;
- var seed = 20261229;
+ var stepY = dH * 0.60;
+ var bottomCy = 100 - dH * 0.14;
+ return { vw: vw, vh: vh, pileH: pileH, capPx: capPx, capW: capW, dH: dH, cols: cols, stepX: stepX, firstX: firstX, stepY: stepY, bottomCy: bottomCy };
+}
+function cranePileCells(vw, vh) {
+ var S = cranePileSpec(vw, vh);
+ var cols = S.cols, capW = S.capW, dH = S.dH, stepX = S.stepX, firstX = S.firstX, stepY = S.stepY, bottomCy = S.bottomCy;
+ var seed = 20261230;
  function rnd() { seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0; return seed / 4294967296; }
- var cells = [];
- var ri, ci;
- for (ri = 0; ri < rows; ri++) {
-  for (ci = 0; ci < cols; ci++) {
-   var cx = firstX + ci * stepX + ((ri % 2 === 1) ? stepX * 0.5 : 0);
-   var cy = y0 + ri * stepY;
-   cells.push({ ri: ri, ci: ci, cx: cx, cy: cy, w: capW, r: rnd(), tone: 'yellow' });
+ var front = [], topCyByCi = [], ri, ci;
+ var maxUp = Math.max(2, Math.floor((bottomCy - (dH * 0.5 + 2)) / stepY));
+ for (ci = 0; ci < cols; ci++) {
+  var t = cols > 1 ? ci / (cols - 1) : 0.5;
+  var edge = Math.abs(t - 0.5) * 2;
+  var sm = edge * edge * (3 - 2 * edge);
+  var rowsUp = Math.max(1, Math.min(maxUp, Math.round(maxUp - 0.75 + sm * 1.15))); /* 中央は低めの谷・左右は高め */
+  topCyByCi.push(bottomCy - rowsUp * stepY);
+  for (ri = 0; ri <= rowsUp; ri++) {
+   front.push({ layer: 'front', ri: ri, ci: ci, cx: firstX + ci * stepX + ((ri % 2 === 1) ? stepX * 0.5 : 0), cy: bottomCy - ri * stepY, w: capW, tone: 'yellow', r: rnd(), r2: rnd(), r3: rnd() });
   }
  }
- /* 黄色を全体の約72%に。最前列（下段）にも水色を1〜2個混ぜて「すべる」位置を作る */
- var total = cells.length;
- var targetY = Math.round(total * 0.72);
- var iceNeed = total - targetY;
- var frontRow = cells.filter(function (c) { return c.ri === rows - 1; });
- var frontIceN = Math.min(frontRow.length - 1, Math.max(1, Math.round(cols * 0.22)));
- frontRow.sort(function (a, b) { return a.r - b.r; });
- for (ci = 0; ci < frontIceN && ci < frontRow.length; ci++) frontRow[ci].tone = 'ice';
- var remainIce = Math.max(0, iceNeed - Math.min(frontIceN, frontRow.length));
- /* 残りの水色は奥の行（上段）ほど出やすいように配置（黄色は手前優先・多め） */
- var backCells = cells.filter(function (c) { return c.ri < rows - 1; });
- backCells.sort(function (a, b) {
-  var sa = (1 - a.ri / Math.max(1, rows - 2)) * 100 + a.r * 55;
-  var sb = (1 - b.ri / Math.max(1, rows - 2)) * 100 + b.r * 55;
-  return sb - sa;
- });
- for (ci = 0; ci < remainIce && ci < backCells.length; ci++) backCells[ci].tone = 'ice';
- /* 各列に黄色が最低2個は残るよう安全確認（どの列にも黄色があり詰まない） */
+ /* 水色（つかめない）は手前層の約17%。最下段に1〜2個（すべる位置）、残りは上の行へ */
+ var iceN = Math.max(1, Math.round(front.length * 0.17));
+ var bottomRow = front.filter(function (c) { return c.ri === 0; });
+ var bottomIce = Math.min(2, Math.max(1, Math.round(cols * 0.2)));
+ bottomRow.sort(function (a, b) { return a.r - b.r; });
+ for (ci = 0; ci < bottomIce && ci < bottomRow.length; ci++) bottomRow[ci].tone = 'ice';
+ var upper = front.filter(function (c) { return c.ri > 0; });
+ upper.sort(function (a, b) { return b.r2 - a.r2; });
+ for (ci = 0; ci < iceN - bottomIce && ci < upper.length; ci++) upper[ci].tone = 'ice';
+ /* 全列に掴める黄色が最低2個（絶対に詰まない） */
  for (ci = 0; ci < cols; ci++) {
-  var ys = cells.filter(function (c) { return c.ci === ci && c.tone === 'yellow'; });
+  var ys = front.filter(function (c) { return c.ci === ci && c.tone === 'yellow'; });
   if (ys.length < 2) {
-   for (var k = 0; k < cells.length && ys.length < 2; k++) {
-    var cc = cells[k];
-    if (cc.ci === ci && cc.tone !== 'yellow' && cc.ri !== rows - 1) { cc.tone = 'yellow'; ys.push(cc); }
+   for (var k = 0; k < front.length && ys.length < 2; k++) {
+    var cc = front[k];
+    if (cc.ci === ci && cc.tone === 'ice') { cc.tone = 'yellow'; ys.push(cc); }
    }
   }
  }
- /* 描画順は奥（上段）→手前（下段）。z-indexは下段ほど高く、同じ行では黄色を優先的に上へ */
- cells.forEach(function (c, i) {
-  c.idx = i;
-  c.rot = Math.round((rnd() - 0.5) * 30);
-  c.expr = CRANE_SKULL_EXPRS[(c.ri * 5 + c.ci * 3 + 2) % CRANE_SKULL_EXPRS.length];
-  c.z = c.ri * 40 + (c.tone === 'yellow' ? 18 : 0) + (c.ci % 7);
+ front.forEach(function (c) {
+  c.rot = Math.round((c.r3 - 0.5) * 96);
+  c.expr = CRANE_SKULL_EXPRS[(c.ri * 5 + c.ci * 3 + Math.floor(c.r * 7)) % CRANE_SKULL_EXPRS.length];
+  c.z = 200 + (8 - c.ri) * 40 + (c.tone === 'yellow' ? 18 : 0) + (c.ci % 5);
  });
+ /* 中層(mid): 0.88〜0.96倍・少し落ち着いた黄色×青（つかめる） */
+ var mid = [];
+ for (ci = 0; ci < cols; ci++) {
+  var fm = 0.88 + rnd() * 0.08;
+  var dm = dH * fm;
+  var mx0 = firstX + ci * stepX + stepX * 0.5;
+  var mTop = Math.max(dm * 0.5 + 3.5, topCyByCi[ci] - dH * 0.36 + (rnd() - 0.5) * dH * 0.08);
+  for (ri = 0; ri < 2; ri++) {
+   mid.push({ layer: 'mid', ri: ri, ci: ci, cx: mx0 + (ri % 2 === 1 ? stepX * 0.5 : 0), cy: mTop + ri * dm * 0.56, w: capW * fm, tone: 'mid', rot: Math.round((rnd() - 0.5) * 72), expr: CRANE_SKULL_EXPRS[(ci * 3 + ri * 2 + 1) % CRANE_SKULL_EXPRS.length], z: 100 + ri * 25 + (ci % 3) });
+  }
+ }
+ /* 奥層(haze): 0.72〜0.84倍・青みがかった霞みカプセル（飾り＝つかめない） */
+ var haze = [];
+ for (ci = 0; ci < cols; ci++) {
+  var fh = 0.72 + rnd() * 0.12;
+  var dh = dH * fh;
+  var hx0 = firstX + ci * stepX;
+  var hTop = Math.max(dh * 0.5 + 1.2, topCyByCi[ci] - dH * 0.95 + (rnd() - 0.5) * dH * 0.10);
+  for (ri = 0; ri < 2; ri++) {
+   haze.push({ layer: 'haze', ri: ri, ci: ci, cx: hx0 + (ri % 2 === 1 ? stepX * 0.5 : 0), cy: hTop + ri * dh * 0.56, w: capW * fh, tone: 'haze', rot: Math.round((rnd() - 0.5) * 44), expr: 'none', z: 10 + ri * 8 + (ci % 3) });
+  }
+ }
+ var cells = haze.concat(mid, front);
+ cells.forEach(function (c, i) { c.idx = i; });
+ return { spec: S, cells: cells, front: front, mid: mid, haze: haze };
+}
+function cranePileHTML() {
+ var vw = 400, vh = 700;
+ try { vw = Math.max(280, Number(window.innerWidth) || 390); vh = Math.max(320, Number(window.innerHeight) || 700); } catch (e0) { /* noop */ }
+ var P = cranePileCells(vw, vh);
  var html = '';
- cells.forEach(function (c) { html += craneCapItemHTML(c); });
+ P.cells.forEach(function (c) { html += craneCapItemHTML(c); });
  return html;
 }
-/* v52: 山盛りの大きなドクロカプセル1個ぶんのHTML（黄色・水色とも同じサイズ・くっきり不透明度1） */
+/* v53: 山盛りカプセル1個ぶんのHTML（層・トーン・傾き・z-indexをそのまま当たり判定にも使う） */
 function craneCapItemHTML(c) {
  c = c || {};
- var tone = c.tone === 'ice' ? 'ice' : 'yellow';
+ var tone = c.tone || 'yellow';
+ var layer = c.layer || 'front';
  var expr = c.expr || CRANE_SKULL_EXPRS[0];
- return '<div class="crane-cap-item tone-' + tone + '" data-cap-idx="' + (Number(c.idx) || 0) + '" data-cap-expr="' + esc(expr) + '"' +
-  ' data-tone="' + tone + '" data-cx="' + (Number(c.cx) || 0).toFixed(2) + '" data-cy="' + (Number(c.cy) || 0).toFixed(2) + '"' +
+ return '<div class="crane-cap-item tone-' + tone + ' layer-' + layer + '" data-cap-idx="' + (Number(c.idx) || 0) + '" data-cap-expr="' + esc(expr) + '"' +
+  ' data-tone="' + tone + '" data-layer="' + layer + '" data-cx="' + (Number(c.cx) || 0).toFixed(2) + '" data-cy="' + (Number(c.cy) || 0).toFixed(2) + '"' +
   ' data-w="' + (Number(c.w) || 0).toFixed(2) + '" data-z="' + (Number(c.z) || 0) + '"' +
   ' style="left:' + (Number(c.cx) || 0).toFixed(2) + '%;top:' + (Number(c.cy) || 0).toFixed(2) + '%;width:' + (Number(c.w) || 0).toFixed(2) + '%;z-index:' + (Number(c.z) || 0) + ';--rot:' + (Number(c.rot) || 0) + 'deg" aria-hidden="true">' +
   craneSkullCapsuleSVG(expr, tone) + '</div>';
 }
+function craneCapTakeable(tone) { return tone === 'yellow' || tone === 'mid'; }
 function craneDropSkullSVG() {
  return '<svg viewBox="0 0 48 48" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">' +
   '<path d="M24 4C12.4 4 4 12.7 4 23.6c0 6.2 2.8 10.7 7.1 13.6V42c0 1.7 1.3 3 3 3h19.8c1.7 0 3-1.3 3-3v-4.8C41.2 34.3 44 29.8 44 23.6 44 12.7 35.6 4 24 4z" fill="#fff6e4" stroke="#5a0a0a" stroke-width="3.6" stroke-linejoin="round"/>' +
   '<circle cx="16.5" cy="23" r="5.2" fill="#5a0a0a"/><circle cx="31.5" cy="23" r="5.2" fill="#5a0a0a"/>' +
   '<path d="M24 29 L21 34 H27 Z" fill="#5a0a0a"/>' +
   '<path d="M17 39 V42 M24 39 V42 M31 39 V42" stroke="#5a0a0a" stroke-width="3.2" stroke-linecap="round"/>' +
+ '</svg>';
+}
+/* ================= v53: 本家風ブルーグレー3本爪クレーン（オリジナルSVG） =================
+   ・メイン #7e96c4 / ハイライト #b4c8ec / 陰影 #556b96 の角丸太線デザイン。
+   ・後ろ2本（左右のC字フック）: 三角リンクアームから丸くカーブして両脇をガシッと抱え込む。
+     開閉は --co (1=開く / 0=閉じる) でジョイントを軸に CSS 回転（.claw-arm-l / .claw-arm-r）。
+   ・手前ど真ん中の1本（craneClawFrontSVG）: 持ち上げたカプセルより前面（z-index 6）に重なる。 */
+function craneClawBackSVG() {
+ return '<svg viewBox="0 0 160 180" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">' +
+  '<g class="claw-core">' +
+   '<rect x="70" y="-2" width="20" height="28" rx="7" fill="#7e96c4" stroke="#556b96" stroke-width="5"/>' +
+   '<rect x="76" y="4" width="5" height="15" rx="2.5" fill="#b4c8ec" opacity=".9"/>' +
+   '<path d="M60 34 L41 58 L53 66 L67 44 Z" fill="#7e96c4" stroke="#556b96" stroke-width="5" stroke-linejoin="round"/>' +
+   '<path d="M100 34 L119 58 L107 66 L93 44 Z" fill="#7e96c4" stroke="#556b96" stroke-width="5" stroke-linejoin="round"/>' +
+   '<path d="M61 39 L47 56" fill="none" stroke="#b4c8ec" stroke-width="3.5" stroke-linecap="round"/>' +
+   '<path d="M99 39 L113 56" fill="none" stroke="#b4c8ec" stroke-width="3.5" stroke-linecap="round"/>' +
+   '<rect x="52" y="20" width="56" height="24" rx="10" fill="#8ea6d2" stroke="#556b96" stroke-width="5"/>' +
+   '<rect x="60" y="25" width="30" height="5" rx="2.5" fill="#b4c8ec" opacity=".85"/>' +
+  '</g>' +
+  '<g class="claw-arm claw-arm-l">' +
+   '<path d="M38.5 58.9 A62 62 0 0 0 63.9 164.9" fill="none" stroke="#556b96" stroke-width="28" stroke-linecap="round"/>' +
+   '<path d="M38.5 58.9 A62 62 0 0 0 63.9 164.9" fill="none" stroke="#7e96c4" stroke-width="20" stroke-linecap="round"/>' +
+   '<path d="M36.5 56.7 A65 65 0 0 0 23.7 137.5" fill="none" stroke="#b4c8ec" stroke-width="5" stroke-linecap="round" opacity=".95"/>' +
+  '</g>' +
+  '<g class="claw-arm claw-arm-r">' +
+   '<path d="M121.5 58.9 A62 62 0 0 1 96.1 164.9" fill="none" stroke="#556b96" stroke-width="28" stroke-linecap="round"/>' +
+   '<path d="M121.5 58.9 A62 62 0 0 1 96.1 164.9" fill="none" stroke="#7e96c4" stroke-width="20" stroke-linecap="round"/>' +
+   '<path d="M123.5 56.7 A65 65 0 0 1 136.3 137.5" fill="none" stroke="#b4c8ec" stroke-width="5" stroke-linecap="round" opacity=".95"/>' +
+  '</g>' +
+ '</svg>';
+}
+function craneClawFrontSVG() {
+ return '<svg viewBox="0 0 160 180" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">' +
+  '<rect x="73" y="40" width="14" height="86" rx="7" fill="#7e96c4" stroke="#556b96" stroke-width="5"/>' +
+  '<path d="M77 54 L77 113" fill="none" stroke="#b4c8ec" stroke-width="3.6" stroke-linecap="round" opacity=".9"/>' +
+  '<rect x="61" y="24" width="38" height="26" rx="11" fill="#8ea6d2" stroke="#556b96" stroke-width="5"/>' +
+  '<rect x="69" y="29" width="22" height="5" rx="2.5" fill="#b4c8ec" opacity=".85"/>' +
+  '<circle cx="80" cy="42" r="4.5" fill="#556b96"/>' +
  '</svg>';
 }
 /* v52: クレーン操作（長押しでのばす → 離したら高さキープ → もう一度長押しでつづき → キャッチで自動上昇） */
@@ -12889,12 +12974,22 @@ function craneFrontCapElAtClaw(m) {
  }
  return best;
 }
-/* v52: 掴める（ヒットする）のは黄色だけ。水色は -2（空振り）、何もなければ -1。 */
+/* v53: 手前カプセルの一辺(px)と3本爪の寸法（cranePileSpec と同じ式。ステージ=画面いっぱい）。 */
+function craneCapPxFor(m) {
+ m = m || craneMetrics(); if (!m) return 96;
+ return Math.max(40, Math.min(m.width * 0.26, m.height * CRANE_PILE_FRAC * 0.255));
+}
+function craneClawWidthPx(m) { return craneCapPxFor(m) * CRANE_CLAW_W_SCALE; }
+/* ロープ下端から爪の掴みポケット中心（持ち上げたカプセルの中心が来る位置）までの距離(px) */
+function craneClawPocketPx(m) { return craneClawWidthPx(m) * (CRANE_CLAW_POCKET_RATIO * 180 / 160); }
+/* ステージ上端からロープ起点(40px)＋ポケット中心までの距離。キャッチは ropeH >= capY - craneGrabOffset で成立 */
+function craneGrabOffset(m) { return CRANE_CLAW_TOP_PX + craneClawPocketPx(m); }
+/* v53: 掴める（ヒットする）のは手前〜中層のクッキリした黄色だけ。水色・奥の霞みカプセルは -2（空振り）、何もなければ -1。 */
 function craneDetectHit() {
  var m = craneMetrics(); if (!m) return -1;
  var el = craneFrontCapElAtClaw(m);
  if (!el) return -1;
- if (el.getAttribute('data-tone') !== 'yellow') return -2;
+ if (!craneCapTakeable(el.getAttribute('data-tone'))) return -2;
  return Number(el.getAttribute('data-cap-idx'));
 }
 /* そのカプセルをつかむ高さ（ロープの長さpx）。カプセル中心Y − ロープ起点から爪のキャッチ位置までの距離 */
@@ -12902,12 +12997,13 @@ function craneCatchDepthFor(el, m) {
  m = m || craneMetrics(); if (!m || !el) return 24;
  var cy = Number(el.getAttribute('data-cy')) || 0;
  var capY = m.height * (1 - CRANE_PILE_FRAC) + (cy / 100) * m.height * CRANE_PILE_FRAC;
- return Math.max(24, capY - CRANE_GRAB_OFFSET);
+ return Math.max(24, capY - craneGrabOffset(m));
 }
+/* v53: ロープ最大長は「最下段の黄色カプセル中心（cy上限 CRANE_PILE_BOTTOM_CY）」に届く長さ。 */
 function craneMaxRopeH(m) {
  m = m || craneMetrics(); if (!m) return 300;
- var bottomY = m.height * (1 - CRANE_PILE_FRAC) + 0.92 * m.height * CRANE_PILE_FRAC;
- return Math.max(120, bottomY - CRANE_GRAB_OFFSET + 16);
+ var bottomY = m.height * (1 - CRANE_PILE_FRAC) + (CRANE_PILE_BOTTOM_CY / 100) * m.height * CRANE_PILE_FRAC;
+ return Math.max(120, bottomY - craneGrabOffset(m) + 26);
 }
 /* 互換: 最長まで下ろしたときのロープの長さ */
 function craneDropHeight() {
@@ -12970,8 +13066,8 @@ function craneStartCatch(el, m) {
  var heldEl = document.getElementById('craneHeld');
  if (heldEl) {
   heldEl.innerHTML = '<span class="crane-held-cap" aria-hidden="true">' + craneSkullCapsuleSVG(craneState.capExpr, 'yellow') + '</span>';
-  /* カプセルの上端が爪のあいだ（ロープ下端の少し下）に来るように吊る */
-  heldEl.style.top = 'calc(100% + ' + Math.max(6, craneState.heldW / 2 - 8).toFixed(1) + 'px)';
+  /* v53: カプセルの中心が3本爪の掴みポケット中心（SVG viewBox 80,105）にピタッと重なるように吊る */
+  heldEl.style.top = 'calc(100% + ' + Math.max(6, craneClawPocketPx(m)).toFixed(1) + 'px)';
  }
  craneState.holding = false; craneState.holdT = 0; craneState.liftProg = 0; craneState.clawOpen = 1;
  craneState.msg = '';
@@ -12999,8 +13095,9 @@ function craneStepHold(ms) {
   if (front) {
    var need = craneCatchDepthFor(front, m);
    if (craneState.ropeH >= need) {
-    if (front.getAttribute('data-tone') === 'yellow') { craneStartCatch(front, m); return; }
-    craneStartSlip('ice'); return;
+    var ftone = front.getAttribute('data-tone') || '';
+    if (craneCapTakeable(ftone)) { craneStartCatch(front, m); return; }
+    craneStartSlip(ftone === 'haze' ? 'haze' : 'ice'); return;
    }
   }
   if (craneState.ropeH >= maxH - 0.01) craneStartSlip('bottom');
@@ -13047,7 +13144,7 @@ function craneStepHold(ms) {
    craneState.animating = false; craneState.hitIdx = -1; craneState.heldIdx = -1; craneState.caught = false;
    craneState.heldClone = false; craneState.heldDrop = 0;
    craneSetPhase('aim');
-   craneState.msg = craneState.missKind === 'ice' ? 'すべった！水色はつかめないよ・もう一度長押しでのばそう' : 'おしい！とどかなかった・もう一度長押しでのばそう';
+   craneState.msg = craneState.missKind === 'haze' ? 'おしい！奥の霞みカプセルはつかめないよ・もう一度長押しでのばそう' : (craneState.missKind === 'ice' ? 'すべった！水色はつかめないよ・もう一度長押しでのばそう' : 'おしい！とどかなかった・もう一度長押しでのばそう');
    try { audioCall('error'); } catch (e2) { /* noop */ }
   }
   return;
@@ -13144,12 +13241,16 @@ function craneButtonState() {
  var maxH = m ? craneMaxRopeH(m) : 420;
  var f = Math.max(0.04, Math.min(1, craneState.ropeH / Math.max(1, maxH)));
  if (ph === 'drop') return { mode: 'hold', lbl: 'そのまま長押し！', sub: 'のびてるよ…', dis: false, fill: f };
- if (ph === 'keep') return { mode: 'keep', lbl: 'もう一度長押しでつづく', sub: 'この高さでキープ中（レバーで移動できるよ）', dis: false, fill: f };
+ if (ph === 'keep') return { mode: 'keep', lbl: 'もう一度長押しでつづく', sub: 'この高さでキープ中', dis: false, fill: f };
  return { mode: 'ready', lbl: '長押しでのばす！', sub: '押している間だけ下へとどく', dis: false, fill: 0 };
 }
 function craneApplyVisuals() {
  var stage = craneStageEl(); if (!stage) return;
  var m = craneMetrics(); if (!m) return;
+ /* v53: 3本爪SVGと当たり判定の寸法を一致させる（--cap-px をステージに配る） */
+ var capPxNow = craneCapPxFor(m);
+ var capPxKey = capPxNow.toFixed(1);
+ if (stage.getAttribute('data-cap-px') !== capPxKey) { stage.style.setProperty('--cap-px', capPxKey + 'px'); stage.setAttribute('data-cap-px', capPxKey); }
  var px = cranePx(m);
  var trolley = document.getElementById('craneTrolley');
  if (trolley) trolley.style.left = px.toFixed(1) + 'px';
@@ -13184,9 +13285,9 @@ function craneApplyVisuals() {
  if (dropBtn) {
   var bs = craneButtonState();
   if (dropBtn.disabled !== bs.dis) dropBtn.disabled = bs.dis;
-  var lbl = dropBtn.querySelector('.crane-drop-lbl');
+  var lbl = document.getElementById('craneDropLbl') || dropBtn.querySelector('.crane-drop-lbl');
   if (lbl && lbl.textContent !== bs.lbl) lbl.textContent = bs.lbl;
-  var sub = dropBtn.querySelector('.crane-drop-sub');
+  var sub = document.getElementById('craneDropSub') || dropBtn.querySelector('.crane-drop-sub');
   if (sub && sub.textContent !== bs.sub) sub.textContent = bs.sub;
   if (dropBtn.getAttribute('data-mode') !== bs.mode) dropBtn.setAttribute('data-mode', bs.mode);
   if (dropBtn.classList.contains('holding') !== !!craneState.holding) dropBtn.classList.toggle('holding', !!craneState.holding);
@@ -13382,18 +13483,20 @@ function craneInnerHTML() {
  var isEmpty = craneState.phase === 'empty' || (!field.length && !isResult && !craneState.animating);
  var bs = craneButtonState();
  var lockMv = craneState.animating || craneState.phase !== 'aim' || isEmpty || isResult;
+ var vw0 = 390, vh0 = 700;
+ try { vw0 = Math.max(280, Number(window.innerWidth) || 390); vh0 = Math.max(320, Number(window.innerHeight) || 700); } catch (eC0) { /* noop */ }
+ var capPx0 = cranePileSpec(vw0, vh0).capPx;
  var html = '<div class="crane-inner">';
- /* v51: 上バー完全撤去（ショップへ・コイン表示・残り体数すべて無し。画面いっぱいのガラス空間のみ） */
- html += '<div class="crane-stage" id="craneStage" data-phase="' + esc(craneState.phase) + '" data-claw-x="0">' +
+ /* v51: 上バー完全撤去。v53: ステージは画面下端までフル表示（コントローラーは上に浮かせる） */
+ html += '<div class="crane-stage" id="craneStage" data-phase="' + esc(craneState.phase) + '" data-claw-x="0" style="--cap-px:' + capPx0.toFixed(1) + 'px">' +
   '<div class="crane-glass" aria-hidden="true"></div>' +
   '<div class="crane-rail" aria-hidden="true"><i></i></div>' +
   '<div class="crane-trolley" id="craneTrolley" aria-hidden="true">' +
    '<span class="crane-node"></span>' +
    '<div class="crane-rope" id="craneRope" style="--co:1">' +
-    '<span class="crane-hub"></span>' +
-    '<span class="crane-claw c1"></span><span class="crane-claw c2"></span>' +
+    '<span class="crane-claw-back">' + craneClawBackSVG() + '</span>' +
     '<span class="crane-held" id="craneHeld"></span>' +
-    '<span class="crane-claw-tips" aria-hidden="true"><i class="t1"></i><i class="t2"></i></span>' +
+    '<span class="crane-claw-front">' + craneClawFrontSVG() + '</span>' +
    '</div>' +
   '</div>' +
   '<div class="crane-pile-wrap" aria-hidden="true"><div class="crane-pile" id="cranePile">' + ((isResult || isEmpty) ? '' : cranePileHTML()) + '</div></div>' +
@@ -13406,7 +13509,7 @@ function craneInnerHTML() {
   '</div>';
  }
  html += '</div>'; /* /stage */
- /* v51: 下はコントローラーだけ（左の赤レバー＋右の赤い長押しドクロボタン） */
+ /* v53: コントローラーは専用スペースを作らずステージ上に直接フローティング（左=オレンジ台座＋赤玉シンプルレバー／右=オレンジ台座＋丸型ドクロ長押しボタン） */
  html += '<div class="crane-controls" id="craneControls">' +
   '<div class="crane-lever" id="craneLever" aria-label="レバーでクレーンを左右に動かす">' +
    '<span class="crane-lever-base" aria-hidden="true"></span>' +
@@ -13414,10 +13517,14 @@ function craneInnerHTML() {
    '<button type="button" class="crane-move-btn left crane-lever-hit" data-crane-dir="-1" aria-label="クレーンを左へ動かす"' + (lockMv ? ' disabled' : '') + '></button>' +
    '<button type="button" class="crane-move-btn right crane-lever-hit" data-crane-dir="1" aria-label="クレーンを右へ動かす"' + (lockMv ? ' disabled' : '') + '></button>' +
   '</div>' +
-  '<button type="button" class="crane-drop-btn skull" id="craneDropBtn" data-mode="' + esc(bs.mode) + '" aria-pressed="false"' + (bs.dis ? ' disabled' : '') + '>' +
-   '<span class="crane-hold-fill" id="craneHoldFill" aria-hidden="true" data-w="0" style="width:0%"></span>' +
-   '<span class="crane-drop-skull" aria-hidden="true">' + craneDropSkullSVG() + '</span>' +
-   '<span class="crane-drop-txt"><span class="crane-drop-lbl">' + esc(bs.lbl) + '</span><small class="crane-drop-sub">' + esc(bs.sub) + '</small></span></button>' +
+  '<div class="crane-drop-ped" id="craneDropPed">' +
+   '<span class="crane-ped-base" aria-hidden="true"></span>' +
+   '<button type="button" class="crane-drop-btn skull" id="craneDropBtn" data-mode="' + esc(bs.mode) + '" aria-pressed="false" aria-label="' + esc(bs.lbl) + '"' + (bs.dis ? ' disabled' : '') + '>' +
+    '<span class="crane-hold-fill" id="craneHoldFill" aria-hidden="true" data-w="0" style="width:0%"></span>' +
+    '<span class="crane-drop-skull" aria-hidden="true">' + craneDropSkullSVG() + '</span>' +
+   '</button>' +
+   '<span class="crane-drop-txt"><span class="crane-drop-lbl" id="craneDropLbl">' + esc(bs.lbl) + '</span><small class="crane-drop-sub" id="craneDropSub">' + esc(bs.sub) + '</small></span>' +
+  '</div>' +
  '</div>';
  html += '<div class="crane-hint">' + ico('help', 12) + '<span>レバーで移動 → ドクロボタンを長押しで下降・キャッチ・持ち上げ（離すと戻る）</span></div>';
  if (isResult) html += craneRevealHTML(result);
@@ -13640,6 +13747,7 @@ document.addEventListener('pointerdown', function (ev) {
  var stage = t.closest('#craneStage');
  if (stage) {
   if (t.closest('button, [data-act]')) return;
+  if (t.closest('#craneControls')) return; /* v53: 台座の余白タップでステージドラッグを始めない */
   if (ev.button != null && ev.button !== 0) return;
   if (!craneEnsurePaidForAim()) return;
   if (ev.preventDefault) ev.preventDefault();
@@ -13691,8 +13799,12 @@ try {
   holdDown: craneHoldDown, holdUp: craneHoldUp, ensurePaid: craneEnsurePaid, buttonState: craneButtonState,
   revealStage: function () { return craneState.rvStage; },
   rarityOfResult: function () { return craneState.result ? rarityOf(itemById('skin', craneState.result.skinId)) : ''; },
-  skullSVG: craneSkullCapsuleSVG, pileHTML: cranePileHTML, modTexts: buffyModTexts
+  skullSVG: craneSkullCapsuleSVG, pileHTML: cranePileHTML, modTexts: buffyModTexts,
+  pileCells: cranePileCells, pileSpec: cranePileSpec, capTakeable: craneCapTakeable,
+  capPxFor: craneCapPxFor, grabOffset: craneGrabOffset, catchDepth: craneCatchDepthFor, maxRope: craneMaxRopeH,
+  clawBackSVG: craneClawBackSVG, clawFrontSVG: craneClawFrontSVG
  };
+ window.BB_CRANE_V53 = craneTestApi;
  window.BB_CRANE_V51 = craneTestApi;
  window.BB_CRANE_V50 = craneTestApi; /* 互換エイリアス */
  window.BB_CRANE_V49 = craneTestApi; /* 互換エイリアス */
@@ -17149,7 +17261,7 @@ function submitRedeem() {
  audioCall('uiConfirm');
  openModal(redeemCheckingHTML(code.toUpperCase()), { sticky: true });
  var progTimer = startRedeemProgress();
- api('/api/redeem', { playerId: playerId, code: code }).then(function (res) {
+ api('/api/redeem', { playerId: playerId, code: code }, 25000).then(function (res) {
   clearInterval(progTimer);
   var bar = document.getElementById('redeemProgress');
   if (bar) bar.style.width = '100%';
@@ -17157,7 +17269,11 @@ function submitRedeem() {
   setTimeout(function () { applyRedeemRewards(res.rewards || [], res.code || code, res.note || ''); }, 260);
  }).catch(function (err) {
   clearInterval(progTimer);
-  var m = (err && err.message) ? err.message : '通信エラー';
+  /* v53: タイムアウト/中断（Fetch is aborted 等の英語）は親切な日本語に変換。すでに反映済みの可能性も案内 */
+  var m = (err && err.message) ? String(err.message) : '通信エラー';
+  if ((err && err.name === 'AbortError') || /abort|timeout|timed out/i.test(m)) {
+   m = '確認に時間がかかってるよ。少し待ってからもう一度試してね！（すでに反映されている場合もあるよ）';
+  }
   openRedeemErrorModal(code.toUpperCase(), m);
   audioCall('error');
   vibrate([45, 40, 90]);
