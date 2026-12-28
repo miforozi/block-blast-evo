@@ -31,8 +31,9 @@ function ticketDef(type) { return TICKET_DEFS[type] || null; }
 function isTicketType(type) { return !!TICKET_DEFS[type]; }
 
 /* 抽選のレア度配列を先に決める純粋関数。
-   normal: チケット1枚 = 1回抽選。10枚まとめ引きの各10回目（最後の1枠）はR以上確定。
-   rare:   チケット1枚 = 10連。各10連で 3枠 を SSR以上確定（SSR/URは highRates の比率）。 */
+   normal: チケット1枚 = 1回抽選。10枚まとめ引きの各10回目（最後の1枠）は
+           SR以上確定（SR90/SSR9/UR1。通常ガチャの10連確定枠と同じ）。
+   rare:   チケット1枚 = 10連。各10連で 3枠 を SSSR以上確定（SSR/URは highRates の比率）。 */
 function rollTicketRarities(type, tickets, rng) {
   rng = rng || Math.random;
   var def = ticketDef(type);

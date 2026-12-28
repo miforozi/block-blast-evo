@@ -35,9 +35,8 @@ test('features.js: フレンドUI・招待・friendCodeSeen が残っていな�
 test('features.js: 観戦と再戦は残っている', () => {
   const src = read('public/js/features.js');
   for (const ok of [
-    'spectatePanelHTML', 'injectSpectatePanel', 'openSpectate',
-    "case 'spectate'", "case 'rematch'", 'もう一度対戦',
-    'data-bbfeat-panel="spectate"',
+    'openSpectate', 'BB_OPEN_SPECTATE',
+    "case 'rematch'", 'もう一度対戦',
   ]) {
     assert.ok(src.includes(ok), `消えている: ${ok}`);
   }

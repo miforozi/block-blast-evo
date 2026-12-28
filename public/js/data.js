@@ -21,7 +21,7 @@
   // 標準的な排出ウェイト（通常ガチャ相当。バナー個別の rates が優先）
   var RARITY_WEIGHTS = { N: 40, R: 40, SR: 16, SSR: 4, UR: 0 };
 
-  // ---------- 形状 37種（本家Block Blast準拠・プラス/十字型は含めない） ----------
+  // ---------- 形状 39種（プラス/十字型は含めない） ----------
   // cells は [x, y]（x=列, y=行）。全て 8x8 盤面に収まる。
   // 架空の5マス大T・5マス階段は廃止し、4マスL/J字は回転4方向＋反転4方向の計8種を完備。
   function sh(id, cells) { return { id: id, cells: cells }; }
@@ -242,54 +242,55 @@
   ];
   // 無料枠スロット（レベル→報酬）。item はカタログ品（SRまで）、
   // coin/gem は通貨、consumable は既存の消費アイテム。
-  /* v51: アイコン・フレーム・ネームプレート枠は廃止し、コイン・エメラルド・消費アイテムへ差し替え */
+  /* 無料枠はアイテム25枠（序盤N→中盤R→終盤SR）＋通貨・消費・チケット25枠。
+     チケット枠（buropasu.js FREE_TICKET_LEVELS）とは重ならないレベルに置く。 */
   var BUROPASU_FREE_SLOTS = {
     1: { type: 'coin', amount: 300 },
-    2: { type: 'consumable', itemId: 'item_hammer', amount: 2 },
+    2: { type: 'item', kind: 'skin', rarity: 'N' },
     3: { type: 'coin', amount: 400 },
-    4: { type: 'gem', amount: 2 },
+    4: { type: 'item', kind: 'skin', rarity: 'N' },
     5: { type: 'coin', amount: 500 },
-    6: { type: 'consumable', itemId: 'item_shuffle', amount: 2 },
+    6: { type: 'item', kind: 'skin', rarity: 'N' },
     7: { type: 'gem', amount: 3 },
-    8: { type: 'coin', amount: 600 },
+    8: { type: 'item', kind: 'skin', rarity: 'R' },
     9: { type: 'consumable', itemId: 'item_bomb', amount: 1 },
-    10: { type: 'gem', amount: 4 },
+    10: { type: 'item', kind: 'skin', rarity: 'R' },
     11: { type: 'coin', amount: 700 },
-    12: { type: 'consumable', itemId: 'item_rotate', amount: 3 },
+    12: { type: 'item', kind: 'skin', rarity: 'R' },
     13: { type: 'consumable', itemId: 'item_rotate', amount: 2 },
-    14: { type: 'gem', amount: 5 },
+    14: { type: 'item', kind: 'skin', rarity: 'R' },
     15: { type: 'item', kind: 'skin', rarity: 'R' },
     16: { type: 'item', kind: 'skin', rarity: 'R' },
     17: { type: 'consumable', itemId: 'item_hammer', amount: 3 },
     18: { type: 'coin', amount: 1000 },
-    19: { type: 'coin', amount: 1200 },
+    19: { type: 'item', kind: 'skin', rarity: 'R' },
     20: { type: 'gem', amount: 6 },
-    21: { type: 'consumable', itemId: 'item_junk_cleaner', amount: 1 },
+    21: { type: 'item', kind: 'skin', rarity: 'R' },
     22: { type: 'gem', amount: 6 },
-    23: { type: 'consumable', itemId: 'item_bomb', amount: 2 },
+    23: { type: 'item', kind: 'skin', rarity: 'R' },
     24: { type: 'coin', amount: 1300 },
-    25: { type: 'consumable', itemId: 'item_combo_potion', amount: 1 },
+    25: { type: 'item', kind: 'skin', rarity: 'SR' },
     26: { type: 'coin', amount: 1400 },
-    27: { type: 'gem', amount: 7 },
+    27: { type: 'item', kind: 'skin', rarity: 'SR' },
     28: { type: 'consumable', itemId: 'item_bomb', amount: 2 },
-    29: { type: 'gem', amount: 8 },
+    29: { type: 'item', kind: 'skin', rarity: 'SR' },
     30: { type: 'coin', amount: 1600 },
     31: { type: 'item', kind: 'skin', rarity: 'SR' },
-    32: { type: 'consumable', itemId: 'item_laser', amount: 1 },
+    32: { type: 'item', kind: 'skin', rarity: 'SR' },
     33: { type: 'coin', amount: 1800 },
     34: { type: 'item', kind: 'skin', rarity: 'SR' },
     35: { type: 'gem', amount: 9 },
-    36: { type: 'consumable', itemId: 'item_revive_feather', amount: 1 },
+    36: { type: 'item', kind: 'skin', rarity: 'SR' },
     37: { type: 'gem', amount: 10 },
-    38: { type: 'consumable', itemId: 'item_score_drink', amount: 1 },
+    38: { type: 'item', kind: 'skin', rarity: 'SR' },
     39: { type: 'consumable', itemId: 'item_mega_bomb', amount: 1 },
-    40: { type: 'coin', amount: 2000 },
+    40: { type: 'item', kind: 'skin', rarity: 'SR' },
     41: { type: 'coin', amount: 2400 },
-    42: { type: 'gem', amount: 11 },
+    42: { type: 'item', kind: 'skin', rarity: 'SR' },
     43: { type: 'consumable', itemId: 'item_score_drink', amount: 1 },
-    44: { type: 'gem', amount: 12 },
+    44: { type: 'item', kind: 'skin', rarity: 'SR' },
     45: { type: 'consumable', itemId: 'item_laser', amount: 2 },
-    46: { type: 'consumable', itemId: 'item_bomb', amount: 3 },
+    46: { type: 'item', kind: 'skin', rarity: 'SR' },
     47: { type: 'coin', amount: 3200 },
     48: { type: 'consumable', itemId: 'item_mega_bomb', amount: 2 },
     49: { type: 'gem', amount: 15 },
@@ -297,13 +298,28 @@
   };
   // プレミアム枠アイテムスロット（5レベルごと SSR / 10レベルごと UR）。
   // それ以外のレベルは buropasu.js がコイン/エメラルドで埋める。
-  /* v51: アイコン・フレーム・ネームプレート枠は廃止。キャラ以外のレベルはコイン/エメラルド報酬へ */
+  /* 5レベルごとにSSR、10レベルごとにUR（計10枠）。チケット枠とは重ならない。 */
   var BUROPASU_PREMIUM_ITEMS = {
+    5: { kind: 'skin', rarity: 'SSR' },
     10: { kind: 'skin', rarity: 'UR' },
+    15: { kind: 'skin', rarity: 'SSR' },
+    20: { kind: 'skin', rarity: 'UR' },
+    25: { kind: 'skin', rarity: 'SSR' },
+    30: { kind: 'skin', rarity: 'UR' },
+    35: { kind: 'skin', rarity: 'SSR' },
+    40: { kind: 'skin', rarity: 'UR' },
+    45: { kind: 'skin', rarity: 'SSR' },
     50: { kind: 'skin', rarity: 'UR' }
   };
+  /* 1テーマ35点（無料25＋プレミアム10）ぶん、名前が重ならないよう35種用意する */
   var BUROPASU_KIND_SUFFIX = {
-    skin: ['ブロック', 'キューブ', 'ピース', 'キングブロック', 'レジェンドブロック']
+    skin: ['ブロック', 'キューブ', 'ピース', 'キングブロック', 'レジェンドブロック',
+      'スター', 'クラウン', 'ジュエル', 'クリスタル', 'オーブ',
+      'チャーム', 'メダル', 'トロフィー', 'エンブレム', 'シンボル',
+      'コア', 'ハート', 'ムーン', 'サン', 'コメット',
+      'オーロラ', 'プリズム', 'ミラージュ', 'ファントム', 'セイント',
+      'ロイヤル', 'グランド', 'アルティメット', 'ミラクル', 'エターナル',
+      'インフィニティ', 'ドリーム', 'メモリー', 'プロミス', 'フィナーレ']
   };
   var BUROPASU_SKIN_EFFECTS = [
     ['score_up', 0.08, 'ratio', '装備中スコア+8%'],
@@ -687,14 +703,16 @@
 
   // ---------- ガチャ 11種 ----------
   // rates は合計100（%）。全体にUR/SR抑えめ。デイリーはUR0。
-  // 10連のSR以上確定枠: SR90/SSR9/UR1（デイリーだけUR0なので SR91/SSR9/UR0）。
+  // 10連の最後の1枠はSR以上確定で、実抽選（app.js pullGacha）と同一の
+  // SR90/SSR9/UR1（URなしバナーは SR91/SSR9/UR0）。
   // 天井50連。cost は原則1回分（costType:'single'）。10連のみのバナーと無料系は束価格。
-  /* 10連の確定枠は「R以上1個確定」。SR以上はここでも出にくくしてある */
-  var GUARANTEED_SLOT = { N: 0, R: 84, SR: 13.2, SSR: 2.4, UR: 0.4 };
+  var GUARANTEED_SLOT = { N: 0, R: 0, SR: 90, SSR: 9, UR: 1 };
+  var GUARANTEED_SLOT_NO_UR = { N: 0, R: 0, SR: 91, SSR: 9, UR: 0 };
   function pickup(list) { return list.map(function (p) { return { kind: p[0], id: p[1] }; }); }
   function banner(o) {
     o.pity = 50;
-    o.guaranteedSlotRates = o.guaranteedSlotRates || GUARANTEED_SLOT;
+    o.guaranteedSlotRates = o.guaranteedSlotRates ||
+      (o.rates && o.rates.UR > 0 ? GUARANTEED_SLOT : GUARANTEED_SLOT_NO_UR);
     o.pickupIds = o.pickup.map(function (p) { return p.id; });
     if (o.costType === 'single') {
       o.cost10 = { coin: (o.cost.coin || 0) * 10, gem: (o.cost.gem || 0) * 10 };
@@ -717,36 +735,36 @@
   var GACHA_BANNERS = [
     banner({
       id: 'gacha_daily', name: 'デイリーガチャ', icon: 'sun',
-      desc: '毎日1回だけ引けるお得な10連！R以上1個確定、URは出ないけどSSRがごくたまに出るよ。',
+      desc: '毎日1回だけ引けるお得な10連！SR以上1個確定、URは出ないけどSSRがごくたまに出るよ。',
       availability: { type: 'always' }, costType: 'ten', pulls: 10, cost: { coin: 1500, gem: 0 },
       rates: { N: 55, R: 37, SR: 7, SSR: 1, UR: 0 },
-      guaranteedSlotRates: { N: 0, R: 88, SR: 10.5, SSR: 1.5, UR: 0 },
+      guaranteedSlotRates: { N: 0, R: 0, SR: 91, SSR: 9, UR: 0 },
       pickup: pickup([['skin', 'skin_candy'], ['skin', 'skin_soda'], ['skin', 'skin_sunset']])
     }),
     banner({
       id: 'gacha_weekly', name: 'ウィークリーガチャ', icon: 'calendar',
-      desc: '週に1回だけ引ける特別な10連！コインで引けて、R以上1個確定でデイリーより豪華だよ。',
+      desc: '週に1回だけ引ける特別な10連！コインで引けて、SR以上1個確定でデイリーより豪華だよ。',
       availability: { type: 'always' }, costType: 'ten', pulls: 10, cost: { coin: 2000, gem: 0 },
       rates: { N: 50, R: 38, SR: 10, SSR: 1.7, UR: 0.3 },
       pickup: pickup([['skin', 'skin_sakura'], ['skin', 'skin_cat'], ['skin', 'skin_panda']])
     }),
     banner({
       id: 'gacha_weekend', name: '土日限定ガチャ', icon: 'gift',
-      desc: '土日だけ開催！週末はガチャ日和。10連でR以上1個確定だよ。',
+      desc: '土日だけ開催！週末はガチャ日和。10連でSR以上1個確定だよ。',
       availability: { type: 'weekend', weekdays: [0, 6] }, costType: 'ten', pulls: 10, cost: { coin: 3000, gem: 0 },
       rates: { N: 45, R: 40, SR: 12, SSR: 2.7, UR: 0.3 },
       pickup: pickup([['skin', 'skin_rainbow'], ['skin', 'skin_sunset'], ['skin', 'skin_ocean']])
     }),
     banner({
       id: 'gacha_holiday', name: '祝日限定ガチャ', icon: 'flag',
-      desc: '祝日だけの特別ガチャ。URも出る！10連でR以上1個確定だよ。',
+      desc: '祝日だけの特別ガチャ。URも出る！10連でSR以上1個確定だよ。',
       availability: { type: 'holiday' }, costType: 'ten', pulls: 10, cost: { coin: 0, gem: 200 },
       rates: { N: 40, R: 40, SR: 15, SSR: 4, UR: 1 },
       pickup: pickup([['skin', 'skin_gold'], ['skin', 'skin_angel'], ['skin', 'skin_pirate']])
     }),
     banner({
       id: 'gacha_seasonal', name: '冬の雪ガチャ', icon: 'snow',
-      desc: '季節だけのピックアップ！コインで引けて、UR1.5%、10連でR以上1個確定だよ。',
+      desc: '季節だけのピックアップ！コインで引けて、UR0.5%、10連でSR以上1個確定だよ。',
       availability: { type: 'season', seasons: ['spring', 'summer', 'autumn', 'winter'] },
       costType: 'ten', pulls: 10, cost: { coin: 3500, gem: 0 },
       rates: { N: 50, R: 38, SR: 9.5, SSR: 2, UR: 0.5 },
@@ -754,14 +772,14 @@
     }),
     banner({
       id: 'gacha_standard', name: '通常ガチャ', icon: 'dice',
-      desc: 'いつでも引ける基本のガチャ。10連はR以上1個確定だよ！',
+      desc: 'いつでも引ける基本のガチャ。10連はSR以上1個確定だよ！',
       availability: { type: 'always' }, costType: 'single', cost: { coin: 600, gem: 0 },
       rates: { N: 62, R: 30, SR: 6.5, SSR: 1.4, UR: 0.1 },
       pickup: pickup([['skin', 'skin_dragon'], ['skin', 'skin_wizard'], ['skin', 'skin_ninja']])
     }),
     banner({
       id: 'gacha_high_rarity', name: '高レアガチャ', icon: 'gem',
-      desc: 'SR以上が出やすい高レア特化ガチャ。UR2%！10連はR以上1個確定だよ。',
+      desc: 'SR以上が出やすい高レア特化ガチャ。UR2%！10連はSR以上1個確定だよ。',
       availability: { type: 'always' }, costType: 'single', cost: { coin: 0, gem: 25 },
       rates: { N: 25, R: 45, SR: 22, SSR: 6, UR: 2 },
       pickup: pickup([['skin', 'skin_crystal'], ['skin', 'skin_gacha_god'], ['skin', 'skin_rainbow']])
@@ -804,22 +822,22 @@
   var SEASONAL_PRESET = {
     spring: {
       name: '春の桜ガチャ', icon: 'flower', label: '春', kicker: '春の桜ピックアップ開催中',
-      desc: '春だけの桜ピックアップ！UR1.5%、10連でR以上1個確定だよ。',
+      desc: '春だけの桜ピックアップ！UR0.5%、10連でSR以上1個確定だよ。',
       pickup: [['skin', 'skin_sakura'], ['skin', 'skin_candy'], ['skin', 'skin_angel']]
     },
     summer: {
       name: '夏の海ガチャ', icon: 'beach', label: '夏', kicker: '夏の海ピックアップ開催中',
-      desc: '夏だけの海ピックアップ！UR1.5%、10連でR以上1個確定だよ。',
+      desc: '夏だけの海ピックアップ！UR0.5%、10連でSR以上1個確定だよ。',
       pickup: [['skin', 'skin_ocean'], ['skin', 'skin_rainbow'], ['skin', 'skin_soda']]
     },
     autumn: {
       name: '秋の森ガチャ', icon: 'leaf', label: '秋', kicker: '秋の森ピックアップ開催中',
-      desc: '秋だけの森ピックアップ！UR1.5%、10連でR以上1個確定だよ。',
+      desc: '秋だけの森ピックアップ！UR0.5%、10連でSR以上1個確定だよ。',
       pickup: [['skin', 'skin_forest'], ['skin', 'skin_sunset'], ['skin', 'skin_dragon']]
     },
     winter: {
       name: '冬の雪ガチャ', icon: 'snow', label: '冬', kicker: '冬の雪景色ピックアップ開催中',
-      desc: '冬だけの雪景色ピックアップ！UR1.5%、10連でR以上1個確定だよ。',
+      desc: '冬だけの雪景色ピックアップ！UR0.5%、10連でSR以上1個確定だよ。',
       pickup: [['skin', 'skin_gacha_aurora'], ['skin', 'skin_crystal'], ['skin', 'skin_phoenix']]
     }
   };

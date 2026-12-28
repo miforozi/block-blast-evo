@@ -455,7 +455,6 @@ function currentScreen() {
   if (q('.mission-sec-head') || q('.mission-list')) return 'missions';
   if (q('.coll-layout') || q('.m-shop-wrap') || q('.coll-section') || q('.coll-main')) return 'shop';
   if (q('.mhome') || q('.home-grid')) return 'home';
-  if (q('.stats-extra') || q('.stat-tiles')) return 'stats';
   if (q('.daily-hero')) return 'daily';
   return '';
 }
@@ -469,7 +468,7 @@ function parseNumberText(el) {
   return m ? Number(m[0]) : 0;
 }
 
-/* ================= ホーム導線・記録タブ: たのしみへの入口 ================= */
+/* ================= ホーム導線: たのしみへの入口 ================= */
 function rouletteAvailable() { return S.roulette.date !== dateStr(); }
 function currentStreak(today) {
   today = today || dateStr();
@@ -551,41 +550,6 @@ function injectHomeShortcuts() {
     else chips.appendChild(holder);
   }
 }
-function statsPanelHTML() {
-  var streak = currentStreak();
-  var avail = rouletteAvailable();
-  function btn(act, icon, label, sub, badge) {
-    return '<button type="button" class="bbfeat-home-btn bbfeat-stat-btn" data-bbfeat="' + act + '">' +
-      '<span class="bbfeat-home-ico">' + ico(icon, 22) + '</span>' +
-      '<span class="bbfeat-home-txt"><b>' + label + '</b><small>' + sub + '</small></span>' +
-      (badge ? '<span class="bbfeat-badge">' + badge + '</span>' : '') + '</button>';
-  }
-  return '<div class="bbfeat-panel bbfeat-stats-panel" data-bbfeat-panel="stats">' +
-    '<div class="bbfeat-panel-head"><b>' + ico('sparkle', 18) + 'たのしみ・記録</b></div>' +
-    '<div class="bbfeat-home-grid bbfeat-stats-grid">' +
-    btn('roulette', 'dice', '今日のルーレット', avail ? '1日1回まわせるよ' : '今日は回し済み', avail ? '!' : '') +
-    btn('calendar', 'calendar', 'ログインカレンダー', streak + '日連続ログイン中', '') +
-    btn('replay', 'play', 'リプレイ再生', S.replay ? '前回のソロを見返す' : 'ソロを遊ぶと記録されるよ', '') +
-    '</div></div>';
-}
-function injectStatsPanel() {
-  if (currentScreen() !== 'stats') return;
-  if (document.querySelector('[data-bbfeat-panel="stats"]')) return;
-  var wrap = document.createElement('div');
-  wrap.innerHTML = statsPanelHTML();
-  var isPhone = (window.matchMedia && window.matchMedia('(max-width:759px)').matches) || document.querySelector('.mhome');
-  var mScroll = document.getElementById('mScroll');
-  if (isPhone && mScroll) {
-    /* スマホの記録タブは先頭に大きなランキングが来るので、いちばん上に置く */
-    if (mScroll.firstChild) mScroll.insertBefore(wrap.firstChild, mScroll.firstChild);
-    else mScroll.appendChild(wrap.firstChild);
-    return;
-  }
-  var host = document.querySelector('.stats-extra') || document.querySelector('.stat-tiles') ||
-    document.querySelector('#app .status-card');
-  if (!host || !host.parentNode) return;
-  host.parentNode.insertBefore(wrap.firstChild, host.nextSibling);
-}
 function rewardChipsHTML(r, big) {
   var cls = big ? 'bbf-reward-chip big' : 'bbf-reward-chip';
   var out = '';
@@ -638,18 +602,6 @@ function wheelBulbsHTML(n) {
   for (var i = 0; i < n; i++) out += '<i class="bbf-bulb" style="--i:' + i + '"></i>';
   return out;
 }
-function wheelResultHTML(index) {
-  var s = ROULETTE_SEGMENTS[index];
-  var jackpot = s.kind === 'coin' ? s.amount >= 1000 : (s.kind === 'gem' ? s.amount >= 5 : false);
-  return '<div class="bbf-result-card' + (jackpot ? ' jackpot' : '') + '">' +
-    '<div class="bbf-res-rays" aria-hidden="true"></div>' +
-    '<div class="bbf-res-kicker">' + (jackpot ? 'JACKPOT!!' : 'あたり！') + '</div>' +
-    '<div class="bbf-res-ico">' + ico(rouletteItemIcon(s), 48) + '</div>' +
-    '<div class="bbf-res-label">' + esc(s.label) + '</div>' +
-    '<div class="bbf-res-sub">' + (s.kind === 'item' ? 'アイテムが当たったよ！' : 'をゲットしたよ！') + '</div>' +
-    '<div class="bbf-res-note">' + ico('calendar', 14) + '次のルーレットは明日また回せるよ</div>' +
-    '</div>';
-}
 function grantRouletteResult() {
   if (S.roulette.granted || S.roulette.index < 0) return;
   var s = ROULETTE_SEGMENTS[S.roulette.index];
@@ -697,144 +649,6 @@ function claimLoginBonusFromCalendar() {
   grantReward(r);
   return { already: false, streak: streak, reward: r };
 }
-function openCalendar(days, opts) {
-  opts = opts || {};
-  var arrival = opts.arrival || null;
-  var arrivalDoneFired = false;
-  function fireArrivalDone() {
-    if (arrivalDoneFired) return;
-    arrivalDoneFired = true;
-    if (typeof opts.onDone === 'function') { try { opts.onDone(); } catch (eDone) { /* noop */ } }
-  }
-  days = days === 30 ? 30 : 7;
-  var today = dateStr();
-  var p = getProfile() || {};
-  var todayClaimed = p.dailyBonusDate === today;
-  var streak = currentStreak(today);
-  var nextM = nextLoginMilestone(streak);
-  var toNext = Math.max(0, nextM - streak);
-  var cyclePos = streak % 7;
-  var milestonePct = (streak > 0 && cyclePos === 0) ? 100 : Math.round(cyclePos / 7 * 100);
-  var previewStreak = todayClaimed ? Number(p.bonusStreak || streak || 1)
-    : ((p.dailyBonusDate === addDaysStr(today, -1)) ? Number(p.bonusStreak || 0) + 1 : 1);
-  var preview = loginBonusReward(previewStreak);
-  var runs = calendarDayRuns(S.visitDays);
-  var cells = calendarDays(S.visitDays, today, days, Number(p.bonusStreak || 0), p.dailyBonusDate || '');
-  var dow = ['日', '月', '火', '水', '木', '金', '土'];
-  var cellsHTML = cells.map(function (c) {
-    var run = runs[c.date] || 0;
-    var milestone = c.visited && run > 0 && (run % 7 === 0);
-    var isToday = c.isToday;
-    var cls = 'bbf-cal-cell' + (c.visited ? ' visited' : '') + (isToday ? ' today' : '') +
-      (milestone ? ' milestone' : '') + (isToday && todayClaimed ? ' claimed' : '') + (isToday && !todayClaimed ? ' claimable' : '');
-    var body = '';
-    if (isToday && !todayClaimed) body = '<span class="bc-gift">' + ico('gift', 22) + '</span><span class="bc-tag">受取る!</span>';
-    else if (milestone) body = '<span class="bc-stamp rare">' + ico('crown', 18) + '</span><span class="bc-tag">' + run + '日目</span>';
-    else if (c.visited) body = '<span class="bc-stamp">' + ico('check', 16) + '</span><span class="bc-tag">' + run + '日目</span>';
-    else body = '<span class="bc-empty"></span>';
-    return '<div class="' + cls + '">' +
-      '<small class="bc-date">' + c.month + '/' + c.day + '<span>(' + dow[c.dow] + ')</span></small>' +
-      body +
-      (isToday ? '<span class="bc-today-tag">今日</span>' : '') + '</div>';
-  }).join('');
-  var claimHTML = !todayClaimed
-    ? '<div class="bbf-cal-claim">' +
-       '<div class="bcc-txt"><b>' + ico('gift', 20) + '今日のログインボーナス</b><small>連続' + previewStreak + '日目！受け取ろう</small></div>' +
-       '<div class="bcc-chips">' + rewardChipsHTML(preview) + '</div>' +
-       '<button type="button" class="bbfeat-btn primary bbf-cal-claim-btn" id="bbfCalClaim">' + ico('gift', 20) + '受け取る</button>' +
-      '</div>'
-    : '<div class="bbf-cal-claim claimed">' +
-       '<div class="bcc-txt"><b>' + ico('check', 20) + '今日のログインボーナスは受け取り済み</b><small>連続' + Number(p.bonusStreak || streak) + '日ログイン中！</small></div>' +
-       '<div class="bcc-chips">' + rewardChipsHTML(loginBonusReward(Number(p.bonusStreak || streak || 1))) + '</div>' +
-       '<button type="button" class="bbfeat-btn small ghost" id="bbfCalReplay">' + ico('sparkle', 16) + '受け取り演出を見る</button>' +
-      '</div>';
-  var html = '<div class="bbf-calendar-modal">' +
-    '<h2 class="bbfeat-h bbf-cal-title">' + ico('calendar', 26) + 'ログインカレンダー</h2>' +
-    '<div class="bbf-cal-hero">' +
-      '<div class="bbf-cal-aura" aria-hidden="true"></div>' +
-      '<div class="bbf-cal-flame">' + ico('flame', 36) + '</div>' +
-      '<div class="bbf-cal-hero-main">' +
-        '<div class="bbf-cal-streak"><b>' + streak + '</b><span>日連続ログイン！</span></div>' +
-        '<div class="bbf-cal-next">' + ico('gift', 15) + '次の節目ボーナス <b>' + nextM + '日目</b> まであと <b>' + toNext + '日</b></div>' +
-        '<div class="bbf-cal-bar"><i style="width:' + milestonePct + '%"></i><span class="bbf-cal-bar-gem">' + ico('gem', 14) + '</span></div>' +
-      '</div>' +
-    '</div>' +
-    claimHTML +
-    '<div class="bbfeat-cal-tabs">' +
-      '<button type="button" class="bbfeat-chip' + (days === 7 ? ' active' : '') + '" data-cal="7">7日</button>' +
-      '<button type="button" class="bbfeat-chip' + (days === 30 ? ' active' : '') + '" data-cal="30">30日</button>' +
-    '</div>' +
-    '<div class="bbfeat-cal bbf-cal-grid bbf-cal-' + days + '">' + cellsHTML + '</div>' +
-    '<div class="bbf-cal-legend"><span><i class="lg-stamp">' + ico('check', 12) + '</i>受け取り済み（ゴールド刻印）</span>' +
-     '<span><i class="lg-rare">' + ico('crown', 12) + '</i>7日ごとの節目レア枠</span></div>' +
-    '<p class="bbfeat-note">7日ごとに特別ボーナス。毎日顔を出して連続記録を伸ばそう！</p>' +
-    '<div class="bbf-cal-result-layer" id="bbfCalResult" aria-hidden="true"></div>' +
-    '<div class="bbfeat-actions"><button type="button" class="bbfeat-btn primary" data-bbfeat-close>わかった</button></div>' +
-    '</div>';
-  var back = openFeatureModal(html, { wide: days === 30, cls: 'bbf-calendar-dialog' });
-  var modal = back.querySelector('.bbfeat-modal');
-  Array.prototype.forEach.call(back.querySelectorAll('[data-bbfeat-close]'), function (b) { b.addEventListener('click', function () { fireArrivalDone(); closeFeatureModal(); }); });
-  Array.prototype.forEach.call(back.querySelectorAll('.bbfeat-modal-close'), function (b) { b.addEventListener('click', fireArrivalDone); });
-  Array.prototype.forEach.call(back.querySelectorAll('[data-cal]'), function (b) {
-    b.addEventListener('click', function () { openCalendar(Number(b.getAttribute('data-cal'))); });
-  });
-  function showLoginResult(res, opts) {
-    opts = opts || {};
-    var layer = back.querySelector('#bbfCalResult');
-    if (!layer) return;
-    var r = res.reward || {};
-    layer.innerHTML = '<div class="bbf-cal-res-card">' +
-      '<div class="bcr-rays" aria-hidden="true"></div>' +
-      '<div class="bcr-flash" aria-hidden="true"></div>' +
-      '<div class="bcr-stamp" id="bbfCalStamp"><span class="bcr-stamp-ring">' + ico('check', 34) + '</span><span class="bcr-stamp-txt">受取完了</span></div>' +
-      '<div class="bcr-kicker">LOGIN BONUS</div>' +
-      '<div class="bcr-title">' + esc(String(res.streak)) + '日連続ログイン！</div>' +
-      '<div class="bcr-rewards">' + rewardChipsHTML(r, true) + '</div>' +
-      '<div class="bcr-note">' + ico('flame', 15) + '連続記録が伸びたよ！' + (res.streak && res.streak % 7 === 0 ? ' 7日ごとの節目ボーナスも獲得！' : '') + '</div>' +
-      '<div class="actions"><button type="button" class="btn big green" id="bbfCalResOk">やった！</button></div>' +
-      '</div>';
-    layer.classList.add('show');
-    layer.setAttribute('aria-hidden', 'false');
-    modal.classList.add('cal-fx');
-    var stamp = layer.querySelector('#bbfCalStamp');
-    if (stamp) { stamp.classList.remove('slam'); void stamp.offsetWidth; stamp.classList.add('slam'); }
-    if (!opts.silent) {
-      confettiLite(modal, 96);
-      featureAudio('rouletteLand');
-      setTimeout(function () { featureAudio('winJingle'); }, 170);
-      if (res.streak && res.streak % 7 === 0) setTimeout(function () { featureAudio('rainbowFanfare'); }, 430);
-    }
-    setTimeout(function () { modal.classList.remove('cal-fx'); }, 950);
-    var ok = layer.querySelector('#bbfCalResOk');
-    if (ok) ok.addEventListener('click', function () {
-      layer.classList.remove('show');
-      layer.setAttribute('aria-hidden', 'true');
-      if (opts.onOk) { try { opts.onOk(); } catch (eOk) { /* noop */ } }
-      if (opts.reopen) { openCalendar(days); }
-    });
-  }
-  /* v37: 実際の受け取りも「受け取り演出を見る」と同じクリーンな演出パスに統一。
-     受け取り後は同じカレンダーモーダルを「受け取り済み」状態で作り直してから
-     結果演出レイヤーを重ねるので、閉じたあとに再描画のチラつきが起きない。 */
-  var claimBtn = back.querySelector('#bbfCalClaim');
-  if (claimBtn) claimBtn.addEventListener('click', function () {
-    audioUnlock();
-    var res = claimLoginBonusFromCalendar();
-    if (res) openCalendar(days, { arrival: { streak: res.streak, reward: res.reward } });
-  });
-  var replayBtn = back.querySelector('#bbfCalReplay');
-  if (replayBtn) replayBtn.addEventListener('click', function () {
-    var p2 = getProfile() || {};
-    var st = Number(p2.bonusStreak || streak || 1);
-    audioUnlock();
-    showLoginResult({ already: true, streak: st, reward: loginBonusReward(st) }, { reopen: false });
-  });
-  /* ログイン時のデイリーボーナス到着演出（app.js の checkDailyBonus から呼ぶ） */
-  if (arrival && arrival.reward) {
-    showLoginResult({ already: false, streak: arrival.streak, reward: arrival.reward }, { reopen: false, onOk: fireArrivalDone });
-  }
-}
-
 /* ================= ホーム: おかえりボーナス ================= */
 function welcomeReward(gap) {
   return { coin: 300 + Math.min(gap, 10) * 100, gem: 5 + Math.min(gap, 7) };
@@ -1856,7 +1670,7 @@ function openReplay() {
       rpSetProgress(100, 'MP4を生成中… ');
       if (expText) expText.textContent = 'MP4を保存したよ（' + Math.max(1, Math.round(blob.size / 1024)) + ' KB）';
       if (expNote) expNote.textContent = note || 'ダウンロードフォルダを確認してね';
-      var fname = 'goblockogle-replay-' + String(norm.date || dateStr()).replace(/[^0-9A-Za-z_-]/g, '') + '.mp4';
+      var fname = 'blast-puzzle-replay-' + String(norm.date || dateStr()).replace(/[^0-9A-Za-z_-]/g, '') + '.mp4';
       rpExDownload(blob, fname);
     }
     function finishNg(msg) {
@@ -1877,21 +1691,7 @@ function openReplay() {
   render(0, { animate: false });
 }
 
-/* ================= 対戦: 観戦（対戦画面のいちばん下の別セクション。再戦は結果モーダル側） ================= */
-function spectatePanelHTML() {
-  return '<div class="bbfeat-panel bbfeat-spectate-panel" data-bbfeat-panel="spectate">' +
-    '<div class="bbfeat-panel-head"><b>' + ico('globe', 18) + '観戦モード</b>' +
-    '<span class="bbfeat-note-inline">操作なしで対戦をのぞき見</span></div>' +
-    '<p class="bbfeat-note bbfeat-spec-lead">対戦のルームコードを入れると、いまの盤面とスコアをリアルタイムで見られるよ。</p>' +
-    '<div class="bbfeat-versus-row">' +
-    '<input type="text" class="bbfeat-input" id="bbfeatSpectateCode" maxlength="6" placeholder="観戦コード" autocomplete="off">' +
-    '<button type="button" class="bbfeat-btn small" data-bbfeat="spectate">観戦する</button>' +
-    '</div></div>';
-}
-function injectSpectatePanel() {
-  /* v43: CPU対戦画面にはオンライン要素を出さない。観戦はホームの「オンラインON」補助バーから開く。 */
-  return;
-}
+/* ================= 対戦: 観戦（ホームのオンライン補助バーから開く） ================= */
 /* 観戦: サーバーの spectator 対応を前提に、複数経路を順に試す */
 var spectateTimer = null;
 function playerId() {
@@ -1930,6 +1730,23 @@ function spectateFetch(code) {
   }
   return tryAt(0);
 }
+/* 観戦用ミニ盤面: 64マスの値（0=空、1〜9=色、10=おじゃま）を8x8で描く。
+   added は強調するマス番号の配列。色はパレットの検証済みhexだけを使う。 */
+function miniBoardHTML(board, added) {
+  var pal = palette();
+  var addedSet = {};
+  (Array.isArray(added) ? added : []).forEach(function (i) { addedSet[Number(i)] = 1; });
+  var cells = '';
+  for (var i = 0; i < 64; i++) {
+    var v = Math.floor(Number(board && board[i]) || 0);
+    var cls = addedSet[i] ? ' class="added"' : '';
+    if (!v) { cells += '<i' + cls + '></i>'; continue; }
+    var color = v >= 10 ? '#6b7686' : pal[(v - 1) % pal.length];
+    if (!/^#[0-9a-fA-F]{6}$/.test(String(color))) color = '#42a5f5';
+    cells += '<i' + cls + ' style="background:' + esc(color) + '"></i>';
+  }
+  return '<div class="bbfeat-mini-board" aria-hidden="true">' + cells + '</div>';
+}
 function spectateBoardHTML(player, label) {
   if (!player) return '<div class="bbfeat-spec-side"><b>' + esc(label) + '</b><p class="bbfeat-note">まだ参加してないよ</p></div>';
   var board = Array.isArray(player.board) ? player.board : [];
@@ -1959,23 +1776,28 @@ function openSpectate(code) {
     return;
   }
   var body = back.querySelector('#bbfeatSpecBody');
+  var lastSpecHtml = '';
+  var specInFlight = false;
   function poll() {
+    if (document.hidden || specInFlight) return;
+    specInFlight = true;
     spectateFetch(code).then(function (res) {
       var st = res.state || res.room || res;
       var players = st.players || {};
       var status = st.status === 'finished' ? '対戦終了'
         : st.status === 'playing' ? '対戦中' : '相手待ち';
-      body.innerHTML = '<p class="bbfeat-note">' + status +
+      var html = '<p class="bbfeat-note">' + status +
         (st.winner ? '・勝者：' + esc((players[st.winner] || {}).name || st.winner) : '') + '</p>' +
         '<div class="bbfeat-spec-grid">' +
         spectateBoardHTML(players.host, 'ホスト') +
         spectateBoardHTML(players.guest, 'ゲスト') + '</div>';
+      if (html !== lastSpecHtml) { lastSpecHtml = html; body.innerHTML = html; }
     }).catch(function (err) {
       body.innerHTML = '<p class="bbfeat-note">この部屋は観戦できなかったよ（' +
         esc(err && err.message ? err.message : '通信エラー') +
         '）。部屋が終わっているか、サーバーが観戦に未対応かもしれない。コードを確認してもう一度どうぞ。</p>';
       if (spectateTimer) { clearInterval(spectateTimer); spectateTimer = null; }
-    });
+    }).then(function () { specInFlight = false; }, function () { specInFlight = false; });
   }
   poll();
   spectateTimer = setInterval(poll, 1500);
@@ -2052,7 +1874,7 @@ function openResultCard() {
       if (!blob) { toast('画像を作れなかったよ'); return; }
       var a = document.createElement('a');
       a.href = URL.createObjectURL(blob);
-      a.download = 'goblockogle-result-' + dateStr() + '.png';
+      a.download = 'blast-puzzle-result-' + dateStr() + '.png';
       document.body.appendChild(a);
       a.click();
       setTimeout(function () { URL.revokeObjectURL(a.href); a.remove(); }, 800);
@@ -2063,7 +1885,7 @@ function openResultCard() {
     canvas.toBlob(function (blob) {
       if (!blob) { toast('画像を作れなかったよ'); return; }
       var file = null;
-      try { file = new File([blob], 'goblockogle-result.png', { type: 'image/png' }); } catch (e) { file = null; }
+      try { file = new File([blob], 'blast-puzzle-result.png', { type: 'image/png' }); } catch (e) { file = null; }
       if (file && navigator.share && navigator.canShare && navigator.canShare({ files: [file] })) {
         navigator.share({ title: 'ブラストパズル 結果カード', text: resultShareText(result), files: [file] })
           .catch(function () { /* キャンセル無視 */ });
@@ -3215,11 +3037,6 @@ document.addEventListener('click', function (ev) {
       case 'collection-rewards': openCollectionRewards(); break;
       case 'outfits': openOutfits(); break;
       case 'branch': openBranchMap(dungeonFloor() + 1); break;
-      case 'spectate': {
-        var input = document.getElementById('bbfeatSpectateCode');
-        openSpectate(input ? input.value : '');
-        break;
-      }
       case 'rematch': {
         var existing = document.querySelector(
           '[data-act="cpu-rematch"], [data-act="online-rematch"], [data-act="local-rematch"], [data-act="ghost-rematch"]');
@@ -3260,8 +3077,6 @@ if (typeof window !== 'undefined') {
 function refreshInjections() {
   if (tabBlocked()) return;
   safe(injectHomeShortcuts, 'home-shortcuts');
-  safe(injectStatsPanel, 'stats-panel');
-  safe(injectSpectatePanel, 'spectate');
   safe(injectPityBar, 'pity');
   safe(injectShopPanel, 'shop');
   safe(syncMissionBadges, 'mission-badge');
@@ -3294,7 +3109,7 @@ function boot() {
     observer.observe(document.body, { childList: true, subtree: true });
   }
   setInterval(function () {
-    if (tabBlocked()) return;
+    if (tabBlocked() || document.hidden) return;
     safe(tickPlay, 'play');
     safe(syncMissionBadges, 'mission-badge');
     safe(tickResultModal, 'result-modal');
@@ -3314,8 +3129,6 @@ function boot() {
 window.BB_CALENDAR_LOGIN_ANIM = function (res, onDone) {
   try { openDailyHub({ stage: 'login', arrival: res || {}, onDone: onDone }); } catch (eArr) { if (typeof onDone === 'function') { try { onDone(); } catch (e2) { /* noop */ } } }
 };
-/* テスト・外部から開ける窓口 */
-window.BB_OPEN_DAILY_HUB = function (opts) { try { openDailyHub(opts || {}); return true; } catch (eH) { return false; } };
 /* v43: ホームのオンライン補助バー「観戦」から開く */
 window.BB_OPEN_SPECTATE = function (code) { try { openSpectate(code); return true; } catch (eSp) { return false; } };
 

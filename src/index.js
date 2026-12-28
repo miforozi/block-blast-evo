@@ -1,4 +1,4 @@
-// ブロックブラスト 超絶進化版 — Cloudflare Worker
+// ブラストパズル — Cloudflare Worker
 // /api/* はここで処理し、それ以外は静的アセット（public/）に委譲する。
 // D1 には env.DB の prepared statement 経由でのみアクセスする。
 // ルーム状態は rooms.state の JSON に丸ごと保持し、更新は
@@ -358,7 +358,7 @@ async function handleSaveProfile(env, request) {
       if (!code) code = "BB-" + randomString(4) + "-" + randomString(4);
       /* v27: ほかの端末のほうが新しいセーブなら上書きせず、そちらを返す（同期モード） */
       const existingUpdated = existingParsed ? (Number(existingParsed.updatedAt) || 0) : 0;
-      if (incomingUpdated > 0 && existingUpdated > incomingUpdated) {
+      if (existingUpdated > incomingUpdated) {
         try {
           await env.DB.prepare(
             "UPDATE profiles SET chromebook = CASE WHEN ? = 1 THEN ? ELSE COALESCE(chromebook, 0) END WHERE player_id = ?"
@@ -398,14 +398,16 @@ async function handleSaveProfile(env, request) {
       try {
         const binds = [serialized, code, now, deviceKnown, deviceFlag];
         if (st.profileNameLower) binds.push(incomingNameLower);
-        binds.push(playerId);
-        await env.DB.prepare(
+        binds.push(playerId, existing.data);
+        const upd = await env.DB.prepare(
           "UPDATE profiles SET data = ?, transfer_code = ?, updated_at = ?, " +
             "chromebook = CASE WHEN ? = 1 THEN ? ELSE COALESCE(chromebook, 0) END" +
-            nameLowerCol + " WHERE player_id = ?"
+            nameLowerCol + " WHERE player_id = ? AND data = ?"
         )
           .bind(...binds)
           .run();
+        // 読んだ後に他端末が保存していたら、読み直して鮮度判定からやり直す
+        if (!upd || !upd.meta || upd.meta.changes === 0) continue;
         return finish(code);
       } catch (e) {
         // 引き継ぎコード衝突なら別コードで再試行
@@ -447,14 +449,6 @@ const SHEET_TABLES = [
     "start_at INTEGER NOT NULL DEFAULT 0, end_at INTEGER NOT NULL DEFAULT 0, max_uses INTEGER NOT NULL DEFAULT 0, " +
     "per_player_limit INTEGER NOT NULL DEFAULT 1, allowed_ids TEXT NOT NULL DEFAULT '', note TEXT NOT NULL DEFAULT '')",
   "CREATE TABLE IF NOT EXISTS redeem_logs (id INTEGER PRIMARY KEY AUTOINCREMENT, code TEXT NOT NULL, player_id TEXT NOT NULL, used_at INTEGER NOT NULL)",
-  "CREATE TABLE IF NOT EXISTS reviews (player_id TEXT PRIMARY KEY, name TEXT NOT NULL DEFAULT '', stars INTEGER NOT NULL DEFAULT 0, " +
-    "reason TEXT NOT NULL DEFAULT '', coin_awarded INTEGER NOT NULL DEFAULT 0, gem_awarded INTEGER NOT NULL DEFAULT 0, updated_at INTEGER NOT NULL DEFAULT 0)",
-  "CREATE TABLE IF NOT EXISTS rank_rewards (player_id TEXT NOT NULL, date TEXT NOT NULL, category TEXT NOT NULL, " +
-    "rank INTEGER NOT NULL DEFAULT 0, reward TEXT NOT NULL DEFAULT '', claimed_at INTEGER NOT NULL DEFAULT 0, " +
-    "PRIMARY KEY (player_id, date, category))",
-  // v21: レビューは1日3回まで。日付ごとの送信回数を持つ
-  "CREATE TABLE IF NOT EXISTS review_logs (player_id TEXT NOT NULL, date TEXT NOT NULL, count INTEGER NOT NULL DEFAULT 0, " +
-    "PRIMARY KEY (player_id, date))",
   // 0006: 名前の所有権（name_lower が主キー。重複禁止を原子的に強制する）
   "CREATE TABLE IF NOT EXISTS name_claims (name_lower TEXT PRIMARY KEY, player_id TEXT NOT NULL, " +
     "claimed_at INTEGER NOT NULL DEFAULT 0)",
@@ -473,7 +467,6 @@ async function ensureSheetTables(env) {
   await tryExec(env, "CREATE INDEX IF NOT EXISTS idx_rankings_weekly ON rankings(weekly_best DESC)");
   await tryExec(env, "CREATE INDEX IF NOT EXISTS idx_redeem_logs_code ON redeem_logs(code, player_id)");
   await tryExec(env, "CREATE INDEX IF NOT EXISTS idx_redeem_codes_upper ON redeem_codes(upper(code))");
-  await tryExec(env, "CREATE INDEX IF NOT EXISTS idx_review_logs_date ON review_logs(date)");
   if (st.rankingsNameLower) {
     await tryExec(env, "CREATE INDEX IF NOT EXISTS idx_rankings_name_lower ON rankings(name_lower)");
     // 旧コードで保存され name_lower が空のままの行を埋め直す
@@ -682,7 +675,7 @@ async function handleRankings(env, url) {
 
 // ---------------------------------------------------------------- v52: ブロパス シーズンランキング（オンライン）
 // profiles.data の buropasu（season / totalXp）から実プレイヤーだけを集計する。
-// D1スキーマ変更なし・CPUやダミーは絶対に混ぜない・player_id は応答に含めない（isMe のみ）。
+// CPUやダミーは絶対に混ぜない・player_id は応答に含めない（isMe のみ）。
 const BP_MAX_LEVEL = 50;
 function bpXpNeedForLevel(level) {
   const lv = Math.max(1, Math.min(BP_MAX_LEVEL - 1, Math.floor(Number(level) || 1)));
@@ -712,41 +705,60 @@ async function handleBuropasuRanking(env, url) {
   const limit = clampInt(url.searchParams.get("limit"), 1, 50, 50);
   const rawMe = url.searchParams.get("playerId");
   const meId = validPlayerId(rawMe) ? rawMe : "";
-  const list = [];
+  // json_extract でシーズン・XP・名前だけをSQL側で絞り込み、上位limit件＋自分＋総数だけ読む
+  // （全プロフィールのdataを読み込んでJSON.parseする全件スキャンをしない）。
+  const XP_EXPR = "CAST(COALESCE(json_extract(data, '$.buropasu.totalXp'), json_extract(data, '$.buropasu.xp'), 0) AS INTEGER)";
+  const NAME_EXPR = "TRIM(COALESCE(json_extract(data, '$.name'), ''))";
+  const WHERE = "json_extract(data, '$.buropasu.season') = ? AND " + XP_EXPR + " > 0 AND " +
+    NAME_EXPR + " <> '' AND " + NAME_EXPR + " <> ?";
   try {
-    const res = await env.DB.prepare("SELECT player_id, data FROM profiles WHERE data LIKE ?").bind('%"buropasu"%').all();
+    const res = await env.DB.prepare(
+      "SELECT player_id, " + NAME_EXPR + " AS name, " + XP_EXPR + " AS xp, " +
+      "CAST(COALESCE(json_extract(data, '$.buropasu.level'), 0) AS INTEGER) AS level " +
+      "FROM profiles WHERE " + WHERE + " ORDER BY xp DESC, name ASC, player_id ASC LIMIT ?"
+    ).bind(season, DEFAULT_NAME, limit).all();
     const dbRows = (res && res.results) || [];
-    for (const row of dbRows) {
-      let d = null;
-      try { d = JSON.parse(row.data); } catch { d = null; }
-      if (!isPlainObject(d)) continue;
-      const b = d.buropasu;
-      if (!isPlainObject(b)) continue;
-      if (String(b.season || "") !== season) continue;
-      const name = String(d.name == null ? "" : d.name).trim();
-      if (!name || name === DEFAULT_NAME) continue;
-      const xp = Math.max(0, Math.floor(Number(b.totalXp != null ? b.totalXp : b.xp) || 0));
-      if (xp <= 0) continue;
-      const lvStored = Math.floor(Number(b.level) || 0);
-      const level = lvStored > 0 ? Math.max(1, Math.min(BP_MAX_LEVEL, lvStored)) : bpLevelFromXp(xp);
-      const pid = String(row.player_id || "");
-      list.push({ name, xp, level, _id: pid, isMe: !!meId && pid === meId });
+    const rows = dbRows.map((row, i) => {
+      const xp = Math.max(0, Math.floor(Number(row.xp) || 0));
+      const lvStored = Math.floor(Number(row.level) || 0);
+      return {
+        rank: i + 1, name: String(row.name || ""), xp,
+        level: lvStored > 0 ? Math.max(1, Math.min(BP_MAX_LEVEL, lvStored)) : bpLevelFromXp(xp),
+        isMe: !!meId && String(row.player_id || "") === meId,
+      };
+    });
+    const countRow = await env.DB.prepare(
+      "SELECT COUNT(*) AS n FROM profiles WHERE " + WHERE
+    ).bind(season, DEFAULT_NAME).first();
+    const totalPlayers = Math.max(0, Math.floor(Number(countRow && countRow.n) || 0));
+    let me = rows.find((r) => r.isMe) || null;
+    if (!me && meId) {
+      const meRow = await env.DB.prepare(
+        "SELECT " + NAME_EXPR + " AS name, " + XP_EXPR + " AS xp, " +
+        "CAST(COALESCE(json_extract(data, '$.buropasu.level'), 0) AS INTEGER) AS level " +
+        "FROM profiles WHERE player_id = ? AND " + WHERE
+      ).bind(meId, season, DEFAULT_NAME).first();
+      if (meRow) {
+        const myXp = Math.max(0, Math.floor(Number(meRow.xp) || 0));
+        const above = await env.DB.prepare(
+          "SELECT COUNT(*) AS n FROM profiles WHERE " + WHERE + " AND (" + XP_EXPR + " > ? OR (" +
+          XP_EXPR + " = ? AND (" + NAME_EXPR + " < ? OR (" + NAME_EXPR + " = ? AND player_id < ?))))"
+        ).bind(season, DEFAULT_NAME, myXp, myXp, String(meRow.name || ""), String(meRow.name || ""), meId).first();
+        const lvStored = Math.floor(Number(meRow.level) || 0);
+        me = {
+          rank: Math.floor(Number(above && above.n) || 0) + 1,
+          name: String(meRow.name || ""), xp: myXp,
+          level: lvStored > 0 ? Math.max(1, Math.min(BP_MAX_LEVEL, lvStored)) : bpLevelFromXp(myXp),
+          isMe: true,
+        };
+      }
     }
+    // player_id は返さない（isMe フラグのみ）。実プレイヤーが1人だけなら1人だけ返す。
+    return jsonResponse({ ok: true, season, rows, totalPlayers, me });
   } catch (e) {
     console.error(e);
     return errorResponse(500, "ランキングの取得に失敗しました");
   }
-  list.sort((a, b) => (b.xp - a.xp) || (a.name < b.name ? -1 : (a.name > b.name ? 1 : 0)) || (a._id < b._id ? -1 : 1));
-  const rows = [];
-  let me = null;
-  for (let i = 0; i < list.length; i++) {
-    const r = list[i];
-    const pub = { rank: i + 1, name: r.name, xp: r.xp, level: r.level, isMe: r.isMe };
-    if (r.isMe) me = pub;
-    if (i < limit) rows.push(pub);
-  }
-  // player_id は返さない（isMe フラグのみ）。実プレイヤーが1人だけなら1人だけ返す。
-  return jsonResponse({ ok: true, season, rows, totalPlayers: list.length, me });
 }
 
 // ---------------------------------------------------------------- v44: 日替わりカップ
@@ -779,6 +791,7 @@ const CUP_TABLES = [
   "CREATE TABLE IF NOT EXISTS ghost_replays (player_id TEXT PRIMARY KEY, gid TEXT NOT NULL DEFAULT '', name TEXT NOT NULL DEFAULT 'プレイヤー', " +
     "score INTEGER NOT NULL DEFAULT 0, mode TEXT NOT NULL DEFAULT '', replay TEXT NOT NULL DEFAULT '', updated_at INTEGER NOT NULL DEFAULT 0)",
   "CREATE INDEX IF NOT EXISTS idx_ghost_replays_gid ON ghost_replays(gid)",
+  "CREATE INDEX IF NOT EXISTS idx_ghost_replays_updated ON ghost_replays(updated_at DESC)",
 ];
 async function ensureCupTables(env) {
   const st = schemaState(env);
@@ -1444,9 +1457,6 @@ function pruneSpectators(state, now, keepPlayerId) {
 }
 
 // 降参・切断・放置で終了した試合か（勝った側に報酬を出さない判定に使う）
-function endedByForfeit(state) {
-  return !!(state && state.surrenderedBy);
-}
 
 // 試合を降参で終了させる（winnerRole が勝ち、surrenderedBy が降参した側）
 function finishByForfeit(state, winnerRole, loserRole, reason) {

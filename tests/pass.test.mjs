@@ -312,7 +312,7 @@ test('シーズンランキング: サーバーの実プレイヤー行を整形
   assert.equal(rows[0].rank, 1);
   assert.equal(rows[0].name, 'A');
   assert.equal(rows[0].isMe, true);
-  assert.equal(rows[2].level, 1, 'level未指定はXPから計算');
+  assert.equal(rows[2].level, 3, 'level未指定はXPから計算（100XP=Lv.3）');
   assert.deepEqual(BP.rankingList([]), [], '空なら0件（CPUは混ぜない）');
   assert.equal(BP.rankingList([{ name: 'X', xp: 10 }])[0].rank, 1);
 });

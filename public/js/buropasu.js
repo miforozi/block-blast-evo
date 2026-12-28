@@ -104,7 +104,7 @@ function seasonInfo(key, today) {
 function xpMultiplier(key, today) {
   return seasonInfo(key, today).isLast3Days ? 2 : 1;
 }
-/* v49: 12月ブロパス「残り3日 XP3倍キャンペーン」（2026-12-28〜2026-12-31 JST限定）
+/* v49: 12月ブロパス「年末XP3倍キャンペーン」（2026-12-28〜2026-12-31 JST限定）
    ・この期間は通常のラスト3日2倍より優先して3倍（2倍×3倍=6倍にはしない）。
    ・2027-01-01になると自動で通常倍率（1倍）へ戻る。
    ・XPを付与する経路は gainXp に一本化し、gainXp の中で getBuropasuXpMult を1回だけ掛ける。 */
@@ -208,28 +208,28 @@ function rewardTable(theme, data) {
   var free = [], premium = [];
   for (var lv = 1; lv <= MAX_LEVEL; lv++) {
     var f = bp && bp.FREE_SLOTS[lv];
-    if (FREE_TICKET_LEVELS[lv]) {
-      /* v41: 無料ブロパスのガチャチケット報酬（通常ガチャチケット） */
-      free.push({ level: lv, track: 'free', type: 'ticket', ticket: 'normal', amount: FREE_TICKET_LEVELS[lv] });
-    } else if (f && f.type === 'item') {
+    if (f && f.type === 'item') {
+      /* アイテム枠をチケット枠より優先する（同レベルに重なってもアイテムを潰さない） */
       free.push({ level: lv, track: 'free', type: 'item', kind: f.kind, rarity: f.rarity,
         itemId: bp.itemId(theme.key, 'f' + lv) });
+    } else if (FREE_TICKET_LEVELS[lv]) {
+      /* v41: 無料ブロパスのガチャチケット報酬（通常ガチャチケット） */
+      free.push({ level: lv, track: 'free', type: 'ticket', ticket: 'normal', amount: FREE_TICKET_LEVELS[lv] });
     } else if (f) {
       free.push({ level: lv, track: 'free', type: f.type,
         itemId: f.itemId || null, amount: f.amount || 0 });
     }
-    if (PREMIUM_TICKET_LEVELS[lv]) {
+    var p = bp && bp.PREMIUM_ITEMS[lv];
+    if (p) {
+      /* アイテム枠（5=SSR/10=UR）をチケット枠より優先する */
+      premium.push({ level: lv, track: 'premium', type: 'item', kind: p.kind,
+        rarity: p.rarity, itemId: bp.itemId(theme.key, 'p' + lv) });
+    } else if (PREMIUM_TICKET_LEVELS[lv]) {
       /* v41: ブロパスプレミアムのガチャチケット報酬（レアガチャチケット） */
       premium.push({ level: lv, track: 'premium', type: 'ticket', ticket: 'rare', amount: PREMIUM_TICKET_LEVELS[lv] });
     } else {
-      var p = bp && bp.PREMIUM_ITEMS[lv];
-      if (p) {
-        premium.push({ level: lv, track: 'premium', type: 'item', kind: p.kind,
-          rarity: p.rarity, itemId: bp.itemId(theme.key, 'p' + lv) });
-      } else {
-        var cur = premiumCurrencyForLevel(lv);
-        premium.push({ level: lv, track: 'premium', type: cur.type, amount: cur.amount });
-      }
+      var cur = premiumCurrencyForLevel(lv);
+      premium.push({ level: lv, track: 'premium', type: cur.type, amount: cur.amount });
     }
   }
   return { free: free, premium: premium };
@@ -611,12 +611,17 @@ function loadState() {
   }
   S = normalizePassState(raw, seasonKeyOf());
 }
+var lastSavedJson = null;
 function saveState() {
   if (tabBlocked()) return;
-  try { localStorage.setItem(STORE_KEY, JSON.stringify(S)); } catch (e) { /* 容量超過は無視 */ }
+  var json;
+  try { json = JSON.stringify(S); } catch (e) { return; }
+  if (json === lastSavedJson) return; // 変化なしなら書かない（700ms周期の無駄保存防止）
+  lastSavedJson = json;
+  try { localStorage.setItem(STORE_KEY, json); } catch (e) { /* 容量超過は無視 */ }
   var p = getProfile();
   if (p && hasLiveProfile()) {
-    try { p.buropasu = JSON.parse(JSON.stringify(S)); } catch (e) { /* noop */ }
+    try { p.buropasu = JSON.parse(json); } catch (e) { /* noop */ }
   }
 }
 function data() { return window.BB_DATA || {}; }
@@ -891,7 +896,7 @@ function checkMissionXp() {
     xp += XP_DAILY_ALL;
     reasons.push('デイリー全クリア');
   }
-  saveState();
+  if (xp > 0 || diff.dailyNew || diff.weeklyNew || diff.achNew) saveState();
   if (xp > 0) gainXp(xp, reasons.join('・'));
 }
 function checkRatingPeak() {
@@ -967,49 +972,10 @@ function itemTileHTML(item, size) {
     (size ? 'width:' + size + 'px;height:' + size + 'px;' : '') + '">' +
     ico(item.icon || 'gift', size ? Math.round(size * 0.55) : 26) + '</span>';
 }
-function equipItem(item) {
-  var p = getProfile();
-  if (!p || !item) return false;
-  if (!p.equipped || typeof p.equipped !== 'object') p.equipped = {};
-  p.equipped[item.kind] = item.id;
-  saveProfile();
-  toast('「' + item.name + '」を装備したよ');
-  audioCall('uiTap');
-  return true;
-}
 /* v45: 新しく手に入れた品の「今すぐ使う？」確認は廃止（所持数に加算するだけ） */
 function equipPromptQueue(results) {
   try { if (window.BB_APP && typeof window.BB_APP.syncHeaderHUD === 'function') window.BB_APP.syncHeaderHUD(); } catch (e) { /* noop */ }
-  return;
-  var queue = (results || []).filter(function (r) { return r && r.catalog && r.catalog.isNew; });
-  if (!queue.length) return;
-  var idx = 0;
-  function showNext() {
-    if (idx >= queue.length) { closeBpModal(); return; }
-    var item = queue[idx].catalog.item;
-    var back = openBpModal(
-      '<h2 class="bp-h">新しいアイテム</h2>' +
-      '<div class="bp-new-item">' + itemTileHTML(item, 84) +
-      '<div class="bp-new-name">' + esc(item.name) + ' ' + rarityChip(item.rarity) + '</div>' +
-      '<p class="bp-sub">' + esc(item.desc || '') + '</p>' +
-      (item.effectDesc ? '<p class="bp-effect">' + esc(item.effectDesc) + '</p>' : '') +
-      '</div>' +
-      '<p class="bp-sub">今すぐ使う？' +
-      (queue.length > 1 ? '（' + (idx + 1) + ' / ' + queue.length + '）' : '') + '</p>' +
-      '<div class="bp-actions">' +
-      '<button type="button" class="bp-btn primary" data-bp-equip="1">今すぐ使う</button>' +
-      '<button type="button" class="bp-btn ghost" data-bp-equip="0">あとで</button></div>');
-    Array.prototype.forEach.call(back.querySelectorAll('[data-bp-equip]'), function (b) {
-      b.addEventListener('click', function () {
-        if (b.getAttribute('data-bp-equip') === '1') equipItem(item);
-        idx++;
-        showNext();
-      });
-    });
-  }
-  showNext();
 }
-
 /* ================= 受取・プレミアム解放 ================= */
 function claimOne(r) {
   var level = levelFromXp(S.xp).level;
@@ -1479,12 +1445,12 @@ function seasonMissionsHTML() {
   html += sec('crown', 'season', 'シーズン限定ミッション', 'purple', S.season + 'シーズン', 'この月だけの特別ミッション');
   html += '<div class="mission-sec-head"><span class="ms-ico blue">' + ico('chart', 22) + '</span><span class="ms-title">ブロパスXPのもらい方</span></div>' +
     '<div class="bp-card"><ul class="bp-how">' +
-    '<li>デイリーミッション1個受け取る：+' + XP_DAILY_MISSION + 'XP（全クリアで追加+' + XP_DAILY_ALL + 'XP）</li>' +
-    '<li>ウィークリーミッション1個：+' + XP_WEEKLY_MISSION + 'XP／実績1個：+' + XP_ACH_MISSION + 'XP</li>' +
+    '<li>デイリーミッション1個受け取る：+' + Math.round(XP_DAILY_MISSION * mult) + 'XP（全クリアで追加+' + Math.round(XP_DAILY_ALL * mult) + 'XP）' + multTag + '</li>' +
+    '<li>ウィークリーミッション1個：+' + Math.round(XP_WEEKLY_MISSION * mult) + 'XP／実績1個：+' + Math.round(XP_ACH_MISSION * mult) + 'XP／マンスリーミッション1個：+' + Math.round(100 * mult) + '〜' + Math.round(120 * mult) + 'XP' + multTag + '</li>' +
     '<li>パスミッション（デイリー／ウィークリー／シーズン限定）を達成して受け取る：+' + Math.round(PASS_DAILY_MISSIONS[0].xp * mult) + '〜' + Math.round(SEASON_MISSIONS[SEASON_MISSIONS.length - 1].xp * mult) + 'XP' + multTag + '</li>' +
-    '<li>どのモードでも1プレイ：+' + XP_PLAY + 'XP（勝ち・クリアで追加+' + XP_PLAY_WIN + 'XP）</li>' +
-    '<li>ログイン：毎日+' + XP_LOGIN + 'XP</li>' +
-    '<li>ガチャでは経験値は入らないよ。終了3日前からは全部2倍（12/28〜12/31はXP3倍キャンペーン中）。</li>' +
+    '<li>どのモードでも1プレイ：+' + Math.round(XP_PLAY * mult) + 'XP（勝ち・クリアで追加+' + Math.round(XP_PLAY_WIN * mult) + 'XP）' + multTag + '</li>' +
+    '<li>ログイン：毎日+' + Math.round(XP_LOGIN * mult) + 'XP' + multTag + '</li>' +
+    '<li>ガチャでは経験値は入らないよ。終了3日前からは全部2倍（12/28〜12/31は年末XP3倍キャンペーン中）。</li>' +
     '</ul></div>';
   return html;
 }
@@ -2291,7 +2257,6 @@ document.addEventListener('click', function (ev) {
   var arg2 = el.getAttribute('data-bp-arg') || '';
   safe(function () {
     switch (act) {
-      case 'close': closeScreen(); break;
       case 'close-modal': closeBpModal(); break;
       case 'open-from-summary': closeBpModal(); openScreen(); break;
       case 'tab': {
@@ -2330,7 +2295,6 @@ document.addEventListener('click', function (ev) {
       case 'claim': claimFromUI(arg2, el); break;
       case 'claim-all': claimAll(); break;
       case 'unlock': unlockPremium(); break;
-      case 'season-mission': claimSeasonMission(arg2); break;
       case 'final-gift': claimFinalGift(); break;
       case 'rerun-buy': buyRerun(arg2); break;
     }
@@ -2402,7 +2366,7 @@ function boot() {
     observer.observe(document.body, { childList: true, subtree: true });
   }
   setInterval(function () {
-    if (tabBlocked()) return;
+    if (tabBlocked() || document.hidden) return;
     safe(checkRollover, 'rollover');
     safe(checkLoginXp, 'login-xp');
     safe(checkMissionXp, 'mission-xp');

@@ -107,21 +107,21 @@ test('engine: 計画配布 dealTray の不変条件', () => {
 /* ---------------- data: カタログ整合性 ---------------- */
 
 test('data: BB_DATA のキー集合と別名', () => {
-  assert.equal(Object.keys(D).length, 80);
+  assert.equal(Object.keys(D).length, 70);
   assert.equal(D.getItem, D.itemById);
   assert.equal(D.findItem, D.itemById);
   assert.equal(D.ratesForLevel, D.gachaRatesForLevel);
   assert.equal(D.activeEvents, D.eventForDate);
   assert.equal(D.rarityWeights, D.RARITY_WEIGHTS);
-  assert.equal(Object.keys(D.CATALOG_BY_KIND).length, 15);
+  assert.equal(Object.keys(D.CATALOG_BY_KIND).length, 6);
   assert.equal(D.CATALOG_BY_KIND.skin, D.CATALOG_BY_KIND.SKINS);
   assert.equal(D.CATALOG_BY_KIND.skin, D.CATALOG_BY_KIND.skins);
 });
 
 test('data: カタログ件数・id一意・レア度・価格の形', () => {
-  /* v45: 背景・称号・フォント・BGM・エフェクト・盤面フレームの6カテゴリは概念ごと廃止。
-     残るのは スキン（キャラ）/アイコン/フレーム/ネームプレート/アイテム の5つ。 */
-  const expected = { skin: 125, icon: 157, frame: 136, nameplate: 136, item: 14 };
+  /* v51: カタログは スキン（キャラ）/アイテム の2つだけ。
+     スキン461 = 通常41 + ブロパス限定420（12テーマ×35点、v55で枠復活）。 */
+  const expected = { skin: 461, item: 14 };
   const allIds = [];
   for (const cat of D.CATALOGS) {
     assert.equal(cat.items.length, expected[cat.kind], `${cat.kind} の件数`);
@@ -137,10 +137,10 @@ test('data: カタログ件数・id一意・レア度・価格の形', () => {
       }
     }
   }
-  assert.equal(allIds.length, 568);
-  assert.equal(new Set(allIds).size, 568, 'カタログ全体で id が一意');
+  assert.equal(allIds.length, 475);
+  assert.equal(new Set(allIds).size, 475, 'カタログ全体で id が一意');
   const kinds = D.CATALOGS.map((c) => c.kind).sort();
-  assert.equal(JSON.stringify([...kinds]), JSON.stringify(['frame', 'icon', 'item', 'nameplate', 'skin']), 'v45: 6カテゴリ完全消去');
+  assert.equal(JSON.stringify([...kinds]), JSON.stringify(['item', 'skin']), 'v51: カタログはキャラ/アイテムのみ');
 });
 
 test('v45: キャラクター（スキン）システム — 全スキンにキット・新キャラ8体・割引効果なし', () => {
@@ -151,7 +151,7 @@ test('v45: キャラクター（スキン）システム — 全スキンにキ�
     assert.ok(D.CHAR_STARS[s.kit.stars[0]] && D.CHAR_STARS[s.kit.stars[1]], `${s.id} スタパ実在`);
     assert.ok(D.CHAR_HYPERS[s.kit.hyper], `${s.id} ハイパー実在`);
   }
-  assert.equal(D.SKINS.length, 125, '新キャラ8体を追加して125体');
+  assert.equal(D.SKINS.length, 461, '通常41体＋ブロパス限定420体（v55で枠復活）');
   assert.ok(D.SKINS.some((s) => s.id === 'skin_ember_knight'), '新キャラ エンバーナイト');
   assert.ok(D.SKINS.some((s) => s.id === 'skin_golden_knight'), '新キャラ ゴールデンナイト');
   assert.equal(D.CHAR_GEARS.length, 10, 'ギア10種');
@@ -214,8 +214,8 @@ test('data: ガチャ率の合計と初期装備の実在', () => {
 /* ---------------- icons ---------------- */
 
 test('icons: 全アイコンが svg 文字列を返す', () => {
-  assert.equal(ctx.ICO_NAMES.length, 147);
-  assert.equal(new Set(ctx.ICO_NAMES).size, 147);
+  assert.equal(ctx.ICO_NAMES.length, 111);
+  assert.equal(new Set(ctx.ICO_NAMES).size, 111);
   for (const name of ctx.ICO_NAMES) {
     const svg = ctx.ICO(name, 22);
     assert.ok(svg.startsWith('<svg') && svg.endsWith('</svg>'), name);
@@ -266,9 +266,9 @@ test('minify: minify版 data/engine/icons が元と同じ挙動', () => {
   for (const f of ['data', 'engine', 'icons']) {
     vm.runInContext(minifyJs(read(`public/js/${f}.js`)), minCtx);
   }
-  assert.equal(Object.keys(minCtx.BB_DATA).length, 80);
+  assert.equal(Object.keys(minCtx.BB_DATA).length, 70);
   assert.equal(minCtx.BB_DATA.SHAPES.length, 39);
-  assert.equal(minCtx.ICO_NAMES.length, 147);
+  assert.equal(minCtx.ICO_NAMES.length, 111);
   // vm コンテキストが違うと deepStrictEqual の prototype 比較で落ちるため JSON で比べる
   assert.equal(
     JSON.stringify(minCtx.BB_ENGINE.dealTray(minCtx.BB_ENGINE.createBoard(), 42)),
@@ -378,4 +378,23 @@ test('v46 gacha upgrades: 重複なし（解放済みは除外）・バフィー
   // 疑似アイテム化しても rarity と kind が保たれる
   const item = U.pseudoItem(list[0]);
   assert.ok(item.id && item.rarity && item.upgrade && item.upgrade.kind);
+});
+
+test('v55: コミット済み .min がソースと一致（古い.min配信防止）', async () => {
+  const { minifyTargets } = await import('../scripts/minify.mjs');
+  const { existsSync } = await import('node:fs');
+  for (const t of minifyTargets(root)) {
+    const src = readFileSync(t.src, 'utf8');
+    const expected = t.kind === 'js' ? minifyJs(src) : minifyCss(src);
+    assert.ok(existsSync(t.out), `${t.label} の .min が存在する（npm run minify）`);
+    assert.equal(readFileSync(t.out, 'utf8'), expected,
+      `${t.label} の .min が古い（npm run minify で再生成）`);
+  }
+});
+
+test('v55: 未定義関数 cpuPersonaOf / miniBoardHTML が定義されている', () => {
+  const app = read('public/js/app.js');
+  const features = read('public/js/features.js');
+  assert.ok(/function cpuPersonaOf\s*\(/.test(app), 'cpuPersonaOf 定義あり');
+  assert.ok(/function miniBoardHTML\s*\(/.test(features), 'miniBoardHTML 定義あり');
 });
