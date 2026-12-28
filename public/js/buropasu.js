@@ -120,6 +120,29 @@ function seasonInfo(key, today) {
 function xpMultiplier(key, today) {
   return seasonInfo(key, today).isLast3Days ? 2 : 1;
 }
+/* v49: 12月ブロパス「残り3日 XP3倍キャンペーン」（2026-12-28〜2026-12-31 JST限定）
+   ・この期間は通常のラスト3日2倍より優先して3倍（2倍×3倍=6倍にはしない）。
+   ・2027-01-01になると自動で通常倍率（1倍）へ戻る。
+   ・XPを付与する経路は gainXp に一本化し、gainXp の中で getBuropasuXpMult を1回だけ掛ける。 */
+var YEAR_END_XP_CAMPAIGN = { start: '2026-12-28', end: '2026-12-31', mult: 3, until: '12/31', label: '年末ラスト3日！XP 3倍（〜12/31）' };
+function jstDateStr(d) {
+  d = d || new Date();
+  var t = new Date(d.getTime() + 9 * 3600 * 1000);
+  return t.getUTCFullYear() + '-' + pad2(t.getUTCMonth() + 1) + '-' + pad2(t.getUTCDate());
+}
+function isYearEndXpCampaign(today) {
+  var t = today || jstDateStr();
+  return t >= YEAR_END_XP_CAMPAIGN.start && t <= YEAR_END_XP_CAMPAIGN.end;
+}
+function getBuropasuXpMult(seasonKey, today) {
+  var t = today || jstDateStr();
+  if (isYearEndXpCampaign(t)) return YEAR_END_XP_CAMPAIGN.mult;
+  return xpMultiplier(seasonKey || seasonKeyOf(), t);
+}
+function bpXp3BadgeHTML() {
+  if (!isYearEndXpCampaign(jstDateStr())) return '';
+  return '<span class="bp-xp3-badge">' + ico('sparkle', 14) + '<span>' + YEAR_END_XP_CAMPAIGN.label + '</span></span>';
+}
 
 /* 経験値カーブ: 序盤はサクサク、後半は重く。
    毎日少し遊ぶ人（ログイン＋デイリー数個＋数ゲーム＋ウィークリー）で
@@ -473,6 +496,8 @@ var PURE = {
   dateStr: dateStr, seasonKeyOf: seasonKeyOf, parseSeasonKey: parseSeasonKey,
   addMonthsToSeason: addMonthsToSeason, monthsBetweenSeasons: monthsBetweenSeasons,
   daysInSeason: daysInSeason, seasonInfo: seasonInfo, xpMultiplier: xpMultiplier,
+  YEAR_END_XP_CAMPAIGN: YEAR_END_XP_CAMPAIGN, jstDateStr: jstDateStr,
+  isYearEndXpCampaign: isYearEndXpCampaign, getBuropasuXpMult: getBuropasuXpMult,
   themeForMonth: themeForMonth, themeForSeason: themeForSeason,
   xpNeedForLevel: xpNeedForLevel, XP_TOTAL_TO_50: XP_TOTAL_TO_50,
   levelFromXp: levelFromXp, applyXp: applyXp,
@@ -489,6 +514,8 @@ var PURE = {
 };
 if (typeof module !== 'undefined' && module.exports) module.exports = PURE;
 if (typeof globalThis !== 'undefined') globalThis.BB_BUROPASU = PURE;
+if (typeof globalThis !== 'undefined') globalThis.getBuropasuXpMult = getBuropasuXpMult;
+if (typeof window !== 'undefined') window.getBuropasuXpMult = getBuropasuXpMult;
 if (typeof document === 'undefined') return;
 
 /* ================= 状態・本体連携 ================= */
@@ -726,21 +753,24 @@ function rewardLabel(r) {
   return item ? item.name : r.itemId;
 }
 
-/* 経験値付与の入口。ラスト3日は2倍、レベルアップと溢れコインを処理する */
+/* 経験値付与の入口。倍率は getBuropasuXpMult に一本化（v49: 年末ラスト3日XP3倍／通常はラスト3日2倍）。
+   ここで1回だけ掛けるので、呼び出し元のどれから来ても二重には掛からない。 */
 function gainXp(amount, reason) {
   if (!amount) return null;
-  var mul = xpMultiplier(S.season, dateStr());
+  var todayJ = jstDateStr();
+  var mul = getBuropasuXpMult(S.season, todayJ);
   var res = applyXp(S, amount, mul);
   S.xp = res.xp; S.totalXp = res.totalXp; S.overflowXp = res.overflowXp;
   S.participated = true;
   saveState();
   if (res.overflowCoins) grantCurrency(res.overflowCoins, 0, null, 0);
+  var mulTag = mul > 1 ? 'XP' + mul + '倍・' : '';
   if (res.leveledUp) {
-    toast('ブロパス レベル' + res.levelAfter + 'にアップ！' +
+    toast('ブロパス レベル' + res.levelAfter + 'にアップ！（+' + res.gain + 'XP' + (mul > 1 ? '・XP' + mul + '倍中' : '') + '）' +
       (reason ? '（' + reason + '）' : ''), 3600);
     audioCall('levelUp');
   } else if (reason) {
-    toast('ブロパス経験値 +' + res.gain + '（' + reason + '）', 2400);
+    toast('ブロパス経験値 +' + res.gain + '（' + mulTag + reason + '）', 2400);
   }
   updateBadges();
   if (isBpScreen()) renderScreen();
@@ -1164,9 +1194,11 @@ function heroHTML(theme, info, lv, table, claimable, gate, p) {
     ? '最大レベル到達！余りの経験値は100XPごとにコイン' + OVERFLOW_COIN + '枚'
     : '次のLv.' + (lv.level + 1) + 'まで <b>あと' + fmt(lv.need - lv.into) + 'XP</b>';
   var xpFrac = lv.level >= MAX_LEVEL ? 'MAX' : fmt(lv.into) + ' / ' + fmt(lv.need) + ' XP';
+  var todayJ = jstDateStr();
+  var isX3 = isYearEndXpCampaign(todayJ);
   var xpSub = '合計' + fmt(S.totalXp) + 'XP' +
     (lv.level >= MAX_LEVEL && S.overflowXp ? ' ・余り' + fmt(S.overflowXp) + 'XP' : '') +
-    (info.isLast3Days ? ' ・いまXP2倍' : ' ・3日前からXP2倍');
+    (isX3 ? ' ・いまXP3倍（〜' + YEAR_END_XP_CAMPAIGN.until + '）' : (info.isLast3Days ? ' ・いまXP2倍' : ' ・3日前からXP2倍'));
   var claimSub = claimable.length ? '受取可能 ' + claimable.length + '件' : '受取れる報酬なし';
   var html = '<header class="bp-hero' + (S.premium ? ' is-premium' : '') + '" style="--c1:' + esc(theme.c1) + ';--c2:' + esc(theme.c2) + ';background:' + esc(heroBg(theme)) + '">' +
     '<span class="bp-hero-wm" aria-hidden="true">' + ico(theme.icon, 190) + '</span>' +
@@ -1179,11 +1211,14 @@ function heroHTML(theme, info, lv, table, claimable, gate, p) {
         (info.isFinalDay
           ? '<div class="bp-countdown-big final"><span class="bp-cd-txt">今日が最終日！</span></div>'
           : '<div class="bp-countdown-big"><span class="bp-cd-lab">終了まで</span><span class="bp-cd-num">' + info.daysLeft + '</span><span class="bp-cd-unit">日</span></div>') +
-        (info.isLast3Days
-          ? '<div class="bp-double">' + ico('sparkle', 12) + 'ラストスパート 経験値2倍中</div>'
-          : '<div class="bp-cd-note">終了3日前から経験値2倍</div>') +
+        (isX3
+          ? '<div class="bp-double bp-double-x3">' + ico('sparkle', 12) + 'XP3倍中</div>'
+          : info.isLast3Days
+            ? '<div class="bp-double">' + ico('sparkle', 12) + 'ラストスパート 経験値2倍中</div>'
+            : '<div class="bp-cd-note">終了3日前から経験値2倍</div>') +
       '</div>' +
     '</div>' +
+    (isX3 ? '<div class="bp-hero-camp">' + bpXp3BadgeHTML() + '</div>' : '') +
     '<h1 class="bp-hero-title">ブロパス <span class="bp-hero-theme">' + ico(theme.icon, 19) + '「' + esc(theme.name) + '」</span></h1>' +
     '<div class="bp-hero-lvrow">' +
       '<div class="bp-hero-lvbadge"><span class="bp-lv-cap">Lv.</span><span class="bp-lv-num">' + lv.level + '</span></div>' +
@@ -1294,7 +1329,7 @@ function trackTabHTML(theme, info, lv, table, claimable, gate, p, seasonRating) 
   if (info.isFinalDay) {
     html += '<section class="bp-card bp-final">' +
       '<h2>' + ico('gift', 20) + 'シーズン最終日イベント</h2>' +
-      '<p>今日が「' + esc(theme.name) + '」シーズンの最終日。経験値は2倍、' +
+      '<p>今日が「' + esc(theme.name) + '」シーズンの最終日。経験値は' + (isYearEndXpCampaign(jstDateStr()) ? '3倍' : '2倍') + '、' +
       '贈り物も用意したよ。未受取の報酬はシーズン終了時に自動で届くから安心してね。</p>' +
       (S.finalGiftClaimed
         ? '<span class="bp-done">贈り物は受取済み</span>'
@@ -1355,7 +1390,7 @@ function missionTabHTML(p) {
       SEASON_MISSIONS[SEASON_MISSIONS.length - 1].xp + 'XP</li>' +
     '<li>どのモードでも1プレイ：+' + XP_PLAY + 'XP（勝ち・クリアで追加+' + XP_PLAY_WIN + 'XP）</li>' +
     '<li>ログイン：毎日+' + XP_LOGIN + 'XP</li>' +
-    '<li>ガチャでは経験値は入らないよ。終了3日前からは全部2倍。</li>' +
+    '<li>ガチャでは経験値は入らないよ。終了3日前からは全部2倍（12/28〜12/31はXP3倍キャンペーン中）。</li>' +
     '</ul></section>';
   return html;
 }
@@ -1861,7 +1896,8 @@ function injectHomeBanner() {
   var info = seasonInfo(S.season, dateStr());
   var lv = levelFromXp(S.xp).level;
   var twist = twistForTheme(theme);
-  var html = '<button type="button" class="bp-home-banner" data-bp-nav="home" ' +
+  var isX3 = isYearEndXpCampaign(jstDateStr());
+  var html = '<button type="button" class="bp-home-banner" data-bp-nav="home" data-x3="' + (isX3 ? '1' : '0') + '" ' +
     'style="background:linear-gradient(120deg,' + esc(theme.c2) + ',' + esc(theme.c1) + ')">' +
     '<span class="bp-banner-ico">' + ico(theme.icon, 30) + '</span>' +
     '<span class="bp-banner-main">' +
@@ -1869,24 +1905,36 @@ function injectHomeBanner() {
     '<span class="bp-banner-title">ブロパス Lv.' + lv + ' / ' + MAX_LEVEL + '</span>' +
     '<span class="bp-banner-sub">今月のルール変更：' + esc(twist.name) + '・' +
     (info.isFinalDay ? '今日が最終日！' : '終了まであと' + info.daysLeft + '日') +
-    (info.isLast3Days ? '・経験値2倍中' : '') + '</span></span>' +
+    (isX3 ? '・XP3倍中' : (info.isLast3Days ? '・経験値2倍中' : '')) + '</span>' +
+    (isX3 ? '<span class="bp-banner-x3">' + bpXp3BadgeHTML() + '</span>' : '') + '</span>' +
     '<span class="bp-banner-badge" style="display:none"></span>' +
     '<span class="bp-banner-chev">' + ico('chev', 20) + '</span></button>';
-  var mhome = document.querySelector('.mhome');
-  if (mhome && !mhome.querySelector('.bp-home-banner')) {
+  function placeBanner(host, where) {
+    var old = host.querySelector(':scope > .bp-home-banner');
+    if (old) {
+      /* v49: キャンペーン期間の切り替わりで中身が古いままにならないよう作り直す */
+      if (old.getAttribute('data-x3') === (isX3 ? '1' : '0')) return;
+      old.parentNode.removeChild(old);
+    }
     var holder = document.createElement('div');
     holder.innerHTML = html;
-    var chipsWrap = mhome.querySelector('.mchips-wrap');
-    if (chipsWrap && chipsWrap.nextSibling) mhome.insertBefore(holder.firstChild, chipsWrap.nextSibling);
-    else if (mhome.firstChild) mhome.insertBefore(holder.firstChild, mhome.firstChild);
-    else mhome.appendChild(holder.firstChild);
+    where(holder.firstChild);
+  }
+  var mhome = document.querySelector('.mhome');
+  if (mhome) {
+    placeBanner(mhome, function (el) {
+      var chipsWrap = mhome.querySelector('.mchips-wrap');
+      if (chipsWrap && chipsWrap.nextSibling) mhome.insertBefore(el, chipsWrap.nextSibling);
+      else if (mhome.firstChild) mhome.insertBefore(el, mhome.firstChild);
+      else mhome.appendChild(el);
+    });
   }
   var homeLeft = document.querySelector('.home-grid .home-left');
-  if (homeLeft && !homeLeft.querySelector('.bp-home-banner')) {
-    var holder2 = document.createElement('div');
-    holder2.innerHTML = html;
-    if (homeLeft.firstChild) homeLeft.insertBefore(holder2.firstChild, homeLeft.firstChild);
-    else homeLeft.appendChild(holder2.firstChild);
+  if (homeLeft) {
+    placeBanner(homeLeft, function (el) {
+      if (homeLeft.firstChild) homeLeft.insertBefore(el, homeLeft.firstChild);
+      else homeLeft.appendChild(el);
+    });
   }
   updateBadges();
 }

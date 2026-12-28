@@ -3762,6 +3762,11 @@ function checkDailyBonus(onDone) {
    ・既存プレイヤー（保存済みセーブがある）に1回だけ表示。
      初回プレイ（セーブなし）では出さずに既読として記録する。 */
 var APP_CHANGELOG = [
+ { ver: 'v49', date: '2026-12-28', items: [
+   'バフィー用クレーンゲームを本家風に刷新：ドクロカプセル山盛り・赤いレバー・ドクロの「おとす！」ボタン',
+   'カプセル開封→レア度色のドット背景でバフィー登場→タップでバフ注入（衝撃波と虹色枠）の演出を追加',
+   '12月ブロパス「残り3日 XP3倍キャンペーン」（12/28〜12/31）を開催中'
+ ] },
  { ver: 'v48', date: '2026-12-28', items: [
    'デザインを磨き上げ：角丸・太線のぷっくりアイコンとボタンに統一',
    'スマホの「つぎの目標」とキャラ詳細「ハイパーチャージ」の文字切れを解消',
@@ -12403,10 +12408,103 @@ function renderMobileShop() {
    ・画面は 100vw × 100dvh の専用全画面ビュー（ヘッダー・下タブなし、戻るボタンはショップへ）。 */
 var CRANE_COST = 1000;
 var CRANE_FIELD_MAX = 5;
+/* ================= v49: 本家風ドクロカプセル・山盛り・レア度背景 =================
+   ・黄色×青の丸いドクロ顔カプセル（表情違い・傾き・重なり）をSVGで手描き。
+   ・キャッチ後は「カプセル開封→レア度色のドット背景でバフィー登場→バフ注入→強化内容カード」の4段演出。 */
+var CRANE_SKULL_EXPRS = ['normal', 'wink', 'happy', 'angry', 'surprised', 'tongue', 'dizzy'];
+var CRANE_RARITY_TITLE = { N: 'ノーマル', R: 'レア', SR: 'スーパーレア', SSR: '激レア', UR: '超激レア' };
+var craneSkullCapSeq = 0;
+function craneSkullCapsuleInner(expr, tone) {
+ var top = '#ffd526', topHi = '#fff29a', low = '#3b86ff', lowHi = '#7db4ff', low2 = '#2352c8', ink = '#151d33';
+ if (tone === 'ice') { top = '#bfe6ff'; topHi = '#f2fbff'; low = '#3b7dff'; lowHi = '#9ccaff'; low2 = '#2352c8'; ink = '#1a2a4c'; }
+ else if (tone === 'gold') { top = '#ffe15a'; topHi = '#fff7bd'; low = '#ff9a2e'; lowHi = '#ffc76a'; low2 = '#d8600a'; ink = '#2a1b00'; }
+ var E = '#11182c';
+ var face = '';
+ if (expr === 'wink') {
+  face = '<circle cx="43" cy="55" r="12" fill="' + E + '"/>' +
+   '<path d="M68 55 Q79 45 90 55" fill="none" stroke="' + E + '" stroke-width="8" stroke-linecap="round"/>' +
+   '<path d="M56 69 Q62 63 68 69 Q69 76 62 79 Q55 76 56 69 Z" fill="' + E + '"/>';
+ } else if (expr === 'happy') {
+  face = '<path d="M32 57 Q43 46 54 57" fill="none" stroke="' + E + '" stroke-width="8" stroke-linecap="round"/>' +
+   '<path d="M68 53 Q79 42 90 53" fill="none" stroke="' + E + '" stroke-width="8" stroke-linecap="round"/>' +
+   '<path d="M50 72 Q62 86 74 72 Z" fill="' + E + '"/>';
+ } else if (expr === 'angry') {
+  face = '<ellipse cx="43" cy="56" rx="12" ry="14" fill="' + E + '" transform="rotate(-18 43 56)"/>' +
+   '<ellipse cx="80" cy="50" rx="12" ry="14" fill="' + E + '" transform="rotate(18 80 50)"/>' +
+   '<path d="M30 41 L54 48" stroke="' + E + '" stroke-width="7" stroke-linecap="round"/>' +
+   '<path d="M93 34 L68 43" stroke="' + E + '" stroke-width="7" stroke-linecap="round"/>' +
+   '<path d="M56 69 Q62 63 68 69 Q69 76 62 79 Q55 76 56 69 Z" fill="' + E + '"/>';
+ } else if (expr === 'surprised') {
+  face = '<circle cx="43" cy="54" r="14" fill="' + E + '"/><circle cx="79" cy="50" r="14" fill="' + E + '"/>' +
+   '<ellipse cx="62" cy="76" rx="6" ry="8" fill="' + E + '"/>' +
+   '<circle cx="39" cy="49" r="3" fill="#fff" opacity=".85"/><circle cx="75" cy="45" r="3" fill="#fff" opacity=".85"/>';
+ } else if (expr === 'tongue') {
+  face = '<circle cx="43" cy="54" r="12" fill="' + E + '"/><circle cx="79" cy="50" r="12" fill="' + E + '"/>' +
+   '<path d="M48 74 Q62 66 76 72 Q74 90 60 90 Q48 88 48 74 Z" fill="' + E + '"/>' +
+   '<path d="M55 80 Q62 76 69 80 Q67 88 61 88 Q56 88 55 80 Z" fill="#ff7a9c"/>';
+ } else if (expr === 'dizzy') {
+  face = '<path d="M34 47 L52 65 M52 47 L34 65" stroke="' + E + '" stroke-width="8" stroke-linecap="round"/>' +
+   '<path d="M70 43 L88 61 M88 43 L70 61" stroke="' + E + '" stroke-width="8" stroke-linecap="round"/>' +
+   '<path d="M52 76 Q58 71 63 76 Q68 81 74 75" fill="none" stroke="' + E + '" stroke-width="6" stroke-linecap="round"/>';
+ } else {
+  face = '<circle cx="43" cy="54" r="12" fill="' + E + '"/><circle cx="79" cy="50" r="12" fill="' + E + '"/>' +
+   '<path d="M56 68 Q62 62 68 68 Q69 75 62 78 Q55 75 56 68 Z" fill="' + E + '"/>';
+ }
+ craneSkullCapSeq++;
+ var cid = 'sck' + craneSkullCapSeq;
+ return '<defs><clipPath id="' + cid + '"><circle cx="60" cy="60" r="54"/></clipPath></defs>' +
+  '<circle cx="60" cy="60" r="54" fill="' + top + '" stroke="' + ink + '" stroke-width="5.5"/>' +
+  '<g clip-path="url(#' + cid + ')">' +
+   '<path d="M2 74 C26 84 56 88 74 68 C86 54 102 52 122 60 L122 122 L-2 122 Z" fill="' + low2 + '"/>' +
+   '<path d="M2 72 C26 82 54 84 72 65 C84 52 102 49 122 56 L122 72 C100 64 86 68 76 80 C58 100 28 96 2 86 Z" fill="' + low + '"/>' +
+   '<path d="M4 72 C26 81 52 83 70 66" fill="none" stroke="' + lowHi + '" stroke-width="5" stroke-linecap="round" opacity=".85"/>' +
+   '<ellipse cx="37" cy="30" rx="18" ry="9" fill="#fff" opacity=".55" transform="rotate(-27 37 30)"/>' +
+  '</g>' +
+  face +
+  '<circle cx="60" cy="60" r="54" fill="none" stroke="' + ink + '" stroke-width="5.5"/>';
+}
+function craneSkullCapsuleSVG(expr, tone) {
+ return '<svg viewBox="0 0 120 120" class="skull-cap-svg" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">' + craneSkullCapsuleInner(expr, tone) + '</svg>';
+}
+/* 下部一面にぎっしり山盛り（奥は水色が多く、手前は黄色）。位置は固定シードで毎回同じ。 */
+function cranePileHTML() {
+ var s = 20261228;
+ function rnd() { s = (Math.imul(s, 1664525) + 1013904223) >>> 0; return s / 4294967296; }
+ var g = '';
+ var rows = [
+  { y: 206, r: 54, n: 14, mix: 0.86 },
+  { y: 262, r: 68, n: 12, mix: 0.52 },
+  { y: 334, r: 82, n: 11, mix: 0.14 },
+  { y: 408, r: 88, n: 10, mix: 0.05 }
+ ];
+ for (var ri = 0; ri < rows.length; ri++) {
+  var row = rows[ri];
+  for (var i = 0; i < row.n; i++) {
+   var cx = (i + 0.5) * (1000 / row.n) + (rnd() - 0.5) * 52;
+   var cy = row.y + (rnd() - 0.5) * 24;
+   var rot = Math.round((rnd() - 0.5) * 46);
+   var sc = (row.r / 60) * (0.9 + rnd() * 0.22);
+   var tone = rnd() < row.mix ? 'ice' : 'yellow';
+   var ex = CRANE_SKULL_EXPRS[Math.floor(rnd() * CRANE_SKULL_EXPRS.length)];
+   g += '<g transform="translate(' + cx.toFixed(1) + ' ' + cy.toFixed(1) + ') rotate(' + rot + ') scale(' + sc.toFixed(2) + ') translate(-60 -60)">' + craneSkullCapsuleInner(ex, tone) + '</g>';
+  }
+ }
+ return '<svg class="crane-pile" viewBox="0 0 1000 470" preserveAspectRatio="xMidYMax slice" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">' + g + '</svg>';
+}
+function craneDropSkullSVG() {
+ return '<svg viewBox="0 0 48 48" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">' +
+  '<path d="M24 4C12.4 4 4 12.7 4 23.6c0 6.2 2.8 10.7 7.1 13.6V42c0 1.7 1.3 3 3 3h19.8c1.7 0 3-1.3 3-3v-4.8C41.2 34.3 44 29.8 44 23.6 44 12.7 35.6 4 24 4z" fill="#fff6e4" stroke="#5a0a0a" stroke-width="3.6" stroke-linejoin="round"/>' +
+  '<circle cx="16.5" cy="23" r="5.2" fill="#5a0a0a"/><circle cx="31.5" cy="23" r="5.2" fill="#5a0a0a"/>' +
+  '<path d="M24 29 L21 34 H27 Z" fill="#5a0a0a"/>' +
+  '<path d="M17 39 V42 M24 39 V42 M31 39 V42" stroke="#5a0a0a" stroke-width="3.2" stroke-linecap="round"/>' +
+ '</svg>';
+}
 var craneState = {
  phase: 'aim',            /* aim | drop | grab | lift | carry | dump | result | empty */
  animating: false,
  result: null, resultFree: false,
+ rvStage: '',             /* v49: '' | open | opening | reveal | buff | buffed | card */
+ leverId: null, leverDrag: false,
  field: [],               /* ガラスケースに並べる景品（charBuffyDef の配列） */
  x: 0.5,                  /* クレーンの正規化位置 0..1（0=取り出し口の中心、1=右端） */
  targetX: null,
@@ -12428,6 +12526,7 @@ function craneStopLoop() {
  craneState.raf = 0; craneState.lastT = 0;
  craneState.btnDir = 0; craneState.keyL = false; craneState.keyR = false; craneState.dir = 0;
  craneState.dragging = false; craneState.dragId = null; craneState.targetX = null;
+ craneState.leverId = null; craneState.leverDrag = false;
  try {
   var bs = document.querySelectorAll('.crane-move-btn.pressing');
   for (var i = 0; i < bs.length; i++) bs[i].classList.remove('pressing');
@@ -12441,6 +12540,7 @@ function craneResetState() {
  craneState.field = []; craneState.x = 0.5; craneState.ropeH = 0; craneState.clawOpen = 1;
  craneState.held = -1; craneState.heldClone = false; craneState.heldW = 0; craneState.heldDrop = 0;
  craneState.msg = ''; craneState.seq = null; craneState.dropFree = false;
+ craneState.rvStage = ''; craneState.leverId = null; craneState.leverDrag = false;
 }
 function craneFreeAvailable() { return !(P && P.buffyCraneFreeUsed); }
 function craneRandInt(n) {
@@ -12653,6 +12753,11 @@ function craneApplyVisuals() {
   var want = moving ? 'クレーン作動中…' : ((shortCoin && craneState.phase === 'aim') ? 'コイン不足' : 'おとす！');
   if (lbl && lbl.textContent !== want) lbl.textContent = want;
  }
+ var lever = document.getElementById('craneLever');
+ if (lever) {
+  var tilt = String((craneState.dir || 0) * 24);
+  if (lever.getAttribute('data-tilt') !== tilt) { lever.style.setProperty('--tilt', tilt + 'deg'); lever.setAttribute('data-tilt', tilt); }
+ }
  var mv = document.querySelectorAll('.crane-move-btn');
  var lockMv = craneState.animating || craneState.phase !== 'aim';
  for (var i = 0; i < mv.length; i++) { if (mv[i].disabled !== lockMv) mv[i].disabled = lockMv; }
@@ -12663,11 +12768,175 @@ function repaintCrane() {
  craneApplyVisuals();
 }
 
+/* ---- v49: カプセル開封→レア度背景のバフィー登場→バフ注入→強化内容カード ---- */
+function craneReducedMotion() {
+ try { return !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches); } catch (e) { return false; }
+}
+function craneLater(fn, ms) {
+ var id = setTimeout(function () {
+  try { var i = craneState.timers.indexOf(id); if (i >= 0) craneState.timers.splice(i, 1); } catch (e0) { /* noop */ }
+  if (screen !== 'crane' || craneState.phase !== 'result') return;
+  try { fn(); } catch (e1) { /* noop */ }
+ }, ms);
+ craneState.timers.push(id);
+ return id;
+}
+function craneRevealSetStage(stage) {
+ craneState.rvStage = stage;
+ var el = document.getElementById('buffyReveal');
+ if (el && el.getAttribute('data-stage') !== stage) el.setAttribute('data-stage', stage);
+}
+function craneRevealAdvance() {
+ if (screen !== 'crane' || craneState.phase !== 'result' || !craneState.result) return;
+ var st = craneState.rvStage;
+ var rm = craneReducedMotion();
+ if (st === 'open') {
+  craneRevealSetStage('opening');
+  try { audioCall('uiSwoosh'); vibrate([15]); } catch (e0) { /* noop */ }
+  craneLater(function () {
+   craneRevealSetStage('reveal');
+   try { audioCall('rainbowCharge'); } catch (e1) { /* noop */ }
+   craneLater(function () {
+    craneRevealSetStage('buff');
+    try { audioCall('uiConfirm'); } catch (e2) { /* noop */ }
+   }, rm ? 900 : 2200);
+  }, rm ? 220 : 850);
+ } else if (st === 'buff') {
+  craneRevealSetStage('buffed');
+  try { audioCall('rainbowBurst'); vibrate([20, 25, 45]); } catch (e3) { /* noop */ }
+  craneLater(function () {
+   craneRevealSetStage('card');
+   try { confetti(70); audioCall('claimAll'); } catch (e4) { /* noop */ }
+  }, rm ? 220 : 1150);
+ }
+}
+function craneRevealTitle(kind) {
+ return kind === 'gadget' ? 'ガジェットバフィー' : kind === 'star' ? 'スターバフィー' : 'ハイパーバフィー';
+}
+function craneRevealSlotLabel(kind) {
+ return kind === 'gadget' ? 'ガジェット' : kind === 'star' ? 'スターパワー' : 'ハイパーチャージ';
+}
+function buffyModTexts(mod) {
+ var out = [];
+ if (!mod || typeof mod !== 'object') return out;
+ function pct(v) { return (Math.round(Number(v) * 1000) / 10) + '%'; }
+ function num(v) { return String(Math.round(Number(v) * 100) / 100); }
+ var map = [
+  ['gadgetPower', 'ガジェットの効果 +', pct],
+  ['comboStepAdd', 'コンボ倍率 +', num],
+  ['lineScoreMul', 'ライン消去スコア +', pct],
+  ['junkCut', 'おじゃま軽減 +', function (v) { return num(v) + '個'; }],
+  ['junkSendMul', 'おじゃま送り +', pct],
+  ['smallRate', '小ピース出現率 +', pct],
+  ['gaugeMul', 'ゲージ加速 +', pct],
+  ['coinMul', 'コイン獲得 +', pct],
+  ['expMul', '経験値 +', pct],
+  ['allClearMul', '全消しボーナス +', pct],
+  ['scoreMul', 'スコア +', pct],
+  ['hyperBoost', 'ハイパー効果 +', pct]
+ ];
+ for (var i = 0; i < map.length; i++) {
+  var k = map[i][0];
+  if (mod[k] != null && Number(mod[k])) out.push(map[i][1] + map[i][2](mod[k]));
+ }
+ return out;
+}
+/* 該当スロットのアイコン（ガジェット・スタパは2択の両方を見せ、実バフがかかる方を光らせる） */
+function craneSlotIconsHTML(skinId, kind) {
+ var kitData = charKitData(skinId) || {};
+ var kit = kitData.kit || kitData || {};
+ var st = charStateOf(skinId) || {};
+ var defs, ids, selIdx = 0;
+ if (kind === 'gadget') { defs = D.CHAR_GADGETS; ids = arr(kit.gadgets); selIdx = Number(st.gadget); }
+ else if (kind === 'star') { defs = D.CHAR_STARS; ids = arr(kit.stars); selIdx = Number(st.star); }
+ else { defs = D.CHAR_HYPERS; ids = kit.hyper ? [kit.hyper] : []; selIdx = 0; }
+ var selOwn = kind === 'hyper' ? true : (kind === 'gadget' ? !!(st.gadgetOwn && st.gadgetOwn[selIdx]) : !!(st.starOwn && st.starOwn[selIdx]));
+ if (!(selIdx >= 0 && selIdx < ids.length && selOwn)) selIdx = 0;
+ var out = '';
+ for (var i = 0; i < ids.length && i < 2; i++) {
+  var d = defs && ids[i] ? defs[ids[i]] : null;
+  if (!d) continue;
+  out += '<span class="rv-slot' + (i === selIdx ? ' buffed' : ' dim') + '">' + ico(d.icon || (kind === 'hyper' ? 'hyper' : kind === 'gadget' ? 'gadget_s' : 'star_s'), 40) + '</span>';
+ }
+ return out;
+}
+function craneRevealHTML(r) {
+ var item = itemById('skin', r.skinId) || { name: '' };
+ var rar = rarityOf(item);
+ var rarLabel = CRANE_RARITY_TITLE[rar] || rar;
+ var kindTitle = craneRevealTitle(r.kind);
+ var slotLabel = craneRevealSlotLabel(r.kind);
+ var def = charBuffyDef(r.skinId, r.kind) || {};
+ var modTexts = buffyModTexts(r.mod || def.mod || {});
+ var extra = modTexts.length ? modTexts.join(' / ') : (r.desc || '');
+ var remain = craneBuffyPool().length;
+ var vc = skinPalette9(item);
+ var visBlocks = '';
+ for (var vb = 0; vb < 6; vb++) {
+  var vbSvg = (E && typeof E.blockHTML === 'function') ? E.blockHTML(vb, null, vc, item.id) : '';
+  visBlocks += '<i style="--c:' + esc(vc[vb % vc.length]) + '">' + vbSvg + '</i>';
+ }
+ var sparkles = '';
+ var sx = [10, 86, 26, 92, 16, 72, 46, 58], sy = [8, 18, 78, 64, 46, 90, 2, 98];
+ for (var sp = 0; sp < 8; sp++) {
+  sparkles += '<span class="rv-spark" style="--sx:' + sx[sp] + '%;--sy:' + sy[sp] + '%;--sd:' + (sp * 0.17).toFixed(2) + 's"></span>';
+ }
+ var bigCap = craneSkullCapsuleSVG('normal', 'yellow');
+ var stageNow = esc(craneState.rvStage || 'open');
+ return '<div class="crane-reveal rv-rar-' + esc(rar) + '" id="buffyReveal" data-stage="' + stageNow + '" data-rarity="' + esc(rar) + '" data-kind="' + esc(r.kind) + '" data-act="crane-reveal-tap" aria-label="タップでカプセルを開ける">' +
+  '<div class="rv-bg" aria-hidden="true"></div><div class="rv-dots" aria-hidden="true"></div><div class="rv-rays" aria-hidden="true"></div>' +
+  '<div class="rv-open">' +
+   '<div class="rv-bigcap">' +
+    '<span class="rv-glow" aria-hidden="true"></span>' +
+    '<span class="rv-half rv-half-top">' + bigCap + '</span>' +
+    '<span class="rv-half rv-half-bot">' + bigCap + '</span>' +
+   '</div>' +
+   '<div class="rv-tap rv-tap-open">タップで開ける！</div>' +
+  '</div>' +
+  '<div class="rv-reveal">' +
+   '<div class="rv-plush">' + buffySvg(r.skinId, r.kind, {}) + '</div>' +
+   '<div class="rv-title" aria-live="polite"><span class="rv-title-out" aria-hidden="true">' + esc(kindTitle) + '</span><span class="rv-title-in">' + esc(kindTitle) + '</span></div>' +
+  '</div>' +
+  '<div class="rv-buff">' +
+   '<div class="rv-buff-left"><div class="rv-buffy-plush">' + buffySvg(r.skinId, r.kind, {}) + '</div>' +
+    '<div class="rv-buffy-tag"><b>' + esc(r.name) + '</b><small>' + esc(item.name) + '・' + esc(BUFFY_KIND_LABEL[r.kind] || 'バフィー') + '</small></div></div>' +
+   '<div class="rv-buff-right">' +
+    '<div class="rv-target" id="rvTarget">' +
+     '<span class="rv-ring" aria-hidden="true"></span>' +
+     sparkles +
+     '<div class="rv-blocks" aria-label="対象キャラの3×2ブロック">' + visBlocks + '</div>' +
+     '<div class="rv-slots">' + craneSlotIconsHTML(r.skinId, r.kind) + '</div>' +
+    '</div>' +
+    '<div class="rv-tap rv-tap-buff">タップして' + esc(slotLabel) + 'をバフ</div>' +
+    '<div class="rv-card" id="craneResult" role="dialog" aria-label="強化内容">' +
+     '<div class="rv-card-head"><span class="rv-card-kicker">' + (craneState.resultFree ? '初回無料でGET！' : 'GET！') + '</span>' +
+      '<b class="rv-card-title">' + esc(kindTitle) + '</b>' +
+      '<span class="rv-card-rar rv-chip-' + esc(rar) + '">' + esc(rarLabel) + '</span></div>' +
+     '<div class="rv-card-rows">' +
+      '<div class="rv-card-row"><span class="rv-k">バフィー</span><b>' + esc(r.name) + '</b></div>' +
+      '<div class="rv-card-row"><span class="rv-k">対象キャラ</span><b>' + esc(item.name) + '</b></div>' +
+      '<div class="rv-card-row main"><span class="rv-k">効果</span><b>' + esc(r.desc || '') + '</b></div>' +
+      '<div class="rv-card-row"><span class="rv-k">追加バフ</span><b>' + esc(extra) + '</b></div>' +
+     '</div>' +
+     '<em class="rv-card-auto">' + ico('check', 15) + 'キャラに自動で永久装着（着脱なし）</em>' +
+     '<div class="rv-card-actions">' +
+      '<button type="button" class="crane-btn-more rv-ok" data-act="crane-continue">OK！</button>' +
+      '<button type="button" class="crane-btn-shop rv-chara-btn" data-act="crane-reveal-chara" data-arg="' + esc(r.skinId + ':' + r.kind) + '">キャラ詳細へ</button>' +
+     '</div>' +
+     (remain ? '<small class="rv-card-remain">まだ狙えるバフィー：残り' + remain + '体</small>' : '') +
+    '</div>' +
+   '</div>' +
+  '</div>' +
+ '</div>';
+}
+
 /* ---- 景品・状態のHTML ---- */
 function cranePrizeItemHTML(def, idx) {
  var kind = def.kind;
+ var expr = CRANE_SKULL_EXPRS[(buffyHash(def.id) + idx) % CRANE_SKULL_EXPRS.length];
  return '<div class="crane-prize-item kind-' + esc(kind) + '" data-prize-idx="' + idx + '" data-buffy-id="' + esc(def.id) + '">' +
   '<span class="crane-prize-cap">' +
+   '<span class="crane-prize-shell" aria-hidden="true">' + craneSkullCapsuleSVG(expr, 'yellow') + '</span>' +
    '<span class="crane-prize-plush">' + buffySvg(def.skinId, kind, {}) + '</span>' +
   '</span>' +
   '<span class="crane-prize-name">' + esc(def.name) + '</span>' +
@@ -12708,32 +12977,14 @@ function craneInnerHTML() {
    '<div class="crane-rope" id="craneRope" style="--co:1">' +
     '<span class="crane-hub"></span>' +
     '<span class="crane-claw c1"></span><span class="crane-claw c2"></span>' +
-    '<span class="crane-held" id="craneHeld">' + (heldDef ? buffySvg(heldDef.skinId, heldDef.kind, {}) : '') + '</span>' +
+    '<span class="crane-held" id="craneHeld">' + (heldDef ? '<span class="crane-held-cap" aria-hidden="true">' + craneSkullCapsuleSVG('normal', 'yellow') + '</span><span class="crane-held-plush">' + buffySvg(heldDef.skinId, heldDef.kind, {}) + '</span>' : '') + '</span>' +
    '</div>' +
   '</div>' +
   '<div class="crane-floor" aria-hidden="true"></div>' +
+  '<div class="crane-pile-wrap" aria-hidden="true">' + cranePileHTML() + '</div>' +
   '<div class="crane-prize-row" id="cranePrizeRow">' + ((isResult || isEmpty) ? '' : field.map(function (d, i) { return cranePrizeItemHTML(d, i); }).join('')) + '</div>' +
   '<div class="crane-chute" aria-hidden="true"><span></span><small>取り出し口</small></div>' +
   '<div class="crane-msg" id="craneMsg" role="status" aria-live="polite"></div>';
- if (isResult) {
-  var r = result;
-  var skinItem = itemById('skin', r.skinId);
-  var remain = pool.length;
-  html += '<div class="crane-result" id="craneResult">' +
-   '<div class="crane-result-card">' +
-    '<div class="crane-result-glow" aria-hidden="true"></div>' +
-    '<div class="crane-result-plush">' + buffySvg(r.skinId, r.kind, {}) + '</div>' +
-    '<span class="crane-result-kicker">' + (craneState.resultFree ? '初回無料でGET！' : 'GET！') + '</span>' +
-    '<b class="crane-result-name">' + esc(r.name) + '</b>' +
-    '<span class="crane-result-sub">' + esc(skinItem ? skinItem.name : '') + ' ・ ' + esc(BUFFY_KIND_LABEL[r.kind] || 'バフィー') + '</span>' +
-    '<small class="crane-result-desc">' + esc(r.desc || '') + '</small>' +
-    '<em class="crane-result-auto">' + ico('check', 16) + 'キャラに自動で装着されたよ！</em>' +
-    '<div class="crane-result-actions">' +
-     (remain ? '<button type="button" class="crane-btn-more" data-act="crane-continue">つづける（残り' + remain + '体）</button>' : '') +
-     '<button type="button" class="crane-btn-shop" data-act="crane-back">ショップへ戻る</button>' +
-    '</div>' +
-   '</div></div>';
- }
  if (isEmpty) {
   html += '<div class="crane-empty" id="craneEmpty">' +
    '<div class="crane-empty-ico">' + ico(ownedCount ? 'check' : 'lock', 44) + '</div>' +
@@ -12744,14 +12995,18 @@ function craneInnerHTML() {
  }
  html += '</div>'; /* /stage */
  html += '<div class="crane-controls" id="craneControls">' +
-  '<button type="button" class="crane-move-btn left" data-crane-dir="-1" aria-label="クレーンを左へ動かす"' + (lockMv ? ' disabled' : '') + '>' +
-   '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15.5 4.5 7 12l8.5 7.5" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg></button>' +
-  '<button type="button" class="crane-drop-btn' + (free ? ' free' : '') + '" id="craneDropBtn" data-act="crane-pull"' + ((busy || isResult || isEmpty || shortCoin) ? ' disabled' : '') + '>' +
+  '<div class="crane-lever" id="craneLever" aria-label="レバーでクレーンを左右に動かす">' +
+   '<span class="crane-lever-base" aria-hidden="true"></span>' +
+   '<span class="crane-lever-stick" aria-hidden="true"><i class="crane-lever-ball"></i></span>' +
+   '<button type="button" class="crane-move-btn left crane-lever-hit" data-crane-dir="-1" aria-label="クレーンを左へ動かす"' + (lockMv ? ' disabled' : '') + '></button>' +
+   '<button type="button" class="crane-move-btn right crane-lever-hit" data-crane-dir="1" aria-label="クレーンを右へ動かす"' + (lockMv ? ' disabled' : '') + '></button>' +
+  '</div>' +
+  '<button type="button" class="crane-drop-btn skull' + (free ? ' free' : '') + '" id="craneDropBtn" data-act="crane-pull"' + ((busy || isResult || isEmpty || shortCoin) ? ' disabled' : '') + '>' +
+   '<span class="crane-drop-skull" aria-hidden="true">' + craneDropSkullSVG() + '</span>' +
    '<span class="crane-drop-lbl">' + dropLabel + '</span></button>' +
-  '<button type="button" class="crane-move-btn right" data-crane-dir="1" aria-label="クレーンを右へ動かす"' + (lockMv ? ' disabled' : '') + '>' +
-   '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8.5 4.5 17 12l-8.5 7.5" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg></button>' +
  '</div>';
- html += '<div class="crane-hint">' + ico('help', 13) + '<span>左右ボタン・ドラッグ・←→キーでクレーンを動かして、「おとす！」（Space）でアームを下ろそう</span></div>';
+ html += '<div class="crane-hint">' + ico('help', 13) + '<span>左の赤レバー（ドラッグ／クリック／←→キー）でクレーンを動かして、右のドクロボタン「おとす！」（Space）でアームを下ろそう</span></div>';
+ if (isResult) html += craneRevealHTML(result);
  html += '</div>';
  return html;
 }
@@ -12795,13 +13050,14 @@ function craneCommitWin(prize, free) {
  craneState.result = prize; craneState.resultFree = !!free;
  try { syncHeaderHUD(); } catch (e1) { /* noop */ }
  try { updateCurrencyUI(); } catch (e2) { /* noop */ }
- try { confetti(110); flashScreen(); } catch (e3) { /* noop */ }
- try { audioCall('claimAll'); vibrate([25, 20, 50]); } catch (e4) { /* noop */ }
+ try { audioCall('gachaImpact'); vibrate([25, 20, 50]); } catch (e4) { /* noop */ }
  refreshCraneShopBehind();
  return true;
 }
 function craneContinue() {
  if (craneState.animating) return;
+ craneClearTimers();
+ craneState.rvStage = '';
  craneState.result = null; craneState.resultFree = false; craneState.msg = '';
  craneState.ropeH = 0; craneState.clawOpen = 1; craneState.held = -1; craneState.heldClone = false; craneState.heldDrop = 0;
  craneState.x = 0.5; craneState.targetX = null;
@@ -12851,7 +13107,8 @@ function craneStartHitLift(prize, hitIdx, dropH) {
    craneState.heldClone = false; craneState.heldDrop = 0; craneState.ropeH = 0; craneState.clawOpen = 1;
    craneState.animating = false; craneState.msg = '';
    craneState.phase = 'result';
-   if (!ok) { craneState.phase = 'aim'; craneState.result = null; }
+   craneState.rvStage = ok ? 'open' : '';
+   if (!ok) { craneState.phase = 'aim'; craneState.result = null; craneState.rvStage = ''; }
    repaintCrane();
   } });
  craneRunSeq(steps);
@@ -12889,7 +13146,7 @@ function cranePull() {
     var item = document.querySelector('#craneStage .crane-prize-item[data-prize-idx="' + hi + '"]');
     if (item) {
      var pl = item.querySelector('.crane-prize-plush');
-     craneState.heldW = pl ? pl.getBoundingClientRect().width : 60;
+     craneState.heldW = pl ? pl.getBoundingClientRect().width * 1.6 : 96;
      item.classList.add('taken');
     }
     craneStartHitLift(prize, hi, dropH);
@@ -12906,7 +13163,7 @@ function craneKeyDown(ev) {
  var k = ev.key;
  if (k === 'ArrowLeft' || k === 'a' || k === 'A') { craneState.keyL = true; craneSyncDir(); if (ev.preventDefault) ev.preventDefault(); }
  else if (k === 'ArrowRight' || k === 'd' || k === 'D') { craneState.keyR = true; craneSyncDir(); if (ev.preventDefault) ev.preventDefault(); }
- else if (k === ' ' || k === 'Spacebar' || k === 'Enter') { if (ev.preventDefault) ev.preventDefault(); if (!ev.repeat) cranePull(); }
+ else if (k === ' ' || k === 'Spacebar' || k === 'Enter') { if (ev.preventDefault) ev.preventDefault(); if (!ev.repeat) { if (craneState.phase === 'result') craneRevealAdvance(); else cranePull(); } }
 }
 function craneKeyUp(ev) {
  if (screen !== 'crane') return;
@@ -12940,6 +13197,7 @@ document.addEventListener('pointerdown', function (ev) {
   if (ev.preventDefault) ev.preventDefault();
   craneState.btnDir = Number(dirBtn.getAttribute('data-crane-dir')) || 0;
   craneState.targetX = null; craneState.dragging = false; craneState.dragId = null;
+  craneState.leverId = ev.pointerId; craneState.leverDrag = true;
   dirBtn.classList.add('pressing');
   try { if (dirBtn.setPointerCapture) dirBtn.setPointerCapture(ev.pointerId); } catch (e0) { /* noop */ }
   craneSyncDir(); craneStartLoop();
@@ -12959,13 +13217,33 @@ document.addEventListener('pointerdown', function (ev) {
  }
 }, { passive: false });
 document.addEventListener('pointermove', function (ev) {
- if (screen !== 'crane' || !craneState.dragging || craneState.dragId !== ev.pointerId) return;
+ if (screen !== 'crane') return;
+ if (craneState.leverDrag && craneState.leverId === ev.pointerId) {
+  if (craneState.animating || craneState.phase !== 'aim') return;
+  var lev = document.getElementById('craneLever');
+  if (lev) {
+   var lr = lev.getBoundingClientRect();
+   var dir = ev.clientX < lr.left + lr.width / 2 ? -1 : 1;
+   if (dir !== craneState.btnDir) {
+    craneState.btnDir = dir;
+    var lb = lev.querySelector('.crane-move-btn.left'), rb = lev.querySelector('.crane-move-btn.right');
+    if (lb) lb.classList.toggle('pressing', dir < 0);
+    if (rb) rb.classList.toggle('pressing', dir > 0);
+    craneSyncDir();
+   }
+  }
+  return;
+ }
+ if (!craneState.dragging || craneState.dragId !== ev.pointerId) return;
  craneState.targetX = cranePointerToX(ev.clientX);
 });
 function craneEndPointer(ev) {
  if (screen !== 'crane') return;
  if (craneState.dragging && (!ev || ev.pointerId == null || craneState.dragId === ev.pointerId || ev.type === 'pointercancel')) {
   craneState.dragging = false; craneState.dragId = null;
+ }
+ if (craneState.leverDrag && (!ev || ev.pointerId == null || craneState.leverId === ev.pointerId || ev.type === 'pointercancel')) {
+  craneState.leverDrag = false; craneState.leverId = null;
  }
  craneReleaseButtons();
 }
@@ -12975,6 +13253,13 @@ try {
  window.BB_CRANE_V47 = {
   open: openCraneGame, pull: cranePull, state: craneState,
   hit: craneDetectHit, metrics: craneMetrics, pointerToX: cranePointerToX
+ };
+ window.BB_CRANE_V49 = {
+  open: openCraneGame, pull: cranePull, state: craneState, advance: craneRevealAdvance,
+  hit: craneDetectHit, metrics: craneMetrics, pointerToX: cranePointerToX, continueGame: craneContinue,
+  revealStage: function () { return craneState.rvStage; },
+  rarityOfResult: function () { return craneState.result ? rarityOf(itemById('skin', craneState.result.skinId)) : ''; },
+  skullSVG: craneSkullCapsuleSVG, pileHTML: cranePileHTML, modTexts: buffyModTexts
  };
 } catch (eCraneEx) { /* noop */ }
 
@@ -14891,6 +15176,17 @@ document.addEventListener('click', function (ev) {
   case 'crane-pull': cranePull(); break;
   case 'crane-back': closeModal(true); craneBackToShop(); break;
   case 'crane-continue': craneContinue(); break;
+  case 'crane-reveal-tap': craneRevealAdvance(); break;
+  case 'crane-reveal-chara': {
+   var cparts = String(arg || '').split(':');
+   craneResetState();
+   openCharDetail(cparts[0] || '');
+   if (cparts[1] && ['gadget', 'star', 'hyper'].indexOf(cparts[1]) >= 0) {
+    charPopupSlot = cparts[1];
+    try { paintCharDetail(); } catch (eCh) { /* noop */ }
+   }
+   break;
+  }
   case 'redeem-submit': submitRedeem(); break;
   case 'redeem-retry': openRedeemModal(); break;
   case 'auto-equip': openAutoEquipModal(); break;
@@ -16046,6 +16342,8 @@ function claimCupReward() {
   cupState.claiming = false;
   var granted = arr(res.granted);
   var coin = 0, gem = 0, xp = 0, lines = [];
+  var xpMult = 1;
+  try { if (typeof window.getBuropasuXpMult === 'function') xpMult = Number(window.getBuropasuXpMult()) || 1; } catch (eXm) { xpMult = 1; }
   granted.forEach(function (g) {
    var r = g.reward || {};
    coin += Number(r.coin) || 0; gem += Number(r.gem) || 0; xp += Number(r.exp) || 0;
@@ -16065,7 +16363,7 @@ function claimCupReward() {
    confetti(110); flashScreen(); audioCall('claimAll'); vibrate([30, 20, 60]);
    openModal('<h2>' + ico('trophy', 26) + '日替わりカップの報酬を受け取ったよ！</h2>' +
     '<div class="rr-list">' + lines.join('') + '</div>' +
-    (xp ? '<p class="center muted" style="font-weight:800">ブロパス経験値 +' + xp + '</p>' : '') +
+    (xp ? '<p class="center muted" style="font-weight:800">ブロパス経験値 +' + (xp * xpMult) + (xpMult > 1 ? '（XP' + xpMult + '倍）' : '') + '</p>' : '') +
     '<p class="center muted" style="font-weight:800">参加ボーナスは毎日1回、前日1〜3位の報酬は翌日に受け取れるよ。</p>' +
     '<div class="actions"><button class="btn big green" data-act="modal-close">やった！</button></div>', { sticky: true });
   } else {

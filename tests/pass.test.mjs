@@ -72,6 +72,30 @@ test('ラスト3日は経験値2倍・最終日判定', () => {
   assert.equal(BP.seasonInfo('2026-12', '2026-12-21').daysLeft, 11);
 });
 
+test('v49: 年末ラスト3日 XP3倍キャンペーン（2026-12-28〜12-31のみ3倍・2027-01-01で1倍）', () => {
+  const M = BP.getBuropasuXpMult;
+  assert.equal(BP.YEAR_END_XP_CAMPAIGN.start, '2026-12-28');
+  assert.equal(BP.YEAR_END_XP_CAMPAIGN.end, '2026-12-31');
+  assert.equal(BP.YEAR_END_XP_CAMPAIGN.mult, 3);
+  assert.equal(BP.isYearEndXpCampaign('2026-12-27'), false);
+  assert.equal(BP.isYearEndXpCampaign('2026-12-28'), true);
+  assert.equal(BP.isYearEndXpCampaign('2026-12-31'), true);
+  assert.equal(BP.isYearEndXpCampaign('2027-01-01'), false);
+  assert.equal(M('2026-12', '2026-12-27'), 1);
+  assert.equal(M('2026-12', '2026-12-28'), 3);
+  assert.equal(M('2026-12', '2026-12-29'), 3, 'ラスト3日の2倍と重ねて6倍にしない');
+  assert.equal(M('2026-12', '2026-12-31'), 3);
+  assert.equal(M('2027-01', '2027-01-01'), 1);
+  assert.equal(M('2027-01', '2027-01-15'), 1);
+  assert.equal(M('2027-02', '2027-02-26'), 2, 'キャンペーン外は従来どおりラスト3日2倍');
+  // 実付与と同じ applyXp を1回だけ通すと12/28はちょうど3倍（二重付与で9倍にならない）
+  const state = BP.defaultPassState('2026-12');
+  const res = BP.applyXp(state, 25, M('2026-12', '2026-12-28'));
+  assert.equal(res.gain, 75);
+  const res2 = BP.applyXp(state, 25, M('2027-01', '2027-01-01'));
+  assert.equal(res2.gain, 25);
+});
+
 test('溢れ経験値はコイン変換（端数は残る）', () => {
   const state = { ...BP.defaultPassState('2026-12'), xp: BP.XP_TOTAL_TO_50, totalXp: BP.XP_TOTAL_TO_50 };
   const res = BP.applyXp(state, 250, 1);
