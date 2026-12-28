@@ -1,5 +1,5 @@
 /*
- * audio.js — ブロックブラスト 超絶進化版 / WebAudio合成SFX・BGM
+ * audio.js — ブラストパズル / WebAudio合成SFX・BGM
  *
  * window.BB_AUDIO を公開する。外部音声ファイルは一切使わない。
  *
@@ -1277,6 +1277,25 @@
     tone(t, 1318 * (ch.pitch || 1), 0.08, { wave: 'square', gain: 0.05, lowpass: 8000 });
     tone(t + 0.05, 1760 * (ch.pitch || 1), 0.14, { wave: 'square', gain: 0.045, lowpass: 8000 });
   }
+  /* v51: アーケード筐体に硬貨を入れる音（チャリン…カチャン！）。
+     金属コインが落ちる高音の当たり＋内部レバーが落ちる低いカチャン。 */
+  function coinInsert() {
+    if (!ready()) return;
+    var ch = sfxCharacter(sfxPack);
+    var t = now();
+    var p = ch.pitch || 1;
+    /* チャリン：金属コインの連続ヒット */
+    tone(t, 2637 * p, 0.07, { wave: 'triangle', gain: 0.08, lowpass: 12000, noChord: true });
+    noiseBurst(t, { filterType: 'bandpass', freq: 5200, q: 5, dur: 0.05, gain: 0.16, attack: 0.001 });
+    tone(t + 0.055, 3136 * p, 0.07, { wave: 'triangle', gain: 0.07, lowpass: 12000, noChord: true });
+    noiseBurst(t + 0.055, { filterType: 'bandpass', freq: 6400, q: 5, dur: 0.05, gain: 0.13, attack: 0.001 });
+    /* カチャン：硬貨受けの金属トレーに当たる音 */
+    tone(t + 0.15, 1480 * p, 0.08, { wave: 'square', gain: 0.07, lowpass: 7000, noChord: true });
+    noiseBurst(t + 0.15, { filterType: 'bandpass', freq: 2600, q: 3, dur: 0.09, gain: 0.22, attack: 0.001 });
+    thump(t + 0.155, { from: 190, to: 70, dur: 0.16, gain: 0.22 });
+    /* 内部レバーが落ちる余韻 */
+    tone(t + 0.25, 740 * p, 0.12, { wave: 'triangle', gain: 0.05, lowpass: 4000, noChord: true });
+  }
   // 記録更新
   function recordNew() {
     if (!ready()) return;
@@ -1960,6 +1979,7 @@
     claimAll: claimAll,
     rematchEnd: rematchEnd,
     coinGain: coinGain,
+    coinInsert: coinInsert,
     recordNew: recordNew,
     vsStart: vsStart,
     vsClash: vsClash,

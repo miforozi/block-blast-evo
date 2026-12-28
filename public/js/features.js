@@ -103,11 +103,15 @@ function comboTier(combo) {
   return 0;
 }
 var COMBO_TIER_NAMES = ['', 'ブロンズフレーム', 'シルバーフレーム', 'ゴールドフレーム', 'プラチナフレーム', 'レインボーフレーム'];
-/* 図鑑完成率の節目報酬 */
+/* v51: 図鑑完成率報酬は15%ごとの「無料10連ガチャ」7段階（キャラ100%一本化） */
 var COLLECTION_MILESTONES = [
-  { pct: 10, coin: 500, gem: 3 }, { pct: 25, coin: 1000, gem: 5 },
-  { pct: 50, coin: 2500, gem: 12 }, { pct: 75, coin: 5000, gem: 25 },
-  { pct: 90, coin: 9000, gem: 45 }, { pct: 100, coin: 20000, gem: 100 }
+  { pct: 15, banner: 'gacha_standard', pulls: 10, times: 1, name: '通常ガチャ 10連' },
+  { pct: 30, banner: 'gacha_standard', pulls: 10, times: 1, name: '通常ガチャ 10連' },
+  { pct: 45, banner: 'gacha_high_rarity', pulls: 10, times: 1, name: '高レアガチャ 10連' },
+  { pct: 60, banner: 'gacha_ur_kakutei', pulls: 10, times: 1, name: 'UR確定ガチャ 10連（UR3つ確定）' },
+  { pct: 75, banner: 'gacha_high_rarity', pulls: 10, times: 1, name: '高レアガチャ 10連' },
+  { pct: 90, banner: 'gacha_ur_kakutei', pulls: 10, times: 1, name: 'UR確定ガチャ 10連（UR3つ確定）' },
+  { pct: 100, banner: 'gacha_ur_kakutei', pulls: 10, times: 2, name: 'UR確定ガチャ 10連 × 2回' }
 ];
 /* ダンジョン分岐: 階ごとに決まる3ルート */
 function branchRoutes(floor) {
@@ -164,7 +168,7 @@ function defaultState() {
     v: 1, lastVisit: '', visitDays: [],
     roulette: { date: '', index: -1, granted: false },
     welcomeBack: { forDate: '', gap: 0, claimed: false },
-    collectionClaimed: {}, outfits: [],
+    collectionClaimed: {}, collectionParts: {}, outfits: [],
     replay: null,
     dungeon: { routeForFloor: 0, modifier: null },
     lastResult: null
@@ -352,11 +356,9 @@ function ico(name, size) {
 }
 function data() { return window.BB_DATA || {}; }
 /* v45: 旧6カテゴリ（背景・称号・フォント・BGM・エフェクト・盤面フレーム）は概念ごと廃止 */
+/* v51: スキン（キャラ）100%一本化。アイコン・フレーム・ネームプレートは廃止 */
 var CATS = [
-  { key: 'skin', label: 'スキン', data: 'SKINS' },
-  { key: 'icon', label: 'アイコン', data: 'ICONS' },
-  { key: 'frame', label: 'フレーム', data: 'FRAMES' },
-  { key: 'nameplate', label: 'ネームプレート', data: 'NAMEPLATES' }
+  { key: 'skin', label: 'キャラ', data: 'SKINS' }
 ];
 function catItems(key) {
   var c = null;
@@ -373,7 +375,6 @@ function itemName(cat, id) {
 }
 function safe(fn, label) {
   try { return fn(); } catch (e) {
-    try { console.warn('[bb-features] ' + (label || '') + ' failed', e); } catch (e2) { /* noop */ }
     return undefined;
   }
 }
@@ -658,141 +659,6 @@ function grantRouletteResult() {
     itemId: s.kind === 'item' ? s.itemId : null, itemCount: s.kind === 'item' ? s.amount : 0 });
   toast('ルーレット：' + s.label + 'を受け取ったよ');
   updateRouletteBadges();
-}
-function openRoulette() {
-  var today = dateStr();
-  var already = S.roulette.date === today;
-  var pending = already && !S.roulette.granted && S.roulette.index >= 0;
-  var done = already && S.roulette.granted && S.roulette.index >= 0;
-  var segCount = ROULETTE_SEGMENTS.length;
-  var seg = 360 / segCount;
-  var initialRot = done ? ((360 - (S.roulette.index * seg + seg / 2)) % 360) : 0;
-  var back = openFeatureModal(
-    '<div class="bbf-roulette-modal">' +
-    '<h2 class="bbfeat-h bbf-rl-title">' + ico('dice', 26) + '今日のルーレット</h2>' +
-    '<p class="bbfeat-sub bbf-rl-sub">1日1回、はずれなし。何が出るかな？</p>' +
-    '<div class="bbf-wheel-stage">' +
-      '<div class="bbf-wheel-aura" aria-hidden="true"></div>' +
-      '<div class="bbf-wheel-frame" id="bbfeatFrame">' +
-        '<div class="bbf-bulbs" aria-hidden="true">' + wheelBulbsHTML(28) + '</div>' +
-        '<div class="bbf-wheel" id="bbfeatWheel" style="background:' + rouletteSegGradient() + '">' +
-          wheelLabelsHTML() +
-          '<div class="bbf-wheel-sheen" aria-hidden="true"></div>' +
-          '<div class="bbf-wheel-hub">' + ico('cube_classic', 30) + '<span>GO</span></div>' +
-        '</div>' +
-        '<div class="bbf-pointer" aria-hidden="true">' +
-          '<svg viewBox="0 0 60 80"><defs><linearGradient id="bbfPtrG" x1="0" y1="0" x2="0" y2="1">' +
-          '<stop offset="0" stop-color="#fff6c2"/><stop offset=".45" stop-color="#ffd83d"/><stop offset="1" stop-color="#e08a00"/></linearGradient></defs>' +
-          '<path d="M30 78 4 30 14 8h32l10 22z" fill="url(#bbfPtrG)" stroke="#fff3b0" stroke-width="3"/>' +
-          '<path d="M30 78 14 34h32z" fill="#b35a00" opacity=".5"/><circle cx="30" cy="24" r="7" fill="#fff6c2" opacity=".85"/></svg>' +
-        '</div>' +
-      '</div>' +
-      '<div class="bbf-wheel-flash" id="bbfeatWheelFlash" aria-hidden="true"></div>' +
-    '</div>' +
-    '<div class="bbf-wheel-result" id="bbfeatWheelResult">' +
-      (pending ? '前回の結果：' + esc(ROULETTE_SEGMENTS[S.roulette.index].label) + '（未受取）'
-        : already ? (done ? '' : '今日はもう回したよ。また明日！') : '') +
-    '</div>' +
-    '<div class="bbfeat-actions bbf-rl-actions">' +
-      (pending ? '<button type="button" class="bbfeat-btn primary bbf-spin-btn" id="bbfeatWheelClaim">' + ico('gift', 20) + '受け取る</button>'
-        : !already ? '<button type="button" class="bbfeat-btn primary bbf-spin-btn" id="bbfeatWheelSpin">' + ico('dice', 20) + 'まわす！</button>'
-        : '<button type="button" class="bbfeat-btn primary" id="bbfeatWheelDone2">' + ico('check', 20) + 'やった！</button>') +
-      (pending ? '<button type="button" class="bbfeat-btn ghost" data-bbfeat-close>閉じる</button>' : '') +
-    '</div>' +
-    '</div>',
-    { cls: 'bbf-roulette-dialog' });
-  var modal = back.querySelector('.bbfeat-modal');
-  var frameEl = back.querySelector('#bbfeatFrame');
-  var wheel = back.querySelector('#bbfeatWheel');
-  var resultEl = back.querySelector('#bbfeatWheelResult');
-  var flashEl = back.querySelector('#bbfeatWheelFlash');
-  wheel.style.transform = 'rotate(' + initialRot + 'deg)';
-  Array.prototype.forEach.call(back.querySelectorAll('[data-bbfeat-close]'), function (b) { b.addEventListener('click', closeFeatureModal); });
-  var done2 = back.querySelector('#bbfeatWheelDone2');
-  if (done2) done2.addEventListener('click', closeFeatureModal);
-
-  function showResult(index, opts) {
-    opts = opts || {};
-    modal.classList.add('landed');
-    frameEl.classList.add('won');
-    resultEl.innerHTML = wheelResultHTML(index);
-    resultEl.classList.add('show');
-    if (!opts.silent) {
-      if (flashEl) { flashEl.classList.remove('go'); void flashEl.offsetWidth; flashEl.classList.add('go'); }
-      confettiLite(modal, 90);
-      try { if (navigator && typeof navigator.vibrate === 'function') navigator.vibrate([30, 40, 80, 40, 120]); } catch (eVib) { /* noop */ }
-    }
-    var actions = back.querySelector('.bbf-rl-actions');
-    if (actions) {
-      actions.innerHTML = '<button type="button" class="bbfeat-btn primary" id="bbfeatWheelDone">' + ico('check', 20) + 'やった！</button>';
-      var doneBtn = back.querySelector('#bbfeatWheelDone');
-      if (doneBtn) doneBtn.addEventListener('click', closeFeatureModal);
-    }
-    updateRouletteBadges();
-  }
-  if (done) showResult(S.roulette.index, { silent: true });
-  var claimBtn0 = back.querySelector('#bbfeatWheelClaim');
-  if (claimBtn0) claimBtn0.addEventListener('click', function () {
-    grantRouletteResult();
-    featureAudio('rouletteLand'); featureAudio('winJingle');
-    showResult(S.roulette.index, { silent: false });
-  });
-  var spinBtn = back.querySelector('#bbfeatWheelSpin');
-  if (spinBtn && !already) {
-    spinBtn.addEventListener('click', function () {
-      if (spinBtn.disabled) return;
-      spinBtn.disabled = true;
-      audioUnlock();
-      var index = roulettePick(Math.random());
-      S.roulette = { date: today, index: index, granted: false };
-      saveStateNow();
-      updateRouletteBadges();
-      var targetCenter = index * seg + seg / 2;
-      var startRot = 0;
-      var delta = ((360 - targetCenter) - startRot) % 360;
-      if (delta < 0) delta += 360;
-      delta += 360 * (reducedMotion() ? 0 : 6);
-      var dur = reducedMotion() ? 140 : 4900;
-      var t0 = (window.performance && performance.now) ? performance.now() : Date.now();
-      frameEl.classList.add('spinning');
-      modal.classList.add('spinning');
-      resultEl.textContent = '回転中…';
-      resultEl.classList.remove('show');
-      var lastSeg = -1;
-      var s0 = ROULETTE_SEGMENTS[index];
-      var jack = (s0.kind === 'coin' && s0.amount >= 1000) || (s0.kind === 'gem' && s0.amount >= 5);
-      function ease(t) { return 1 - Math.pow(1 - t, 5); }
-      function step(now) {
-        var p = Math.min(1, (now - t0) / dur);
-        var e = ease(p);
-        var ang = startRot + delta * e;
-        wheel.style.transform = 'rotate(' + ang + 'deg)';
-        var ptr = ((360 - (ang % 360)) % 360 + 360) % 360;
-        var si = Math.floor(ptr / seg) % segCount;
-        if (si !== lastSeg) {
-          lastSeg = si;
-          featureAudio('rouletteTick', Math.round((now - t0)));
-          var bulbs = frameEl.querySelectorAll('.bbf-bulb');
-          var bi = Math.round(ptr / seg) % Math.max(1, bulbs.length);
-          Array.prototype.forEach.call(bulbs, function (b, k) { b.classList.toggle('hot', k === bi); });
-        }
-        if (p < 1) {
-          if (window.requestAnimationFrame) requestAnimationFrame(step); else setTimeout(function () { step(getNow()); }, 16);
-        } else {
-          wheel.style.transform = 'rotate(' + ((360 - targetCenter) % 360) + 'deg)';
-          frameEl.classList.remove('spinning');
-          modal.classList.remove('spinning');
-          grantRouletteResult();
-          featureAudio('rouletteLand');
-          if (jack) setTimeout(function () { featureAudio('rainbowFanfare'); }, 180);
-          else setTimeout(function () { featureAudio('winJingle'); }, 220);
-          showResult(index, { silent: false });
-        }
-      }
-      function getNow() { return (window.performance && performance.now) ? performance.now() : Date.now(); }
-      if (window.requestAnimationFrame) requestAnimationFrame(step); else setTimeout(function () { step(t0); }, 16);
-    });
-  }
 }
 
 /* ================= ログインカレンダー（v36 豪華版） ================= */
@@ -2318,56 +2184,127 @@ function injectPityBar() {
   hero.parentNode.insertBefore(panel, hero.nextSibling);
 }
 
-/* ================= コレクション: 完成率報酬／着せ替えセット／受信箱 ================= */
+/* ================= コレクション: 完成率報酬(15%ごと無料10連)／着せ替えセット／受信箱 ================= */
 function collectionProgress() {
   var p = getProfile() || {};
-  var owned = 0, total = 0;
-  CATS.forEach(function (c) {
-    var items = catItems(c.key);
-    total += items.length;
-    var mine = (p.owned && p.owned[c.key]) || [];
-    var mineSet = {};
-    mine.forEach(function (id) { mineSet[String(id)] = 1; });
-    items.forEach(function (it) { if (mineSet[String(it.id)]) owned++; });
-  });
+  var items = catItems('skin');
+  var mine = (p.owned && p.owned.skin) || [];
+  var mineSet = {};
+  mine.forEach(function (id) { mineSet[String(id)] = 1; });
+  var owned = 0;
+  items.forEach(function (it) { if (mineSet[String(it.id)]) owned++; });
+  var total = items.length;
   return { owned: owned, total: total, pct: total ? Math.floor(owned / total * 100) : 0 };
+}
+function milestoneClaimParts(pct) {
+  if (!S.collectionParts || typeof S.collectionParts !== 'object') S.collectionParts = {};
+  return Math.max(0, Math.floor(Number(S.collectionParts[pct]) || 0));
 }
 function claimableMilestones() {
   var prog = collectionProgress();
   return COLLECTION_MILESTONES.filter(function (m) {
-    return prog.pct >= m.pct && !S.collectionClaimed[m.pct];
+    return prog.pct >= m.pct && !S.collectionClaimed[m.pct] && milestoneClaimParts(m.pct) < (m.times || 1);
   });
+}
+function collSilBlocksHTML(extraCls) {
+  var cols = [['#ff6b6b', '#c62828'], ['#ffd83d', '#f2762e'], ['#4fc3f7', '#1565c0'],
+    ['#69f0ae', '#1b8a4b'], ['#b388ff', '#5e2bb8'], ['#ff8ab3', '#c2185b']];
+  var out = '<span class="sil-blocks ' + (extraCls || '') + '" aria-hidden="true">';
+  for (var i = 0; i < 6; i++) {
+    out += '<i class="sil-blk" style="--c1:' + cols[i][0] + ';--c2:' + cols[i][1] + '"></i>';
+  }
+  return out + '</span>';
 }
 function openCollectionRewards() {
   var prog = collectionProgress();
+  var cl = S.collectionClaimed || {};
+  var target = null, prevPct = 0;
+  for (var i = 0; i < COLLECTION_MILESTONES.length; i++) {
+    var mm = COLLECTION_MILESTONES[i];
+    if (!cl[mm.pct]) { target = mm; prevPct = i ? COLLECTION_MILESTONES[i - 1].pct : 0; break; }
+  }
+  var allDone = !target;
+  if (allDone) { target = COLLECTION_MILESTONES[COLLECTION_MILESTONES.length - 1]; prevPct = COLLECTION_MILESTONES[COLLECTION_MILESTONES.length - 2].pct; }
+  var times = target.times || 1;
+  var parts = milestoneClaimParts(target.pct);
+  var reached = prog.pct >= target.pct && !cl[target.pct];
+  var remainChars = Math.max(0, Math.ceil(target.pct / 100 * prog.total) - prog.owned);
+  var fillPct = allDone ? 100 : (reached ? 100 : Math.max(0, Math.min(100, Math.round((prog.pct - prevPct) / Math.max(1, target.pct - prevPct) * 100))));
+  var readyLabel = (times > 1 && parts === 1) ? 'もう1回！無料UR確定10連！' : 'タップで受け取る！';
+  var bigState = allDone ? 'done' : (reached ? 'ready lit' : 'filling');
+  var bigHTML = '<div class="bbfeat-sil-big ' + bigState + '" id="bbfeatSilBig" data-pct="' + target.pct + '" style="--fill:' + fillPct + '%;--fill0:0%">' +
+    '<div class="sil-head"><b>' + target.pct + '%達成報酬</b><span>' + esc(target.name) + '</span></div>' +
+    '<div class="sil-stage">' +
+      '<div class="sil-base">' + collSilBlocksHTML('base') + '</div>' +
+      '<div class="sil-fill" id="bbfeatSilFill">' + collSilBlocksHTML('color') + '</div>' +
+      (reached ? '<span class="sil-ring r1" aria-hidden="true"></span><span class="sil-ring r2" aria-hidden="true"></span>' +
+        '<span class="sil-spark s1" aria-hidden="true"></span><span class="sil-spark s2" aria-hidden="true"></span><span class="sil-spark s3" aria-hidden="true"></span><span class="sil-spark s4" aria-hidden="true"></span>' : '') +
+    '</div>' +
+    (allDone
+      ? '<div class="sil-cap done">コレクションコンプリート！報酬はすべて受取済みだよ</div>'
+      : reached
+        ? '<button type="button" class="bbfeat-btn big primary sil-claim" data-claim="' + target.pct + '">' + readyLabel + '</button>'
+        : '<div class="sil-cap">あと <b>' + remainChars + '</b> 体で満タン！（いま ' + prog.owned + ' / ' + prog.total + ' 体）</div>') +
+  '</div>';
   var back = openFeatureModal(
     '<h2 class="bbfeat-h">' + ico('gift', 24) + '図鑑完成率報酬</h2>' +
-    '<p class="bbfeat-sub">いまの完成率 <b>' + prog.pct + '%</b>（' + prog.owned + ' / ' + prog.total + '）</p>' +
+    '<p class="bbfeat-sub">いまの完成率 <b>' + prog.pct + '%</b>（キャラ ' + prog.owned + ' / ' + prog.total + ' 体）・15%ごとに無料10連ガチャ！</p>' +
     '<div class="bbfeat-progress"><i style="width:' + prog.pct + '%"></i></div>' +
+    bigHTML +
     '<div class="bbfeat-list">' + COLLECTION_MILESTONES.map(function (m) {
-      var claimed = !!S.collectionClaimed[m.pct];
+      var claimed = !!cl[m.pct] || milestoneClaimParts(m.pct) >= (m.times || 1);
       var ready = prog.pct >= m.pct && !claimed;
-      return '<div class="bbfeat-list-row"><b>' + m.pct + '%達成</b>' +
-        '<span>コイン' + fmt(m.coin) + '＋エメラルド' + fmt(m.gem) + '</span>' +
+      return '<div class="bbfeat-list-row' + (ready ? ' ready' : '') + '"><b>' + m.pct + '%</b>' +
+        '<span>' + esc(m.name) + '</span>' +
         (claimed ? '<span class="bbfeat-done">受取済</span>'
-          : ready ? '<button type="button" class="bbfeat-btn small primary" data-claim="' + m.pct + '">受け取る</button>'
+          : ready ? '<span class="bbfeat-ready-tag">受け取れる！</span>'
           : '<span class="bbfeat-note-inline">あと' + (m.pct - prog.pct) + '%</span>') + '</div>';
     }).join('') + '</div>' +
-    '<div class="bbfeat-actions"><button type="button" class="bbfeat-btn ghost" data-bbfeat-close>閉じる</button></div>');
+    '<div class="bbfeat-actions"><button type="button" class="bbfeat-btn ghost" data-bbfeat-close>閉じる</button></div>',
+    { wide: true });
   back.querySelector('[data-bbfeat-close]').addEventListener('click', closeFeatureModal);
-  Array.prototype.forEach.call(back.querySelectorAll('[data-claim]'), function (b) {
-    b.addEventListener('click', function () {
-      var pct = Number(b.getAttribute('data-claim'));
-      var m = COLLECTION_MILESTONES.filter(function (x) { return x.pct === pct; })[0];
+  /* 端から色がつく演出: 次フレームで clip-path を伸ばす（reduced-motion は即時） */
+  var fillEl = back.querySelector('#bbfeatSilFill');
+  if (fillEl) {
+    try {
+      if (reducedMotion()) {
+        fillEl.style.clipPath = 'inset(0 calc(100% - ' + fillPct + '%) 0 0)';
+      } else {
+        fillEl.style.clipPath = 'inset(0 100% 0 0)';
+        var go = function () { fillEl.style.clipPath = 'inset(0 calc(100% - ' + fillPct + '%) 0 0)'; };
+        if (typeof requestAnimationFrame === 'function') requestAnimationFrame(function () { requestAnimationFrame(go); }); else setTimeout(go, 30);
+      }
+      fillEl.addEventListener('transitionend', function () {
+        var big = back.querySelector('#bbfeatSilBig');
+        if (big && big.classList.contains('ready') && prog.pct >= target.pct) {
+          try { featureAudio('rainbowFanfare'); } catch (eA) { /* noop */ }
+          try { confettiLite(big, 46); } catch (eC) { /* noop */ }
+        }
+      });
+    } catch (eF) { /* noop */ }
+  }
+  var claimBtn = back.querySelector('.sil-claim');
+  if (claimBtn) {
+    claimBtn.addEventListener('click', function () {
+      var pct = Number(claimBtn.getAttribute('data-claim'));
+      var m = null;
+      COLLECTION_MILESTONES.forEach(function (x) { if (x.pct === pct) m = x; });
       if (!m || S.collectionClaimed[pct]) return;
-      S.collectionClaimed[pct] = dateStr();
+      var useParts = milestoneClaimParts(pct);
+      var totalTimes = m.times || 1;
+      if (useParts >= totalTimes) return;
+      S.collectionParts[pct] = useParts + 1;
+      if (useParts + 1 >= totalTimes) S.collectionClaimed[pct] = dateStr();
       saveStateNow();
-      grantReward({ coin: m.coin, gem: m.gem });
-      toast('図鑑' + pct + '%報酬を受け取ったよ');
-      openCollectionRewards();
-      refreshShopPanel();
+      try { featureAudio('rainbowBurst'); featureAudio('rainbowFanfare'); confettiLite(back, 90); } catch (eFx) { /* noop */ }
+      var r = callHook(['runCollectionMilestoneGacha'], [pct, m.banner, m.pulls, (useParts + 1 >= totalTimes)]);
+      if (!r.ok || !r.value) {
+        closeFeatureModal();
+        toast('図鑑' + pct + '%報酬の無料10連はガチャ画面から引けるよ');
+        refreshShopPanel();
+      }
     });
-  });
+  }
 }
 function equippedSnapshot() {
   var p = getProfile() || {};
@@ -3299,6 +3236,19 @@ if (typeof window !== 'undefined') {
   window.BB_FEATURES_RESET = function () {
     try { S = defaultState(); saveStateNow(); } catch (e) { /* noop */ }
     try { closeFeatureModal(); } catch (e2) { /* noop */ }
+  };
+  /* v51: 100%報酬（2回連続）の1回目完了後に、残り1回をそのまま続けられるよう報酬画面を開き直す */
+  window.BB_FEATURES_CLOSE_MODAL = function () { try { closeFeatureModal(); } catch (eCm) { /* noop */ } };
+  window.BB_FEATURES_REOPEN_MILESTONE = function (pct) {
+    try {
+      var m = null;
+      COLLECTION_MILESTONES.forEach(function (x) { if (x.pct === Number(pct)) m = x; });
+      if (!m) return false;
+      if (S.collectionClaimed[m.pct]) return false;
+      if (milestoneClaimParts(m.pct) >= (m.times || 1)) return false;
+      setTimeout(function () { try { openCollectionRewards(); } catch (eO) { /* noop */ } }, 120);
+      return true;
+    } catch (eR) { return false; }
   };
   window.BB_SYNC_BADGES = function () {
     try { updateRouletteBadges(); } catch (e3) { /* noop */ }

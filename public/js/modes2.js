@@ -615,7 +615,6 @@ function ico(name, size) {
 }
 function safe(fn, label) {
   try { return fn(); } catch (e) {
-    try { console.warn('[bb-modes2] ' + (label || '') + ' failed', e); } catch (e2) { /* noop */ }
     return undefined;
   }
 }

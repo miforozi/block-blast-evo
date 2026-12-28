@@ -34,7 +34,6 @@ var RERUN_AFTER_MONTHS = 3;
 var FREE_TICKET_LEVELS = { 3: 1, 11: 1, 18: 1, 26: 2, 33: 2, 41: 3, 47: 3 };
 var PREMIUM_TICKET_LEVELS = { 2: 1, 7: 1, 13: 1, 22: 1, 32: 2, 43: 2, 47: 2 };
 var TICKET_NAME = { normal: '通常ガチャチケット', rare: 'レアガチャチケット' };
-function ticketShort(ticket) { return ticket === 'rare' ? 'レアガチャチケット' : '通常ガチャチケット'; }
 
 function pad2(n) { return (n < 10 ? '0' : '') + n; }
 function dateStr(d) {
@@ -250,7 +249,6 @@ function rewardTable(theme, data) {
   }
   return { free: free, premium: premium };
 }
-function rewardKey(r) { return r.track + ':' + r.level; }
 function isClaimed(state, r) {
   var bag = r.track === 'premium' ? state.claimedPremium : state.claimedFree;
   return !!(bag && bag[r.level]);
@@ -639,7 +637,6 @@ function audioCall(name) {
 }
 function safe(fn, label) {
   try { return fn(); } catch (e) {
-    try { console.warn('[bb-buropasu] ' + (label || '') + ' failed', e); } catch (e2) { /* noop */ }
     return undefined;
   }
 }
@@ -771,7 +768,7 @@ function rewardLabel(r) {
   return item ? item.name : r.itemId;
 }
 
-/* 経験値付与の入口。倍率は getBuropasuXpMult に一本化（v49: 年末ラスト3日XP3倍／通常はラスト3日2倍）。
+/* 経験値付与の入口。倍率は getBuropasuXpMult に一本化（v49: 12月末キャンペーンXP3倍／通常は1倍）。
    ここで1回だけ掛けるので、呼び出し元のどれから来ても二重には掛からない。 */
 function gainXp(amount, reason) {
   if (!amount) return null;
@@ -815,14 +812,9 @@ function ensureSeasonBaselines() {
   }
 }
 function grantStamp() {
+  /* v51: 参加記念ネームプレートは廃止。フラグだけ記録する */
   if (S.stampGranted) return;
   S.stampGranted = true;
-  var theme = currentTheme();
-  if (!theme || !bp()) return;
-  var res = grantCatalogItem(bp().itemId(theme.key, 'stamp'));
-  if (res && res.isNew) {
-    toast('シーズン参加記念「' + res.item.name + '」を受け取ったよ', 3600);
-  }
   saveState();
 }
 function initSeason(seasonKey) {
@@ -1054,7 +1046,7 @@ function unlockPremium() {
   var back = openBpModal(
     '<h2 class="bp-h">' + ico('crown', 26) + 'ブロパスプレミアム解放</h2>' +
     '<p class="bp-sub">「' + esc(theme.name) + '」シーズンのブロパスプレミアムを解放するよ。<br>' +
-    '5レベルごとにSSR品、10レベルごとにUR品、それ以外はコイン/エメラルド/レアガチャチケット。<br>' +
+    '10レベルごとにURキャラ、それ以外はコイン/エメラルド/レアガチャチケット。<br>' +
     'すでに到達したレベルの分も、さかのぼって全部受け取れるよ。</p>' +
     '<div class="bp-reward-big">エメラルド' + PREMIUM_GEM_COST + 'を使う（所持 ' + fmt(p.gems) + '）</div>' +
     '<div class="bp-actions">' +
@@ -1070,26 +1062,13 @@ function unlockPremium() {
     S.participated = true;
     saveState();
     saveProfile();
-    /* 解放した証: 専用フレーム＋称号 */
-    var proofResults = [];
-    if (bp()) {
-      var f = grantCatalogItem(bp().itemId(theme.key, 'proof_frame'));
-      var t = grantCatalogItem(bp().itemId(theme.key, 'proof_title'));
-      if (f) proofResults.push({ catalog: f });
-      if (t) proofResults.push({ catalog: t });
-    }
     audioCall('gachaImpact');
     var celeb = openBpModal(
       '<div class="bp-unlock-celeb">' +
       '<div class="bp-unlock-rays" aria-hidden="true"></div>' +
       '<h2 class="bp-h big">' + ico('crown', 30) + 'ブロパスプレミアム解放！</h2>' +
       '<p class="bp-sub">「' + esc(theme.name) + '」シーズンのブロパスプレミアムが開いたよ。<br>' +
-      '解放の証として専用フレームとネームプレートを受け取ったよ。</p>' +
-      '<div class="bp-proof-row">' +
-      proofResults.map(function (r) {
-        return '<div class="bp-proof">' + itemTileHTML(r.catalog.item, 64) +
-          '<span>' + esc(r.catalog.item.name) + '</span></div>';
-      }).join('') + '</div>' +
+      'すでに到達したレベルの報酬も、さかのぼって受け取れるよ。</p>' +
       '<div class="bp-actions">' +
       '<button type="button" class="bp-btn primary" id="bpUnlockDone">報酬を受け取る</button></div></div>',
       { sticky: true });
@@ -1192,9 +1171,7 @@ function rarityOf(r, item) {
 }
 function kindLabel(kind) {
   return ({
-    skin: 'スキン', background: '背景', title: '称号', icon: 'アイコン', frame: 'フレーム',
-    nameplate: 'ネームプレート', effect: 'エフェクト', boardframe: '盤面フレーム',
-    consumable: '消費アイテム', coin: 'コイン', gem: 'エメラルド', ticket: 'ガチャチケット'
+    skin: 'キャラ', consumable: '消費アイテム', coin: 'コイン', gem: 'エメラルド', ticket: 'ガチャチケット'
   })[kind] || '報酬';
 }
 function heroBg(theme) {
@@ -1446,35 +1423,6 @@ function rankingTabHTML(info, p, theme) {
 
 function rerunTabHTML(theme) {
   var html = '';
-  if (bp()) {
-    var proofItems = ['stamp', 'proof_frame', 'proof_title'].map(function (slot) {
-      return findCatalogItem(bp().itemId(theme.key, slot));
-    }).filter(Boolean);
-    if (proofItems.length) {
-      html += '<section class="bp-card"><h2>' + ico('crown', 20) + '今月のプレート・解放の証</h2>' +
-        '<p class="bp-note">シーズン参加記念のネームプレートと、ブロパスプレミアム解放の証だよ。</p>' +
-        '<div class="bp-proof-row">' + proofItems.map(function (it) {
-          return '<div class="bp-proof">' + itemTileHTML(it, 52) + '<span>' + esc(it.name) + '</span>' + rarityChip(it.rarity) + '</div>';
-        }).join('') + '</div></section>';
-    }
-    var table = currentTable();
-    var titles = [];
-    table.free.concat(table.premium).forEach(function (r) {
-      if (r.type !== 'item') return;
-      var it = findCatalogItem(r.itemId);
-      if (it && it.kind === 'nameplate') titles.push(it);
-    });
-    if (titles.length) {
-      html += '<section class="bp-card"><h2>' + ico('tag', 20) + '今月のネームプレートコレクション</h2>' +
-        '<p class="bp-note">「' + esc(theme.name) + '」シーズンで手に入るネームプレートだよ。</p><div class="bp-list">' +
-        titles.map(function (it) {
-          return '<div class="bp-list-row"><span class="bp-tile" style="width:34px;height:34px;border-radius:10px;background:linear-gradient(150deg,' +
-            esc(theme.c1) + ',' + esc(theme.c2) + ')">' + ico(it.icon || 'tag', 18) + '</span>' +
-            '<div class="bp-list-main"><b>' + esc(it.text || it.name) + '</b><small>' + esc(it.desc || '') + '</small></div>' +
-            rarityChip(it.rarity) + '</div>';
-        }).join('') + '</div></section>';
-    }
-  }
   html += rerunHTML();
   if (S.history && S.history.length) {
     html += '<section class="bp-card"><h2>' + ico('calendar', 20) + '過去のシーズン</h2>' +
@@ -1548,26 +1496,6 @@ function collectionPreviewHTML(item) {
     var blk = '<span class="bp-pv-blk" style="background:' + esc(grad) + ';color:#fff">' + ico(iconName, 20) + '</span>';
     out = '<div class="bp-pv-skin">' + blk + blk + blk + blk + '</div>' +
       '<div class="bp-pv-cap">装備するとブロックがこの見た目になるよ</div>';
-  } else if (kind === 'background') {
-    out = '<div class="bp-pv-bg" style="background:' + esc(grad) + '"><span>' + ico(iconName, 40) + '</span>' +
-      '<span class="bp-pv-bg-name">' + esc(item.name) + '</span></div>';
-  } else if (kind === 'frame') {
-    out = '<div class="bp-pv-frame" style="border-color:' + esc(item.color || c1) + ';color:' + esc(item.color || c1) +
-      ';box-shadow:0 0 20px ' + esc(item.glow || item.color || c1) + '">' + ico(iconName, 42) + '</div>';
-  } else if (kind === 'nameplate') {
-    out = '<div class="bp-pv-plate" style="background:' + esc(item.css || grad) + '">' + ico(iconName, 18) + '<b>' + esc(item.name) + '</b></div>';
-  } else if (kind === 'title') {
-    out = '<div class="bp-pv-title" style="color:' + esc(item.color || c1) + ';border-color:' + esc(item.color || c1) + '">' +
-      ico(iconName, 18) + esc(item.text || item.name) + '</div>';
-  } else if (kind === 'boardframe') {
-    out = '<div class="bp-pv-board" style="border-color:' + esc(item.color || c1) + ';box-shadow:0 0 20px ' + esc(item.glow || item.color || c1) + '">' +
-      '<span></span><span></span><span></span><span></span></div>';
-  } else if (kind === 'effect') {
-    out = '<div class="bp-pv-fx" style="background:radial-gradient(circle at 50% 40%,' + hexToRgba(c1, 0.55) + ',transparent 72%)">' +
-      ico(iconName, 28) + '<i></i><i></i><i></i><i></i><i></i></div>';
-  } else if (kind === 'icon') {
-    out = '<div class="bp-pv-simple" style="background:radial-gradient(circle at 36% 28%,' + hexToRgba(c1, 0.95) + ',' + esc(c2) + ');border:3px solid ' + esc(c1) + '">' +
-      ico(iconName, 42) + '</div>';
   } else {
     out = '<div class="bp-pv-simple" style="background:' + esc(grad) + '">' + ico(iconName, 40) + '</div>';
   }
@@ -1752,11 +1680,6 @@ function rerunHTML() {
     table.free.concat(table.premium).forEach(function (r) {
       if (r.type === 'item') items.push(findCatalogItem(r.itemId));
     });
-    if (bp()) {
-      items.push(findCatalogItem(bp().itemId(theme.key, 'stamp')));
-      items.push(findCatalogItem(bp().itemId(theme.key, 'proof_frame')));
-      items.push(findCatalogItem(bp().itemId(theme.key, 'proof_title')));
-    }
     items = items.filter(Boolean);
     var unowned = items.filter(function (it) { return !isOwnedItem(it); });
     var head = '<b>' + key + '「' + esc(theme.name) + '」</b>' +
@@ -1848,10 +1771,6 @@ function closeScreen() {
 }
 
 /* ================= ナビ・ホーム注入 ================= */
-function badgeHTML() {
-  var n = claimableCount();
-  return n ? '<span class="badge bp-nav-badge">' + n + '</span>' : '';
-}
 function updateBadges() {
   var n = claimableCount();
   Array.prototype.forEach.call(document.querySelectorAll('[data-bp-nav] .bp-nav-badge, [data-bp-nav] .mtab-badge'), function (el) {
