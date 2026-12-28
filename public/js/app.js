@@ -1,5 +1,5 @@
 /* ブロックブラスト 超絶進化版 — app.js（全画面UI・状態管理・オンラインクライアント）
-  契約: docs/SPEC.md。BB_DATA / BB_ENGINE / BB_AUDIO は別ファイルが提供する。 */
+  契約: docs/DEPLOY.md。BB_DATA / BB_ENGINE / BB_AUDIO は別ファイルが提供する。 */
 (function () {
 'use strict';
 

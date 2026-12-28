@@ -1,5 +1,5 @@
 {
-  "description": "ブロックブラスト 超絶進化版（Cloudflare Workers + D1）",
+  "description": "ブラストパズル（Cloudflare Workers + D1）",
   "devDependencies": {
     "wrangler": "^4.0.0"
   },

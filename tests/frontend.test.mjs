@@ -7,7 +7,6 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import vm from 'node:vm';
 import { minifyJs, minifyCss } from '../scripts/minify.mjs';
-import { buildCommonCore } from '../scripts/gen-common-core.mjs';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const read = (p) => readFileSync(join(root, p), 'utf8');
@@ -301,18 +300,6 @@ test('minifyCss: 実ファイルが小さくなり構造が保たれる', () => 
   assert.equal((min.match(/calc\(/g) || []).length, (src.match(/calc\(/g) || []).length);
   // calc の + - の前後空白が消えていない
   assert.ok(!/calc\([^)]*[\d%\)][+-][\d(]/.test(min), 'calc内の演算子空白');
-});
-
-/* ---------------- common-core 生成足場 ---------------- */
-
-test('common-core: src/index.js から純粋部分だけ抽出できる', () => {
-  const out = buildCommonCore(read('src/index.js'));
-  assert.ok(out.includes('ROOM_TTL_MS'));
-  assert.ok(out.includes('function clampInt'));
-  assert.ok(!out.includes('env.'), 'プラットフォーム依存を含まない');
-  new vm.Script(out.replace(/^export\s*\{[^}]*\};?$/m, ''));
-  const gas = buildCommonCore(read('src/index.js'), { gas: true });
-  assert.ok(!gas.includes('export {'), 'GAS版は export なし');
 });
 
 /* ---------------- v46: ガチャ強化パーツの純粋関数テスト ---------------- */

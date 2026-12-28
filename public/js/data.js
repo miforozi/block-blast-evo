@@ -1,5 +1,5 @@
 // ブロックブラスト 超絶進化版 — 全カタログ・定数データ (window.BB_DATA)
-// 純データ＋生成関数のみ。外部依存なし。仕様は docs/SPEC.md に準拠。
+// 純データ＋生成関数のみ。外部依存なし。仕様は docs/DEPLOY.md を参照。
 (function () {
   'use strict';
 
