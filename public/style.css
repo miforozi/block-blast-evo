@@ -7303,6 +7303,9 @@ html.no-shake .qi-rays,html.no-shake .qi-lines{animation:none!important}
 .gt-dots{display:flex;justify-content:center;gap:5px}
 .gt-dot{width:8px;height:8px;border-radius:50%;background:rgba(255,255,255,.24);transition:background .2s,transform .2s}
 .gt-dot.on{background:#ffd83d;transform:scale(1.25)}
+.gt-dot{border:0;padding:0;cursor:pointer;font:inherit}
+.gt-stage.gt-tap{cursor:pointer}
+.gt-btn.gt-locked,.btn.gt-locked{opacity:.55;filter:grayscale(.35);cursor:not-allowed}
 .gt-wrap.mini{gap:4px}
 .gt-wrap.mini .gt-head,.gt-wrap.mini .gt-controls,.gt-wrap.mini .gt-dots{display:none}
 .gt-wrap.mini .gt-stage{width:min(46vw,168px)}

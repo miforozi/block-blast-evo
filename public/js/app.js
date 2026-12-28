@@ -3796,7 +3796,9 @@ var APP_CHANGELOG = [
    'スマホ版メインモード位置に「今日のカップ」を移動（ソロはモード一覧へ・ソロのつづきはつづきカードへ）。ブロパスのシーズンランキングをCPU廃止・オンライン化（実プレイヤーのみ）',
    'パスミッションを本体のミッション画面へ統合（ブロパス側のタブ削除）＋デイリー／ウィークリーのパスミッション追加＋通常ミッションにブロパスXP表示。通常ミッションに「マンスリーミッション」を追加',
    'クレーン山盛りを黄色・水色の大きいカプセルごちゃ混ぜ化（ちび5個なし・薄い後ろ層なし・取れるのは黄色だけ）＋クレーン大型化・掴む爪モーション・離して高さキープ・キャッチで自動上昇',
-   '「何が変わるの？」を削除・プレイヤーアイコン枠（丸アイコン枠や虹アイコン表示）を完全消去'
+   '「何が変わるの？」を削除・プレイヤーアイコン枠（丸アイコン枠や虹アイコン表示）を完全消去',
+   'タイムアタック：詰んでも盤面リセット続行は廃止して終了・時間切れでも復活の羽を使うか確認・復活で時間+10秒＋タイマー再開',
+   'ギミックの説明を自動再生廃止・タップ／「次へ」で進む方式に変更＋最終ステップ到達まで閉じられないロック追加'
  ] },
  { ver: 'v51', date: '2026-12-28', items: [
    'クレーンゲームを全画面アーケード化：大きな黄色いドクロカプセルを直接キャッチ、ショップの確認OKで硬貨投入音とともに入場（上バー・外枠なし・景品を開けるまで戻れない・リロードで即再開）',
@@ -4675,7 +4677,7 @@ function showVersusIntro() {
  if (cpuQuirk) {
   var vsQuirkHost = root.querySelector('#vsQuirkPlayer');
   if (vsQuirkHost) {
-   vsQuirkCtrl = mountGimmickTutorial(vsQuirkHost, 'quirk_' + cpuQuirk.key, { mini: true, speed: 1200, loop: true });
+   vsQuirkCtrl = mountGimmickTutorial(vsQuirkHost, 'quirk_' + cpuQuirk.key, { mini: true, speed: 1200, loop: true, autoplay: true });
    if (vsQuirkCtrl) gtControllers.push(vsQuirkCtrl);
   }
   setTimeout(function () { audioCall('chaosOpen', 'SSR'); }, 780);
@@ -4739,7 +4741,7 @@ function showQuirkIntro(data, opts) {
  var qiCtrl = null;
  if (qiHasTut) {
   var qiHost = root.querySelector('#qiPlayer');
-  if (qiHost) { qiCtrl = mountGimmickTutorial(qiHost, qiTutKey, { mini: true, speed: 1200, loop: true }); if (qiCtrl) gtControllers.push(qiCtrl); }
+  if (qiHost) { qiCtrl = mountGimmickTutorial(qiHost, qiTutKey, { mini: true, speed: 1200, loop: true, autoplay: true }); if (qiCtrl) gtControllers.push(qiCtrl); }
  }
  audioCall('vsStart');
  setTimeout(function () { audioCall('vsClash'); }, 130);
@@ -8641,7 +8643,7 @@ function handleJam() {
   return;
  }
  var feather = findItemByKeyword(/feather|revive|羽|復活/);
- if (feather && !G.usedRevive && itemsAllowed() && itemsUnlocked()) {
+ if (feather && (!G.usedRevive || G.mode === 'time') && itemsAllowed() && itemsUnlocked()) {
   if (itemCountOf(feather) > 0) {
    G.paused = true;
    reviveCountdown(feather);
@@ -8652,6 +8654,7 @@ function handleJam() {
   /* v21: 復活の羽が0個でも、その場で買って復活できる */
   G.paused = true;
   G._feather = feather;
+  G._reviveReason = 'jam';
   openItemBuy(feather.id, { need: '置ける場所がなくなっちゃった…復活の羽を買って、その場で復活できるよ！', giveUp: true });
   return;
  }
@@ -8662,11 +8665,13 @@ var reviveTimer = null;
 /* アーケードのコンティニュー方式:
    「復活の羽を使う？」を出したまま3秒カウントダウンし、その3秒の間に
    押せば復活、押さずに0秒になるか「あきらめる」でリザルトへ。 */
-function reviveCountdown(feather) {
+function reviveCountdown(feather, reason) {
  if (reviveTimer) { clearInterval(reviveTimer); reviveTimer = null; }
  if (!G || G.over || screen !== 'play') return;
  if (!itemsUnlocked()) { G.paused = false; return; }
+ var isTimeUp = reason === 'time' || (reason == null && G._reviveReason === 'time');
  G._feather = feather;
+ G._reviveReason = isTimeUp ? 'time' : 'jam';
  G.paused = true;
  var total = 3000;
  audioCall('reviveAsk');
@@ -8677,8 +8682,8 @@ function reviveCountdown(feather) {
     '<circle class="rr-bg" cx="60" cy="60" r="52"/>' +
     '<circle class="rr-fg" id="rvRing" cx="60" cy="60" r="52"/>' +
    '</svg><b id="rvSec">3</b></div>' +
-   '<div class="rv-continue-txt">置ける場所がなくなっちゃった…<br>' +
-    '<b>' + esc(feather.name) + '</b>を使うと盤面がすっきりして続けられるよ（残り' + itemCountOf(feather) + '個）</div>' +
+   '<div class="rv-continue-txt">' + (isTimeUp ? '時間切れ！<br>' : '置ける場所がなくなっちゃった…<br>') +
+    '<b>' + esc(feather.name) + '</b>を使うと' + (isTimeUp ? '時間が+10秒されて続けられるよ' : '盤面がすっきりして時間+10秒で続けられるよ') + '（残り' + itemCountOf(feather) + '個）</div>' +
   '</div>' +
   '<div class="rv-bar"><i id="rvBar" style="width:100%"></i></div>' +
   '<div class="actions"><button class="btn green rv-yes" data-act="revive-yes">' + ico('feather', 20) + '復活の羽を使う！</button>' +
@@ -8712,25 +8717,53 @@ function reviveCountdown(feather) {
    if (G) G.paused = false;
    audioCall('dryFire');
    toast('時間切れ！', 1500);
-   gameOverJam();
+   if (G && G.mode === 'time') finishTimeAttack();
+   else gameOverJam();
    return;
   }
  }, 90);
 }
 
+/* v52: タイムアタックで時間切れになったとき、復活の羽を使うか聞く（無ければ終了） */
+function timeUpReviveOrFinish() {
+ if (!G || G.over || G.finished || G.mode !== 'time') return;
+ G.timeLeft = 0;
+ updateTimerUI();
+ var feather = findItemByKeyword(/feather|revive|羽|復活/);
+ if (feather && itemsAllowed() && itemsUnlocked() && itemCountOf(feather) > 0) {
+  G.paused = true;
+  G._reviveReason = 'time';
+  reviveCountdown(feather, 'time');
+  return;
+ }
+ if (feather && itemsAllowed() && itemsUnlocked()) {
+  G.paused = true;
+  G._feather = feather;
+  G._reviveReason = 'time';
+  openItemBuy(feather.id, { need: '時間切れ！復活の羽を買って、その場で復活できるよ（時間+10秒）！', giveUp: true });
+  return;
+ }
+ finishTimeAttack();
+}
 function gameOverJam() {
  jamFx();
  if (G.mode === 'time') {
-  /* タイムアタックは盤面リセット＋時間ペナルティで続行 */
-  G.me.board = emptyBoard();
-  G.me.tray = dealTray(G.me.board, G.me);
-  G.me.combo = 0; G.me.grace = 3;
-  G.timeLeft = Math.max(0, G.timeLeft - 10);
-  toast('詰んだ！盤面リセット＆−10秒', 2400);
-  audioCall('dryFire');
-  vibrate([80, 50, 80]);
-  updateBoardUI(); updateTrayUI(); updateHudUI(); updateTimerUI();
-  if (G.timeLeft <= 0) finishTimeAttack();
+  /* v52: 詰んでも盤面リセット続行は廃止。復活の羽を使うか聞き、あきらめたら終了 */
+  var featherT = findItemByKeyword(/feather|revive|羽|復活/);
+  if (featherT && itemsAllowed() && itemsUnlocked()) {
+   if (itemCountOf(featherT) > 0) {
+    G.paused = true;
+    G._reviveReason = 'jam';
+    reviveCountdown(featherT, 'jam');
+    return;
+   }
+   G.paused = true;
+   G._feather = featherT;
+   G._reviveReason = 'jam';
+   openItemBuy(featherT.id, { need: '置ける場所がなくなっちゃった…復活の羽を買って、その場で復活できるよ（時間+10秒）！', giveUp: true });
+   return;
+  }
+  finishTimeAttack();
   return;
  }
  if (G.mode === 'dungeon') { dungeonGameOver(); return; }
@@ -8768,7 +8801,17 @@ function useRevive() {
  closeModal(true);
  confetti(60);
  audioCall('allClear');
- toast('復活したよ！');
+ if (G.mode === 'time') {
+  /* v52: タイムアタックの復活は時間+10秒（詰み復活でも時間切れ復活でも同じ）＋タイマーループ再開 */
+  G.timeLeft = Math.max(0, Number(G.timeLeft) || 0) + 10;
+  G.over = false; G.finished = false;
+  updateTimerUI();
+  toast('復活したよ！ +10秒！');
+  startTimeLoop();
+  saveTime();
+ } else {
+  toast('復活したよ！');
+ }
  updateBoardUI(); updateTrayUI(); updateHudUI(); updateSideUI(); updateItemBarUI();
  if (G.mode === 'dungeon') { updateDungeonHud(); dungeonCheckGimmick(); }
  if (G.mode === 'solo') saveSolo(true);
@@ -9077,23 +9120,26 @@ function soloGameOver() {
 
 /* ================= タイムアタック ================= */
 function startTimeLoop() {
+ /* v52: タイマーは G._timeLoopId で1本だけ管理（復活時に呼び直しても二重にならない） */
+ if (G._timeLoopId) { clearInterval(G._timeLoopId); G._timeLoopId = null; }
  var last = Date.now();
  var timer = setInterval(function () {
-  if (!G || playRuleMode() !== 'time' || G.over) { clearInterval(timer); return; }
+  if (!G || playRuleMode() !== 'time' || G.over) { clearInterval(timer); if (G && G._timeLoopId === timer) G._timeLoopId = null; return; }
   var now = Date.now();
   if (!G.paused && !$('#modalRoot').innerHTML && !(G.onlineFrozen)) {
    G.timeLeft -= (now - last) / 1000;
    updateTimerUI();
    if (G.timeLeft <= 10.2 && G.timeLeft >0 && Math.ceil(G.timeLeft) !== Math.ceil(G.timeLeft + (now - last) / 1000)) vibrate(15);
    if (G.timeLeft <= 0) {
-    G.timeLeft = 0; clearInterval(timer);
+    G.timeLeft = 0; clearInterval(timer); if (G._timeLoopId === timer) G._timeLoopId = null;
     if (G.mode === 'online') { updateTimerUI(); onlineSendKo('time'); }
-    else finishTimeAttack();
+    else timeUpReviveOrFinish();
    }
   }
   last = now;
  }, 200);
- onCleanup(function () { clearInterval(timer); });
+ G._timeLoopId = timer;
+ onCleanup(function () { clearInterval(timer); if (G && G._timeLoopId === timer) G._timeLoopId = null; });
 }
 /* ステージの制限時間（ギミック「制限時間」付きステージ） */
 function startStageTimer() {
@@ -9397,7 +9443,7 @@ function renderStages() {
   var g = GIMMICKS[k];
   return '<span class="gim-chip gim-' + k + '" title="' + esc(g.label + '：' + g.desc) + '">' + ico(g.icon, 14) + esc(g.short) + '</span>';
  }).join('') + '</div>';
- html += '<div class="gim-guide-wrap"><button type="button" class="btn small teal gim-guide-btn" data-act="gimmick-guide">' + ico('sparkle', 15) + 'ギミックの動く説明を見る</button></div>';
+ html += '<div class="gim-guide-wrap"><button type="button" class="btn small teal gim-guide-btn" data-act="gimmick-guide">' + ico('sparkle', 15) + 'ギミックの説明を見る（タップで進む）</button></div>';
  var sr = P.stageResume;
  if (sr) {
   var srStage = null;
@@ -9542,7 +9588,7 @@ function openPause() {
    if (G.mode === 'dungeon' && G.dungeon && G.dungeon.type === 'gimmick') pauseGtKey = GIMMICK_TUTORIAL_KEY[G.dungeon.gimmickKey] || 'junk';
    else if (G.mode === 'stage' && G.stage) { var sgs = stageGimmicks(G.stage); if (sgs.length) pauseGtKey = GIMMICK_TUTORIAL_KEY[sgs[0].id] || 'junk'; }
   } catch (eGt) { pauseGtKey = 'junk'; }
-  html += '<button class="btn small teal pause-guide-btn" data-act="gimmick-guide" data-arg="' + pauseGtKey + '">' + ico('puzzle', 16) + 'ギミックの動く説明を見る</button>';
+  html += '<button class="btn small teal pause-guide-btn" data-act="gimmick-guide" data-arg="' + pauseGtKey + '">' + ico('puzzle', 16) + 'ギミックの説明を見る（タップで進む）</button>';
  }
  /* 小さめのボタン: 「最初からやりなおす」と「ホームに戻る」を1行に2つ横並び */
  if (G.mode === 'solo' || G.mode === 'time' || G.mode === 'stage' || G.mode === 'chaos' || G.mode === 'oneblock' || G.mode === 'dungeon' || G.mode === 'giant' || G.mode === 'reversal' || G.mode === 'coop') {
@@ -13959,7 +14005,7 @@ function buyItemInPlay(id) {
  updateItemBarUI();
  /* 復活の羽を買ったら、その場ですぐ復活の確認に進む */
  if (G && screen === 'play' && G._feather && String(G._feather.id) === String(item.id) && !G.finished) {
-  setTimeout(function () { if (G && !G.finished) reviveCountdown(item); }, 200);
+  setTimeout(function () { if (G && !G.finished) reviveCountdown(item, G._reviveReason || 'jam'); }, 200);
  }
 }
 
@@ -15449,7 +15495,12 @@ document.addEventListener('click', function (ev) {
    show(arg);
    break;
   }
-  case 'modal-close': closeModal(); break;
+  case 'modal-close': {
+   var mcBtn = document.getElementById('gtGuideCloseBtn');
+   if (mcBtn && mcBtn.disabled && document.getElementById('modalRoot').contains(mcBtn)) break;
+   closeModal();
+   break;
+  }
   case 'confirm-ok': {
    var cb = confirmModal._cb; confirmModal._cb = null;
    closeModal(true);
@@ -15458,7 +15509,7 @@ document.addEventListener('click', function (ev) {
   }
   case 'item-help': openItemHelp(); break;
   case 'buy-item-play': buyItemInPlay(arg); break;
-  case 'item-buy-giveup': closeModal(true); if (G) G.paused = false; gameOverJam(); break;
+  case 'item-buy-giveup': closeModal(true); if (G) G.paused = false; if (G && G.mode === 'time') finishTimeAttack(); else gameOverJam(); break;
   case 'upgrade-item': upgradeModal(String(arg).split(':')[0], String(arg).split(':').slice(1).join(':')); break;
   case 'do-upgrade': doUpgrade(String(arg).split(':')[0], String(arg).split(':').slice(1).join(':')); break;
   case 'dungeon-choice': dungeonPickChoice(Number(arg)); break;
@@ -15516,7 +15567,12 @@ document.addEventListener('click', function (ev) {
   case 'auto-equip-go': applyAutoEquip(arg); break;
   case 'tourney-go': startTourneyWithDiff(arg); break;
   case 'use-gadget': useGadget(); break;
-  case 'gim-intro-ok': stopGtAll(); closeModal(); break;
+  case 'gim-intro-ok': {
+   var gOk = document.getElementById('gimIntroOkBtn');
+   if (gOk && gOk.disabled) break;
+   stopGtAll(); closeModal();
+   break;
+  }
   case 'gimmick-guide': {
    var gWasPaused = !!(G && G.paused && screen === 'play');
    audioCall('uiTap');
@@ -15710,7 +15766,8 @@ document.addEventListener('click', function (ev) {
    if (reviveTimer) { clearInterval(reviveTimer); reviveTimer = null; }
    closeModal(true);
    if (G) G.paused = false;
-   gameOverJam();
+   if (G && G.mode === 'time') finishTimeAttack();
+   else gameOverJam();
    break;
   case 'use-item': useItem(arg); break;
   case 'cancel-target': if (G) { G.targeting = null; updateItemBarUI(); } break;
@@ -17735,68 +17792,116 @@ function stopGtAll() {
  gtControllers.forEach(function (c) { try { c.stop(); } catch (e) { /* noop */ } });
  gtControllers = [];
 }
+/* v52: ギミック説明のミニ盤面プレイヤー。
+   自動再生は廃止し、押したときだけ進む（「次へ」ボタン・盤面タップ・ドット・←/→）。
+   opts.autoplay === true のときだけ従来の自動送り（VS演出のミニ表示専用）。 */
 function mountGimmickTutorial(host, key, opts) {
  var def = getGtDef(key);
  if (!host || !def) return null;
  opts = opts || {};
- var idx = 0, playing = opts.autoplay !== false, loop = opts.loop !== false, timer = null, stopped = false;
+ var idx = 0, stopped = false, timer = null;
+ var auto = opts.autoplay === true;
  var speed = opts.speed || 1800;
+ var last = def.steps.length - 1;
  var wrap = document.createElement('div');
  wrap.className = 'gt-wrap' + (opts.mini ? ' mini' : '');
  wrap.innerHTML =
   '<div class="gt-head"><span class="gt-tag">' + ico(def.icon, 15) + esc(def.label) + '</span><span class="gt-tag-kind">' + esc(def.tag || '') + '</span></div>' +
-  '<div class="gt-stage"><div class="gt-board" aria-hidden="true"></div><div class="gt-fx" aria-hidden="true"></div></div>' +
+  '<div class="gt-stage gt-tap" role="button" tabindex="0" aria-label="タップで次のステップへ進む"><div class="gt-board" aria-hidden="true"></div><div class="gt-fx" aria-hidden="true"></div></div>' +
   '<div class="gt-caption"></div>' +
   '<div class="gt-controls">' +
    '<button type="button" class="gt-btn prev">' + ico('chev', 15) + '前へ</button>' +
-   '<button type="button" class="gt-btn play pause">' + ico('pause', 15) + '<span>一時停止</span></button>' +
    '<button type="button" class="gt-btn next">次へ' + ico('chev', 15) + '</button>' +
-   '<button type="button" class="gt-btn loop">ループ ON</button>' +
   '</div>' +
-  '<div class="gt-dots" aria-hidden="true"></div>';
+  '<div class="gt-dots" aria-label="ステップをえらぶ"></div>';
  host.innerHTML = '';
  host.appendChild(wrap);
+ var stageEl = wrap.querySelector('.gt-stage');
  var boardEl = wrap.querySelector('.gt-board');
  var fxEl = wrap.querySelector('.gt-fx');
  var capEl = wrap.querySelector('.gt-caption');
  var dotsEl = wrap.querySelector('.gt-dots');
- var prevBtn = wrap.querySelector('.prev'), playBtn = wrap.querySelector('.pause'), nextBtn = wrap.querySelector('.next'), loopBtn = wrap.querySelector('.loop');
+ var prevBtn = wrap.querySelector('.prev'), nextBtn = wrap.querySelector('.next');
  function render() {
   var st = def.steps[idx];
   boardEl.setAttribute('data-fx', st.fx || 'none');
   boardEl.innerHTML = st.rows.map(function (row) { return row.map(gtTokenHTML).join(''); }).join('');
-  /* アニメーションを確実に再生し直す */
   boardEl.classList.remove('anim');
   void boardEl.offsetWidth;
   boardEl.classList.add('anim');
   fxEl.className = 'gt-fx fx-' + (st.fx || 'none');
   void fxEl.offsetWidth;
   capEl.innerHTML = '<b class="gt-stepno">ステップ ' + (idx + 1) + '/' + def.steps.length + '</b><span class="gt-steptxt">' + esc(st.text) + '</span>';
-  dotsEl.innerHTML = def.steps.map(function (s, i) { return '<i class="gt-dot' + (i === idx ? ' on' : '') + '"></i>'; }).join('');
-  playBtn.innerHTML = ico(playing ? 'pause' : 'play', 15) + '<span>' + (playing ? '一時停止' : '再生') + '</span>';
-  loopBtn.textContent = 'ループ ' + (loop ? 'ON' : 'OFF');
-  loopBtn.classList.toggle('off', !loop);
+  dotsEl.innerHTML = def.steps.map(function (s, i) {
+   return '<button type="button" class="gt-dot' + (i === idx ? ' on' : '') + '" data-gt-dot="' + i + '" aria-label="ステップ ' + (i + 1) + '"' + (i === idx ? ' aria-current="step"' : '') + '></button>';
+  }).join('');
+  nextBtn.innerHTML = idx >= last ? ('最初へ' + ico('chev', 15)) : ('次へ' + ico('chev', 15));
+  if (typeof opts.onStep === 'function') { try { opts.onStep(idx, def.steps.length); } catch (eOs) { /* noop */ } }
  }
  function clearT() { if (timer) { clearTimeout(timer); timer = null; } }
  function schedule() {
   clearT();
-  if (stopped || !playing) return;
-  timer = setTimeout(function () { stepNext(true); }, speed);
+  if (stopped || !auto) return;
+  timer = setTimeout(function () {
+   if (stopped) return;
+   idx = idx < last ? idx + 1 : 0;
+   render(); schedule();
+  }, speed);
  }
- function stepNext(auto) {
+ function setIdx(n) {
+  n = Math.max(0, Math.min(last, Number(n) || 0));
+  if (n === idx) return;
+  idx = n; render(); clearT(); schedule();
+  try { audioCall('uiTap'); } catch (e0) { /* noop */ }
+ }
+ function goNext(wrapToStart) {
   if (stopped) return;
-  if (idx < def.steps.length - 1) { idx++; render(); schedule(); }
-  else if (loop) { idx = 0; render(); schedule(); }
-  else { playing = false; render(); }
+  if (idx < last) { setIdx(idx + 1); }
+  else if (wrapToStart) { setIdx(0); }
  }
- prevBtn.addEventListener('click', function () { if (stopped) return; idx = idx > 0 ? idx - 1 : def.steps.length - 1; render(); schedule(); try { audioCall('uiTap'); } catch (e) { /* noop */ } });
- nextBtn.addEventListener('click', function () { if (stopped) return; if (idx < def.steps.length - 1) idx++; else idx = 0; render(); schedule(); try { audioCall('uiTap'); } catch (e) { /* noop */ } });
- playBtn.addEventListener('click', function () { playing = !playing; render(); schedule(); });
- loopBtn.addEventListener('click', function () { loop = !loop; render(); schedule(); });
+ prevBtn.addEventListener('click', function () { if (stopped) return; setIdx(idx > 0 ? idx - 1 : last); });
+ nextBtn.addEventListener('click', function () { if (stopped) return; goNext(true); });
+ stageEl.addEventListener('click', function () { if (stopped) return; if (idx < last) goNext(false); });
+ stageEl.addEventListener('keydown', function (ev) {
+  if (stopped) return;
+  if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); if (idx < last) goNext(false); }
+  else if (ev.key === 'ArrowRight') { ev.preventDefault(); if (idx < last) goNext(false); }
+  else if (ev.key === 'ArrowLeft') { ev.preventDefault(); setIdx(idx > 0 ? idx - 1 : last); }
+ });
+ dotsEl.addEventListener('click', function (ev) {
+  if (stopped) return;
+  var t = ev.target && ev.target.closest ? ev.target.closest('[data-gt-dot]') : null;
+  if (!t) return;
+  setIdx(Number(t.getAttribute('data-gt-dot')) || 0);
+ });
  render();
  schedule();
- return { stop: function () { stopped = true; clearT(); } };
+ return {
+  stop: function () { stopped = true; clearT(); },
+  atEnd: function () { return idx >= last; },
+  getIdx: function () { return idx; },
+  total: function () { return def.steps.length; }
+ };
 }
+/* v52: 説明モーダルの「閉じる」ボタンを、最後のステップ到達までロックする */
+function gtUpdateCloseLock(btn, ctrls, lockedLabel, openHTML) {
+ if (!btn) return;
+ var ok = true, cur = 0, totalN = 1;
+ if (ctrls && ctrls.length) {
+  totalN = ctrls[0] && ctrls[0].total ? ctrls[0].total() : 1;
+  for (var i = 0; i < ctrls.length; i++) {
+   var c = ctrls[i];
+   if (!c) continue;
+   if (typeof c.atEnd === 'function' && !c.atEnd()) ok = false;
+   if (i === 0) { cur = c.getIdx ? c.getIdx() : 0; totalN = c.total ? c.total() : 1; }
+  }
+ }
+ btn.disabled = !ok;
+ btn.classList.toggle('gt-locked', !ok);
+ if (ok) btn.innerHTML = openHTML || ('とじる');
+ else btn.innerHTML = lockedLabel || ('最後まで進むと閉じれるよ（' + (cur + 1) + '/' + totalN + '）');
+}
+
 var gtGuideKey = '', gtGuideAfter = null;
 function openGimmickGuideModal(initialKey, afterClose) {
  var keys = Object.keys(GIMMICK_TUTORIALS);
@@ -17807,18 +17912,25 @@ function openGimmickGuideModal(initialKey, afterClose) {
  var tabs = keys.map(function (k) {
   return '<button type="button" class="gt-tab' + (k === cur ? ' active' : '') + '" data-act="gt-tab" data-arg="' + k + '">' + ico(GIMMICK_TUTORIALS[k].icon, 14) + esc(GIMMICK_TUTORIALS[k].label) + '</button>';
  }).join('');
- openModal('<h2 class="gt-title">' + ico('puzzle', 24) + 'ギミックの動く説明</h2>' +
-  '<p class="gt-lead">ミニ盤面の動きを見て、ギミックのルールを確認しよう。タブで切り替えられるよ。</p>' +
+ openModal('<h2 class="gt-title">' + ico('puzzle', 24) + 'ギミックの説明</h2>' +
+  '<p class="gt-lead">ミニ盤面をタップか「次へ」で1ステップずつ進むよ。最後のステップまで進むと閉じられるよ。</p>' +
   '<div class="gt-tabs">' + tabs + '</div>' +
   '<div class="gt-player" data-gt-key="' + cur + '"></div>' +
-  '<div class="actions"><button class="btn big green" data-act="modal-close">とじる</button></div>',
+  '<div class="actions"><button type="button" class="btn big green gt-locked" id="gtGuideCloseBtn" data-act="modal-close" disabled>最後まで進むと閉じれるよ</button></div>',
   { wide: true, sticky: true, onClose: function () {
    stopGtAll();
    var cb = gtGuideAfter; gtGuideAfter = null;
    if (typeof cb === 'function') { try { cb(); } catch (eCb) { /* noop */ } }
   } });
  var host = document.querySelector('#modalRoot .gt-player');
- if (host) { var c = mountGimmickTutorial(host, cur, {}); if (c) gtControllers.push(c); }
+ if (host) {
+  var c = mountGimmickTutorial(host, cur, { onStep: function () {
+   var list = gtControllers.filter(function (x) { return x && x._guideModal; });
+   gtUpdateCloseLock(document.getElementById('gtGuideCloseBtn'), list, null, ico('check', 18) + 'とじる');
+  } });
+  if (c) { c._guideModal = true; gtControllers.push(c); }
+  gtUpdateCloseLock(document.getElementById('gtGuideCloseBtn'), gtControllers.filter(function (x) { return x && x._guideModal; }), null, ico('check', 18) + 'とじる');
+ }
 }
 function maybeShowDungeonGimmickTutorial(d, cb) {
  var done = false;
@@ -17837,10 +17949,16 @@ function maybeShowDungeonGimmickTutorial(d, cb) {
   '<div class="gim-tut-row"><b class="gim-tut-label">' + ico(gd.icon, 16) + esc(gd.label) + '</b>' +
    '<div class="gt-player" data-gt-key="' + tkey + '"></div>' +
    '<div class="gim-intro-goal">目標：<b>' + esc(gd.goal) + '</b>　ヒント：' + esc(gd.hint) + '</div></div>' +
-  '<div class="actions"><button class="btn big green" data-act="gim-intro-ok">わかった！</button></div>',
+  '<div class="actions"><button type="button" class="btn big green gt-locked" id="gimIntroOkBtn" data-act="gim-intro-ok" disabled>最後まで進むと閉じれるよ</button></div>',
   { sticky: true, onClose: function () { stopGtAll(); finish(); } });
  var host = document.querySelector('#modalRoot .gt-player');
- if (host) { var c = mountGimmickTutorial(host, tkey, {}); if (c) gtControllers.push(c); }
+ if (host) {
+  var dc = mountGimmickTutorial(host, tkey, { onStep: function () {
+   gtUpdateCloseLock(document.getElementById('gimIntroOkBtn'), [dc], null, ico('check', 18) + 'わかった！');
+  } });
+  if (dc) gtControllers.push(dc);
+  gtUpdateCloseLock(document.getElementById('gimIntroOkBtn'), [dc], null, ico('check', 18) + 'わかった！');
+ }
 }
 function scheduleDungeonBattleIntro(d) {
  setTimeout(function () {
@@ -17891,14 +18009,19 @@ function maybeShowStageGimmickIntro(stage) {
     : stageGimmickExplainHTML(g);
   }).join('') + '</div>' +
   '<div class="gim-intro-goal">このステージの目標：<b>' + esc(stageGoalText(stage)) + '</b></div>' +
-  '<div class="actions"><button class="btn big green" data-act="gim-intro-ok">わかった！</button></div>', { sticky: true, onClose: function () { stopGtAll(); if (G) G.paused = false; } });
+  '<div class="actions"><button type="button" class="btn big green gt-locked" id="gimIntroOkBtn" data-act="gim-intro-ok" disabled>最後まで進むと閉じれるよ</button></div>', { sticky: true, onClose: function () { stopGtAll(); if (G) G.paused = false; } });
  setTimeout(function () {
   stopGtAll();
   var hosts = document.querySelectorAll('#modalRoot .gt-player');
+  var stageCtrls = [];
+  function refreshStageLock() {
+   gtUpdateCloseLock(document.getElementById('gimIntroOkBtn'), stageCtrls, 'すべての説明の最後まで進むと閉じれるよ', ico('check', 18) + 'わかった！');
+  }
   Array.prototype.forEach.call(hosts, function (h) {
-   var c = mountGimmickTutorial(h, h.getAttribute('data-gt-key'), {});
-   if (c) gtControllers.push(c);
+   var hc = mountGimmickTutorial(h, h.getAttribute('data-gt-key'), { onStep: refreshStageLock });
+   if (hc) { stageCtrls.push(hc); gtControllers.push(hc); }
   });
+  refreshStageLock();
  }, 30);
 }
 
