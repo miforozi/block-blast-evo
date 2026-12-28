@@ -96,6 +96,24 @@ test('v49: 年末ラスト3日 XP3倍キャンペーン（2026-12-28〜12-31の�
   assert.equal(res2.gain, 25);
 });
 
+test('v50: XP3倍バッジの残り日数がブロパス右上の「終了まで N 日」と一致する', () => {
+  assert.equal(BP.bpXp3DaysLeft('2026-12-27'), 0, '期間外は0');
+  assert.equal(BP.bpXp3DaysLeft('2026-12-28'), 4, '12/28は終了まで4日（当日込み）');
+  assert.equal(BP.bpXp3DaysLeft('2026-12-29'), 3);
+  assert.equal(BP.bpXp3DaysLeft('2026-12-30'), 2);
+  assert.equal(BP.bpXp3DaysLeft('2026-12-31'), 1);
+  assert.equal(BP.bpXp3DaysLeft('2027-01-01'), 0);
+  for (const day of ['2026-12-28', '2026-12-29', '2026-12-30', '2026-12-31']) {
+    const info = BP.seasonInfo('2026-12', day);
+    if (!info.isFinalDay) assert.equal(BP.bpXp3DaysLeft(day), info.daysLeft, day + ' は daysLeft と一致');
+  }
+  assert.equal(BP.bpXp3Label('2026-12-28'), 'あと4日！XP 3倍（〜12/31）');
+  assert.equal(BP.bpXp3Label('2026-12-29'), 'あと3日！XP 3倍（〜12/31）');
+  assert.equal(BP.bpXp3Label('2026-12-30'), 'あと2日！XP 3倍（〜12/31）');
+  assert.equal(BP.bpXp3Label('2026-12-31'), '今日まで！XP 3倍（〜12/31）');
+  assert.ok(!/ラスト3日/.test(BP.bpXp3Label('2026-12-28')), '「ラスト3日」と「終了まで4日」の矛盾文言は使わない');
+});
+
 test('溢れ経験値はコイン変換（端数は残る）', () => {
   const state = { ...BP.defaultPassState('2026-12'), xp: BP.XP_TOTAL_TO_50, totalXp: BP.XP_TOTAL_TO_50 };
   const res = BP.applyXp(state, 250, 1);

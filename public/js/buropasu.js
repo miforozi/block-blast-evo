@@ -124,7 +124,7 @@ function xpMultiplier(key, today) {
    ・この期間は通常のラスト3日2倍より優先して3倍（2倍×3倍=6倍にはしない）。
    ・2027-01-01になると自動で通常倍率（1倍）へ戻る。
    ・XPを付与する経路は gainXp に一本化し、gainXp の中で getBuropasuXpMult を1回だけ掛ける。 */
-var YEAR_END_XP_CAMPAIGN = { start: '2026-12-28', end: '2026-12-31', mult: 3, until: '12/31', label: '年末ラスト3日！XP 3倍（〜12/31）' };
+var YEAR_END_XP_CAMPAIGN = { start: '2026-12-28', end: '2026-12-31', mult: 3, until: '12/31' };
 function jstDateStr(d) {
   d = d || new Date();
   var t = new Date(d.getTime() + 9 * 3600 * 1000);
@@ -134,14 +134,31 @@ function isYearEndXpCampaign(today) {
   var t = today || jstDateStr();
   return t >= YEAR_END_XP_CAMPAIGN.start && t <= YEAR_END_XP_CAMPAIGN.end;
 }
+/* v50: キャンペーン残り日数（当日込み。12/28→4、12/29→3、12/30→2、12/31→1）
+   ブロパス右上の「終了まで N 日」（seasonInfo.daysLeft と同じ数え方）とバッジの文言を一致させる。 */
+function bpXp3DaysLeft(today) {
+  var t = today || jstDateStr();
+  if (!isYearEndXpCampaign(t)) return 0;
+  var e = YEAR_END_XP_CAMPAIGN.end.split('-'), c = t.split('-');
+  var dEnd = Date.UTC(Number(e[0]), Number(e[1]) - 1, Number(e[2]));
+  var dNow = Date.UTC(Number(c[0]), Number(c[1]) - 1, Number(c[2]));
+  return Math.max(1, Math.round((dEnd - dNow) / 86400000) + 1);
+}
+function bpXp3Label(today) {
+  var t = today || jstDateStr();
+  var d = bpXp3DaysLeft(t);
+  if (d <= 1) return '今日まで！XP 3倍（〜' + YEAR_END_XP_CAMPAIGN.until + '）';
+  return 'あと' + d + '日！XP 3倍（〜' + YEAR_END_XP_CAMPAIGN.until + '）';
+}
 function getBuropasuXpMult(seasonKey, today) {
   var t = today || jstDateStr();
   if (isYearEndXpCampaign(t)) return YEAR_END_XP_CAMPAIGN.mult;
   return xpMultiplier(seasonKey || seasonKeyOf(), t);
 }
-function bpXp3BadgeHTML() {
-  if (!isYearEndXpCampaign(jstDateStr())) return '';
-  return '<span class="bp-xp3-badge">' + ico('sparkle', 14) + '<span>' + YEAR_END_XP_CAMPAIGN.label + '</span></span>';
+function bpXp3BadgeHTML(today) {
+  var t = today || jstDateStr();
+  if (!isYearEndXpCampaign(t)) return '';
+  return '<span class="bp-xp3-badge">' + ico('sparkle', 14) + '<span>' + esc(bpXp3Label(t)) + '</span></span>';
 }
 
 /* 経験値カーブ: 序盤はサクサク、後半は重く。
@@ -498,6 +515,7 @@ var PURE = {
   daysInSeason: daysInSeason, seasonInfo: seasonInfo, xpMultiplier: xpMultiplier,
   YEAR_END_XP_CAMPAIGN: YEAR_END_XP_CAMPAIGN, jstDateStr: jstDateStr,
   isYearEndXpCampaign: isYearEndXpCampaign, getBuropasuXpMult: getBuropasuXpMult,
+  bpXp3DaysLeft: bpXp3DaysLeft, bpXp3Label: bpXp3Label,
   themeForMonth: themeForMonth, themeForSeason: themeForSeason,
   xpNeedForLevel: xpNeedForLevel, XP_TOTAL_TO_50: XP_TOTAL_TO_50,
   levelFromXp: levelFromXp, applyXp: applyXp,
@@ -1897,7 +1915,8 @@ function injectHomeBanner() {
   var lv = levelFromXp(S.xp).level;
   var twist = twistForTheme(theme);
   var isX3 = isYearEndXpCampaign(jstDateStr());
-  var html = '<button type="button" class="bp-home-banner" data-bp-nav="home" data-x3="' + (isX3 ? '1' : '0') + '" ' +
+  var x3l = isX3 ? bpXp3Label() : '';
+  var html = '<button type="button" class="bp-home-banner" data-bp-nav="home" data-x3="' + (isX3 ? '1' : '0') + '" data-x3l="' + esc(x3l) + '" ' +
     'style="background:linear-gradient(120deg,' + esc(theme.c2) + ',' + esc(theme.c1) + ')">' +
     '<span class="bp-banner-ico">' + ico(theme.icon, 30) + '</span>' +
     '<span class="bp-banner-main">' +
@@ -1912,8 +1931,8 @@ function injectHomeBanner() {
   function placeBanner(host, where) {
     var old = host.querySelector(':scope > .bp-home-banner');
     if (old) {
-      /* v49: キャンペーン期間の切り替わりで中身が古いままにならないよう作り直す */
-      if (old.getAttribute('data-x3') === (isX3 ? '1' : '0')) return;
+      /* v49: キャンペーン期間の切り替わりで中身が古いままにならないよう作り直す（v50: 残り日数の文言が変わったときも） */
+      if (old.getAttribute('data-x3') === (isX3 ? '1' : '0') && old.getAttribute('data-x3l') === x3l) return;
       old.parentNode.removeChild(old);
     }
     var holder = document.createElement('div');

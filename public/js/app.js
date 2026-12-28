@@ -495,7 +495,9 @@ function defaultProfile() {
   /* v45: キャラクター（スキン）育成: キャラ別パワー・ギア・ガジェット・スタパ・ハイパー */
   chars: {}, charGears: {},
   /* v46: バフィー（入手したら自動で永久装着）とクレーンゲーム初回無料フラグ */
-  buffies: [], buffyCraneFreeUsed: false
+  buffies: [], buffyCraneFreeUsed: false,
+  /* v50: クレーン先払い（プレイ中フラグ・その回が初回無料だったか） */
+  cranePaid: false, cranePaidFree: false
  };
 }
 /* 廃止したアイテム（チェンジ）を持っていたセーブは、コインに交換して片付ける */
@@ -531,6 +533,9 @@ function mergeProfile(raw) {
  if (!Array.isArray(base.buffies)) base.buffies = [];
  base.buffies = base.buffies.map(String).filter(function (id, i, a) { return !!id && a.indexOf(id) === i; });
  if (typeof base.buffyCraneFreeUsed !== 'boolean') base.buffyCraneFreeUsed = !!base.buffyCraneFreeUsed;
+ /* v50: 先払い済みプレイのフラグ（古いセーブでは未払い扱い） */
+ if (typeof base.cranePaid !== 'boolean') base.cranePaid = !!base.cranePaid;
+ if (typeof base.cranePaidFree !== 'boolean') base.cranePaidFree = !!base.cranePaidFree;
  /* v45以前に個別解放ボタンで買ったバフィーがあれば、所持リストへ安全に引き継ぐ */
  if (raw && raw.chars && typeof raw.chars === 'object') {
   Object.keys(raw.chars).forEach(function (sid) {
@@ -3762,6 +3767,11 @@ function checkDailyBonus(onDone) {
    ・既存プレイヤー（保存済みセーブがある）に1回だけ表示。
      初回プレイ（セーブなし）では出さずに既読として記録する。 */
 var APP_CHANGELOG = [
+ { ver: 'v50', date: '2026-12-28', items: [
+   'バフィー用クレーンゲームを刷新：中身ヒミツのドクロカプセル山盛りだけ（ぬいぐるみ・名前・取り出し口を撤去）',
+   '先にコインを払って、ドクロボタンを長押しでつかむ→上まで持ち上がったら真ん中へズーム拡大で開封！（途中で離しても同じ1回の中で何度でも掴み直しOK）',
+   'ブロパスのXP3倍バッジの残り日数を修正：右上の終了表示と一致（あと4日！XP 3倍→今日まで！）'
+ ] },
  { ver: 'v49', date: '2026-12-28', items: [
    'バフィー用クレーンゲームを本家風に刷新：ドクロカプセル山盛り・赤いレバー・ドクロの「おとす！」ボタン',
    'カプセル開封→レア度色のドット背景でバフィー登場→タップでバフ注入（衝撃波と虹色枠）の演出を追加',
@@ -12411,6 +12421,13 @@ var CRANE_FIELD_MAX = 5;
 /* ================= v49: 本家風ドクロカプセル・山盛り・レア度背景 =================
    ・黄色×青の丸いドクロ顔カプセル（表情違い・傾き・重なり）をSVGで手描き。
    ・キャッチ後は「カプセル開封→レア度色のドット背景でバフィー登場→バフ注入→強化内容カード」の4段演出。 */
+/* ================= v50: 中身ヒミツ・長押しつかみ・先払い・上端でズーム開封 =================
+   ・ステージはドクロカプセルの山盛りだけ（ぬいぐるみ・名前・種別・取り出し口は撤去）。
+     どのカプセルを掴んでも中身は開けるまでわからない（抽選は従来どおり未所持バフィーから重複なしランダム）。
+   ・先にコイン（初回無料 or 1,000コイン）を払って paidSession=true に。同じ1回の中で何度でも掴み直しOK。
+   ・右のドクロボタンを長押し（pointerdown〜up / Space・Enter）している間：下降→キャッチ→上端まで持ち上がる。
+     途中で離したら爪が開いてカプセルが山へ戻る（paidSession は維持）。
+   ・上端まで上げ切ったら、そのままカプセルが真ん中へズーム拡大＋水色背景フェードインで「タップで開ける！」へ。 */
 var CRANE_SKULL_EXPRS = ['normal', 'wink', 'happy', 'angry', 'surprised', 'tongue', 'dizzy'];
 var CRANE_RARITY_TITLE = { N: 'ノーマル', R: 'レア', SR: 'スーパーレア', SSR: '激レア', UR: '超激レア' };
 var craneSkullCapSeq = 0;
@@ -12499,22 +12516,33 @@ function craneDropSkullSVG() {
   '<path d="M17 39 V42 M24 39 V42 M31 39 V42" stroke="#5a0a0a" stroke-width="3.2" stroke-linecap="round"/>' +
  '</svg>';
 }
+var CRANE_HOLD_DROP_MS = 520;    /* v50: 押し始め→最下点の下降時間 */
+var CRANE_HOLD_GRAB_MS = 190;    /* 爪を閉じる時間 */
+var CRANE_HOLD_LIFT_MS = 1250;   /* 押している間に上端まで持ち上げる時間 */
+var CRANE_HOLD_SLIP_MS = 280;    /* 途中で離したときアームが上へ戻る時間 */
+var CRANE_ZOOM_MS = 560;         /* 上端到達→真ん中へ拡大＆水色フェードインの時間 */
 var craneState = {
- phase: 'aim',            /* aim | drop | grab | lift | carry | dump | result | empty */
+ phase: 'aim',            /* aim | drop | grab | lift | slip | zoom | result | empty */
  animating: false,
+ holding: false,          /* v50: 長押しボタン／Space を押している間 true */
+ holdT: 0,                /* 今の下降・把持・上昇フェーズの経過ms */
+ dropH: 0, slipFrom: 0, slipHad: false,
+ liftProg: 0,             /* 持ち上げ進捗 0..1 */
+ hitIdx: -1, heldIdx: -1, caught: false,
+ capExpr: 'normal',       /* 掴んだカプセルの表情（開封の大カプセルにも引き継ぐ） */
+ paidSession: false, paidFree: false,  /* v50: 先払い済みプレイ中フラグ（初回無料 or 1,000コイン） */
  result: null, resultFree: false,
  rvStage: '',             /* v49: '' | open | opening | reveal | buff | buffed | card */
  leverId: null, leverDrag: false,
- field: [],               /* ガラスケースに並べる景品（charBuffyDef の配列） */
- x: 0.5,                  /* クレーンの正規化位置 0..1（0=取り出し口の中心、1=右端） */
+ field: [],               /* 未所持バフィーの抽選結果（最大5個・開けるまで中身ヒミツ） */
+ x: 0.5,                  /* クレーンの正規化位置 0..1（0=左端、1=右端） */
  targetX: null,
  dragging: false, dragId: null,
  btnDir: 0, keyL: false, keyR: false, dir: 0,
  ropeH: 0, clawOpen: 1,
- held: -1, heldClone: false, heldW: 0, heldDrop: 0,
- dropFree: false,
+ heldClone: false, heldW: 0, heldDrop: 0,
  msg: '',
- seq: null, raf: 0, lastT: 0,
+ raf: 0, lastT: 0,
  timers: []
 };
 function craneClearTimers() {
@@ -12526,7 +12554,7 @@ function craneStopLoop() {
  craneState.raf = 0; craneState.lastT = 0;
  craneState.btnDir = 0; craneState.keyL = false; craneState.keyR = false; craneState.dir = 0;
  craneState.dragging = false; craneState.dragId = null; craneState.targetX = null;
- craneState.leverId = null; craneState.leverDrag = false;
+ craneState.leverId = null; craneState.leverDrag = false; craneState.holding = false;
  try {
   var bs = document.querySelectorAll('.crane-move-btn.pressing');
   for (var i = 0; i < bs.length; i++) bs[i].classList.remove('pressing');
@@ -12538,8 +12566,12 @@ function craneResetState() {
  craneState.phase = 'aim'; craneState.animating = false;
  craneState.result = null; craneState.resultFree = false;
  craneState.field = []; craneState.x = 0.5; craneState.ropeH = 0; craneState.clawOpen = 1;
- craneState.held = -1; craneState.heldClone = false; craneState.heldW = 0; craneState.heldDrop = 0;
- craneState.msg = ''; craneState.seq = null; craneState.dropFree = false;
+ craneState.heldClone = false; craneState.heldW = 0; craneState.heldDrop = 0;
+ craneState.heldIdx = -1; craneState.hitIdx = -1; craneState.caught = false;
+ craneState.holdT = 0; craneState.dropH = 0; craneState.slipFrom = 0; craneState.slipHad = false; craneState.liftProg = 0;
+ craneState.capExpr = 'normal';
+ craneState.paidSession = false; craneState.paidFree = false;
+ craneState.msg = '';
  craneState.rvStage = ''; craneState.leverId = null; craneState.leverDrag = false;
 }
 function craneFreeAvailable() { return !(P && P.buffyCraneFreeUsed); }
@@ -12570,23 +12602,25 @@ function craneShopCardHTML() {
  if (!featureUnlocked('shop')) return '';
  var pool = craneBuffyPool();
  var free = craneFreeAvailable();
- var status = pool.length ? ((free ? '初回無料' : '1回 ' + fmt(CRANE_COST) + 'コイン') + ' ・ ' + craneStatusLine()) : craneStatusLine();
+ var playing = !!(P && P.cranePaid);
+ var status = pool.length ? ((playing ? 'プレイ中（追加コインなし）' : (free ? '初回無料' : '1回 ' + fmt(CRANE_COST) + 'コイン')) + ' ・ ' + craneStatusLine()) : craneStatusLine();
  return '<div class="crane-shop-card" id="craneShopCard">' +
   '<span class="crane-shop-art" aria-hidden="true">' + craneMachineSvg() + '</span>' +
   '<div class="crane-shop-main"><div class="crane-shop-kicker">BUFFY CRANE GAME</div>' +
    '<b class="crane-shop-title"><span>バフィー用</span><span>クレーンゲーム</span></b>' +
    '<small class="crane-shop-sub">' + esc(status) + '</small></div>' +
-  '<button type="button" class="crane-shop-btn' + (free && pool.length ? ' free' : '') + '" data-act="crane-open"' + (pool.length ? '' : ' disabled') + '>' +
-   (pool.length ? (free ? '初回無料で挑戦' : '挑戦する') : 'すべて獲得済み') + '</button></div>';
+  '<button type="button" class="crane-shop-btn' + (free && pool.length && !playing ? ' free' : '') + '" data-act="crane-open"' + (pool.length ? '' : ' disabled') + '>' +
+   (pool.length ? (playing ? 'つづきから' : (free ? '初回無料で挑戦' : '挑戦する')) : 'すべて獲得済み') + '</button></div>';
 }
-/* 未所持バフィーのプールから、ガラスケースに並べる景品を最大CRANE_FIELD_MAX個えらぶ（重複なし） */
+/* 未所持バフィーのプールから抽選を最大CRANE_FIELD_MAX個えらぶ（重複なし・どのカプセルに何が入っているかは開けるまでわからない） */
 function craneBuildField() {
  var pool = craneBuffyPool().slice();
  for (var i = pool.length - 1; i > 0; i--) {
   var j = craneRandInt(i + 1), t = pool[i]; pool[i] = pool[j]; pool[j] = t;
  }
  craneState.field = pool.slice(0, CRANE_FIELD_MAX);
- craneState.held = -1; craneState.heldClone = false; craneState.heldW = 0; craneState.heldDrop = 0;
+ craneState.heldIdx = -1; craneState.hitIdx = -1; craneState.caught = false;
+ craneState.heldClone = false; craneState.heldW = 0; craneState.heldDrop = 0;
 }
 
 /* ---- 座標系（ステージDOMの実寸から毎回求める。見た目と当たり判定を一致させる） ---- */
@@ -12596,13 +12630,10 @@ function craneMetrics() {
  if (!stage) return null;
  var r = stage.getBoundingClientRect();
  if (r.width < 10 || r.height < 10) return null;
- var chute = stage.querySelector('.crane-chute');
- var cr = chute ? chute.getBoundingClientRect() : null;
- var chuteX = cr ? (cr.left + cr.width / 2 - r.left) : r.width * 0.12;
- var half = Math.max(16, Math.min(34, r.width * 0.055));
- var minPx = Math.min(Math.max(10, chuteX), r.width * 0.4);
- var maxPx = Math.max(minPx + 10, r.width - half - 4);
- return { left: r.left, top: r.top, width: r.width, height: r.height, minPx: minPx, maxPx: maxPx, chuteX: chuteX, halfClaw: half };
+ var half = Math.max(18, Math.min(36, r.width * 0.045));
+ var minPx = half + 8;
+ var maxPx = Math.max(minPx + 10, r.width - half - 8);
+ return { left: r.left, top: r.top, width: r.width, height: r.height, minPx: minPx, maxPx: maxPx, halfClaw: half };
 }
 function cranePx(m) {
  m = m || craneMetrics();
@@ -12614,20 +12645,21 @@ function cranePointerToX(clientX) {
  var px = Math.max(m.minPx, Math.min(m.maxPx, clientX - m.left));
  return (px - m.minPx) / Math.max(1, m.maxPx - m.minPx);
 }
-/* 爪の水平中心が、景品のぬいぐるみ本体（SVGの見た目の幅）の内側にあれば掴む。複数重なったら中心が一番近い景品 */
+function craneCapEl(idx) {
+ return document.querySelector('#craneStage .crane-cap-item[data-cap-idx="' + idx + '"]');
+}
+/* v50: 爪の水平中心の下にあるドクロカプセル1個をえらぶ。どれも範囲外なら -1（空振り）。中身は開けるまでわからない */
 function craneDetectHit() {
  var m = craneMetrics(); if (!m) return -1;
  var clawX = m.left + cranePx(m);
- var items = document.querySelectorAll('#craneStage .crane-prize-item:not(.taken)');
+ var items = document.querySelectorAll('#craneStage .crane-cap-item:not(.taken)');
  var best = -1, bestD = 1e9;
  for (var i = 0; i < items.length; i++) {
-  var plush = items[i].querySelector('.crane-prize-plush');
-  if (!plush) continue;
-  var r = plush.getBoundingClientRect();
-  var bodyL = r.left + r.width * 0.16, bodyR = r.right - r.width * 0.16;
-  if (clawX < bodyL || clawX > bodyR) continue;
-  var d = Math.abs(clawX - (bodyL + bodyR) / 2);
-  if (d < bestD) { bestD = d; best = Number(items[i].getAttribute('data-prize-idx')); }
+  var r = items[i].getBoundingClientRect();
+  var cx = r.left + r.width / 2;
+  if (Math.abs(clawX - cx) > r.width * 0.48) continue;
+  var d = Math.abs(clawX - cx);
+  if (d < bestD) { bestD = d; best = Number(items[i].getAttribute('data-cap-idx')); }
  }
  return best;
 }
@@ -12636,21 +12668,23 @@ function craneDropHeight() {
  var sr = stage.getBoundingClientRect();
  var tr = document.getElementById('craneTrolley');
  var topY = tr ? (tr.getBoundingClientRect().top - sr.top) : 18;
- var plush = stage.querySelector('.crane-prize-item:not(.taken) .crane-prize-plush');
- var targetY;
- if (plush) { var pr = plush.getBoundingClientRect(); targetY = (pr.top - sr.top) + pr.height * 0.7; }
- else targetY = sr.height * 0.78;
- /* ロープはノードから20px下が起点、爪の先端はロープ下端から約26px下 */
- var h = targetY - topY - 20 - 26;
- return Math.max(24, Math.min(h, Math.max(40, sr.height - topY - 74)));
+ var cap = stage.querySelector('.crane-cap-item:not(.taken)');
+ var targetY, capW = 90;
+ if (cap) { var cr = cap.getBoundingClientRect(); targetY = (cr.top - sr.top) + cr.height * 0.5; capW = Math.max(40, cap.offsetWidth * 1.02); }
+ else targetY = sr.height * 0.74;
+ /* ロープはノードから20px下が起点、爪の先端はロープ下端から約34px下。カプセル中心あたりまで爪を下ろす */
+ var h = targetY - topY - 20 - 20;
+ /* 持ち上げたカプセル（下端＝ロープ下端＋幅−8px）がステージの外へはみ出さない高さに制限 */
+ var fitH = sr.height - 8 - topY - 20 - capW;
+ if (fitH > 24) h = Math.min(h, fitH);
+ return Math.max(24, h);
 }
 /* ---- イージング ---- */
 function craneEaseIn(p) { return p * p; }
 function craneEaseOut(p) { return 1 - (1 - p) * (1 - p); }
 function craneEaseInOut(p) { return p < 0.5 ? 2 * p * p : 1 - Math.pow(-2 * p + 2, 2) / 2; }
-function craneEaseLinear(p) { return p; }
 
-/* ---- 60fps のループ（移動＋アニメーションのシーケンス） ---- */
+/* ---- 60fps のループ（左右移動＋v50 長押しシーケンス） ---- */
 function craneSyncDir() {
  var d = (craneState.btnDir > 0 ? 1 : (craneState.btnDir < 0 ? -1 : 0)) + (craneState.keyR ? 1 : 0) - (craneState.keyL ? 1 : 0);
  craneState.dir = Math.max(-1, Math.min(1, d));
@@ -12660,25 +12694,6 @@ function craneStartLoop() {
  if (screen !== 'crane') return;
  craneState.lastT = 0;
  try { craneState.raf = requestAnimationFrame(craneStep); } catch (e) { craneState.raf = 0; }
-}
-function craneRunSeq(steps) {
- craneState.seq = { steps: steps, i: 0 };
- craneStartLoop();
-}
-function craneAdvanceSeq(now) {
- var seq = craneState.seq;
- if (!seq) return;
- var cur = seq.steps[seq.i];
- if (!cur) { craneState.seq = null; return; }
- if (cur._t0 == null) { cur._t0 = now; if (cur.start) cur.start(); }
- var t = Math.min(1, (now - cur._t0) / Math.max(1, cur.dur));
- var e = (cur.ease || craneEaseInOut)(t);
- if (cur.fn) cur.fn(e, t);
- if (t >= 1) {
-  seq.i++;
-  if (seq.i >= seq.steps.length) craneState.seq = null;
-  if (cur.done) cur.done();
- }
 }
 function craneStep(now) {
  if (screen !== 'crane') { craneState.raf = 0; return; }
@@ -12699,14 +12714,166 @@ function craneStep(now) {
    craneState.x = Math.max(0, Math.min(1, craneState.x));
   }
  }
- craneAdvanceSeq(now);
+ craneStepHold(dt * 1000);
  craneApplyVisuals();
  craneState.raf = requestAnimationFrame(craneStep);
+}
+/* v50: 長押しの状態遷移
+   drop（下降）→ grab（爪を閉じてキャッチ）→ lift（押している間だけ上へ）→ 上端で zoom（拡大＆開封）
+   途中で離したら slip（爪が開いてカプセルが山へ戻り、アームが上へ）→ aim（同じプレイのまま何度でも） */
+function craneStepHold(ms) {
+ var ph = craneState.phase;
+ if (ph === 'drop') {
+  craneState.holdT += ms;
+  var p = Math.min(1, craneState.holdT / CRANE_HOLD_DROP_MS);
+  craneState.ropeH = craneState.dropH * craneEaseIn(p);
+  craneState.clawOpen = 1; craneState.liftProg = 0;
+  if (!craneState.holding) { craneStartSlip(false); return; }
+  if (p >= 1) {
+   craneState.hitIdx = craneDetectHit();
+   craneState.holdT = 0; craneSetPhase('grab');
+   try { audioCall('uiTap'); vibrate([10]); } catch (e0) { /* noop */ }
+  }
+ } else if (ph === 'grab') {
+  craneState.holdT += ms;
+  var p2 = Math.min(1, craneState.holdT / CRANE_HOLD_GRAB_MS);
+  craneState.clawOpen = 1 - craneEaseOut(p2);
+  if (!craneState.holding) { craneStartSlip(false); return; }
+  if (p2 >= 1) {
+   if (craneState.hitIdx >= 0) {
+    var el = craneCapEl(craneState.hitIdx);
+    if (el) {
+     craneState.caught = true; craneState.heldIdx = craneState.hitIdx;
+     craneState.heldClone = true; craneState.heldDrop = 0;
+     craneState.heldW = Math.max(40, el.offsetWidth * 1.02);
+     craneState.capExpr = el.getAttribute('data-cap-expr') || 'normal';
+     el.classList.add('taken');
+     var heldEl = document.getElementById('craneHeld');
+     if (heldEl) {
+      heldEl.innerHTML = '<span class="crane-held-cap" aria-hidden="true">' + craneSkullCapsuleSVG(craneState.capExpr, 'yellow') + '</span>';
+      /* カプセルの上端が爪のあいだ（ロープ下端の少し下）に来るように吊る */
+      heldEl.style.top = 'calc(100% + ' + Math.max(6, craneState.heldW / 2 - 8).toFixed(1) + 'px)';
+     }
+    }
+   }
+   craneState.holdT = 0; craneSetPhase('lift');
+   craneState.msg = 'そのまま長押し！';
+   if (!craneState.holding) { craneStartSlip(craneState.caught); return; }
+   if (!craneState.caught) { try { audioCall('error'); } catch (e1) { /* noop */ } }
+  }
+ } else if (ph === 'lift') {
+  craneState.holdT += ms;
+  var p3 = Math.min(1, craneState.holdT / CRANE_HOLD_LIFT_MS);
+  craneState.liftProg = p3;
+  craneState.ropeH = craneState.dropH * (1 - craneEaseInOut(p3));
+  craneState.clawOpen = craneState.caught ? 0 : 1;
+  if (!craneState.holding) { craneStartSlip(craneState.caught); return; }
+  if (p3 >= 1) craneReachTop();
+ } else if (ph === 'slip') {
+  craneState.holdT += ms;
+  var p4 = Math.min(1, craneState.holdT / CRANE_HOLD_SLIP_MS);
+  craneState.ropeH = craneState.slipFrom * (1 - craneEaseOut(p4));
+  craneState.clawOpen = 0.2 + 0.8 * p4;
+  if (craneState.slipHad) craneState.heldDrop = p4;
+  if (p4 >= 1) {
+   if (craneState.slipHad && craneState.heldIdx >= 0) { var back = craneCapEl(craneState.heldIdx); if (back) back.classList.remove('taken'); }
+   craneState.heldClone = false; craneState.heldIdx = -1; craneState.caught = false; craneState.hitIdx = -1;
+   craneState.heldDrop = 0; craneState.ropeH = 0; craneState.clawOpen = 1; craneState.liftProg = 0;
+   craneState.animating = false; craneSetPhase('aim');
+   craneState.msg = craneState.slipHad ? 'あっ、落としちゃった！もういちど長押しでつかもう！' : 'もういちど長押しでつかもう！';
+   try { audioCall('error'); } catch (e2) { /* noop */ }
+  }
+ }
+}
+function craneStartSlip(hadCap) {
+ craneState.holding = false;
+ craneState.slipHad = !!hadCap;
+ craneState.slipFrom = craneState.ropeH;
+ craneState.holdT = 0;
+ craneState.msg = '';
+ craneSetPhase('slip');
+}
+function craneReachTop() {
+ craneState.holding = false;
+ if (!craneState.caught || craneState.heldIdx < 0) {
+  /* 空振り：アームが上まで戻っただけ。先払いは維持されるので何度でも挑戦OK */
+  craneState.animating = false; craneState.ropeH = 0; craneState.clawOpen = 1; craneState.liftProg = 0;
+  craneSetPhase('aim');
+  craneState.msg = 'おしい！もういちど長押しでつかもう！';
+  try { audioCall('error'); } catch (e0) { /* noop */ }
+  return;
+ }
+ /* 上まで上げ切ったら、そのまま真ん中へ拡大＆水色背景フェードインで開封へ */
+ craneState.animating = true; craneState.liftProg = 1;
+ craneSetPhase('zoom');
+ try { audioCall('uiConfirm'); vibrate([20]); } catch (e1) { /* noop */ }
+ craneStartZoom();
+}
+/* 上端到達 → 掴んだカプセルが画面の真ん中へ拡大移動＋鮮やかな水色の放射背景がふわっとフェードイン */
+function craneStartZoom() {
+ var rm = craneReducedMotion();
+ var held = document.getElementById('craneHeld');
+ var sr = held ? held.getBoundingClientRect() : null;
+ var old = document.getElementById('craneZoom'); if (old && old.parentNode) old.parentNode.removeChild(old);
+ if (rm || !sr || sr.width < 4) { craneFinishZoom(); return; }
+ var vw = window.innerWidth || document.documentElement.clientWidth || 1280;
+ var vh = window.innerHeight || document.documentElement.clientHeight || 720;
+ var end = Math.max(190, Math.min(340, Math.min(vw, vh) * 0.44)); /* 開封画面の .rv-bigcap と同じ寸法 clamp(190px,44vmin,340px) */
+ var ex = vw / 2, ey = vh * 0.48;                                     /* 開封画面の .rv-bigcap と同じ中心（flex中央＋margin-top:-4vh で上へ2vh） */
+ var sx = sr.left + sr.width / 2, sy = sr.top + sr.height / 2;
+ var sc = sr.width / end;
+ var z = document.createElement('div');
+ z.id = 'craneZoom'; z.className = 'crane-zoom'; z.setAttribute('aria-hidden', 'true');
+ z.innerHTML = '<div class="cz-bg"></div><div class="cz-rays"></div><div class="cz-cap">' + craneSkullCapsuleSVG(craneState.capExpr || 'normal', 'yellow') + '</div>';
+ var root = document.getElementById('craneRoot') || document.body;
+ root.appendChild(z);
+ var cap = z.querySelector('.cz-cap');
+ cap.style.width = end.toFixed(1) + 'px'; cap.style.height = end.toFixed(1) + 'px';
+ cap.style.left = ex.toFixed(1) + 'px'; cap.style.top = ey.toFixed(1) + 'px';
+ cap.style.transform = 'translate(-50%,-50%) translate(' + (sx - ex).toFixed(1) + 'px,' + (sy - ey).toFixed(1) + 'px) scale(' + sc.toFixed(3) + ')';
+ void cap.offsetWidth;
+ z.classList.add('on');
+ cap.style.transform = 'translate(-50%,-50%) translate(0px,0px) scale(1)';
+ if (held) held.style.opacity = '0';
+ var id = setTimeout(function () { craneFinishZoom(); }, CRANE_ZOOM_MS + 30);
+ craneState.timers.push(id);
+}
+function craneFinishZoom() {
+ if (screen !== 'crane') return;
+ var z = document.getElementById('craneZoom'); if (z && z.parentNode) z.parentNode.removeChild(z);
+ var prize = (craneState.heldIdx >= 0) ? craneState.field[craneState.heldIdx] : null;
+ if (!prize) { craneState.animating = false; craneState.heldClone = false; craneState.heldIdx = -1; craneState.ropeH = 0; craneState.clawOpen = 1; craneSetPhase('aim'); return; }
+ var ok = craneCommitWin(prize);
+ craneState.heldClone = false; craneState.heldIdx = -1; craneState.caught = false; craneState.hitIdx = -1;
+ craneState.heldDrop = 0; craneState.ropeH = 0; craneState.clawOpen = 1; craneState.liftProg = 0;
+ craneState.animating = false; craneState.msg = '';
+ craneState.phase = 'result';
+ craneState.rvStage = ok ? 'open' : '';
+ if (!ok) { craneState.phase = 'aim'; craneState.result = null; craneState.rvStage = ''; }
+ repaintCrane();
 }
 function craneSetPhase(p) {
  craneState.phase = p;
  var stage = craneStageEl();
  if (stage && stage.getAttribute('data-phase') !== p) stage.setAttribute('data-phase', p);
+}
+/* v50: 長押しボタンの表示（先払い → 長押し待ち → そのまま長押し！） */
+function craneButtonState() {
+ var ph = craneState.phase;
+ if (ph === 'empty') return { mode: 'empty', lbl: 'すべて獲得済み', sub: 'ショップへ戻ろう', dis: true, fill: 0 };
+ if (ph === 'result' || ph === 'zoom') return { mode: 'zoom', lbl: 'おおきく開こう！', sub: '', dis: true, fill: 1 };
+ if (!craneState.paidSession) {
+  if (!craneFreeAvailable() && P.coins < CRANE_COST) return { mode: 'short', lbl: 'コイン不足', sub: fmt(CRANE_COST) + 'コイン必要', dis: true, fill: 0 };
+  if (craneFreeAvailable()) return { mode: 'payfree', lbl: 'プレイする', sub: '初回無料', dis: false, fill: 0 };
+  return { mode: 'pay', lbl: 'プレイする', sub: fmt(CRANE_COST) + 'コイン', dis: false, fill: 0 };
+ }
+ if (ph === 'drop' || ph === 'grab') {
+  var f = ph === 'drop' ? 0.25 * Math.min(1, craneState.holdT / CRANE_HOLD_DROP_MS) : 0.25 + 0.12 * Math.min(1, craneState.holdT / CRANE_HOLD_GRAB_MS);
+  return { mode: 'hold', lbl: 'そのまま長押し！', sub: 'ぎゅっとつかむよ', dis: false, fill: f };
+ }
+ if (ph === 'lift') return { mode: 'hold', lbl: 'そのまま長押し！', sub: (craneState.caught ? '持ち上げ中… ' : 'アーム上昇中… ') + Math.round(craneState.liftProg * 100) + '%', dis: false, fill: 0.37 + 0.63 * craneState.liftProg };
+ if (ph === 'slip') return { mode: 'hold', lbl: '…', sub: '', dis: true, fill: 1 };
+ return { mode: 'ready', lbl: '長押しでつかむ！', sub: '押している間だけ持ち上がる', dis: false, fill: 0 };
 }
 function craneApplyVisuals() {
  var stage = craneStageEl(); if (!stage) return;
@@ -12724,8 +12891,8 @@ function craneApplyVisuals() {
   if (craneState.heldClone) {
    held.style.display = 'block';
    held.style.width = craneState.heldW.toFixed(1) + 'px';
-   held.style.transform = 'translate(-50%, calc(-70% + ' + (craneState.heldDrop * 70).toFixed(1) + 'px))';
-   held.style.opacity = String(Math.max(0, 1 - craneState.heldDrop * 1.15));
+   held.style.transform = 'translate(-50%, calc(-50% + ' + (craneState.heldDrop * 58).toFixed(1) + 'px)) rotate(' + (craneState.heldDrop * 26).toFixed(1) + 'deg)';
+   held.style.opacity = String(Math.max(0, 1 - craneState.heldDrop * 1.1));
   } else {
    held.style.display = 'none';
   }
@@ -12741,17 +12908,35 @@ function craneApplyVisuals() {
    msg.classList.remove('show');
   }
  }
+ var ca = document.querySelector('#craneRoot .crane-coin-pill .amt-coin');
+ if (ca && ca.textContent !== fmt(P.coins)) ca.textContent = fmt(P.coins);
+ var tagWrap = document.getElementById('craneTag');
+ if (tagWrap) {
+  var tsig = (craneState.paidSession ? 'p' : (craneFreeAvailable() ? 'f' : 'c')) + '|' + P.coins;
+  if (tagWrap.getAttribute('data-sig') !== tsig) {
+   tagWrap.setAttribute('data-sig', tsig);
+   if (craneState.paidSession) { tagWrap.className = 'crane-playing-tag'; tagWrap.innerHTML = 'プレイ中（追加コインなし）'; }
+   else if (craneFreeAvailable()) { tagWrap.className = 'crane-free-tag'; tagWrap.innerHTML = '初回無料'; }
+   else { tagWrap.className = 'crane-coin-tag'; tagWrap.innerHTML = coinIco(15) + fmt(CRANE_COST); }
+  }
+ }
  var dropBtn = document.getElementById('craneDropBtn');
  if (dropBtn) {
-  var busy = craneState.animating || craneState.phase !== 'aim';
-  var free = craneFreeAvailable();
-  var shortCoin = !free && P.coins < CRANE_COST;
-  var dis = busy || shortCoin || !craneState.field.length;
-  if (dropBtn.disabled !== dis) dropBtn.disabled = dis;
+  var bs = craneButtonState();
+  if (dropBtn.disabled !== bs.dis) dropBtn.disabled = bs.dis;
   var lbl = dropBtn.querySelector('.crane-drop-lbl');
-  var moving = craneState.animating && craneState.phase !== 'result';
-  var want = moving ? 'クレーン作動中…' : ((shortCoin && craneState.phase === 'aim') ? 'コイン不足' : 'おとす！');
-  if (lbl && lbl.textContent !== want) lbl.textContent = want;
+  if (lbl && lbl.textContent !== bs.lbl) lbl.textContent = bs.lbl;
+  var sub = dropBtn.querySelector('.crane-drop-sub');
+  if (sub && sub.textContent !== bs.sub) sub.textContent = bs.sub;
+  if (dropBtn.getAttribute('data-mode') !== bs.mode) dropBtn.setAttribute('data-mode', bs.mode);
+  if (dropBtn.classList.contains('holding') !== !!craneState.holding) dropBtn.classList.toggle('holding', !!craneState.holding);
+  var wp = craneState.holding ? 'true' : 'false';
+  if (dropBtn.getAttribute('aria-pressed') !== wp) dropBtn.setAttribute('aria-pressed', wp);
+  var fill = document.getElementById('craneHoldFill');
+  if (fill) {
+   var w = Math.round(bs.fill * 1000) / 10;
+   if (fill.getAttribute('data-w') !== String(w)) { fill.setAttribute('data-w', String(w)); fill.style.width = w + '%'; }
+  }
  }
  var lever = document.getElementById('craneLever');
  if (lever) {
@@ -12767,7 +12952,6 @@ function repaintCrane() {
  if (root) root.innerHTML = craneInnerHTML();
  craneApplyVisuals();
 }
-
 /* ---- v49: カプセル開封→レア度背景のバフィー登場→バフ注入→強化内容カード ---- */
 function craneReducedMotion() {
  try { return !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches); } catch (e) { return false; }
@@ -12881,7 +13065,7 @@ function craneRevealHTML(r) {
  for (var sp = 0; sp < 8; sp++) {
   sparkles += '<span class="rv-spark" style="--sx:' + sx[sp] + '%;--sy:' + sy[sp] + '%;--sd:' + (sp * 0.17).toFixed(2) + 's"></span>';
  }
- var bigCap = craneSkullCapsuleSVG('normal', 'yellow');
+ var bigCap = craneSkullCapsuleSVG(craneState.capExpr || 'normal', 'yellow');
  var stageNow = esc(craneState.rvStage || 'open');
  return '<div class="crane-reveal rv-rar-' + esc(rar) + '" id="buffyReveal" data-stage="' + stageNow + '" data-rarity="' + esc(rar) + '" data-kind="' + esc(r.kind) + '" data-act="crane-reveal-tap" aria-label="タップでカプセルを開ける">' +
   '<div class="rv-bg" aria-hidden="true"></div><div class="rv-dots" aria-hidden="true"></div><div class="rv-rays" aria-hidden="true"></div>' +
@@ -12930,34 +13114,24 @@ function craneRevealHTML(r) {
  '</div>';
 }
 
-/* ---- 景品・状態のHTML ---- */
-function cranePrizeItemHTML(def, idx) {
- var kind = def.kind;
- var expr = CRANE_SKULL_EXPRS[(buffyHash(def.id) + idx) % CRANE_SKULL_EXPRS.length];
- return '<div class="crane-prize-item kind-' + esc(kind) + '" data-prize-idx="' + idx + '" data-buffy-id="' + esc(def.id) + '">' +
-  '<span class="crane-prize-cap">' +
-   '<span class="crane-prize-shell" aria-hidden="true">' + craneSkullCapsuleSVG(expr, 'yellow') + '</span>' +
-   '<span class="crane-prize-plush">' + buffySvg(def.skinId, kind, {}) + '</span>' +
-  '</span>' +
-  '<span class="crane-prize-name">' + esc(def.name) + '</span>' +
-  '<span class="crane-prize-kind">' + esc(BUFFY_KIND_LABEL[kind] || 'バフィー') + '</span>' +
- '</div>';
+/* ---- v50: 中身ヒミツのドクロカプセル（山の手前に5個。見た目は山のカプセルとまったく同じ） ---- */
+function craneCapItemHTML(def, idx) {
+ var expr = CRANE_SKULL_EXPRS[(buffyHash(def.id) + idx * 3) % CRANE_SKULL_EXPRS.length];
+ return '<div class="crane-cap-item" data-cap-idx="' + idx + '" data-cap-expr="' + esc(expr) + '" aria-hidden="true">' + craneSkullCapsuleSVG(expr, 'yellow') + '</div>';
+}
+function cranePaidTagOuter() {
+ if (craneState.paidSession) return '<span class="crane-playing-tag" id="craneTag" data-sig="p|' + P.coins + '">プレイ中（追加コインなし）</span>';
+ if (craneFreeAvailable()) return '<span class="crane-free-tag" id="craneTag" data-sig="f|' + P.coins + '">初回無料</span>';
+ return '<span class="crane-coin-tag" id="craneTag" data-sig="c|' + P.coins + '">' + coinIco(15) + fmt(CRANE_COST) + '</span>';
 }
 function craneInnerHTML() {
- var pool = craneBuffyPool();
- var free = craneFreeAvailable();
- var shortCoin = !free && P.coins < CRANE_COST;
  var ownedCount = craneOwnedCharCount();
  var field = craneState.field;
  var result = craneState.result;
- var holding = craneState.heldClone;
- var busy = craneState.animating;
  var isResult = craneState.phase === 'result' && !!result;
- var isEmpty = craneState.phase === 'empty' || (!field.length && !isResult && !busy);
- var freeTag = free ? '<span class="crane-free-tag">初回無料</span>' : '<span class="crane-coin-tag">' + coinIco(15) + fmt(CRANE_COST) + '</span>';
- var dropLabel = busy ? 'クレーン作動中…' : (shortCoin ? 'コイン不足' : 'おとす！');
- var lockMv = busy || isResult || isEmpty;
- var heldDef = (holding && craneState.held >= 0 && field[craneState.held]) ? field[craneState.held] : null;
+ var isEmpty = craneState.phase === 'empty' || (!field.length && !isResult && !craneState.animating);
+ var bs = craneButtonState();
+ var lockMv = craneState.animating || craneState.phase !== 'aim' || isEmpty || isResult;
  var html = '<div class="crane-inner">';
  html += '<header class="crane-bar">' +
   '<button type="button" class="crane-back-btn" data-act="crane-back" aria-label="ショップへ戻る">' +
@@ -12966,7 +13140,7 @@ function craneInnerHTML() {
   '<div class="crane-title"><span class="crane-kicker">BUFFY CRANE GAME</span><b>バフィー用クレーンゲーム</b></div>' +
   '<div class="crane-meta">' +
    '<span class="crane-coin-pill">' + coinIco(18) + '<b class="amt-coin">' + fmt(P.coins) + '</b></span>' +
-   freeTag +
+   cranePaidTagOuter() +
    '<span class="crane-count">' + esc(craneStatusLine()) + '</span>' +
   '</div></header>';
  html += '<div class="crane-stage" id="craneStage" data-phase="' + esc(craneState.phase) + '" data-claw-x="0">' +
@@ -12977,13 +13151,12 @@ function craneInnerHTML() {
    '<div class="crane-rope" id="craneRope" style="--co:1">' +
     '<span class="crane-hub"></span>' +
     '<span class="crane-claw c1"></span><span class="crane-claw c2"></span>' +
-    '<span class="crane-held" id="craneHeld">' + (heldDef ? '<span class="crane-held-cap" aria-hidden="true">' + craneSkullCapsuleSVG('normal', 'yellow') + '</span><span class="crane-held-plush">' + buffySvg(heldDef.skinId, heldDef.kind, {}) + '</span>' : '') + '</span>' +
+    '<span class="crane-held" id="craneHeld"></span>' +
+    '<span class="crane-claw-tips" aria-hidden="true"><i class="t1"></i><i class="t2"></i></span>' +
    '</div>' +
   '</div>' +
-  '<div class="crane-floor" aria-hidden="true"></div>' +
   '<div class="crane-pile-wrap" aria-hidden="true">' + cranePileHTML() + '</div>' +
-  '<div class="crane-prize-row" id="cranePrizeRow">' + ((isResult || isEmpty) ? '' : field.map(function (d, i) { return cranePrizeItemHTML(d, i); }).join('')) + '</div>' +
-  '<div class="crane-chute" aria-hidden="true"><span></span><small>取り出し口</small></div>' +
+  '<div class="crane-cap-row" id="craneCapRow">' + ((isResult || isEmpty) ? '' : field.map(function (d, i) { return craneCapItemHTML(d, i); }).join('')) + '</div>' +
   '<div class="crane-msg" id="craneMsg" role="status" aria-live="polite"></div>';
  if (isEmpty) {
   html += '<div class="crane-empty" id="craneEmpty">' +
@@ -13001,11 +13174,12 @@ function craneInnerHTML() {
    '<button type="button" class="crane-move-btn left crane-lever-hit" data-crane-dir="-1" aria-label="クレーンを左へ動かす"' + (lockMv ? ' disabled' : '') + '></button>' +
    '<button type="button" class="crane-move-btn right crane-lever-hit" data-crane-dir="1" aria-label="クレーンを右へ動かす"' + (lockMv ? ' disabled' : '') + '></button>' +
   '</div>' +
-  '<button type="button" class="crane-drop-btn skull' + (free ? ' free' : '') + '" id="craneDropBtn" data-act="crane-pull"' + ((busy || isResult || isEmpty || shortCoin) ? ' disabled' : '') + '>' +
+  '<button type="button" class="crane-drop-btn skull" id="craneDropBtn" data-mode="' + esc(bs.mode) + '" aria-pressed="false"' + (bs.dis ? ' disabled' : '') + '>' +
+   '<span class="crane-hold-fill" id="craneHoldFill" aria-hidden="true" data-w="0" style="width:0%"></span>' +
    '<span class="crane-drop-skull" aria-hidden="true">' + craneDropSkullSVG() + '</span>' +
-   '<span class="crane-drop-lbl">' + dropLabel + '</span></button>' +
+   '<span class="crane-drop-txt"><span class="crane-drop-lbl">' + esc(bs.lbl) + '</span><small class="crane-drop-sub">' + esc(bs.sub) + '</small></span></button>' +
  '</div>';
- html += '<div class="crane-hint">' + ico('help', 13) + '<span>左の赤レバー（ドラッグ／クリック／←→キー）でクレーンを動かして、右のドクロボタン「おとす！」（Space）でアームを下ろそう</span></div>';
+ html += '<div class="crane-hint">' + ico('help', 13) + '<span>左の赤レバー（ドラッグ／クリック／←→キー）で狙いを決めて、右のドクロボタンを長押し（Space）！上まで持ち上がったらそのまま開封！</span></div>';
  if (isResult) html += craneRevealHTML(result);
  html += '</div>';
  return html;
@@ -13029,6 +13203,13 @@ function openCraneGame() {
  craneResetState();
  craneBuildField();
  if (!craneState.field.length || !craneBuffyPool().length) { craneBuildField(); craneState.phase = 'empty'; }
+ /* v50: 途中でページを閉じても損しないよう、セーブに残っている先払い済みプレイを復元する */
+ if (P && P.cranePaid && craneState.phase !== 'empty' && craneState.field.length) {
+  craneState.paidSession = true; craneState.paidFree = !!P.cranePaidFree;
+ } else if (P && P.cranePaid) {
+  P.cranePaid = false; P.cranePaidFree = false;
+  try { save(); } catch (e1) { /* noop */ }
+ }
  show('crane');
 }
 function craneBackToShop() {
@@ -13036,18 +13217,75 @@ function craneBackToShop() {
  show('shop');
 }
 
-/* ---- 結果の確定と続行 ---- */
-function craneCommitWin(prize, free) {
+/* ---- v50: 先払い（初回無料 or 1,000コイン） ---- */
+function craneEnsurePaid() {
+ if (!P) return false;
+ if (craneState.paidSession) return true;
+ if (P.cranePaid) { craneState.paidSession = true; craneState.paidFree = !!P.cranePaidFree; return true; }
+ var free = craneFreeAvailable();
  var cost = free ? 0 : CRANE_COST;
- if (cost > 0) {
-  if (P.coins < cost) { craneState.msg = 'コインが足りないよ'; return false; }
-  P.coins -= cost;
+ if (cost > 0 && P.coins < cost) {
+  try { toast('コインが足りないよ（必要: ' + fmt(CRANE_COST) + '）'); audioCall('error'); } catch (e0) { /* noop */ }
+  return false;
  }
- P.buffyCraneFreeUsed = true;
+ if (cost > 0) P.coins -= cost;
+ if (free) P.buffyCraneFreeUsed = true;
+ P.cranePaid = true; P.cranePaidFree = !!free;
+ save();
+ craneState.paidSession = true; craneState.paidFree = !!free;
+ craneState.msg = (free ? '初回無料でプレイ中！' : fmt(CRANE_COST) + 'コインでプレイ中！') + '長押しでつかもう！';
+ try { syncHeaderHUD(); updateCurrencyUI(); } catch (e1) { /* noop */ }
+ try { audioCall('uiConfirm'); vibrate([15]); } catch (e2) { /* noop */ }
+ refreshCraneShopBehind();
+ return true;
+}
+/* レバー・ステージ・←→キーで狙う前にも、未払いなら先に払う。狙える状態なら true */
+function craneEnsurePaidForAim() {
+ if (screen !== 'crane') return false;
+ if (craneState.phase !== 'aim' || craneState.animating) return false;
+ if (!craneState.field.length || craneState.phase === 'empty') return false;
+ if (!craneState.paidSession) { if (!craneEnsurePaid()) return false; }
+ return true;
+}
+/* ---- v50: 長押しでもつ（押している間：下降→キャッチ→上へ） ---- */
+function craneBeginHold() {
+ if (craneState.phase !== 'aim' || craneState.animating || !craneState.field.length) return;
+ craneState.holding = true; craneState.animating = true;
+ craneState.holdT = 0; craneState.liftProg = 0;
+ craneState.hitIdx = -1; craneState.heldIdx = -1; craneState.caught = false;
+ craneState.heldClone = false; craneState.heldDrop = 0; craneState.capExpr = 'normal';
+ craneState.dropH = craneDropHeight();
+ craneState.msg = '';
+ craneState.targetX = null; craneState.dragging = false; craneState.btnDir = 0; craneState.keyL = false; craneState.keyR = false; craneSyncDir();
+ craneSetPhase('drop');
+ try { audioCall('uiTap'); } catch (e0) { /* noop */ }
+}
+function craneHoldDown() {
+ if (screen !== 'crane') return;
+ if (!craneState.field.length || craneState.phase === 'empty') return;
+ if (craneState.phase === 'result' || craneState.phase === 'zoom') return;
+ if (craneState.holding) return;
+ /* 先にコイン（または初回無料権）を払う。ボタンが「長押しでつかむ！」に変わるので、次に押し続けると掴む */
+ if (!craneState.paidSession) { craneEnsurePaid(); return; }
+ if (craneState.phase !== 'aim' || craneState.animating) return;
+ craneBeginHold();
+}
+function craneHoldUp() {
+ if (screen !== 'crane') return;
+ if (!craneState.holding) return;
+ craneState.holding = false; /* slip（山へ戻す）は次の frame の craneStepHold が始める */
+}
+
+/* ---- 結果の確定と続行 ---- */
+function craneCommitWin(prize) {
+ if (!prize) return false;
+ /* 先払い済み。ここでは追加消費なし（初回無料権は craneEnsurePaid で消費済み） */
+ P.cranePaid = false; P.cranePaidFree = false;
  ownBuffyId(prize.id);
  track('purchases', 1);
  save();
- craneState.result = prize; craneState.resultFree = !!free;
+ craneState.result = prize; craneState.resultFree = !!craneState.paidFree;
+ craneState.paidSession = false; craneState.paidFree = false;
  try { syncHeaderHUD(); } catch (e1) { /* noop */ }
  try { updateCurrencyUI(); } catch (e2) { /* noop */ }
  try { audioCall('gachaImpact'); vibrate([25, 20, 50]); } catch (e4) { /* noop */ }
@@ -13059,117 +13297,34 @@ function craneContinue() {
  craneClearTimers();
  craneState.rvStage = '';
  craneState.result = null; craneState.resultFree = false; craneState.msg = '';
- craneState.ropeH = 0; craneState.clawOpen = 1; craneState.held = -1; craneState.heldClone = false; craneState.heldDrop = 0;
+ craneState.ropeH = 0; craneState.clawOpen = 1; craneState.heldIdx = -1; craneState.hitIdx = -1; craneState.caught = false;
+ craneState.heldClone = false; craneState.heldDrop = 0; craneState.liftProg = 0; craneState.capExpr = 'normal';
+ craneState.paidSession = false; craneState.paidFree = false; craneState.holdT = 0;
  craneState.x = 0.5; craneState.targetX = null;
  craneBuildField();
  craneState.phase = craneState.field.length ? 'aim' : 'empty';
  repaintCrane();
  craneStartLoop();
 }
-function craneStartMissLift(dropH) {
- var steps = [];
- steps.push({ dur: 520, ease: craneEaseInOut,
-  start: function () { craneSetPhase('lift'); },
-  fn: function (e) { craneState.ropeH = dropH * (1 - e); craneState.clawOpen = 0; } });
- steps.push({ dur: 240, ease: craneEaseOut,
-  fn: function (e) { craneState.ropeH = 0; craneState.clawOpen = e; },
-  done: function () {
-   craneState.animating = false; craneState.ropeH = 0; craneState.clawOpen = 1;
-   craneSetPhase('aim');
-   craneState.msg = 'おしい！もう1回ねらおう';
-   try { audioCall('error'); } catch (e0) { /* noop */ }
-   craneApplyVisuals();
-  } });
- craneRunSeq(steps);
-}
-function craneStartHitLift(prize, hitIdx, dropH) {
- var carryFrom = craneState.x;
- var m = craneMetrics();
- var span = m ? Math.max(1, m.maxPx - m.minPx) : 300;
- var carryDur = Math.max(420, Math.min(1100, (span * Math.abs(carryFrom)) / 0.42));
- var steps = [];
- /* 持ち上げ */
- steps.push({ dur: 560, ease: craneEaseInOut,
-  start: function () { craneSetPhase('lift'); craneState.heldClone = true; },
-  fn: function (e) { craneState.ropeH = dropH * (1 - e); craneState.clawOpen = 0; } });
- /* 左の取り出し口へ運ぶ */
- steps.push({ dur: carryDur, ease: craneEaseInOut,
-  start: function () { craneSetPhase('carry'); },
-  fn: function (e) { craneState.x = carryFrom * (1 - e); craneState.ropeH = 0; craneState.clawOpen = 0; } });
- /* 取り出し口で離して落とす */
- steps.push({ dur: 300, ease: craneEaseOut,
-  start: function () { craneSetPhase('dump'); try { audioCall('uiTap'); } catch (e1) { /* noop */ } },
-  fn: function (e) { craneState.x = 0; craneState.ropeH = 0; craneState.clawOpen = e; } });
- steps.push({ dur: 280, ease: craneEaseIn,
-  fn: function (e) { craneState.x = 0; craneState.ropeH = 0; craneState.clawOpen = 1; craneState.heldDrop = e; },
-  done: function () {
-   var ok = craneCommitWin(prize, craneState.dropFree);
-   craneState.heldClone = false; craneState.heldDrop = 0; craneState.ropeH = 0; craneState.clawOpen = 1;
-   craneState.animating = false; craneState.msg = '';
-   craneState.phase = 'result';
-   craneState.rvStage = ok ? 'open' : '';
-   if (!ok) { craneState.phase = 'aim'; craneState.result = null; craneState.rvStage = ''; }
-   repaintCrane();
-  } });
- craneRunSeq(steps);
-}
-/* おとす！（アーム下降→掴む→持ち上げ→取り出し口へ→ドロップ） */
-function cranePull() {
- if (screen !== 'crane' || craneState.animating || craneState.phase !== 'aim') return;
- if (!craneBuffyPool().length || !craneState.field.length) {
-  craneState.phase = 'empty'; craneState.msg = ''; repaintCrane(); try { audioCall('error'); } catch (e0) { /* noop */ }
-  return;
- }
- var free = craneFreeAvailable();
- var cost = free ? 0 : CRANE_COST;
- if (cost > 0 && P.coins < cost) { toast('コインが足りないよ（必要: ' + fmt(CRANE_COST) + '）'); try { audioCall('error'); } catch (e1) { /* noop */ } return; }
- var dropH = craneDropHeight();
- craneState.animating = true; craneState.msg = '';
- craneState.targetX = null; craneState.dragging = false; craneState.btnDir = 0; craneState.keyL = false; craneState.keyR = false; craneSyncDir();
- craneState.dropFree = free;
- craneState.held = -1; craneState.heldClone = false; craneState.heldDrop = 0;
- try { audioCall('uiConfirm'); } catch (e2) { /* noop */ }
- var steps = [];
- /* 1) アームを下ろす（爪は開いたまま） */
- steps.push({ dur: 620, ease: craneEaseIn,
-  start: function () { craneSetPhase('drop'); },
-  fn: function (e) { craneState.ropeH = dropH * e; craneState.clawOpen = 1; } });
- /* 2) 爪を閉じる → この瞬間の爪の位置で景品に当たっているか判定 */
- steps.push({ dur: 240, ease: craneEaseOut,
-  start: function () { craneSetPhase('grab'); },
-  fn: function (e) { craneState.ropeH = dropH; craneState.clawOpen = 1 - e; },
-  done: function () {
-   var hi = craneDetectHit();
-   var prize = hi >= 0 ? craneState.field[hi] : null;
-   if (prize) {
-    craneState.held = hi;
-    var item = document.querySelector('#craneStage .crane-prize-item[data-prize-idx="' + hi + '"]');
-    if (item) {
-     var pl = item.querySelector('.crane-prize-plush');
-     craneState.heldW = pl ? pl.getBoundingClientRect().width * 1.6 : 96;
-     item.classList.add('taken');
-    }
-    craneStartHitLift(prize, hi, dropH);
-   } else {
-    craneStartMissLift(dropH);
-   }
-  } });
- craneRunSeq(steps);
-}
 
-/* ---- 入力（左右ボタン・ドラッグ・キーボード） ---- */
+/* ---- 入力（レバー・ステージのドラッグ・キーボード・長押しボタン） ---- */
 function craneKeyDown(ev) {
  if (screen !== 'crane') return;
  var k = ev.key;
- if (k === 'ArrowLeft' || k === 'a' || k === 'A') { craneState.keyL = true; craneSyncDir(); if (ev.preventDefault) ev.preventDefault(); }
- else if (k === 'ArrowRight' || k === 'd' || k === 'D') { craneState.keyR = true; craneSyncDir(); if (ev.preventDefault) ev.preventDefault(); }
- else if (k === ' ' || k === 'Spacebar' || k === 'Enter') { if (ev.preventDefault) ev.preventDefault(); if (!ev.repeat) { if (craneState.phase === 'result') craneRevealAdvance(); else cranePull(); } }
+ if (k === 'ArrowLeft' || k === 'a' || k === 'A') { if (ev.preventDefault) ev.preventDefault(); if (!craneEnsurePaidForAim()) return; craneState.keyL = true; craneSyncDir(); }
+ else if (k === 'ArrowRight' || k === 'd' || k === 'D') { if (ev.preventDefault) ev.preventDefault(); if (!craneEnsurePaidForAim()) return; craneState.keyR = true; craneSyncDir(); }
+ else if (k === ' ' || k === 'Spacebar' || k === 'Enter') {
+  if (ev.preventDefault) ev.preventDefault();
+  if (ev.repeat) return;
+  if (craneState.phase === 'result') craneRevealAdvance(); else craneHoldDown();
+ }
 }
 function craneKeyUp(ev) {
  if (screen !== 'crane') return;
  var k = ev.key;
  if (k === 'ArrowLeft' || k === 'a' || k === 'A') { craneState.keyL = false; craneSyncDir(); }
  else if (k === 'ArrowRight' || k === 'd' || k === 'D') { craneState.keyR = false; craneSyncDir(); }
+ else if (k === ' ' || k === 'Spacebar' || k === 'Enter') { craneHoldUp(); }
 }
 function craneReleaseButtons() {
  craneState.btnDir = 0; craneSyncDir();
@@ -13184,35 +13339,45 @@ window.addEventListener('blur', function () {
  if (screen !== 'crane') return;
  craneState.keyL = false; craneState.keyR = false; craneSyncDir();
  craneState.dragging = false; craneState.dragId = null;
+ craneHoldUp();
  craneReleaseButtons();
 });
 document.addEventListener('pointerdown', function (ev) {
  if (screen !== 'crane') return;
  var t = ev.target;
  if (!t || !t.closest) return;
- var dirBtn = t.closest('[data-crane-dir]');
- if (dirBtn) {
-  if (dirBtn.disabled || craneState.animating || craneState.phase !== 'aim') return;
+ var holdBtn = t.closest('#craneDropBtn');
+ if (holdBtn) {
   if (ev.button != null && ev.button !== 0) return;
   if (ev.preventDefault) ev.preventDefault();
+  try { if (holdBtn.setPointerCapture) holdBtn.setPointerCapture(ev.pointerId); } catch (e0) { /* noop */ }
+  craneHoldDown();
+  return;
+ }
+ var dirBtn = t.closest('[data-crane-dir]');
+ if (dirBtn) {
+  if (dirBtn.disabled) return;
+  if (ev.button != null && ev.button !== 0) return;
+  if (ev.preventDefault) ev.preventDefault();
+  if (!craneEnsurePaidForAim()) return;
   craneState.btnDir = Number(dirBtn.getAttribute('data-crane-dir')) || 0;
   craneState.targetX = null; craneState.dragging = false; craneState.dragId = null;
   craneState.leverId = ev.pointerId; craneState.leverDrag = true;
   dirBtn.classList.add('pressing');
-  try { if (dirBtn.setPointerCapture) dirBtn.setPointerCapture(ev.pointerId); } catch (e0) { /* noop */ }
+  try { if (dirBtn.setPointerCapture) dirBtn.setPointerCapture(ev.pointerId); } catch (e1) { /* noop */ }
   craneSyncDir(); craneStartLoop();
   return;
  }
  var stage = t.closest('#craneStage');
  if (stage) {
-  if (craneState.animating || craneState.phase !== 'aim') return;
   if (t.closest('button, [data-act]')) return;
   if (ev.button != null && ev.button !== 0) return;
+  if (!craneEnsurePaidForAim()) return;
   if (ev.preventDefault) ev.preventDefault();
   craneState.dragId = ev.pointerId; craneState.dragging = true;
   craneState.targetX = cranePointerToX(ev.clientX);
   craneState.btnDir = 0; craneState.keyL = false; craneState.keyR = false; craneSyncDir();
-  try { if (stage.setPointerCapture) stage.setPointerCapture(ev.pointerId); } catch (e1) { /* noop */ }
+  try { if (stage.setPointerCapture) stage.setPointerCapture(ev.pointerId); } catch (e2) { /* noop */ }
   craneStartLoop();
  }
 }, { passive: false });
@@ -13245,22 +13410,22 @@ function craneEndPointer(ev) {
  if (craneState.leverDrag && (!ev || ev.pointerId == null || craneState.leverId === ev.pointerId || ev.type === 'pointercancel')) {
   craneState.leverDrag = false; craneState.leverId = null;
  }
+ craneHoldUp();
  craneReleaseButtons();
 }
 document.addEventListener('pointerup', craneEndPointer);
 document.addEventListener('pointercancel', craneEndPointer);
 try {
- window.BB_CRANE_V47 = {
-  open: openCraneGame, pull: cranePull, state: craneState,
-  hit: craneDetectHit, metrics: craneMetrics, pointerToX: cranePointerToX
- };
- window.BB_CRANE_V49 = {
-  open: openCraneGame, pull: cranePull, state: craneState, advance: craneRevealAdvance,
+ var craneTestApi = {
+  open: openCraneGame, state: craneState, advance: craneRevealAdvance,
   hit: craneDetectHit, metrics: craneMetrics, pointerToX: cranePointerToX, continueGame: craneContinue,
+  holdDown: craneHoldDown, holdUp: craneHoldUp, ensurePaid: craneEnsurePaid, buttonState: craneButtonState,
   revealStage: function () { return craneState.rvStage; },
   rarityOfResult: function () { return craneState.result ? rarityOf(itemById('skin', craneState.result.skinId)) : ''; },
   skullSVG: craneSkullCapsuleSVG, pileHTML: cranePileHTML, modTexts: buffyModTexts
  };
+ window.BB_CRANE_V50 = craneTestApi;
+ window.BB_CRANE_V49 = craneTestApi; /* 互換エイリアス */
 } catch (eCraneEx) { /* noop */ }
 
 function renderShop() {
@@ -15173,7 +15338,6 @@ document.addEventListener('click', function (ev) {
   case 'rank-reward-claim': claimRankReward(); break;
   case 'open-redeem': closeDrawer(); openRedeemModal(); break;
   case 'crane-open': audioCall('uiTap'); openCraneGame(); break;
-  case 'crane-pull': cranePull(); break;
   case 'crane-back': closeModal(true); craneBackToShop(); break;
   case 'crane-continue': craneContinue(); break;
   case 'crane-reveal-tap': craneRevealAdvance(); break;
