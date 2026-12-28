@@ -16690,6 +16690,7 @@ function parseApiPath(path) {
 }
 
 function apiFetchFallback(method, path, body) {
+ var sentAt = Date.now();
  var ctrl = (typeof AbortController !== 'undefined') ? new AbortController() : null;
  var timer = ctrl ? setTimeout(function () { ctrl.abort(); }, 15000) : null;
  var hdr = { 'Content-Type': 'application/json'};
@@ -16706,6 +16707,9 @@ function apiFetchFallback(method, path, body) {
     err.status = res.status; err.json = json;
     throw err;
    }
+   if (json && json.serverNow && typeof noteServerTime === 'function') {
+    try { noteServerTime(json.serverNow, sentAt, json.serverRecvAt); } catch (eNt) {  }
+   }
    return json;
   });
  }, function (e) { if (timer) clearTimeout(timer); throw e; });
@@ -16713,6 +16717,7 @@ function apiFetchFallback(method, path, body) {
 
 function apiCall(method, path, body, timeoutMs) {
  if (location.protocol === 'file:') return Promise.reject(new Error('offline'));
+ var sentAt = Date.now();
  var m = String(method || 'GET').toUpperCase();
  var parsed = parseApiPath(path);
  var qs = [];
@@ -16763,6 +16768,9 @@ function apiCall(method, path, body, timeoutMs) {
       err.status = status; err.json = json;
       settle(false, err);
       return;
+     }
+     if (json && json.serverNow && typeof noteServerTime === 'function') {
+      try { noteServerTime(json.serverNow, sentAt, json.serverRecvAt); } catch (eNt) {  }
      }
      settle(true, json);
     }).withFailureHandler(function (err) {
