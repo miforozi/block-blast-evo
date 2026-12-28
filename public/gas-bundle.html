@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="ja">
 <head>
-<!-- ブラストパズル (Google Apps Script 版 v51) — Cloudflare /gas-bundle.html 経由で配信する単一HTML。
+<!-- ブラストパズル (Google Apps Script 版 v52) — Cloudflare /gas-bundle.html 経由で配信する単一HTML。
      style.css / js/*.js をインライン化し、通信だけ google.script.run 経由に差し替えている。
      build/build_gas.py で再生成できる。 -->
 <meta charset="UTF-8">
@@ -322,6 +322,11 @@ input[type=range]{accent-color:var(--accent);width:180px;max-width:55vw}
 .play-btn.cpu{background:linear-gradient(160deg,#e8485f,#cf2c47)}
 .play-btn.local{background:linear-gradient(160deg,#35a3ec,#1e86d6)}
 .play-btn.online{background:linear-gradient(160deg,#1cb8a8,#0f9a8c)}
+/* v52: ホーム／オンラインのモードボタン色をPC・スマホ共通で統一（ダンジョン・巨大盤面・逆転・ゴースト） */
+.play-btn.dungeon{background:linear-gradient(160deg,#6442d9,#351f82)}
+.play-btn.giant{background:linear-gradient(160deg,#3d74f5,#1c44b8)}
+.play-btn.reversal{background:linear-gradient(160deg,#ec407a,#ad1457)}
+.play-btn.ghost{background:linear-gradient(160deg,#5c76a8,#2f436b)}
 .play-subrow{display:grid;grid-template-columns:1fr 1fr 2fr;gap:13px}
 .play-sub-btn{
   border-radius:21px;padding:15px 10px;color:#fff;text-align:center;font-weight:800;font-size:18px;
@@ -2704,9 +2709,9 @@ html{scrollbar-gutter:stable}
   background:linear-gradient(150deg,rgba(38,96,186,.94),rgba(13,34,82,.96));
   box-shadow:var(--shadow);border:2px solid rgba(255,255,255,.18);position:relative;overflow:hidden}
 .status-card.big{padding:15px 17px}
-.sc-ava{width:56px;height:56px;border-radius:17px;flex:0 0 auto;display:flex;align-items:center;justify-content:center;
+.dead-frame-old{width:56px;height:56px;border-radius:17px;flex:0 0 auto;display:flex;align-items:center;justify-content:center;
   background:#2f6fd6;box-shadow:inset 0 0 0 2px rgba(255,255,255,.35),0 4px 12px rgba(0,0,0,.35)}
-.status-card.big .sc-ava{width:66px;height:66px;border-radius:20px}
+.status-card.big .dead-frame-old{width:66px;height:66px;border-radius:20px}
 .sc-main{flex:1;min-width:0}
 .sc-head{display:flex;align-items:center;gap:7px;flex-wrap:wrap}
 .sc-name{font-weight:800;font-size:16.5px;padding:1px 9px;border-radius:9px;background:rgba(255,255,255,.16);max-width:100%;
@@ -2876,7 +2881,7 @@ html{scrollbar-gutter:stable}
 .vs-card.r{animation:vsCardR .5s .1s cubic-bezier(.2,1.2,.3,1) both}
 @keyframes vsCardL{from{transform:translateX(-120%) rotate(-8deg);opacity:0}to{transform:none;opacity:1}}
 @keyframes vsCardR{from{transform:translateX(120%) rotate(8deg);opacity:0}to{transform:none;opacity:1}}
-.vsc-ava{width:64px;height:64px;margin:0 auto 8px;border-radius:18px;display:flex;align-items:center;justify-content:center;
+.vdead-frame{width:64px;height:64px;margin:0 auto 8px;border-radius:18px;display:flex;align-items:center;justify-content:center;
   background:rgba(255,255,255,.14);box-shadow:inset 0 0 0 2px rgba(255,255,255,.3)}
 .vsc-name{font-weight:800;font-size:15px;padding:2px 8px;border-radius:9px;background:rgba(255,255,255,.16);
   display:inline-block;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -3610,7 +3615,7 @@ html.no-cutin .turn-cutin{display:none!important}
 .vs-intro .vs-me-card{animation:vsCardL .5s cubic-bezier(.2,1.2,.3,1) both}
 .vs-intro .vs-opp-card{animation:vsCardR .5s .1s cubic-bezier(.2,1.2,.3,1) both}
 .vs-intro .vs-opp-card{background:linear-gradient(150deg,rgba(150,40,70,.94),rgba(40,12,40,.96))}
-.vs-intro .status-card .sc-ava{width:clamp(42px,7.4vh,58px);height:clamp(42px,7.4vh,58px);border-radius:clamp(12px,2.2vh,18px)}
+.vs-intro .status-card .dead-frame-old{width:clamp(42px,7.4vh,58px);height:clamp(42px,7.4vh,58px);border-radius:clamp(12px,2.2vh,18px)}
 .vs-intro .status-card .sc-name{font-size:clamp(13px,2.5vh,16.5px);max-width:58%}
 .vs-intro .status-card .sc-stat b{font-size:clamp(10px,1.9vh,12.5px)}
 .vs-intro .status-card .sc-stat small{font-size:clamp(7.5px,1.4vh,9px)}
@@ -3621,79 +3626,27 @@ html.no-cutin .turn-cutin{display:none!important}
   .vs-intro .vsi-vs b{font-size:clamp(30px,9vw,50px)}
 }
 
-/* ---------- 5) コレクション: ガチャ風の2カラム ---------- */
+/* ---------- 5) コレクション＋ショップ統合（v52: 左カテゴリレール廃止・1ページ全幅） ---------- */
 .coll-head{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:2px 0 clamp(7px,1.2vh,11px)}
 .coll-title{display:flex;align-items:center;gap:7px;font-size:clamp(17px,2.5vh,23px);font-weight:800;margin-right:auto;text-shadow:0 2px 5px rgba(0,20,60,.5)}
-.coll-help-btn,.coll-gacha-btn{
+.coll-gacha-btn{
   display:inline-flex;align-items:center;gap:6px;border-radius:999px;font-weight:800;
   padding:8px 14px;font-size:clamp(12px,1.7vh,15px);color:#fff;white-space:nowrap;
   box-shadow:0 4px 0 rgba(0,18,55,.4),var(--shadow);
 }
-.coll-help-btn{background:linear-gradient(140deg,#ffb703,#ff8a3d);color:#4a2a00}
 .coll-gacha-btn{background:linear-gradient(140deg,#e04a9e,#8b3fc4)}
-.coll-layout{display:grid;grid-template-columns:clamp(150px,15vw,212px) minmax(0,1fr);gap:clamp(9px,1.1vw,15px);align-items:start}
-.coll-rail{display:flex;flex-direction:column;gap:5px;min-width:0}
-@media (orientation:landscape) and (min-width:961px){
-  .coll-rail{position:sticky;top:4px;max-height:calc(100dvh - 120px);overflow:auto;scrollbar-width:thin}
-}
-.coll-tab{
-  display:flex;align-items:center;gap:6px;width:100%;text-align:left;
-  padding:6px 8px;border-radius:12px;font-weight:800;font-size:clamp(10.5px,1.5vh,13px);color:#dceaff;
-  background:rgba(9,32,74,.85);border:1.5px solid rgba(255,255,255,.12);
-  box-shadow:0 2px 0 rgba(0,15,45,.35);transition:transform .1s,background .15s,border-color .15s;
-}
-.coll-tab .ct-ico{display:flex;flex:0 0 auto;opacity:.95}
-.coll-tab .ct-label{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.coll-tab .ct-count{flex:0 0 auto;font-size:clamp(9.5px,1.35vh,11.5px);opacity:.8;font-variant-numeric:tabular-nums}
-.coll-tab.active{
-  background:linear-gradient(120deg,#2f6fd6,#57a8ff);border-color:#bfe3ff;color:#fff;
-  box-shadow:0 0 0 2px rgba(120,200,255,.35),var(--shadow);
-}
-.coll-tab:active{transform:scale(.98)}
-.coll-main{min-width:0}
-@media (max-width:960px){
-  .coll-layout{grid-template-columns:1fr}
-  .coll-rail{
-    flex-direction:row;overflow-x:auto;gap:6px;padding-bottom:4px;
-    scrollbar-width:none;-webkit-overflow-scrolling:touch;
-  }
-  .coll-rail::-webkit-scrollbar{display:none}
-  .coll-tab{width:auto;flex:0 0 auto}
-  .coll-tab .ct-count{display:none}
-}
-/* 「何が変わるの？」の図解 */
-.ch-title{display:flex;align-items:center;gap:8px;font-size:clamp(18px,2.6vh,23px);font-weight:800;margin-bottom:6px}
-.ch-lead{font-size:clamp(12.5px,1.9vh,15px);font-weight:800;line-height:1.65;opacity:.95;margin-bottom:10px}
-.ch-lead b{color:#ffe066}
-.ch-block{margin:clamp(8px,1.4vh,14px) 0;padding:clamp(8px,1.4vh,13px);border-radius:16px;
-  background:rgba(6,26,66,.6);border:1.5px solid rgba(255,255,255,.14)}
-.ch-block-title{display:flex;align-items:center;gap:6px;font-weight:800;font-size:clamp(12.5px,1.9vh,15px);margin-bottom:8px;color:#bfe3ff}
-.ch-demo{margin-bottom:8px}
-.ch-card-demo .status-card{max-width:420px;margin:0 auto}
-.ch-tags{display:flex;flex-wrap:wrap;gap:5px 10px}
-.ch-tag{display:inline-flex;align-items:center;gap:5px;font-size:clamp(10.5px,1.6vh,12.5px);font-weight:800;
-  padding:3px 9px;border-radius:999px;background:rgba(255,255,255,.1)}
-.ch-tag b{color:#ffe066}
-.ch-tag.t-skin,.ch-tag.t-boardframe::first-letter{color:inherit}
-.ch-board-demo{position:relative;display:flex;align-items:center;justify-content:center;gap:clamp(8px,2vw,18px);
-  padding:10px;border-radius:14px;overflow:hidden;min-height:120px;background:linear-gradient(150deg,#1b4a8a,#0a2148)}
-.ch-board-bg{position:absolute;inset:0;background:
-  radial-gradient(circle at 22% 30%,rgba(255,120,180,.35),transparent 55%),
-  radial-gradient(circle at 78% 72%,rgba(90,200,255,.35),transparent 55%)}
-.ch-board-frame{position:relative;width:clamp(96px,17vh,132px);aspect-ratio:1/1;border-radius:14px;padding:6px;
-  border:4px solid #7cc4ff;box-shadow:0 0 16px rgba(124,196,255,.75),inset 0 0 12px rgba(0,10,50,.6);
-  background:rgba(6,26,66,.75)}
-.ch-board-grid{display:grid;grid-template-columns:repeat(3,1fr);grid-template-rows:repeat(5,1fr);gap:3px;height:100%}
-.ch-board-grid i{border-radius:4px;background:rgba(255,255,255,.09)}
-.ch-board-grid i.on{background:linear-gradient(160deg,#8ee6a4,#35b558);box-shadow:inset 0 -2px 0 rgba(0,0,0,.18)}
-.ch-blocks{position:relative;display:block;width:84px;height:56px;filter:drop-shadow(0 4px 8px rgba(0,0,0,.45))}
-.ch-blocks .ch-blk{position:absolute;width:27px;height:27px;display:block}
-.ch-font-demo{display:flex;flex-direction:column;gap:2px;align-items:center;justify-content:center;
-  padding:10px;border-radius:12px;background:rgba(0,0,0,.28);font-weight:800}
-.ch-font-demo span{font-size:clamp(16px,2.8vh,24px);font-family:inherit}
-.ch-font-demo small{font-size:11px;opacity:.8;font-weight:800}
-.ch-foot{font-size:clamp(11px,1.6vh,13px);font-weight:800;opacity:.85;margin-top:2px}
-
+.coll-jumps{display:inline-flex;align-items:center;gap:6px}
+.coll-jump-btn{display:inline-flex;align-items:center;gap:4px;border-radius:999px;font-weight:800;
+  padding:6px 12px;font-size:clamp(11px,1.5vh,13px);color:#dceaff;white-space:nowrap;
+  background:rgba(9,32,74,.85);border:1.5px solid rgba(255,255,255,.18);box-shadow:0 2px 0 rgba(0,15,45,.35)}
+.coll-jump-btn:active{transform:translateY(1px)}
+.coll-layout{display:block;width:100%;min-width:0}
+.coll-main{min-width:0;width:100%}
+.coll-section{width:100%;min-width:0;scroll-margin-top:10px}
+.coll-section + .coll-section{margin-top:clamp(18px,3vh,30px);padding-top:clamp(12px,2vh,20px);border-top:2px solid rgba(255,255,255,.14)}
+.coll-sec-head{display:flex;align-items:center;gap:8px;margin-bottom:8px;font-size:clamp(18px,2.5vh,23px);font-weight:800;flex-wrap:wrap}
+.coll-sec-head .coll-sec-ico{display:flex;opacity:.95}
+.coll-sec-head small{font-size:clamp(11px,1.5vh,13px);font-weight:700;opacity:.8}
 /* ---------- 6) ネームプレート（22種）の見た目 ---------- */
 .np-chip{
   position:relative;display:inline-flex;align-items:center;justify-content:center;gap:6px;
@@ -3775,11 +3728,11 @@ html.no-cutin .turn-cutin{display:none!important}
 
 /* ---------- 8) 小さな動き（ホバー・通貨・受取・進捗） ---------- */
 @media (hover:hover) and (pointer:fine){
-  .mode-grid .play-btn:hover,.play-sub-btn:hover,.btn:hover,.coll-tab:hover,.cpu-fight-btn:hover,
+  .mode-grid .play-btn:hover,.play-sub-btn:hover,.btn:hover,.cpu-fight-btn:hover,
   .nav-item:hover,.tab-btn:hover,.item-btn:hover{transform:translateY(-2px);filter:brightness(1.07)}
   .shop-card:hover{transform:translateY(-3px) scale(1.01)}
 }
-.mode-grid .play-btn:active,.play-sub-btn:active,.btn:active,.coll-tab:active{transform:translateY(1px) scale(.985)}
+.mode-grid .play-btn:active,.play-sub-btn:active,.btn:active{transform:translateY(1px) scale(.985)}
 /* 通貨ピルのキラッ */
 .currency-chip.cur-flash,.hud-coin.cur-flash,.nav-cur.cur-flash{animation:curFlash .62s ease-out}
 @keyframes curFlash{
@@ -4484,7 +4437,6 @@ body.gacha-punch #app{animation:gachaPunchShake .42s cubic-bezier(.36,.07,.19,.9
   .mode-grid .play-btn{padding:clamp(2px,0.55vh,8px) clamp(5px,0.6vw,12px);font-size:clamp(10.5px,1.5vh,16.5px);border-radius:clamp(10px,1.5vh,16px)}
   .mode-grid .play-btn .ico svg{width:clamp(13px,2vh,22px);height:clamp(13px,2vh,22px)}
   .mode-grid .play-btn .sub{font-size:clamp(7.5px,1.05vh,11.5px);margin-top:0}
-  .play-btn.dungeon{background:linear-gradient(160deg,#7a4dd8,#4b2b96)}
 }
 
 /* =====================================================================
@@ -4980,7 +4932,7 @@ body.gacha-punch #app{animation:gachaPunchShake .42s cubic-bezier(.36,.07,.19,.9
   .home-grid{gap:12px}
   .home-col{gap:12px}
   .status-card{padding:13px;gap:11px}
-  .sc-ava{width:54px;height:54px;flex:0 0 54px;border-radius:15px}
+  .dead-frame-old{width:54px;height:54px;flex:0 0 54px;border-radius:15px}
   .sc-name{font-size:18px;padding:4px 12px}
   .player-card{padding:14px;gap:12px;border-radius:20px}
   .avatar{width:64px;height:64px;flex:0 0 64px}
@@ -5062,10 +5014,7 @@ body.gacha-punch #app{animation:gachaPunchShake .42s cubic-bezier(.36,.07,.19,.9
   /* コレクション: 1列/2列切替を見やすく、カードの文字とボタンを押しやすく */
   .coll-head{gap:7px}
   .coll-title{font-size:19px;flex:1 1 auto}
-  .coll-auto-btn,.coll-help-btn,.coll-gacha-btn{min-height:42px;padding:8px 12px;font-size:13px}
-  .coll-rail{gap:7px;margin:0 -4px;padding:2px 4px 6px}
-  .coll-tab{min-height:42px;padding:8px 12px;font-size:13.5px;border-radius:12px}
-  .coll-tab .ct-ico svg{width:18px;height:18px}
+  .coll-auto-btn,.coll-gacha-btn{min-height:42px;padding:8px 12px;font-size:13px}
   .coll-sortbar{gap:6px;padding:3px 0 10px;flex-wrap:nowrap}
   .coll-sort{min-height:38px;padding:7px 12px;font-size:13px}
   .coll-cols-group{margin-left:0}
@@ -5272,7 +5221,7 @@ button,[data-act],a,input,select,textarea{touch-action:manipulation}
   /* ---------- ホーム ---------- */
   .home-grid,.home-col{gap:12px}
   .status-card{padding:15px;gap:12px}
-  .sc-ava{width:58px;height:58px;flex:0 0 58px;border-radius:16px}
+  .dead-frame-old{width:58px;height:58px;flex:0 0 58px;border-radius:16px}
   .sc-name{font-size:20px;padding:4px 13px}
   .sc-stats{gap:6px}
   .sc-stat{padding:6px 3px}
@@ -5347,9 +5296,7 @@ button,[data-act],a,input,select,textarea{touch-action:manipulation}
 
   /* ---------- コレクション・ショップ ---------- */
   .coll-title{font-size:21px}
-  .coll-auto-btn,.coll-help-btn,.coll-gacha-btn{min-height:46px;padding:9px 13px;font-size:14.5px}
-  .coll-tab{min-height:46px;padding:9px 13px;font-size:15px}
-  .coll-tab .ct-ico svg{width:20px;height:20px}
+  .coll-auto-btn,.coll-gacha-btn{min-height:46px;padding:9px 13px;font-size:14.5px}
   .coll-sort{min-height:42px;padding:8px 13px;font-size:14px}
   .coll-cols-btn{min-height:38px;padding:7px 12px;font-size:14px}
   .collection-grid{gap:10px!important}
@@ -5450,9 +5397,9 @@ button,[data-act],a,input,select,textarea{touch-action:manipulation}
     border-bottom:2px solid rgba(255,255,255,.10);border-radius:0 0 18px 18px;
     box-shadow:0 6px 16px rgba(0,10,40,.35)}
   .m-player{display:flex;align-items:center;gap:9px;min-width:0;flex:1 1 auto}
-  .m-ava{width:42px;height:42px;flex:0 0 42px;border-radius:13px;display:flex;align-items:center;justify-content:center;
+  .dead-frame2{width:42px;height:42px;flex:0 0 42px;border-radius:13px;display:flex;align-items:center;justify-content:center;
     background:linear-gradient(150deg,#2f6fd6,#5aa7ff);box-shadow:inset 0 0 0 2px rgba(255,255,255,.35),0 3px 8px rgba(0,10,40,.4);overflow:hidden}
-  .m-ava svg{width:27px;height:27px}
+  .dead-frame2 svg{width:27px;height:27px}
   .m-pl{min-width:0;flex:1 1 auto}
   .m-pl-name{font-size:14.5px;font-weight:800;line-height:1.2;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;text-shadow:0 1px 3px rgba(0,20,60,.5)}
   .m-pl-row{display:flex;align-items:center;gap:6px;margin-top:3px}
@@ -5548,25 +5495,13 @@ button,[data-act],a,input,select,textarea{touch-action:manipulation}
   .minfo.set:active{transform:translateY(1px)}
 
   /* ---------- ショップ・コレクション ---------- */
-  .m-gacha-hero{display:flex;align-items:center;gap:12px;width:100%;text-align:left;color:#fff;padding:14px 15px;border-radius:22px;margin-bottom:12px;
-    background:linear-gradient(130deg,#e450a5,#9338d6 70%,#5b2ec4);box-shadow:0 6px 0 rgba(70,15,110,.5),var(--shadow)}
-  .m-gacha-hero:active{transform:translateY(2px)}
-  .m-gacha-hero.locked{opacity:.8;background:linear-gradient(130deg,#4a5a7a,#333f5c)}
-  .m-gacha-hero .mgh-ico{width:50px;height:50px;flex:0 0 50px;border-radius:15px;background:rgba(255,255,255,.18);display:flex;align-items:center;justify-content:center}
-  .m-gacha-hero .mgh-txt{flex:1;min-width:0;display:flex;flex-direction:column;gap:1px}
-  .m-gacha-hero .mgh-txt b{font-size:21px;font-weight:800;line-height:1.2}
-  .m-gacha-hero .mgh-txt small{font-size:12.5px;font-weight:700;opacity:.95}
-  .m-gacha-hero .mgh-go{display:flex;opacity:.9}
-  .m-gacha-hero .badge{min-width:22px;height:22px}
   .m-shop-wrap .section-title{font-size:18px}
-  .m-cat-rail{display:flex;gap:7px;overflow-x:auto;margin:0 -12px 10px;padding:2px 12px 4px;scrollbar-width:none;-ms-overflow-style:none}
-  .m-cat-rail::-webkit-scrollbar{display:none}
-  .m-cat{flex:0 0 auto;display:inline-flex;align-items:center;gap:5px;min-height:42px;padding:8px 13px;border-radius:999px;
-    background:rgba(8,30,70,.85);border:2px solid rgba(255,255,255,.12);color:rgba(255,255,255,.86);font-size:13.5px;font-weight:800;white-space:nowrap}
-  .m-cat .m-cat-ico{display:flex}
-  .m-cat.active{background:linear-gradient(180deg,#ffe066,#ffb703);color:#5b3a00;border-color:transparent;box-shadow:0 3px 0 #c47f02}
   .m-coll-tools{display:flex;gap:7px;margin-bottom:10px;flex-wrap:wrap}
   .m-tool-btn{display:inline-flex;align-items:center;gap:5px;min-height:38px;padding:7px 12px;border-radius:999px;background:rgba(255,255,255,.1);color:#fff;font-size:12.5px;font-weight:800;border:1.5px solid rgba(255,255,255,.12)}
+  .m-tool-btn.jump{background:rgba(8,30,70,.85);border-color:rgba(255,255,255,.2);color:#dceaff}
+  .m-tool-btn:active{transform:translateY(1px)}
+  .m-coll-page .coll-section + .coll-section{margin-top:18px;padding-top:14px}
+  .m-coll-page .coll-sec-head{font-size:19px}
   .coll-cols-group{display:none!important}
   .coll-sortbar{overflow-x:auto;flex-wrap:nowrap;scrollbar-width:none;-ms-overflow-style:none;margin:0 -4px 4px;padding:2px 4px 6px}
   .coll-sortbar::-webkit-scrollbar{display:none}
@@ -5806,7 +5741,7 @@ button,[data-act],a,input,select,textarea{touch-action:manipulation}
   #app{position:relative;overflow-x:clip}
   .mchips-wrap{position:relative;overflow-x:clip;overflow-y:visible;max-width:100%;min-width:0;margin:0 -12px}
   .mchips{position:relative;contain:paint;width:100%;max-width:100%;margin:0}
-  .m-cat-rail,.coll-sortbar,.world-tabs,.cpu-filters,.play .item-bar,.coll-rail,.dg-route{position:relative;contain:paint;max-width:100%}
+  .coll-sortbar,.world-tabs,.cpu-filters,.play .item-bar,.dg-route{position:relative;contain:paint;max-width:100%}
 
   /* ---------- 全体: ホームをボトムタブ直上まで伸ばす ---------- */
   #app{padding:0 max(12px,var(--sar)) calc(79px + var(--sab)) max(12px,var(--sal))!important}
@@ -5820,9 +5755,9 @@ button,[data-act],a,input,select,textarea{touch-action:manipulation}
     border-bottom:3px solid #061c4a;border-radius:0 0 22px 22px;
     box-shadow:0 5px 0 rgba(4,16,44,.5),0 12px 22px rgba(0,10,40,.45),inset 0 2px 0 rgba(255,255,255,.18)}
   .m-player{gap:11px}
-  .m-ava{width:52px;height:52px;flex:0 0 52px;border-radius:16px;border:2.5px solid rgba(255,255,255,.55);
+  .dead-frame2{width:52px;height:52px;flex:0 0 52px;border-radius:16px;border:2.5px solid rgba(255,255,255,.55);
     box-shadow:0 3px 0 rgba(0,10,40,.45),inset 0 2px 4px rgba(255,255,255,.35),inset 0 -3px 6px rgba(0,0,0,.25)}
-  .m-ava svg{width:33px;height:33px}
+  .dead-frame2 svg{width:33px;height:33px}
   .m-pl-name{font-size:18px;letter-spacing:.2px}
   .m-pl-row{gap:7px;margin-top:5px}
   .m-pl-row .lv-badge{font-size:12.5px;font-weight:800;padding:2px 9px;border-radius:8px;line-height:1.25;
@@ -5906,7 +5841,7 @@ button,[data-act],a,input,select,textarea{touch-action:manipulation}
     background:linear-gradient(180deg,#18448c 0%,#0c2a63 55%,#081f4e 100%);
     box-shadow:0 -8px 20px rgba(0,10,40,.5),inset 0 2px 0 rgba(255,255,255,.14)}
   .mtab-item{gap:3px;padding:6px 2px 5px;font-size:13.5px;font-weight:800;border-radius:16px;border:2px solid transparent}
-  .mtab-item[data-arg="collection"]{flex:1.3 1 0}
+  .mtab-item[data-arg="shop"]{flex:1.3 1 0}
   .mtab-item .mtab-ico{height:30px}
   .mtab-item svg{width:28px;height:28px}
   .mtab-item.active{color:#ffe066;background:linear-gradient(180deg,rgba(255,216,61,.28),rgba(255,216,61,.07));
@@ -5978,19 +5913,10 @@ button,[data-act],a,input,select,textarea{touch-action:manipulation}
   .drawer-name{font-size:30px}
 
   /* ---------- ショップ・コレクション ---------- */
-  .m-gacha-hero{padding:16px;gap:13px;border-radius:24px;border:3px solid rgba(255,255,255,.35);
-    box-shadow:0 6px 0 rgba(70,15,110,.5),0 12px 20px rgba(0,20,60,.35),inset 0 2px 0 rgba(255,255,255,.3)}
-  .m-gacha-hero .mgh-ico{width:56px;height:56px;flex:0 0 56px;border-radius:17px;border:2px solid rgba(255,255,255,.4)}
-  .m-gacha-hero .mgh-ico svg{width:32px;height:32px}
-  .m-gacha-hero .mgh-txt b{font-size:23px}
-  .m-gacha-hero .mgh-txt small{font-size:13.5px}
-  .m-gacha-hero .mgh-go svg{width:26px;height:26px}
   .m-shop-wrap .section-title{font-size:19.5px}
-  .m-cat-rail{gap:8px;padding:2px 12px 5px}
-  .m-cat{min-height:46px;padding:9px 15px;font-size:15px;gap:6px}
-  .m-cat .m-cat-ico svg{width:21px;height:21px}
   .m-coll-tools{gap:8px}
   .m-tool-btn{min-height:42px;padding:8px 13px;font-size:14px}
+  .m-coll-page .coll-sec-head{font-size:21px}
   .coll-sortbar{gap:7px}
   .coll-sort{min-height:40px;font-size:13.5px;padding:7px 13px}
   .collection-grid{gap:11px!important}
@@ -6051,8 +5977,8 @@ button,[data-act],a,input,select,textarea{touch-action:manipulation}
   /* ---------- トップバー: アバター60px・名前21px・通貨ピル50px・Lvバッジ14px ---------- */
   .m-topbar{gap:8px;margin-bottom:12px;padding:calc(8px + var(--sat)) calc(12px + var(--sar)) 10px calc(12px + var(--sal));border-radius:0 0 24px 24px}
   .m-player{gap:10px}
-  .m-ava{width:60px;height:60px;flex:0 0 60px;border-radius:19px;border-width:3px}
-  .m-ava svg{width:38px;height:38px}
+  .dead-frame2{width:60px;height:60px;flex:0 0 60px;border-radius:19px;border-width:3px}
+  .dead-frame2 svg{width:38px;height:38px}
   .m-pl-name{font-size:clamp(18px,5.2vw,21px);line-height:1.15}
   .m-pl-row{gap:7px;margin-top:5px}
   .m-pl-row .lv-badge{font-size:clamp(12px,3.5vw,14px);padding:2px 9px;border-radius:9px;border-width:2px}
@@ -6126,7 +6052,7 @@ button,[data-act],a,input,select,textarea{touch-action:manipulation}
   .mtab-item{gap:4px;padding:7px 1px 6px;font-size:clamp(14px,3.9vw,15.5px);border-radius:17px}
   .mtab-item .mtab-ico{height:34px}
   .mtab-item svg{width:33px;height:33px}
-  .mtab-item[data-arg="collection"]{flex:1.5 1 0}
+  .mtab-item[data-arg="shop"]{flex:1.5 1 0}
   .mtab-badge{top:5px;min-width:23px;height:23px;font-size:13px}
 
   /* ---------- 共通部品・モーダル ---------- */
@@ -6150,18 +6076,10 @@ button,[data-act],a,input,select,textarea{touch-action:manipulation}
   .result-card .rc-name{font-size:17px}
 
   /* ---------- ショップ・コレクション ---------- */
-  .m-gacha-hero{padding:18px;gap:14px;border-radius:26px}
-  .m-gacha-hero .mgh-ico{width:66px;height:66px;flex:0 0 66px;border-radius:19px}
-  .m-gacha-hero .mgh-ico svg{width:38px;height:38px}
-  .m-gacha-hero .mgh-txt b{font-size:27px}
-  .m-gacha-hero .mgh-txt small{font-size:15.5px}
-  .m-gacha-hero .mgh-go svg{width:30px;height:30px}
   .m-shop-wrap .section-title{font-size:23px}
-  .m-cat-rail{gap:9px;padding:3px 12px 6px}
-  .m-cat{min-height:54px;padding:11px 18px;font-size:17px;gap:7px}
-  .m-cat .m-cat-ico svg{width:24px;height:24px}
   .m-coll-tools{gap:9px}
   .m-tool-btn{min-height:50px;padding:10px 16px;font-size:16px}
+  .m-coll-page .coll-sec-head{font-size:23px}
   .coll-sortbar{gap:8px}
   .coll-sort{min-height:48px;font-size:16px;padding:9px 16px}
   .collection-grid{gap:12px!important}
@@ -6204,8 +6122,8 @@ button,[data-act],a,input,select,textarea{touch-action:manipulation}
   .rk-rw-btn{min-height:54px;font-size:17px}
   .status-card{padding:16px;border-radius:24px;gap:14px}
   .status-card.big{padding:18px}
-  .status-card .sc-ava{width:64px;height:64px;flex:0 0 64px;border-radius:19px}
-  .status-card.big .sc-ava{width:76px;height:76px;flex:0 0 76px;border-radius:22px}
+  .status-card .dead-frame-old{width:64px;height:64px;flex:0 0 64px;border-radius:19px}
+  .status-card.big .dead-frame-old{width:76px;height:76px;flex:0 0 76px;border-radius:22px}
   .sc-head{gap:8px}
   .sc-name{font-size:22px;padding:3px 13px}
   .sc-title{font-size:14px;padding:2px 9px}
@@ -6284,8 +6202,8 @@ button,[data-act],a,input,select,textarea{touch-action:manipulation}
 @media (orientation:portrait) and (max-width:380px){
   .m-topbar{gap:6px;padding-left:calc(10px + var(--sal));padding-right:calc(10px + var(--sar))}
   .m-player{gap:8px}
-  .m-ava{width:56px;height:56px;flex:0 0 56px}
-  .m-ava svg{width:35px;height:35px}
+  .dead-frame2{width:56px;height:56px;flex:0 0 56px}
+  .dead-frame2 svg{width:35px;height:35px}
   .m-pl-name{font-size:19px}
   .m-cur{gap:3px}
   .m-cur-chip{padding:6px 8px;gap:3px;font-size:18px}
@@ -6643,6 +6561,12 @@ button,[data-act],a,input,select,textarea{touch-action:manipulation}
 .mi-kind-tag.kind-daily{background:rgba(239,148,53,.28);color:#ffc98a;border:1px solid rgba(239,148,53,.6)}
 .mi-kind-tag.kind-weekly{background:rgba(28,184,168,.25);color:#8ff0e4;border:1px solid rgba(28,184,168,.6)}
 .mi-kind-tag.kind-ach{background:rgba(155,77,232,.28);color:#d7bcff;border:1px solid rgba(155,77,232,.6)}
+.mi-ico.kind-monthly{background:linear-gradient(160deg,#3d74f5,#1c44b8)}
+.mi-kind-tag.kind-monthly{background:rgba(61,116,245,.28);color:#bcd4ff;border:1px solid rgba(61,116,245,.6)}
+/* v52: パスミッション（本体ミッション画面に統合） */
+.pass-missions-wrap{margin-top:22px;padding-top:14px;border-top:2px solid rgba(255,255,255,.14)}
+.pass-missions{margin-bottom:16px}
+.pass-missions .bp-card{background:rgba(6,26,66,.55);border-radius:16px;padding:10px 14px}
 .mission-item .mi-name{flex:1;font-size:16px;line-height:1.4;min-width:0}
 .mission-item .mi-reward{display:flex;gap:5px;flex-wrap:wrap;justify-content:flex-end;flex:0 0 auto}
 .mi-rchip{display:inline-flex;align-items:center;gap:3px;border-radius:999px;padding:3px 9px;font-size:12.5px;font-weight:900;border:1.5px solid rgba(255,255,255,.22);background:rgba(0,14,48,.5);white-space:nowrap}
@@ -6796,11 +6720,11 @@ button,[data-act],a,input,select,textarea{touch-action:manipulation}
     padding:clamp(5px,1vh,12px) clamp(8px,0.8vw,13px)!important;
     gap:clamp(6px,1vh,12px)!important;border-radius:clamp(14px,2vh,20px)!important;
   }
-  .home-left .status-card .sc-ava{
+  .home-left .status-card .dead-frame-old{
     width:clamp(30px,5.2vh,56px)!important;height:clamp(30px,5.2vh,56px)!important;flex:0 0 clamp(30px,5.2vh,56px)!important;
     border-radius:clamp(9px,1.6vh,17px)!important;
   }
-  .home-left .status-card .sc-ava svg{width:clamp(18px,3.2vh,34px);height:clamp(18px,3.2vh,34px)}
+  .home-left .status-card .dead-frame svg{width:clamp(18px,3.2vh,34px);height:clamp(18px,3.2vh,34px)}
   .home-left .status-card .sc-head{gap:clamp(4px,0.6vw,8px)}
   .home-left .status-card .sc-name{font-size:clamp(12px,1.75vh,19px)!important;padding:1px clamp(7px,0.7vw,12px)!important;line-height:1.25}
   .home-left .status-card .sc-title{font-size:clamp(8.5px,1.15vh,12px)!important;padding:1px clamp(5px,0.5vw,8px)!important;line-height:1.25;white-space:nowrap}
@@ -7016,8 +6940,8 @@ button,[data-act],a,input,select,textarea{touch-action:manipulation}
 }
 @media (orientation:landscape) and (min-width:840px) and (max-height:640px){
   .home-left .status-card{padding:clamp(4px,0.85vh,9px) clamp(7px,0.7vw,11px)!important}
-  .home-left .status-card .sc-ava{width:clamp(26px,4.6vh,40px)!important;height:clamp(26px,4.6vh,40px)!important;flex-basis:clamp(26px,4.6vh,40px)!important}
-  .home-left .status-card .sc-ava svg{width:clamp(15px,2.7vh,24px);height:clamp(15px,2.7vh,24px)}
+  .home-left .status-card .dead-frame-old{width:clamp(26px,4.6vh,40px)!important;height:clamp(26px,4.6vh,40px)!important;flex-basis:clamp(26px,4.6vh,40px)!important}
+  .home-left .status-card .dead-frame svg{width:clamp(15px,2.7vh,24px);height:clamp(15px,2.7vh,24px)}
   .home-left .status-card .sc-name{font-size:clamp(11px,1.6vh,15px)!important}
   .home-left .banner-card.event .b-sub{-webkit-line-clamp:1!important}
   .home-left .rk-lv,.home-left .rk-me-tag{display:none!important}
@@ -7047,8 +6971,8 @@ button,[data-act],a,input,select,textarea{touch-action:manipulation}
 /* v36: 1366×768 / 1280×720 など余裕のある高さでは少し大きく読みやすく */
 @media (orientation:landscape) and (min-width:840px) and (min-height:700px){
   .home-left .status-card{padding:clamp(8px,1.25vh,13px) clamp(10px,0.9vw,14px)!important}
-  .home-left .status-card .sc-ava{width:clamp(42px,6vh,58px)!important;height:clamp(42px,6vh,58px)!important;flex-basis:clamp(42px,6vh,58px)!important}
-  .home-left .status-card .sc-ava svg{width:clamp(24px,3.6vh,34px);height:clamp(24px,3.6vh,34px)}
+  .home-left .status-card .dead-frame-old{width:clamp(42px,6vh,58px)!important;height:clamp(42px,6vh,58px)!important;flex-basis:clamp(42px,6vh,58px)!important}
+  .home-left .status-card .dead-frame svg{width:clamp(24px,3.6vh,34px);height:clamp(24px,3.6vh,34px)}
   .home-left .status-card .sc-name{font-size:clamp(15px,2vh,20px)!important}
   .home-left .status-card .sc-stat b{font-size:clamp(11.5px,1.65vh,15px)!important}
   .home-left .status-card .sc-stat small{font-size:clamp(8.5px,1.18vh,11px)!important}
@@ -9572,7 +9496,8 @@ html.no-shake .qi-rays,html.no-shake .qi-lines{animation:none!important}
 /* v38: スマホのボトムタブにブロパスを追加したとき、ラベルが隣とぶつからないよう配分を調整 */
 @media (max-width:760px){
   #mobileTabbar .mtab-item[data-bp-nav="mobile"]{flex:1.05 1 0}
-  #mobileTabbar .mtab-item[data-arg="collection"]{flex:1.45 1 0}
+  #mobileTabbar .mtab-item[data-arg="shop"]{flex:1.45 1 0}
+  #mobileTabbar .mtab-item[data-arg="gacha"]{flex:1.05 1 0}
   #mobileTabbar .mtab-label{font-size:.86em;letter-spacing:-.4px}
 }
 
@@ -10224,7 +10149,7 @@ input,select,textarea{font-size:16px} /* iOSの自動ズーム防止 */
 .currency-chip,.m-cur-chip,.chip{min-height:44px}
 .modal-x,.bbfeat-modal-close{width:44px;height:44px;min-width:44px;min-height:44px}
 .pause-btn,.gadget-btn{min-width:44px;min-height:44px}
-.coll-tab,.tab-btn,.segment,.cat-chip,.m-cat,.cpu-filter,.gacha-opt{min-height:44px}
+.tab-btn,.segment,.cat-chip,.cpu-filter,.gacha-opt{min-height:44px}
 .claim-btn,.buy-btn,.equip-btn,.item-btn,.missions-head .all-btn{min-height:44px}
 .cd-skip{min-height:48px;min-width:96px}
 .switch{width:64px;height:40px;min-height:40px;max-height:40px;flex:0 0 64px}
@@ -10341,7 +10266,7 @@ textarea:focus-visible,[tabindex]:focus-visible,[data-act]:focus-visible{
 
 /* ボタン全般の手触り */
 button,.btn,.bbfeat-btn,.play-btn,.play-sub-btn,.nav-item,.mtab-item,
-.coll-tab,.tab-btn,.segment,.cat-chip,.m-cat,.drawer-item,.gacha-pull-btn,
+.tab-btn,.segment,.cat-chip,.drawer-item,.gacha-pull-btn,
 .claim-btn,.buy-btn,.equip-btn,.item-btn,.bbfeat-home-btn,.bbfeat-chip,
 .currency-chip,.m-cur-chip,.switch{
   transition:transform .13s var(--polish-ease),opacity .15s ease;
@@ -10362,7 +10287,7 @@ button:disabled,.btn:disabled{transform:none}
   .shop-card:hover,.banner-card:hover,.cpu-row:hover,.mission-item:hover{
     transform:translateY(-3px) scale(1.012);
   }
-  .nav-item:hover,.mtab-item:hover,.coll-tab:hover,.tab-btn:hover,.m-cat:hover{
+  .nav-item:hover,.mtab-item:hover,.tab-btn:hover{
     transform:translateY(-1px);
   }
   .result-card:hover{transform:translateY(-4px) scale(1.03) rotate(-.5deg)}
@@ -10486,7 +10411,7 @@ html.no-shake.bbfx-shaking body{animation:none}
     animation:none!important;
   }
   button,.btn,.bbfeat-btn,.play-btn,.play-sub-btn,.nav-item,.mtab-item,
-  .coll-tab,.tab-btn,.segment,.cat-chip,.m-cat,.drawer-item,.gacha-pull-btn,
+  .tab-btn,.segment,.cat-chip,.drawer-item,.gacha-pull-btn,
   .claim-btn,.buy-btn,.equip-btn,.item-btn,.bbfeat-home-btn,.bbfeat-chip,
   .currency-chip,.m-cur-chip,.switch,.tray-piece,.cell.filled{
     transition:none!important;
@@ -10534,6 +10459,15 @@ html.no-shake.bbfx-shaking body{animation:none}
 .m-cup-wrap .cup-acts{width:100%;margin-top:6px}
 .m-cup-wrap .cup-go-btn{flex:1 1 auto;justify-content:center;font-size:18px;padding:14px 16px;border-radius:14px}
 .m-cup-wrap .cup-claim-btn{font-size:15px;padding:12px 14px;border-radius:14px}
+/* v52: スマホ版メインモード位置の「今日のカップ」ヒーロー */
+.m-cup-hero{margin:0}
+.m-cup-hero .cup-card{padding:15px 14px;border-radius:24px;border-width:3px;gap:12px}
+.m-cup-hero .cup-ico{width:58px;height:58px;border-radius:17px}
+.m-cup-hero .cup-ico svg{width:32px;height:32px}
+.m-cup-hero .cup-title b{font-size:24px}
+.m-cup-hero .cup-kicker{font-size:14px}
+.m-cup-hero .cup-sub{font-size:14px}
+.m-cup-hero .cup-go-btn{font-size:20px;padding:15px 18px;border-radius:16px}
 
 /* ---- ランキング: ゴースト対戦ボタン・3タブ・挑戦ボタン・カップタブ ---- */
 .rk-ghost-btn{display:inline-flex;align-items:center;gap:4px;border:none;border-radius:999px;padding:4px 9px;background:linear-gradient(180deg,#8b5cf6,#5b2fd6);color:#fff;font-weight:800;font-size:11.5px;box-shadow:0 2px 0 #3a1b96;white-space:nowrap;margin-left:6px}
@@ -10984,17 +10918,20 @@ body.in-crane .mtab-bar,body.in-crane .m-topbar,body.in-crane .topnav,body.in-cr
 .crane-rail{position:absolute;left:16px;right:16px;top:14px;height:12px;border-radius:7px;z-index:2;
  background:linear-gradient(180deg,#6a8fcc,#1c3a7a);box-shadow:inset 0 2px 0 rgba(255,255,255,.4),0 2px 3px rgba(0,0,0,.25)}
 .crane-rail i{position:absolute;left:6px;right:6px;top:5px;height:2px;border-radius:2px;background:rgba(255,255,255,.5)}
-.crane-trolley{position:absolute;top:18px;left:50%;width:0;height:0;z-index:6;pointer-events:none;will-change:left}
-.crane-node{position:absolute;left:-25px;top:-4px;width:50px;height:26px;border-radius:9px;
- background:linear-gradient(180deg,#ffffff 0%,#c6dcf8 42%,#5a7fc0 100%);border:3px solid #16336e;box-shadow:0 3px 0 rgba(0,0,0,.25)}
-.crane-node::after{content:"";position:absolute;left:16px;top:6px;width:12px;height:8px;border-radius:3px;background:#16336e;opacity:.75}
-.crane-rope{position:absolute;left:-2px;top:20px;width:4px;height:0;z-index:5;
- background:linear-gradient(90deg,#eaf3ff,#8aa8d6);border-radius:2px}
-.crane-hub{position:absolute;left:-9px;top:100%;width:18px;height:12px;border-radius:5px;background:#e8f1ff;border:3px solid #16336e;z-index:3}
-.crane-claw{position:absolute;top:calc(100% + 2px);width:20px;height:32px;border:4px solid #16336e;border-top:0;border-radius:0 0 14px 14px;
- background:linear-gradient(180deg,#e8f2ff,#86a9df);transform-origin:top center;z-index:2}
-.crane-claw.c1{left:-19px;transform:rotate(calc(-7deg - var(--co,1) * 23deg))}
-.crane-claw.c2{left:-1px;transform:rotate(calc(7deg + var(--co,1) * 23deg))}
+/* v52: クレーンを大型化（約1.5倍）＋メタリックなアーム・赤いジョイント・丸みのある爪先 */
+.crane-trolley{position:absolute;top:14px;left:50%;width:0;height:0;z-index:6;pointer-events:none;will-change:left}
+.crane-node{position:absolute;left:-34px;top:-6px;width:68px;height:34px;border-radius:12px;
+ background:linear-gradient(180deg,#ffffff 0%,#d7e6fb 40%,#7094cf 100%);border:4px solid #16336e;box-shadow:0 4px 0 rgba(0,0,0,.28),inset 0 2px 0 rgba(255,255,255,.8)}
+.crane-node::after{content:"";position:absolute;left:50%;top:50%;width:14px;height:14px;margin:-7px 0 0 -7px;border-radius:50%;
+ background:radial-gradient(circle at 35% 30%,#ff9a9a 0%,#ff3b3b 42%,#c8102e 78%,#7a0a1c 100%);border:2.5px solid #5a0a16;box-shadow:0 2px 0 rgba(0,0,0,.25)}
+.crane-rope{position:absolute;left:-3px;top:26px;width:6px;height:0;z-index:5;
+ background:linear-gradient(90deg,#ffffff,#a9c3ea 45%,#5f82bc);border-radius:3px;box-shadow:inset 0 0 0 1px rgba(22,51,110,.35)}
+.crane-hub{position:absolute;left:-15px;top:100%;width:30px;height:18px;border-radius:8px;background:linear-gradient(180deg,#f4f9ff,#9dbce8);border:4px solid #16336e;z-index:3;box-shadow:0 2px 0 rgba(0,0,0,.2)}
+.crane-hub::before{content:"";position:absolute;left:50%;top:50%;width:10px;height:10px;margin:-5px 0 0 -5px;border-radius:50%;background:radial-gradient(circle at 35% 30%,#ff9a9a,#d8102c 70%,#7a0a1c);border:2px solid #5a0a16}
+.crane-claw{position:absolute;top:calc(100% + 2px);width:30px;height:48px;border:6px solid #16336e;border-top:0;border-radius:0 0 24px 24px;
+ background:linear-gradient(180deg,#f6fbff 0%,#c3d8f5 45%,#7b9bd0 100%);transform-origin:top center;z-index:2;box-shadow:inset 0 -3px 0 rgba(255,255,255,.35)}
+.crane-claw.c1{left:-29px;transform:rotate(calc(-8deg - var(--co,1) * 25deg))}
+.crane-claw.c2{left:-1px;transform:rotate(calc(8deg + var(--co,1) * 25deg))}
 .crane-held{position:absolute;left:50%;top:calc(100% + 2px);display:none;z-index:4;pointer-events:none;
  transform:translate(-50%,-70%);filter:drop-shadow(0 6px 5px rgba(0,10,40,.3))}
 .crane-held .buffy-svg{width:100%;height:auto;display:block}
@@ -11204,7 +11141,6 @@ svg.ico-svg[fill="none"][width="13"],svg.ico-svg[fill="none"][width="14"]{stroke
 }
 /* 3-4: スマホ ショップのカード文言を1行に収まる大きさへ（「当/たる」の途中折り返しを解消） */
 @media (max-width:760px){
-  .mgh-txt small{font-size:14px}
   .bbfeat-home-txt b{font-size:13px}
 }
 
@@ -11224,7 +11160,7 @@ svg.ico-svg[fill="none"][width="13"],svg.ico-svg[fill="none"][width="14"]{stroke
 /* ---------- 5) 文字組み（日本語） ---------- */
 /* 見出し・ラベルは文節で折り返し、最後に1文字だけ残さない */
 .b-title,.t-title,.page-title,.topbar .title,.section-title,.modal h2,.bbfeat-h,
-.mgh-txt b,.mgh-txt small,.crane-shop-sub,.bbfeat-home-txt b,
+.crane-shop-sub,.bbfeat-home-txt b,
 .cd-opt-main b,.cd-pop-title,.cd-lock-banner,.bp-hero-title,.bp-hero-desc,
 .sc-name,.drawer-name,.mission-item .mi-name{text-wrap:balance;word-break:auto-phrase}
 /* クレーンゲームの見出しは「バフィー用／クレーンゲーム」の位置でだけ改行 */
@@ -11237,26 +11173,26 @@ svg.ico-svg[fill="none"][width="13"],svg.ico-svg[fill="none"][width="14"]{stroke
 .hg-row b,.currency-chip,.m-cur-chip,.bp-cd-num,.gacha-pull-btn .gp-cost,.rate-pill{font-variant-numeric:tabular-nums}
 
 /* ---------- 6) 動き（押した手応え・選択の弾み） ---------- */
-.cd-pop-tab,.cd-slot,.coll-tab,.tab-btn,.bp-tab,.banner-item,.crane-shop-card,.bp-cell,
+.cd-pop-tab,.cd-slot,.tab-btn,.bp-tab,.banner-item,.crane-shop-card,.bp-cell,
 .cd-opt-btn,.cd-select,.crane-shop-btn,.crane-btn-more,.crane-btn-shop,.nav-redeem-btn,.home-save-del,
 .play-btn,.play-sub-btn{
   transition:transform .16s var(--polish-ease),filter .16s var(--polish-ease),
     background-color .16s var(--polish-ease),border-color .16s var(--polish-ease),box-shadow .16s var(--polish-ease)}
 @media (hover:hover) and (pointer:fine){
-  .cd-pop-tab:hover,.cd-slot:hover,.bp-tab:hover,.coll-tab:hover,.crane-shop-btn:hover{filter:brightness(1.08)}
+  .cd-pop-tab:hover,.cd-slot:hover,.bp-tab:hover,.crane-shop-btn:hover{filter:brightness(1.08)}
   .crane-shop-card:hover,.bp-cell:hover,.cd-opt:hover,.cd-gear-item:hover{transform:translateY(-2px)}
 }
-.cd-pop-tab:active,.cd-slot:active,.coll-tab:active,.bp-tab:active,.crane-shop-card:active,
+.cd-pop-tab:active,.cd-slot:active,.bp-tab:active,.crane-shop-card:active,
 .cd-opt:active,.cd-gear-item:active,.crane-btn-more:active,.crane-btn-shop:active{transform:scale(.97)}
 /* 選択したタブ・スロットがふっと弾む */
 @keyframes v48Pop{0%{transform:scale(.94)}100%{transform:scale(1)}}
 .cd-pop-tab.active,.cd-slot.active,.bp-tab.active{animation:v48Pop .22s var(--polish-ease)}
 @media (prefers-reduced-motion:reduce){
   .cd-pop-tab.active,.cd-slot.active,.bp-tab.active{animation:none}
-  .cd-pop-tab,.cd-slot,.coll-tab,.tab-btn,.bp-tab,.banner-item,.crane-shop-card,.bp-cell,
+  .cd-pop-tab,.cd-slot,.tab-btn,.bp-tab,.banner-item,.crane-shop-card,.bp-cell,
   .cd-opt-btn,.cd-select,.crane-shop-btn,.play-btn,.play-sub-btn{transition:none}
   .crane-shop-card:hover,.bp-cell:hover,.cd-pop-tab:hover,.cd-slot:hover,.cd-opt:hover,.cd-gear-item:hover{transform:none;filter:none}
-  .cd-pop-tab:active,.cd-slot:active,.coll-tab:active,.bp-tab:active,.crane-shop-card:active,
+  .cd-pop-tab:active,.cd-slot:active,.bp-tab:active,.crane-shop-card:active,
   .cd-opt:active,.cd-gear-item:active{transform:none}
 }
 
@@ -11294,8 +11230,9 @@ svg.ico-svg[fill="none"][width="13"],svg.ico-svg[fill="none"][width="14"]{stroke
 /* ---- ステージ（空色のケースにドクロカプセルの山） ---- */
 .crane-stage{background:linear-gradient(180deg,#a9dcff 0%,#cdeeff 36%,#f2fbff 55%,#bfe4ff 56%,#7cc4f5 100%);border:5px solid #0d2c74}
 .crane-stage::before{background:radial-gradient(circle at 20% 16%,rgba(255,255,255,.55) 0,rgba(255,255,255,0) 26%),radial-gradient(circle at 82% 12%,rgba(255,255,255,.45) 0,rgba(255,255,255,0) 22%)}
-.crane-pile-wrap{position:absolute;left:0;right:0;bottom:0;height:70%;z-index:1;pointer-events:none;overflow:hidden}
-.crane-pile{position:absolute;left:-2%;right:-2%;bottom:-3%;width:104%;height:100%;display:block}
+/* v52: 山盛りは100vwエッジ・トゥ・エッジ（左右に少しはみ出して隙間ゼロ） */
+.crane-pile-wrap{position:absolute;left:0;right:0;bottom:0;width:100%;height:78%;z-index:1;pointer-events:none;overflow:hidden}
+.crane-pile{position:absolute;inset:0;width:100%;height:100%;display:block}
 .crane-glass{z-index:9;background:linear-gradient(115deg,rgba(255,255,255,.32) 0%,rgba(255,255,255,.05) 24%,transparent 40%,rgba(255,255,255,.1) 100%);pointer-events:none}
 .crane-held-cap{display:block}
 .crane-held-cap svg{width:100%;height:auto;display:block}
@@ -11485,25 +11422,21 @@ svg.ico-svg[fill="none"][width="13"],svg.ico-svg[fill="none"][width="14"]{stroke
    v50: バフィークレーン刷新（中身ヒミツのドクロカプセル山盛り・長押しでつかむ・
         先払いプレイ・上端到達で真ん中へズーム拡大＆水色背景フェードイン）
    ===================================================================== */
-/* ---- ステージ：山盛りの手前に、中身ヒミツのドクロカプセル（見た目は山と同じ） ---- */
-.crane-cap-row{position:absolute;left:0;right:0;bottom:1%;height:auto;z-index:4;display:flex;align-items:flex-end;justify-content:center;gap:1.4%;padding:0 2.5%;pointer-events:none}
-.crane-cap-item{position:relative;flex:0 1 19%;max-width:238px;min-width:0;aspect-ratio:1/1;transition:opacity .06s ease,transform .16s ease;filter:drop-shadow(0 6px 5px rgba(0,25,70,.34))}
-.crane-cap-item svg{width:100%;height:100%;display:block}
-.crane-cap-item:nth-child(1){transform:rotate(-5deg) translateY(-2%)}
-.crane-cap-item:nth-child(2){transform:rotate(4deg) translateY(2%) scale(1.02)}
-.crane-cap-item:nth-child(3){transform:rotate(-2deg) translateY(-3%)}
-.crane-cap-item:nth-child(4){transform:rotate(5deg) translateY(1%) scale(.98)}
-.crane-cap-item:nth-child(5){transform:rotate(-4deg) translateY(-1%) scale(1.01)}
-.crane-cap-item.taken{opacity:0!important;transform:scale(.82) translateY(-8%) rotate(0deg)!important}
+/* ---- v52: 山盛りの大きなドクロカプセル（黄色・水色とも同じサイズ・くっきり不透明度1。そのまま全部掴める） ---- */
+.crane-pile .crane-cap-item{position:absolute;aspect-ratio:1/1;margin:0;max-width:none;min-width:0;
+ transform:translate(-50%,-50%) rotate(var(--rot,0deg));transform-origin:50% 50%;
+ transition:opacity .12s ease,transform .16s ease;filter:drop-shadow(0 5px 4px rgba(0,25,70,.3))}
+.crane-pile .crane-cap-item svg{width:100%;height:100%;display:block}
+.crane-pile .crane-cap-item.taken{opacity:0!important;transform:translate(-50%,-50%) scale(.82) rotate(var(--rot,0deg))!important}
 /* ---- 持ち上げ中のカプセル：後ろ爪 → ドクロカプセル本体 → 前爪の先だけ ---- */
 .crane-claw{z-index:2}
 .crane-held{top:calc(100% + 30px);z-index:4;transform:translate(-50%,-50%);filter:drop-shadow(0 6px 5px rgba(0,10,40,.32));will-change:transform,opacity}
 .crane-held .crane-held-cap{display:block}
 .crane-held .crane-held-cap svg{width:100%;height:auto;display:block}
 .crane-claw-tips{position:absolute;left:0;top:100%;width:0;height:0;z-index:6;pointer-events:none}
-.crane-claw-tips i{position:absolute;top:18px;width:20px;height:16px;display:block;border:4px solid #16336e;border-top:0;border-radius:0 0 14px 14px;background:linear-gradient(180deg,#b9d1f2,#86a9df);box-sizing:border-box;transform-origin:50% -16px}
-.crane-claw-tips i.t1{left:-19px;transform:rotate(calc(-7deg - var(--co,1) * 23deg))}
-.crane-claw-tips i.t2{left:-1px;transform:rotate(calc(7deg + var(--co,1) * 23deg))}
+.crane-claw-tips i{position:absolute;top:28px;width:30px;height:24px;display:block;border:6px solid #16336e;border-top:0;border-radius:0 0 24px 24px;background:linear-gradient(180deg,#f6fbff,#9ab8e6);box-sizing:border-box;transform-origin:50% -24px}
+.crane-claw-tips i.t1{left:-29px;transform:rotate(calc(-8deg - var(--co,1) * 25deg))}
+.crane-claw-tips i.t2{left:-1px;transform:rotate(calc(8deg + var(--co,1) * 25deg))}
 /* ---- 先払い中の「プレイ中（追加コインなし）」タグ ---- */
 /* ---- 右の赤いドクロ長押しボタン（先払い→長押し→そのまま長押し！） ---- */
 .crane-drop-btn.skull{position:relative;overflow:hidden;touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
@@ -11544,11 +11477,10 @@ svg.ico-svg[fill="none"][width="13"],svg.ico-svg[fill="none"][width="14"]{stroke
 .crane-stage{flex:1 1 auto;min-height:0;width:100%;border-radius:0!important;border:0!important;box-shadow:none!important}
 .crane-rail{left:0!important;right:0!important;top:6px!important;border-radius:0!important}
 .crane-pile-wrap{height:78%!important}
-.crane-pile-ice{filter:saturate(.9)}
 .crane-controls{flex:0 0 auto;width:100%;max-width:none!important;margin:0;padding:6px 12px calc(8px + env(safe-area-inset-bottom,0px));background:linear-gradient(180deg,#0c2d6c,#061a46);justify-content:center;gap:clamp(10px,2.2vmin,24px);align-items:flex-end}
 .crane-hint{background:#061a46;padding:2px 6px 5px;font-size:10px!important;color:#9fc0ee;opacity:.85}
 .crane-msg{top:26px}
-@media (max-width:760px){ .crane-cap-item{flex-basis:19.5%} .crane-hint{display:flex!important;font-size:9.5px!important} }
+@media (max-width:760px){ .crane-hint{display:flex!important;font-size:9.5px!important} }
 @media (max-height:520px){ .crane-hint{display:none} }
 
 /* ---- 図鑑シルエット（未所持キャラ） ---- */
@@ -17415,7 +17347,9 @@ function defaultProfile() {
   },
   missions: {
    date: '', dailyIds: [], dailyCounters: {}, dailyClaimed: [],
-   week: '', weeklyIds: [], weeklyCounters: {}, weeklyClaimed: [], achClaimed: []
+   week: '', weeklyIds: [], weeklyCounters: {}, weeklyClaimed: [], achClaimed: [],
+   
+   month: '', monthlyIds: [], monthlyCounters: {}, monthlyClaimed: []
   },
   stageProgress: { cleared: {}, best: {} },
   gacha: { pity: 0, lastPull: {}, lastPullWeek: {}, totalPulls: 0, goalSkin: '' },
@@ -17473,6 +17407,12 @@ function mergeProfile(raw) {
  if (base.equipped && typeof base.equipped === 'object') REMOVED_CATS_V45.forEach(function (k) { delete base.equipped[k]; });
  if (!base.chars || typeof base.chars !== 'object' || Array.isArray(base.chars)) base.chars = {};
  if (!base.charGears || typeof base.charGears !== 'object' || Array.isArray(base.charGears)) base.charGears = {};
+ 
+ if (!base.missions || typeof base.missions !== 'object') base.missions = defaultProfile().missions;
+ if (typeof base.missions.month !== 'string') base.missions.month = '';
+ if (!Array.isArray(base.missions.monthlyIds)) base.missions.monthlyIds = [];
+ if (!base.missions.monthlyCounters || typeof base.missions.monthlyCounters !== 'object' || Array.isArray(base.missions.monthlyCounters)) base.missions.monthlyCounters = {};
+ if (!Array.isArray(base.missions.monthlyClaimed)) base.missions.monthlyClaimed = [];
  
  if (!Array.isArray(base.buffies)) base.buffies = [];
  base.buffies = base.buffies.map(String).filter(function (id, i, a) { return !!id && a.indexOf(id) === i; });
@@ -18750,6 +18690,7 @@ function track(key, amount, isMax) {
  bump(P.stats);
  bump(P.missions.dailyCounters);
  bump(P.missions.weeklyCounters);
+ bump(P.missions.monthlyCounters);
  bump(P.missions.charCounters);
  
  try {
@@ -18770,7 +18711,7 @@ function bumpSkinCounter(kind, amount) {
  bumpCounterEverywhere(k, amount == null ? 1 : amount);
 }
 function bumpCounterEverywhere(key, amount) {
- [P.missions.dailyCounters, P.missions.weeklyCounters, P.missions.charCounters].forEach(function (o) {
+ [P.missions.dailyCounters, P.missions.weeklyCounters, P.missions.monthlyCounters, P.missions.charCounters].forEach(function (o) {
   if (!o) return;
   o[key] = Number(o[key] || 0) + amount;
  });
@@ -18874,6 +18815,14 @@ function missionReward(m) {
  var r = m.reward || {};
  return { coin: Number(r.coin || r.coins || 0) || 0, gem: Number(r.gem || r.gems || 0) || 0, exp: Number(r.exp || 0) || 0 };
 }
+
+var MONTHLY_MISSION_POOL = [
+ { id: 'mm_games', name: '今月30回あそぼう', metric: 'games', target: 30, bpXp: 100, reward: { coin: 1200, gem: 8, exp: 150 } },
+ { id: 'mm_lines', name: '今月ラインを150本消そう', metric: 'lines', target: 150, bpXp: 120, reward: { coin: 1500, gem: 10, exp: 200 } },
+ { id: 'mm_wins', name: '今月10回勝とう', metric: 'wins', target: 10, bpXp: 120, reward: { coin: 1500, gem: 12, exp: 200 } },
+ { id: 'mm_place', name: '今月ブロックを1000個置こう', metric: 'placements', target: 1000, bpXp: 100, reward: { coin: 1200, gem: 8, exp: 150 } },
+ { id: 'mm_cup', name: '今月デイリーカップに5回挑戦しよう', metric: 'cupGames', target: 5, bpXp: 120, reward: { coin: 1000, gem: 10, exp: 180 } }
+];
 function missionPools() {
  var daily = [], weekly = [], ach = [];
  var M = D.MISSIONS;
@@ -19029,6 +18978,21 @@ function ensureMissions() {
   var wIds = reconcileMissionIds(P.missions.weeklyIds, wAll, 15, 'weekly-' + wk);
   if (!sameMissionIds(wIds, P.missions.weeklyIds)) { P.missions.weeklyIds = wIds; changed = true; }
  }
+ 
+ var monthKey = today.slice(0, 7);
+ if (P.missions.month !== monthKey) {
+  P.missions.month = monthKey;
+  P.missions.monthlyIds = MONTHLY_MISSION_POOL.map(function (m) { return String(m.id); });
+  P.missions.monthlyCounters = {};
+  P.missions.monthlyClaimed = [];
+  changed = true;
+ } else {
+  if (!Array.isArray(P.missions.monthlyIds)) P.missions.monthlyIds = [];
+  if (!P.missions.monthlyCounters || typeof P.missions.monthlyCounters !== 'object') P.missions.monthlyCounters = {};
+  if (!Array.isArray(P.missions.monthlyClaimed)) P.missions.monthlyClaimed = [];
+  var mIds = reconcileMissionIds(P.missions.monthlyIds, MONTHLY_MISSION_POOL, MONTHLY_MISSION_POOL.length, 'monthly-' + monthKey);
+  if (!sameMissionIds(mIds, P.missions.monthlyIds)) { P.missions.monthlyIds = mIds; changed = true; }
+ }
  try { if (ensureCharQuests() > 0) changed = true; } catch (eCq) {  }
  if (changed) saveNoTouch();
  return pools;
@@ -19037,6 +19001,13 @@ function currentMissions(kind) {
  var pools = ensureMissions();
  if (kind === 'ach') return pools.ach;
  if (kind === 'char') return arr(P.missions && P.missions.charQuests);
+ if (kind === 'monthly') {
+  var byM = {};
+  MONTHLY_MISSION_POOL.forEach(function (m) { byM[String(m.id)] = m; });
+  var mIds = arr(P.missions && P.missions.monthlyIds);
+  var mList = mIds.map(function (id) { return byM[String(id)]; }).filter(Boolean);
+  return mList.length ? mList : MONTHLY_MISSION_POOL.slice();
+ }
  var pool = kind === 'daily'? pools.daily : pools.weekly;
  var ids = kind === 'daily'? P.missions.dailyIds : P.missions.weeklyIds;
  var byId = {};
@@ -19050,7 +19021,7 @@ function missionProgress(m, kind) {
   if (ck === 'level') return P.level;
   if (ck === 'timeBest') return Math.max(Number(P.stats.timeBest || 0), Number(P.missions.dailyCounters.timeBest || 0), Number(P.missions.weeklyCounters.timeBest || 0));
   if (ck === 'maxScore') return Math.max(Number(P.stats.maxScore || 0), Number(P.missions.dailyCounters.maxScore || 0), Number(P.missions.weeklyCounters.maxScore || 0), Number(P.missions.charCounters.maxScore || 0));
-  var cAll = kind === 'daily' ? P.missions.dailyCounters : kind === 'weekly' ? P.missions.weeklyCounters : (kind === 'char' ? P.missions.charCounters : P.stats);
+  var cAll = kind === 'daily' ? P.missions.dailyCounters : kind === 'weekly' ? P.missions.weeklyCounters : kind === 'monthly' ? P.missions.monthlyCounters : (kind === 'char' ? P.missions.charCounters : P.stats);
   var val = Number(cAll && cAll[ck] || 0);
   if (kind === 'char' && P.missions.charCounters && P.missions.charCounters[ck] != null) val = Number(P.missions.charCounters[ck] || 0);
   return val;
@@ -19058,12 +19029,14 @@ function missionProgress(m, kind) {
  var key = metricKey(m);
  if (key === 'level') return P.level;
  var counters = kind === 'daily'? P.missions.dailyCounters
-  : kind === 'weekly'? P.missions.weeklyCounters : P.stats;
+  : kind === 'weekly'? P.missions.weeklyCounters
+  : kind === 'monthly'? P.missions.monthlyCounters : P.stats;
  return Number(counters[key] || 0);
 }
 function missionClaimed(m, kind) {
  var list = kind === 'daily'? P.missions.dailyClaimed
   : kind === 'weekly'? P.missions.weeklyClaimed
+  : kind === 'monthly'? P.missions.monthlyClaimed
   : kind === 'char'? (P.missions.charClaimed || []) : P.missions.achClaimed;
  return arr(list).map(String).indexOf(String(m.id)) >= 0;
 }
@@ -19073,9 +19046,11 @@ function claimMission(m, kind, silent) {
  if (missionClaimed(m, kind) || !missionDone(m, kind)) return false;
  var list = kind === 'daily'? P.missions.dailyClaimed
   : kind === 'weekly'? P.missions.weeklyClaimed
+  : kind === 'monthly'? P.missions.monthlyClaimed
   : kind === 'char'? (P.missions.charClaimed = P.missions.charClaimed || []) : P.missions.achClaimed;
  list.push(m.id);
  grant(missionReward(m), { silent: silent, noMul: true });
+ if (kind === 'monthly' && m.bpXp) { try { if (window.BB_BUROPASU && typeof window.BB_BUROPASU.grantXp === 'function') window.BB_BUROPASU.grantXp(Number(m.bpXp) || 0, 'マンスリーミッション'); } catch (eMx) {  } }
  syncHeaderHUD();
  audioCall('claim');
  vibrate(25);
@@ -19083,7 +19058,7 @@ function claimMission(m, kind, silent) {
 }
 function claimableCount() {
  var n = 0;
- ['daily', 'weekly', 'char'].forEach(function (kind) {
+ ['daily', 'weekly', 'monthly', 'char'].forEach(function (kind) {
   currentMissions(kind).forEach(function (m) {
    if (!missionClaimed(m, kind) && missionDone(m, kind)) n++;
   });
@@ -19097,7 +19072,12 @@ function claimableAchievementCount() {
  });
  return n;
 }
-function missionBadgeCount() { return featureUnlocked('missions') ? (claimableCount() + claimableAchievementCount()) : 0; }
+function missionBadgeCount() {
+ if (!featureUnlocked('missions')) return 0;
+ var n = claimableCount() + claimableAchievementCount();
+ try { if (typeof window.BB_BUROPASU !== 'undefined' && typeof window.BB_BUROPASU.seasonMissionBadgeCount === 'function') n += Math.max(0, Number(window.BB_BUROPASU.seasonMissionBadgeCount()) || 0); } catch (eBpB) {  }
+ return n;
+}
 
 function nearestQuests(limit) {
  var out = [];
@@ -19141,20 +19121,24 @@ function claimAllMissions(kinds) {
  try { setTimeout(syncHeaderHUD, 0); } catch (eSh) {  }
  var total = { coin: 0, gem: 0, exp: 0 }, count = 0;
  if (!featureUnlocked('missions')) return 0;
- (kinds || ['daily', 'weekly', 'char', 'ach']).forEach(function (kind) {
+ var bpXpTotal = 0;
+ (kinds || ['daily', 'weekly', 'monthly', 'char', 'ach']).forEach(function (kind) {
   currentMissions(kind).forEach(function (m) {
    if (!missionClaimed(m, kind) && missionDone(m, kind)) {
     var r = missionReward(m);
     total.coin += r.coin; total.gem += r.gem; total.exp += r.exp;
     var list = kind === 'daily'? P.missions.dailyClaimed
-     : kind === 'weekly'? P.missions.weeklyClaimed : P.missions.achClaimed;
+     : kind === 'weekly'? P.missions.weeklyClaimed
+     : kind === 'monthly'? P.missions.monthlyClaimed : P.missions.achClaimed;
     list.push(m.id);
+    if (kind === 'monthly') bpXpTotal += Number(m.bpXp) || 0;
     count++;
    }
   });
  });
  if (count >0) {
   grant(total, { noMul: true, silent: true });
+  if (bpXpTotal > 0) { try { if (window.BB_BUROPASU && typeof window.BB_BUROPASU.grantXp === 'function') window.BB_BUROPASU.grantXp(bpXpTotal, 'マンスリーミッション'); } catch (eMx2) {  } }
   toast(count + '件まとめて受け取った！コイン'+ fmt(total.coin) + '＋エメラルド'+ fmt(total.gem));
   confetti(45);
   audioCall('claimAll');
@@ -19508,7 +19492,6 @@ function show(next, params) {
  syncSkinEngine();
  if (next === 'home') afterRenderHome();
  if (next === 'play') afterRenderPlay();
- if (next === 'shop') afterRenderShop();
  if (next === 'crane') afterRenderCrane();
  syncMobileTabbar();
  if (next === 'buropasu') afterRenderBuropasu();
@@ -19557,22 +19540,23 @@ function isMobileUI() {
 }
 
 
+
 var MOBILE_TABS = [
  { key: 'home', icon: 'play', label: 'あそぶ', arg: 'home' },
- { key: 'shop', icon: 'cart', label: 'ショップ', arg: 'shop' },
- { key: 'collection', icon: 'three_blocks', label: 'コレクション', arg: 'collection' }
+ { key: 'shop', icon: 'brick', label: 'コレクション', arg: 'shop' },
+ { key: 'gacha', icon: 'dice', label: 'ガチャ', arg: 'gacha' }
 ];
 function mobileActiveTab() {
  if (screen === 'home') return 'home';
- if (screen === 'shop') return shopTab === 'buy' ? 'shop' : 'collection';
- if (screen === 'chara') return 'collection';
+ if (screen === 'gacha') return 'gacha';
+ if (screen === 'shop' || screen === 'chara') return 'shop';
  if (screen === 'crane') return 'shop';
  if (screen === 'buropasu') return 'buropasu';
  return 'home';
 }
 function mobileTabBadge(key) {
  try {
-  if (key === 'shop') return gachaFreeAvailable() ? 1 : 0;
+  if (key === 'gacha') return gachaFreeAvailable() ? 1 : 0;
  } catch (e) {  }
  return 0;
 }
@@ -19664,13 +19648,9 @@ function v33ScrollTopSmooth() {
  try { window.scrollTo({ top: 0, behavior: 'smooth' }); } catch (eT) { window.scrollTo(0, 0); }
 }
 function mobilePlayerChipHTML() {
- var sk = equippedItem('skin');
- var spal = sk ? skinPalette9(sk) : ['#2f6fd6', '#153e90'];
- var frameStyle = 'background:linear-gradient(150deg,' + (spal[0] || '#2f6fd6') + ',' + (spal[4] || '#153e90') + ')';
  var need = expForLevel(P.level);
  var pct = clamp(P.exp / need * 100, 0, 100);
  return '<div class="m-player" data-tour="player">' +
-  '<div class="m-ava" style="' + esc(frameStyle) + '">' + ico((sk && sk.icon) || 'brick', 27) + '</div>' +
   '<div class="m-pl">' +
    '<button type="button" class="m-pl-name m-pl-name-btn" data-act="open-rename" aria-label="プレイヤー名を変更" title="タップして名前を変更"><span class="m-pl-name-txt">' + esc(P.name) + '</span><span class="m-name-edit" aria-hidden="true">' + ico('tag', 12) + '</span></button>' +
    '<div class="m-pl-row"><span class="lv-badge">Lv.' + P.level + '</span>' +
@@ -19688,8 +19668,8 @@ function headerRedeemBtnHTML(kind) {
 }
 function mobileCurrencyHTML() {
  return headerRedeemBtnHTML('m') +
-  '<button type="button" class="m-cur-chip coin" data-act="mtab" data-arg="shop" aria-label="ショップへ">' + coinIco(17) + '<span class="amt-coin">' + fmt(P.coins) + '</span></button>' +
-  '<button type="button" class="m-cur-chip gem" data-act="mtab" data-arg="shop" aria-label="ショップへ">' + gemIco(17) + '<span class="amt-gem">' + fmt(P.gems) + '</span></button>';
+  '<button type="button" class="m-cur-chip coin" data-act="mtab" data-arg="shop" aria-label="コレクション・ショップへ">' + coinIco(17) + '<span class="amt-coin">' + fmt(P.coins) + '</span></button>' +
+  '<button type="button" class="m-cur-chip gem" data-act="mtab" data-arg="shop" aria-label="コレクション・ショップへ">' + gemIco(17) + '<span class="amt-gem">' + fmt(P.gems) + '</span></button>';
 }
 
 function homeSaveDeleteHTML() {
@@ -19797,13 +19777,10 @@ function updateNavBadges() {
  });
 }
 function updateCollectionCounts(catKey) {
+ if (catKey !== 'skin') return;
  var items = catItems(catKey);
  var owned = items.filter(function (it) { return isOwned(catKey, it.id); }).length;
- var head = $('.coll-owned-count');
- if (head && shopTab === catKey) head.textContent = '所持 ' + owned + '/ ' + items.length;
- $$('.coll-tab[data-arg="' + catKey + '"] .ct-count').forEach(function (el) {
-  el.textContent = owned + '/' + items.length;
- });
+ $$('.coll-owned-count').forEach(function (el) { el.textContent = '所持 ' + owned + '/ ' + items.length; });
 }
 function refreshCollectionCard(catKey, id) {
  var item = itemById(catKey, id);
@@ -19860,9 +19837,6 @@ function updateClaimAllUI() {
 function statusCardHTML(opts) {
  opts = opts || {};
  var s = P.stats || {};
- var eqSk = equippedItem('skin');
- var eqPal = eqSk ? skinPalette9(eqSk) : ['#2f6fd6', '#5aa7ff', '#153e90'];
- var frameStyle = 'background:linear-gradient(150deg,' + (eqPal[0] || '#2f6fd6') + ',' + (eqPal[4] || '#153e90') + ')';
  var plateStyle = ''; var plateTxt = { color: '#fff', shadow: '0 2px 5px rgba(0,10,40,.6)' }; var plateCls = '';
  var need = expForLevel(P.level);
  var vsWins = Number(s.wins || 0);
@@ -19874,7 +19848,6 @@ function statusCardHTML(opts) {
    '<b>' + value + '</b><small>' + label + '</small></span>';
  }
  return '<div class="status-card' + (opts.big ? ' big' : '') + (opts.cls ? ' ' + opts.cls : '') + '" data-tour="player">' +
-  '<div class="sc-ava" style="' + esc(frameStyle) + '">' + ico((eqSk && eqSk.icon) || 'brick', opts.big ? 60 : 50) + '</div>' +
   '<div class="sc-main">' +
    '<div class="sc-head">' +
     '<button type="button" class="sc-name sc-name-btn'+ plateCls +'" data-act="open-rename" aria-label="プレイヤー名を変更" title="タップして名前を変更" style="' + esc(plateStyle + ';color:' + plateTxt.color + ';text-shadow:' + plateTxt.shadow) + '"><span class="sc-name-txt">' + esc(P.name) + '</span><span class="sc-name-edit" aria-hidden="true">' + ico('tag', 13) + '</span></button>' +
@@ -19958,9 +19931,10 @@ function previewHTML(cat, item, big) {
   try {
    var cst = (P && P.chars && P.chars[item.id]) || null;
    var cHyper = !!(cst && cst.hyperOwn && cst.hyper >= 0);
-   var cBuffy = buffyOwnedCount(item.id) > 0;
+   var cPow = Math.max(1, Math.min(11, Number(cst && cst.power) || 1));
+   
+   var cBuffy = buffyOwnedCount(item.id) > 0 && cPow >= CHAR_SLOT_LV.hyper;
    if (cHyper || cBuffy) {
-    var cPow = Math.max(1, Math.min(11, Number(cst && cst.power) || 1));
     evoBadge = '<span class="skin-evo-badge' + (cHyper ? ' flame' : '') + (cBuffy ? ' irid' : '') + '" data-evo="' + (cHyper ? (cBuffy ? 'irid-flame' : 'flame') : 'irid') + '"><span class="seb-num">' + cPow + '</span></span>';
    }
   } catch (eEv) { evoBadge = ''; }
@@ -20159,6 +20133,7 @@ function onlineHelperBarHTML() {
 function homeModeGridNormalHTML(mobile) {
  if (mobile) {
   return '<div class="play-buttons mode-grid mhome-modes" data-tour="play">' +
+   modeButton('solo', 'play-solo', 'play', 'ソロ', 'ベスト ' + fmt(P.bestScore || 0)) +
    modeButton('chaos', 'play-chaos', 'sparkle', 'カオス', '30秒ごとに異変') +
    modeButton('oneblock', 'play-oneblock', 'brick', 'ワンブロック', '目標 ' + fmt(ONE_BLOCK_GOAL)) +
    modeButton('time', 'play-time', 'clock', 'タイムアタック', '30秒・消すと延長') +
@@ -20206,9 +20181,18 @@ function refreshOnlineToggleDOM() {
    if (!oldHelp) { var g2 = document.querySelector('[data-tour="play"]'); if (g2 && g2.parentNode) { var hw = document.createElement('div'); hw.innerHTML = onlineHelperBarHTML(); g2.parentNode.insertBefore(hw.firstChild, g2.nextSibling); } }
   } else if (oldHelp && oldHelp.parentNode) { oldHelp.parentNode.removeChild(oldHelp); }
   
+
   var heroBox = document.querySelector('.m-hero-box');
   var resumeWrap = document.getElementById('mobileResumeWrap');
-  if (mobile && heroBox) heroBox.style.display = on ? 'none' : '';
+  if (mobile && heroBox) {
+   if (on) heroBox.style.display = 'none';
+   else if (document.getElementById('mCupCard')) heroBox.style.display = '';
+   else {
+    var cupTmp = document.createElement('div');
+    cupTmp.innerHTML = mobileCupHeroHTML();
+    if (heroBox.parentNode && cupTmp.firstChild) heroBox.parentNode.replaceChild(cupTmp.firstChild, heroBox);
+   }
+  }
   if (mobile && resumeWrap) resumeWrap.style.display = on ? 'none' : '';
   
   if (!mobile) {
@@ -20375,6 +20359,15 @@ function afterRenderHome() {
 
 function mobileResumeCardsHTML() {
  var html = '';
+ 
+ if (P.soloSave) {
+  html += '<div class="m-resume-box">' +
+   '<button type="button" class="m-resume" data-act="solo-resume">' +
+    '<span class="m-resume-ico">' + ico('play', 23) + '</span>' +
+    '<span class="m-resume-txt"><b>ソロのつづき</b><small>スコア ' + fmt(P.soloSave.score) + '・コンボ ' + (P.soloSave.combo || 0) + '</small></span>' +
+    '<span class="m-resume-go">' + ico('play', 20) + '</span></button>' +
+   '<button type="button" class="m-resume-alt" data-act="play-solo">最初から</button></div>';
+ }
  if (P.dungeonSave && P.dungeonSave.floor && featureUnlocked('dungeon')) {
   html += '<div class="m-resume-box">' +
    '<button type="button" class="m-resume" data-act="dungeon-resume">' +
@@ -20517,6 +20510,10 @@ function homeTipsCardHTML() {
   '<p class="hg-tip">' + ico('sparkle', 14) + ' ' + esc(tip) + '</p>' +
  '</div>';
 }
+
+function mobileCupHeroHTML() {
+ return '<div id="mCupCard" class="m-hero-box m-cup-wrap m-cup-hero">' + cupCardInnerHTML() + '</div>';
+}
 function renderMobileHome() {
  ensureMissions();
  var ev = todaysEvent();
@@ -20567,21 +20564,8 @@ function renderMobileHome() {
     '<span class="m-hero-txt"><span class="m-hero-kicker">' + (onlineToggle.gachi ? 'オンライン・ガチモード' : 'オンライン対戦') + '</span><span class="m-hero-title">ソロで対戦</span>' +
      '<span class="m-hero-sub">' + ONLINE_MODE_SUB.solo + '</span></span>' +
     '<span class="m-hero-go">' + ico('play', 24) + '</span></button></div>';
- } else if (P.soloSave) {
-  html += '<div class="m-hero-box">' +
-   '<button type="button" class="m-hero resume" data-act="solo-resume">' +
-    '<span class="m-hero-ico">' + ico('play', 34) + '</span>' +
-    '<span class="m-hero-txt"><span class="m-hero-kicker">つづきから</span><span class="m-hero-title">ソロ</span>' +
-     '<span class="m-hero-sub">スコア ' + fmt(P.soloSave.score) + '・コンボ ' + (P.soloSave.combo || 0) + ' から再開</span></span>' +
-    '<span class="m-hero-go">' + ico('play', 24) + '</span></button>' +
-   '<button type="button" class="m-hero-alt" data-act="play-solo">最初からあそぶ</button></div>';
  } else {
-  html += '<div class="m-hero-box">' +
-   '<button type="button" class="m-hero" data-act="play-solo">' +
-    '<span class="m-hero-ico">' + ico('play', 34) + '</span>' +
-    '<span class="m-hero-txt"><span class="m-hero-kicker">メインモード</span><span class="m-hero-title">ソロであそぶ</span>' +
-     '<span class="m-hero-sub">ベスト ' + fmt(P.bestScore || 0) + '</span></span>' +
-    '<span class="m-hero-go">' + ico('play', 24) + '</span></button></div>';
+  html += mobileCupHeroHTML();
  }
 
  
@@ -20600,7 +20584,6 @@ function renderMobileHome() {
  html += '<div class="mstrips">';
  html += '<div class="minfo event"><span class="mis-ico">' + ico('calendar', 22) + '</span><span class="mis-txt"><b>今日のイベント：' + esc(ev.name) + '</b><small>' + esc(evSub) + '</small></span></div>';
  html += '</div>';
- html += '<div id="mCupCard" class="m-cup-wrap">' + cupCardInnerHTML() + '</div>';
  html += '<div class="mhome-goal">' + homeTipsCardHTML() + '</div>';
  html += '</div>'; 
  html += homeSaveDeleteHTML();
@@ -20791,6 +20774,14 @@ function checkDailyBonus(onDone) {
 
 
 var APP_CHANGELOG = [
+ { ver: 'v52', date: '2026-12-28', items: [
+   'スマホ：コレクション＆ショップを1ページに統合し、下タブに「ガチャ」を追加（あそぶ／コレクション／ガチャ／ブロパス）。PC：コレクションの左カテゴリレールを廃止して全幅1ページに統合＋「キャラへ／ショップへ」ページ内ジャンプ',
+   'ホーム画面のダンジョン／巨大盤面／逆転／ゴーストのボタン色を追加・整理（PC・スマホ共通）。バフィー所持時の白っぽい虹色レベル進化はパワーLv.11以上に限定',
+   'スマホ版メインモード位置に「今日のカップ」を移動（ソロはモード一覧へ・ソロのつづきはつづきカードへ）。ブロパスのシーズンランキングをCPU廃止・オンライン化（実プレイヤーのみ）',
+   'パスミッションを本体のミッション画面へ統合（ブロパス側のタブ削除）＋デイリー／ウィークリーのパスミッション追加＋通常ミッションにブロパスXP表示。通常ミッションに「マンスリーミッション」を追加',
+   'クレーン山盛りを黄色・水色の大きいカプセルごちゃ混ぜ化（ちび5個なし・薄い後ろ層なし・取れるのは黄色だけ）＋クレーン大型化・掴む爪モーション・離して高さキープ・キャッチで自動上昇',
+   '「何が変わるの？」を削除・プレイヤーアイコン枠（丸アイコン枠や虹アイコン表示）を完全消去'
+ ] },
  { ver: 'v51', date: '2026-12-28', items: [
    'クレーンゲームを全画面アーケード化：大きな黄色いドクロカプセルを直接キャッチ、ショップの確認OKで硬貨投入音とともに入場（上バー・外枠なし・景品を開けるまで戻れない・リロードで即再開）',
    'アイコン・フレーム・ネームプレートを完全廃止してキャラ（スキン）100%一本化！図鑑は全125体、未所持はシルエット＋入手先ヒント、15%ごとに無料10連ガチャ7段階（端から色がつくビッグシルエット演出）',
@@ -29468,7 +29459,6 @@ function previewIconOnly(cat, item) {
  return ico(CAT_BY_KEY[cat] ? CAT_BY_KEY[cat].ico : 'gift', 46);
 }
 
-var shopTab = 'buy';
 
 function collColsMode() {
  var pref = P && P.settings && P.settings.collCols ? String(P.settings.collCols) : '';
@@ -29478,42 +29468,45 @@ function collColsMode() {
 
 
 
-function mobileGachaHeroHTML() {
- if (!featureUnlocked('gacha')) {
-  return '<div class="m-gacha-hero locked" data-locked="gacha">' + ico('lock', 30) +
-   '<div class="mgh-txt"><b>ガチャ</b><small>Lv.' + featureLevel('gacha') + 'で解放</small></div></div>';
- }
- var free = false;
- try { free = gachaFreeAvailable(); } catch (e) { free = false; }
- return '<button type="button" class="m-gacha-hero" data-act="nav" data-arg="gacha">' +
-  '<span class="mgh-ico">' + ico('dice', 30) + '</span>' +
-  '<span class="mgh-txt"><b>ガチャ</b><small>' + (free ? '無料ガチャが引けるよ！' : 'キャラなどが当たる') + '</small></span>' +
-  (free ? '<span class="badge">!</span>' : '') +
-  '<span class="mgh-go">' + ico('chev', 20) + '</span></button>';
+function collJumpTo(target) {
+ var id = String(target || '');
+ if (id !== 'collSkinSection' && id !== 'shopBuySection') return;
+ var el = document.getElementById(id);
+ if (!el) return;
+ try { el.scrollIntoView({ behavior: 'smooth', block: 'start' }); }
+ catch (e) { try { el.scrollIntoView(); } catch (e2) {  } }
 }
+function collSectionHeadHTML(icoName, title, sub) {
+ return '<div class="coll-sec-head"><span class="coll-sec-ico">' + ico(icoName, 22) + '</span><b>' + esc(title) + '</b>' + (sub ? '<small>' + esc(sub) + '</small>' : '') + '</div>';
+}
+function showShopKeepScroll() {
+ var keepY = window.scrollY || 0;
+ var sc = document.getElementById('mScroll');
+ if (sc) keepY = sc.scrollTop || 0;
+ show('shop');
+ var sc2 = document.getElementById('mScroll');
+ if (sc2) { try { sc2.scrollTop = keepY; } catch (e) {  } }
+ try { window.scrollTo(0, keepY); } catch (e2) {  }
+}
+
+
+
 function renderMobileShop() {
  if (!featureUnlocked('shop')) {
-  return topbar(ico('cart', 24) + 'ショップ') + lockCardHTML('shop');
+  return topbar(ico('brick', 24) + 'コレクション') + lockCardHTML('shop');
  }
- var isBuy = (shopTab === 'buy');
- if (!isBuy && !CAT_BY_KEY[shopTab]) { shopTab = 'skin'; isBuy = false; }
- var html = '';
- if (isBuy) {
-  html += topbar(ico('cart', 24) + 'ショップ');
-  html += mobileGachaHeroHTML();
-  html += '<div class="m-shop-wrap">' + renderShopBuy() + '</div>';
-  return html;
- }
- html += topbar(ico('brick', 24) + 'コレクション');
- html += '<div class="m-cat-rail" role="tablist">' + CATS.map(function (c) {
-  return '<button type="button" class="m-cat' + (shopTab === c.key ? ' active' : '') + '" role="tab" aria-selected="' + (shopTab === c.key ? 'true' : 'false') + '" data-act="shop-tab" data-arg="' + c.key + '">' +
-   '<span class="m-cat-ico">' + ico(c.ico || 'tag', 18) + '</span><span>' + esc(c.label) + '</span></button>';
- }).join('') + '</div>';
+ var html = topbar(ico('brick', 24) + 'コレクション');
+ html += '<div class="m-shop-wrap m-coll-page">';
  html += '<div class="m-coll-tools">' +
   '<button type="button" class="m-tool-btn" data-act="auto-equip">' + ico('sparkle', 17) + 'おまかせ装備</button>' +
-  '<button type="button" class="m-tool-btn" data-act="coll-help">' + ico('help', 17) + '何が変わるの？</button>' +
+  '<button type="button" class="m-tool-btn jump" data-act="coll-jump" data-arg="collSkinSection">' + ico('brick', 17) + 'キャラ</button>' +
+  '<button type="button" class="m-tool-btn jump" data-act="coll-jump" data-arg="shopBuySection">' + ico('cart', 17) + 'ショップ</button>' +
   '</div>';
- html += renderCollection(shopTab);
+ html += '<section id="collSkinSection" class="coll-section">' + renderCollection('skin') + '</section>';
+ html += '<section id="shopBuySection" class="coll-section">' +
+  collSectionHeadHTML('cart', 'ショップ', 'バフィーのクレーンゲーム・アイテム・両替') +
+  renderShopBuy() + '</section>';
+ html += '</div>';
  return html;
 }
 
@@ -29599,31 +29592,83 @@ function craneSkullCapsuleSVG(expr, tone) {
 }
 
 
+
+
+
+var CRANE_PILE_FRAC = 0.78;   
+var CRANE_GRAB_OFFSET = 74;   
 function cranePileHTML() {
- var s = 20261228;
- function rnd() { s = (Math.imul(s, 1664525) + 1013904223) >>> 0; return s / 4294967296; }
- var gIce = '', gYel = '';
- var rows = [
-  { y: 150, r: 60, n: 10, ice: true },
-  { y: 208, r: 72, n: 10, ice: true },
-  { y: 270, r: 84, n: 10, ice: false },
-  { y: 346, r: 94, n: 9, ice: false },
-  { y: 424, r: 102, n: 8, ice: false }
- ];
- for (var ri = 0; ri < rows.length; ri++) {
-  var row = rows[ri];
-  for (var i = 0; i < row.n; i++) {
-   var cx = (i + 0.5) * (1000 / row.n) + (rnd() - 0.5) * 44;
-   var cy = row.y + (rnd() - 0.5) * 22;
-   var rot = Math.round((rnd() - 0.5) * 44);
-   var sc = (row.r / 60) * (0.92 + rnd() * 0.18);
-   var ex = CRANE_SKULL_EXPRS[Math.floor(rnd() * CRANE_SKULL_EXPRS.length)];
-   var piece = '<g transform="translate(' + cx.toFixed(1) + ' ' + cy.toFixed(1) + ') rotate(' + rot + ') scale(' + sc.toFixed(2) + ') translate(-60 -60)">' + craneSkullCapsuleInner(ex, row.ice ? 'ice' : 'yellow') + '</g>';
-   if (row.ice) gIce += piece; else gYel += piece;
+ var vw = 400, vh = 700;
+ try { vw = Math.max(280, Number(window.innerWidth) || 390); vh = Math.max(320, Number(window.innerHeight) || 700); } catch (e0) {  }
+ var pileH = Math.max(190, (vh - 110) * 0.8);
+ var capPx = Math.max(58, Math.min(240, Math.min(vw * 0.268, pileH / 3.2)));
+ var capW = (capPx / vw) * 100;
+ var cols = Math.max(4, Math.min(12, Math.ceil((100 + capW * 0.62) / (capW * 0.78))));
+ var rows = Math.max(3, Math.min(8, Math.ceil((pileH - capPx) / Math.max(1, capPx * 0.78)) + 1));
+ var stepX = (100 + capW * 0.62) / (cols - 1);
+ var firstX = -capW * 0.31;
+ var y0 = Math.max(4, (capPx * 0.5 / pileH) * 100);
+ var y1 = 92;
+ var stepY = rows > 1 ? (y1 - y0) / (rows - 1) : 0;
+ var seed = 20261229;
+ function rnd() { seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0; return seed / 4294967296; }
+ var cells = [];
+ var ri, ci;
+ for (ri = 0; ri < rows; ri++) {
+  for (ci = 0; ci < cols; ci++) {
+   var cx = firstX + ci * stepX + ((ri % 2 === 1) ? stepX * 0.5 : 0);
+   var cy = y0 + ri * stepY;
+   cells.push({ ri: ri, ci: ci, cx: cx, cy: cy, w: capW, r: rnd(), tone: 'yellow' });
   }
  }
- return '<svg class="crane-pile" viewBox="0 0 1000 500" preserveAspectRatio="xMidYMax slice" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">' +
-  '<g class="crane-pile-ice" opacity=".52">' + gIce + '</g>' + gYel + '</svg>';
+ 
+ var total = cells.length;
+ var targetY = Math.round(total * 0.72);
+ var iceNeed = total - targetY;
+ var frontRow = cells.filter(function (c) { return c.ri === rows - 1; });
+ var frontIceN = Math.min(frontRow.length - 1, Math.max(1, Math.round(cols * 0.22)));
+ frontRow.sort(function (a, b) { return a.r - b.r; });
+ for (ci = 0; ci < frontIceN && ci < frontRow.length; ci++) frontRow[ci].tone = 'ice';
+ var remainIce = Math.max(0, iceNeed - Math.min(frontIceN, frontRow.length));
+ 
+ var backCells = cells.filter(function (c) { return c.ri < rows - 1; });
+ backCells.sort(function (a, b) {
+  var sa = (1 - a.ri / Math.max(1, rows - 2)) * 100 + a.r * 55;
+  var sb = (1 - b.ri / Math.max(1, rows - 2)) * 100 + b.r * 55;
+  return sb - sa;
+ });
+ for (ci = 0; ci < remainIce && ci < backCells.length; ci++) backCells[ci].tone = 'ice';
+ 
+ for (ci = 0; ci < cols; ci++) {
+  var ys = cells.filter(function (c) { return c.ci === ci && c.tone === 'yellow'; });
+  if (ys.length < 2) {
+   for (var k = 0; k < cells.length && ys.length < 2; k++) {
+    var cc = cells[k];
+    if (cc.ci === ci && cc.tone !== 'yellow' && cc.ri !== rows - 1) { cc.tone = 'yellow'; ys.push(cc); }
+   }
+  }
+ }
+ 
+ cells.forEach(function (c, i) {
+  c.idx = i;
+  c.rot = Math.round((rnd() - 0.5) * 30);
+  c.expr = CRANE_SKULL_EXPRS[(c.ri * 5 + c.ci * 3 + 2) % CRANE_SKULL_EXPRS.length];
+  c.z = c.ri * 40 + (c.tone === 'yellow' ? 18 : 0) + (c.ci % 7);
+ });
+ var html = '';
+ cells.forEach(function (c) { html += craneCapItemHTML(c); });
+ return html;
+}
+
+function craneCapItemHTML(c) {
+ c = c || {};
+ var tone = c.tone === 'ice' ? 'ice' : 'yellow';
+ var expr = c.expr || CRANE_SKULL_EXPRS[0];
+ return '<div class="crane-cap-item tone-' + tone + '" data-cap-idx="' + (Number(c.idx) || 0) + '" data-cap-expr="' + esc(expr) + '"' +
+  ' data-tone="' + tone + '" data-cx="' + (Number(c.cx) || 0).toFixed(2) + '" data-cy="' + (Number(c.cy) || 0).toFixed(2) + '"' +
+  ' data-w="' + (Number(c.w) || 0).toFixed(2) + '" data-z="' + (Number(c.z) || 0) + '"' +
+  ' style="left:' + (Number(c.cx) || 0).toFixed(2) + '%;top:' + (Number(c.cy) || 0).toFixed(2) + '%;width:' + (Number(c.w) || 0).toFixed(2) + '%;z-index:' + (Number(c.z) || 0) + ';--rot:' + (Number(c.rot) || 0) + 'deg" aria-hidden="true">' +
+  craneSkullCapsuleSVG(expr, tone) + '</div>';
 }
 function craneDropSkullSVG() {
  return '<svg viewBox="0 0 48 48" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">' +
@@ -29633,17 +29678,18 @@ function craneDropSkullSVG() {
   '<path d="M17 39 V42 M24 39 V42 M31 39 V42" stroke="#5a0a0a" stroke-width="3.2" stroke-linecap="round"/>' +
  '</svg>';
 }
-var CRANE_HOLD_DROP_MS = 520;    
-var CRANE_HOLD_GRAB_MS = 190;    
-var CRANE_HOLD_LIFT_MS = 1250;   
-var CRANE_HOLD_SLIP_MS = 280;    
+
+var CRANE_EXTEND_RATE = 0.72;    
+var CRANE_HOLD_GRAB_MS = 170;    
+var CRANE_HOLD_LIFT_MS = 1050;   
+var CRANE_HOLD_SLIP_MS = 620;    
 var CRANE_ZOOM_MS = 560;         
 var craneState = {
  phase: 'aim',            
  animating: false,
  holding: false,          
  holdT: 0,                
- dropH: 0, slipFrom: 0, slipHad: false,
+ dropH: 0, slipFrom: 0, slipHad: false, liftFrom: 0, missKind: '',
  liftProg: 0,             
  hitIdx: -1, heldIdx: -1, caught: false,
  capExpr: 'normal',       
@@ -29685,7 +29731,7 @@ function craneResetState() {
  craneState.field = []; craneState.x = 0.5; craneState.ropeH = 0; craneState.clawOpen = 1;
  craneState.heldClone = false; craneState.heldW = 0; craneState.heldDrop = 0;
  craneState.heldIdx = -1; craneState.hitIdx = -1; craneState.caught = false;
- craneState.holdT = 0; craneState.dropH = 0; craneState.slipFrom = 0; craneState.slipHad = false; craneState.liftProg = 0;
+ craneState.holdT = 0; craneState.dropH = 0; craneState.slipFrom = 0; craneState.slipHad = false; craneState.liftProg = 0; craneState.liftFrom = 0; craneState.missKind = '';
  craneState.capExpr = 'normal';
  craneState.paidSession = false; craneState.paidFree = false;
  craneState.msg = '';
@@ -29765,35 +29811,46 @@ function craneCapEl(idx) {
  return document.querySelector('#craneStage .crane-cap-item[data-cap-idx="' + idx + '"]');
 }
 
-function craneDetectHit() {
- var m = craneMetrics(); if (!m) return -1;
- var clawX = m.left + cranePx(m);
+
+function craneFrontCapElAtClaw(m) {
+ m = m || craneMetrics(); if (!m) return null;
+ var clawPct = (cranePx(m) / Math.max(1, m.width)) * 100;
  var items = document.querySelectorAll('#craneStage .crane-cap-item:not(.taken)');
- var best = -1, bestD = 1e9;
+ var best = null, bestZ = -1, bestD = 1e9;
  for (var i = 0; i < items.length; i++) {
-  var r = items[i].getBoundingClientRect();
-  var cx = r.left + r.width / 2;
-  if (Math.abs(clawX - cx) > r.width * 0.48) continue;
-  var d = Math.abs(clawX - cx);
-  if (d < bestD) { bestD = d; best = Number(items[i].getAttribute('data-cap-idx')); }
+  var cx = Number(items[i].getAttribute('data-cx')) || 0;
+  var w = Number(items[i].getAttribute('data-w')) || 25;
+  var d = Math.abs(clawPct - cx);
+  if (d > w * 0.5) continue;
+  var z = Number(items[i].getAttribute('data-z') || 0);
+  if (z > bestZ || (z === bestZ && d < bestD)) { best = items[i]; bestZ = z; bestD = d; }
  }
  return best;
 }
+
+function craneDetectHit() {
+ var m = craneMetrics(); if (!m) return -1;
+ var el = craneFrontCapElAtClaw(m);
+ if (!el) return -1;
+ if (el.getAttribute('data-tone') !== 'yellow') return -2;
+ return Number(el.getAttribute('data-cap-idx'));
+}
+
+function craneCatchDepthFor(el, m) {
+ m = m || craneMetrics(); if (!m || !el) return 24;
+ var cy = Number(el.getAttribute('data-cy')) || 0;
+ var capY = m.height * (1 - CRANE_PILE_FRAC) + (cy / 100) * m.height * CRANE_PILE_FRAC;
+ return Math.max(24, capY - CRANE_GRAB_OFFSET);
+}
+function craneMaxRopeH(m) {
+ m = m || craneMetrics(); if (!m) return 300;
+ var bottomY = m.height * (1 - CRANE_PILE_FRAC) + 0.92 * m.height * CRANE_PILE_FRAC;
+ return Math.max(120, bottomY - CRANE_GRAB_OFFSET + 16);
+}
+
 function craneDropHeight() {
- var stage = craneStageEl(); if (!stage) return 120;
- var sr = stage.getBoundingClientRect();
- var tr = document.getElementById('craneTrolley');
- var topY = tr ? (tr.getBoundingClientRect().top - sr.top) : 18;
- var cap = stage.querySelector('.crane-cap-item:not(.taken)');
- var targetY, capW = 90;
- if (cap) { var cr = cap.getBoundingClientRect(); targetY = (cr.top - sr.top) + cr.height * 0.5; capW = Math.max(40, cap.offsetWidth * 1.02); }
- else targetY = sr.height * 0.74;
- 
- var h = targetY - topY - 20 - 20;
- 
- var fitH = sr.height - 8 - topY - 20 - capW;
- if (fitH > 24) h = Math.min(h, fitH);
- return Math.max(24, h);
+ var m = craneMetrics();
+ return m ? craneMaxRopeH(m) : 300;
 }
 
 function craneEaseIn(p) { return p * p; }
@@ -29815,7 +29872,7 @@ function craneStep(now) {
  if (screen !== 'crane') { craneState.raf = 0; return; }
  var dt = Math.min(0.05, Math.max(0, (now - (craneState.lastT || now)) / 1000));
  craneState.lastT = now;
- if (craneState.phase === 'aim' && !craneState.animating) {
+ if ((craneState.phase === 'aim' || craneState.phase === 'keep') && !craneState.animating) {
   var m = craneMetrics();
   if (m) {
    var span = Math.max(1, m.maxPx - m.minPx);
@@ -29837,76 +29894,111 @@ function craneStep(now) {
 
 
 
+
+
+
+function craneStartCatch(el, m) {
+ var idx = Number(el.getAttribute('data-cap-idx'));
+ var wPct = Number(el.getAttribute('data-w')) || 25;
+ craneState.hitIdx = idx; craneState.heldIdx = idx; craneState.caught = true;
+ craneState.heldClone = true; craneState.heldDrop = 0;
+ craneState.heldW = Math.max(40, (wPct / 100) * (m.width || 360) * 1.02);
+ craneState.capExpr = el.getAttribute('data-cap-expr') || 'normal';
+ el.classList.add('taken');
+ var heldEl = document.getElementById('craneHeld');
+ if (heldEl) {
+  heldEl.innerHTML = '<span class="crane-held-cap" aria-hidden="true">' + craneSkullCapsuleSVG(craneState.capExpr, 'yellow') + '</span>';
+  
+  heldEl.style.top = 'calc(100% + ' + Math.max(6, craneState.heldW / 2 - 8).toFixed(1) + 'px)';
+ }
+ craneState.holding = false; craneState.holdT = 0; craneState.liftProg = 0; craneState.clawOpen = 1;
+ craneState.msg = '';
+ craneSetPhase('grab');
+ try { audioCall('uiTap'); vibrate([15]); } catch (e0) {  }
+}
 function craneStepHold(ms) {
  var ph = craneState.phase;
  if (ph === 'drop') {
-  craneState.holdT += ms;
-  var p = Math.min(1, craneState.holdT / CRANE_HOLD_DROP_MS);
-  craneState.ropeH = craneState.dropH * craneEaseIn(p);
-  craneState.clawOpen = 1; craneState.liftProg = 0;
-  if (!craneState.holding) { craneStartSlip(false); return; }
-  if (p >= 1) {
-   craneState.hitIdx = craneDetectHit();
-   craneState.holdT = 0; craneSetPhase('grab');
-   try { audioCall('uiTap'); vibrate([10]); } catch (e0) {  }
+  if (!craneState.holding) {
+   
+   craneState.animating = false;
+   craneState.clawOpen = 1; craneState.liftProg = 0;
+   craneState.msg = 'その高さでキープ！もう一度長押しでつづきをのばせるよ';
+   craneSetPhase('keep');
+   try { audioCall('uiTap'); } catch (e0) {  }
+   return;
   }
- } else if (ph === 'grab') {
-  craneState.holdT += ms;
-  var p2 = Math.min(1, craneState.holdT / CRANE_HOLD_GRAB_MS);
-  craneState.clawOpen = 1 - craneEaseOut(p2);
-  if (!craneState.holding) { craneStartSlip(false); return; }
-  if (p2 >= 1) {
-   if (craneState.hitIdx >= 0) {
-    var el = craneCapEl(craneState.hitIdx);
-    if (el) {
-     craneState.caught = true; craneState.heldIdx = craneState.hitIdx;
-     craneState.heldClone = true; craneState.heldDrop = 0;
-     craneState.heldW = Math.max(40, el.offsetWidth * 1.02);
-     craneState.capExpr = el.getAttribute('data-cap-expr') || 'normal';
-     el.classList.add('taken');
-     var heldEl = document.getElementById('craneHeld');
-     if (heldEl) {
-      heldEl.innerHTML = '<span class="crane-held-cap" aria-hidden="true">' + craneSkullCapsuleSVG(craneState.capExpr, 'yellow') + '</span>';
-      
-      heldEl.style.top = 'calc(100% + ' + Math.max(6, craneState.heldW / 2 - 8).toFixed(1) + 'px)';
-     }
-    }
+  var m = craneMetrics(); if (!m) return;
+  craneState.holdT += ms; craneState.clawOpen = 1; craneState.liftProg = 0;
+  var speed = Math.max(220, m.height * CRANE_EXTEND_RATE);
+  var maxH = craneMaxRopeH(m);
+  craneState.ropeH = Math.min(maxH, craneState.ropeH + speed * ms / 1000);
+  var front = craneFrontCapElAtClaw(m);
+  if (front) {
+   var need = craneCatchDepthFor(front, m);
+   if (craneState.ropeH >= need) {
+    if (front.getAttribute('data-tone') === 'yellow') { craneStartCatch(front, m); return; }
+    craneStartSlip('ice'); return;
    }
-   craneState.holdT = 0; craneSetPhase('lift');
-   craneState.msg = 'そのまま長押し！';
-   if (!craneState.holding) { craneStartSlip(craneState.caught); return; }
-   if (!craneState.caught) { try { audioCall('error'); } catch (e1) {  } }
   }
- } else if (ph === 'lift') {
+  if (craneState.ropeH >= maxH - 0.01) craneStartSlip('bottom');
+  return;
+ }
+ if (ph === 'keep') {
+  
+  if (craneState.holding) {
+   craneState.animating = true; craneState.holdT = 0; craneState.msg = '';
+   craneSetPhase('drop');
+  }
+  return;
+ }
+ if (ph === 'grab') {
   craneState.holdT += ms;
-  var p3 = Math.min(1, craneState.holdT / CRANE_HOLD_LIFT_MS);
-  craneState.liftProg = p3;
-  craneState.ropeH = craneState.dropH * (1 - craneEaseInOut(p3));
-  craneState.clawOpen = craneState.caught ? 0 : 1;
-  if (!craneState.holding) { craneStartSlip(craneState.caught); return; }
-  if (p3 >= 1) craneReachTop();
- } else if (ph === 'slip') {
+  var pg = Math.min(1, craneState.holdT / CRANE_HOLD_GRAB_MS);
+  craneState.clawOpen = 1 - craneEaseOut(pg);
+  if (pg >= 1) {
+   craneState.holdT = 0; craneState.liftFrom = craneState.ropeH; craneState.liftProg = 0;
+   craneState.msg = 'つかんだ！自動で持ち上げるよ';
+   craneSetPhase('lift');
+   try { audioCall('uiConfirm'); vibrate([15]); } catch (e1) {  }
+  }
+  return;
+ }
+ if (ph === 'lift') {
+  
   craneState.holdT += ms;
-  var p4 = Math.min(1, craneState.holdT / CRANE_HOLD_SLIP_MS);
-  craneState.ropeH = craneState.slipFrom * (1 - craneEaseOut(p4));
-  craneState.clawOpen = 0.2 + 0.8 * p4;
-  if (craneState.slipHad) craneState.heldDrop = p4;
-  if (p4 >= 1) {
-   if (craneState.slipHad && craneState.heldIdx >= 0) { var back = craneCapEl(craneState.heldIdx); if (back) back.classList.remove('taken'); }
-   craneState.heldClone = false; craneState.heldIdx = -1; craneState.caught = false; craneState.hitIdx = -1;
-   craneState.heldDrop = 0; craneState.ropeH = 0; craneState.clawOpen = 1; craneState.liftProg = 0;
-   craneState.animating = false; craneSetPhase('aim');
-   craneState.msg = craneState.slipHad ? 'あっ、落としちゃった！もういちど長押しでつかもう！' : 'もういちど長押しでつかもう！';
+  var pl = Math.min(1, craneState.holdT / CRANE_HOLD_LIFT_MS);
+  craneState.liftProg = pl;
+  craneState.ropeH = craneState.liftFrom * (1 - craneEaseInOut(pl));
+  craneState.clawOpen = 0; 
+  if (pl >= 1) craneReachTop();
+  return;
+ }
+ if (ph === 'slip') {
+  
+  craneState.holdT += ms;
+  var ps = Math.min(1, craneState.holdT / CRANE_HOLD_SLIP_MS);
+  craneState.clawOpen = ps < 0.3 ? (0.35 + 0.65 * (ps / 0.3)) : 1;
+  craneState.ropeH = craneState.slipFrom * (1 - craneEaseOut(ps));
+  if (ps >= 1) {
+   craneState.ropeH = 0; craneState.clawOpen = 1; craneState.liftProg = 0;
+   craneState.animating = false; craneState.hitIdx = -1; craneState.heldIdx = -1; craneState.caught = false;
+   craneState.heldClone = false; craneState.heldDrop = 0;
+   craneSetPhase('aim');
+   craneState.msg = craneState.missKind === 'ice' ? 'すべった！水色はつかめないよ・もう一度長押しでのばそう' : 'おしい！とどかなかった・もう一度長押しでのばそう';
    try { audioCall('error'); } catch (e2) {  }
   }
+  return;
  }
 }
-function craneStartSlip(hadCap) {
+function craneStartSlip(kind) {
  craneState.holding = false;
- craneState.slipHad = !!hadCap;
+ craneState.slipHad = false;
  craneState.slipFrom = craneState.ropeH;
+ craneState.missKind = kind || 'bottom';
  craneState.holdT = 0;
  craneState.msg = '';
+ craneState.animating = true;
  craneSetPhase('slip');
 }
 function craneReachTop() {
@@ -29915,15 +30007,21 @@ function craneReachTop() {
   
   craneState.animating = false; craneState.ropeH = 0; craneState.clawOpen = 1; craneState.liftProg = 0;
   craneSetPhase('aim');
-  craneState.msg = 'おしい！もういちど長押しでつかもう！';
+  craneState.msg = 'おしい！もう一度長押しでのばそう';
   try { audioCall('error'); } catch (e0) {  }
   return;
  }
  
- craneState.animating = true; craneState.liftProg = 1;
+ craneState.animating = true; craneState.liftProg = 1; craneState.clawOpen = 0;
  craneSetPhase('zoom');
  try { audioCall('uiConfirm'); vibrate([20]); } catch (e1) {  }
  craneStartZoom();
+}
+
+function cranePrizeForCapIdx(idx) {
+ var f = craneState.field || [];
+ if (!f.length || idx < 0) return null;
+ return f[((idx % f.length) + f.length) % f.length];
 }
 
 function craneStartZoom() {
@@ -29957,11 +30055,11 @@ function craneStartZoom() {
 function craneFinishZoom() {
  if (screen !== 'crane') return;
  var z = document.getElementById('craneZoom'); if (z && z.parentNode) z.parentNode.removeChild(z);
- var prize = (craneState.heldIdx >= 0) ? craneState.field[craneState.heldIdx] : null;
+ var prize = (craneState.heldIdx >= 0) ? cranePrizeForCapIdx(craneState.heldIdx) : null;
  if (!prize) { craneState.animating = false; craneState.heldClone = false; craneState.heldIdx = -1; craneState.ropeH = 0; craneState.clawOpen = 1; craneSetPhase('aim'); return; }
  var ok = craneCommitWin(prize);
  craneState.heldClone = false; craneState.heldIdx = -1; craneState.caught = false; craneState.hitIdx = -1;
- craneState.heldDrop = 0; craneState.ropeH = 0; craneState.clawOpen = 1; craneState.liftProg = 0;
+ craneState.heldDrop = 0; craneState.ropeH = 0; craneState.clawOpen = 1; craneState.liftProg = 0; craneState.liftFrom = 0;
  craneState.animating = false; craneState.msg = '';
  craneState.phase = 'result';
  craneState.rvStage = ok ? 'open' : '';
@@ -29977,15 +30075,15 @@ function craneSetPhase(p) {
 function craneButtonState() {
  var ph = craneState.phase;
  if (ph === 'empty') return { mode: 'empty', lbl: 'すべて獲得済み', sub: '', dis: true, fill: 0 };
- if (ph === 'result' || ph === 'zoom') return { mode: 'zoom', lbl: '持ち上げ中…', sub: '', dis: true, fill: 1 };
- if (!craneState.paidSession) return { mode: 'ready', lbl: '長押しでつかむ！', sub: '押している間だけ持ち上がる', dis: true, fill: 0 };
- if (ph === 'drop' || ph === 'grab') {
-  var f = ph === 'drop' ? 0.25 * Math.min(1, craneState.holdT / CRANE_HOLD_DROP_MS) : 0.25 + 0.12 * Math.min(1, craneState.holdT / CRANE_HOLD_GRAB_MS);
-  return { mode: 'hold', lbl: 'そのまま長押し！', sub: 'ぎゅっとつかむよ', dis: false, fill: f };
- }
- if (ph === 'lift') return { mode: 'hold', lbl: 'そのまま長押し！', sub: (craneState.caught ? '持ち上げ中… ' : 'アーム上昇中… ') + Math.round(craneState.liftProg * 100) + '%', dis: false, fill: 0.37 + 0.63 * craneState.liftProg };
+ if (ph === 'result' || ph === 'zoom' || ph === 'lift' || ph === 'grab') return { mode: 'zoom', lbl: '持ち上げ中…', sub: '自動で上まで戻るよ', dis: true, fill: 1 };
  if (ph === 'slip') return { mode: 'hold', lbl: '…', sub: '', dis: true, fill: 1 };
- return { mode: 'ready', lbl: '長押しでつかむ！', sub: '押している間だけ持ち上がる', dis: false, fill: 0 };
+ if (!craneState.paidSession) return { mode: 'ready', lbl: '長押しでのばす！', sub: '押している間だけ下へとどく', dis: true, fill: 0 };
+ var m = craneMetrics();
+ var maxH = m ? craneMaxRopeH(m) : 420;
+ var f = Math.max(0.04, Math.min(1, craneState.ropeH / Math.max(1, maxH)));
+ if (ph === 'drop') return { mode: 'hold', lbl: 'そのまま長押し！', sub: 'のびてるよ…', dis: false, fill: f };
+ if (ph === 'keep') return { mode: 'keep', lbl: 'もう一度長押しでつづく', sub: 'この高さでキープ中（レバーで移動できるよ）', dis: false, fill: f };
+ return { mode: 'ready', lbl: '長押しでのばす！', sub: '押している間だけ下へとどく', dis: false, fill: 0 };
 }
 function craneApplyVisuals() {
  var stage = craneStageEl(); if (!stage) return;
@@ -30044,7 +30142,7 @@ function craneApplyVisuals() {
   if (lever.getAttribute('data-tilt') !== tilt) { lever.style.setProperty('--tilt', tilt + 'deg'); lever.setAttribute('data-tilt', tilt); }
  }
  var mv = document.querySelectorAll('.crane-move-btn');
- var lockMv = craneState.animating || craneState.phase !== 'aim';
+ var lockMv = craneState.animating || (craneState.phase !== 'aim' && craneState.phase !== 'keep');
  for (var i = 0; i < mv.length; i++) { if (mv[i].disabled !== lockMv) mv[i].disabled = lockMv; }
 }
 function repaintCrane() {
@@ -30214,11 +30312,6 @@ function craneRevealHTML(r) {
  '</div>';
 }
 
-
-function craneCapItemHTML(def, idx) {
- var expr = CRANE_SKULL_EXPRS[(buffyHash(def.id) + idx * 3) % CRANE_SKULL_EXPRS.length];
- return '<div class="crane-cap-item" data-cap-idx="' + idx + '" data-cap-expr="' + esc(expr) + '" aria-hidden="true">' + craneSkullCapsuleSVG(expr, 'yellow') + '</div>';
-}
 function craneInnerHTML() {
  var ownedCount = craneOwnedCharCount();
  var field = craneState.field;
@@ -30241,8 +30334,7 @@ function craneInnerHTML() {
     '<span class="crane-claw-tips" aria-hidden="true"><i class="t1"></i><i class="t2"></i></span>' +
    '</div>' +
   '</div>' +
-  '<div class="crane-pile-wrap" aria-hidden="true">' + cranePileHTML() + '</div>' +
-  '<div class="crane-cap-row" id="craneCapRow">' + ((isResult || isEmpty) ? '' : field.map(function (d, i) { return craneCapItemHTML(d, i); }).join('')) + '</div>' +
+  '<div class="crane-pile-wrap" aria-hidden="true"><div class="crane-pile" id="cranePile">' + ((isResult || isEmpty) ? '' : cranePileHTML()) + '</div></div>' +
   '<div class="crane-msg" id="craneMsg" role="status" aria-live="polite"></div>';
  if (isEmpty) {
   html += '<div class="crane-empty" id="craneEmpty">' +
@@ -30344,7 +30436,7 @@ function openCraneGame() {
  } else if (P && P.cranePaid) {
   P.cranePaid = false; P.cranePaidFree = false;
   try { save(); flushSaveLocal(); } catch (e1) {  }
-  show('shop');
+  show('shop', { anchor: 'shopBuySection' });
   return;
  }
  show('crane');
@@ -30360,19 +30452,21 @@ function craneEnsurePaid() {
 
 function craneEnsurePaidForAim() {
  if (screen !== 'crane') return false;
- if (craneState.phase !== 'aim' || craneState.animating) return false;
+ if (craneState.phase !== 'aim' && craneState.phase !== 'keep') return false;
+ if (craneState.animating) return false;
  if (!craneState.field.length || craneState.phase === 'empty') return false;
  if (!craneState.paidSession) { if (!craneEnsurePaid()) return false; }
  return true;
 }
 
 function craneBeginHold() {
- if (craneState.phase !== 'aim' || craneState.animating || !craneState.field.length) return;
+ if (!craneState.field.length) return;
+ if (craneState.phase !== 'aim' && craneState.phase !== 'keep') return;
+ if (craneState.animating) return;
  craneState.holding = true; craneState.animating = true;
  craneState.holdT = 0; craneState.liftProg = 0;
  craneState.hitIdx = -1; craneState.heldIdx = -1; craneState.caught = false;
  craneState.heldClone = false; craneState.heldDrop = 0; craneState.capExpr = 'normal';
- craneState.dropH = craneDropHeight();
  craneState.msg = '';
  craneState.targetX = null; craneState.dragging = false; craneState.btnDir = 0; craneState.keyL = false; craneState.keyR = false; craneSyncDir();
  craneSetPhase('drop');
@@ -30381,17 +30475,18 @@ function craneBeginHold() {
 function craneHoldDown() {
  if (screen !== 'crane') return;
  if (!craneState.field.length || craneState.phase === 'empty') return;
- if (craneState.phase === 'result' || craneState.phase === 'zoom') return;
+ if (craneState.phase === 'result' || craneState.phase === 'zoom' || craneState.phase === 'grab' || craneState.phase === 'lift' || craneState.phase === 'slip') return;
  if (craneState.holding) return;
  
  if (!craneState.paidSession) return;
- if (craneState.phase !== 'aim' || craneState.animating) return;
+ if ((craneState.phase !== 'aim' && craneState.phase !== 'keep') || craneState.animating) return;
  craneBeginHold();
 }
 function craneHoldUp() {
  if (screen !== 'crane') return;
  if (!craneState.holding) return;
- craneState.holding = false; 
+ 
+ craneState.holding = false;
 }
 
 
@@ -30416,7 +30511,7 @@ function craneContinue() {
  try { save(); flushSaveLocal(); } catch (eSv) {  }
  craneResetState();
  P.buffyCraneFreeUsed = P.buffyCraneFreeUsed ? true : P.buffyCraneFreeUsed;
- show('shop');
+ show('shop', { anchor: 'shopBuySection' });
 }
 
 
@@ -30496,7 +30591,7 @@ document.addEventListener('pointerdown', function (ev) {
 document.addEventListener('pointermove', function (ev) {
  if (screen !== 'crane') return;
  if (craneState.leverDrag && craneState.leverId === ev.pointerId) {
-  if (craneState.animating || craneState.phase !== 'aim') return;
+  if (craneState.animating || (craneState.phase !== 'aim' && craneState.phase !== 'keep')) return;
   var lev = document.getElementById('craneLever');
   if (lev) {
    var lr = lev.getBoundingClientRect();
@@ -30543,62 +30638,24 @@ try {
 
 function renderShop() {
  if (isMobileUI()) return renderMobileShop();
- var tabs = [{ key: 'buy', label: 'お買い物', sub: 'アイテム・両替', ico: 'gift' }].concat(CATS.map(function (c) {
-  var items = catItems(c.key);
-  var owned = items.filter(function (it) { return isOwned(c.key, it.id); }).length;
-  return { key: c.key, label: c.label, sub: owned + '/' + items.length, ico: c.ico || 'tag' };
- }));
- if (!tabs.some(function (t) { return t.key === shopTab; })) shopTab = 'buy';
  var html = topbar('');
  html += '<div class="coll-head">' +
-  '<div class="coll-title">' + ico('cart', 24) + '<span>コレクション</span></div>' +
+  '<div class="coll-title">' + ico('brick', 24) + '<span>コレクション</span></div>' +
+  '<div class="coll-jumps">' +
+   '<button type="button" class="coll-jump-btn" data-act="coll-jump" data-arg="collSkinSection">' + ico('brick', 15) + 'キャラへ</button>' +
+   '<button type="button" class="coll-jump-btn" data-act="coll-jump" data-arg="shopBuySection">' + ico('cart', 15) + 'ショップへ</button>' +
+  '</div>' +
   '<button class="coll-auto-btn" data-act="auto-equip">' + ico('sparkle', 20) + '自動でつける</button>' +
-  '<button class="coll-help-btn" data-act="coll-help">' + ico('help', 20) + '何が変わるの？</button>' +
   '<button class="coll-gacha-btn" data-act="nav" data-arg="gacha">' + ico('dice', 20) + 'ガチャへ狙いに行く</button>' +
   '</div>';
- html += '<div class="coll-layout">';
- html += '<div class="coll-rail" role="tablist">' + tabs.map(function (t) {
-  return '<button class="coll-tab' + (shopTab === t.key ? ' active' : '') + '" role="tab" aria-selected="' +
-   (shopTab === t.key ? 'true' : 'false') + '" data-act="shop-tab" data-arg="' + t.key + '">' +
-   '<span class="ct-ico">' + ico(t.ico, 18) + '</span>' +
-   '<span class="ct-label">' + esc(t.label) + '</span>' +
-   '<span class="ct-count">' + esc(t.sub) + '</span></button>';
- }).join('') + '</div>';
- html += '<div class="coll-main">' + (shopTab === 'buy' ? renderShopBuy() : renderCollection(shopTab)) + '</div>';
- html += '</div>';
+ 
+ html += '<div class="coll-layout"><div class="coll-main">';
+ html += '<section id="collSkinSection" class="coll-section">' + renderCollection('skin') + '</section>';
+ html += '<section id="shopBuySection" class="coll-section">' +
+  collSectionHeadHTML('cart', 'ショップ', 'バフィーのクレーンゲーム・アイテム・両替') +
+  renderShopBuy() + '</section>';
+ html += '</div></div>';
  return html;
-}
-
-function collHelpHTML() {
- var sk = null;
- try { sk = equippedItem('skin'); } catch (e) { sk = null; }
- var pal = sk ? skinPalette9(sk) : ['#2f6fd6', '#5aa7ff', '#153e90'];
- var avaBg = 'linear-gradient(150deg,' + (pal[0] || '#2f6fd6') + ',' + (pal[4] || '#153e90') + ')';
- return '<h2 class="ch-title">' + ico('help', 24) + 'コレクションの見かた</h2>' +
-  '<p class="ch-lead">コレクションにあるのは<b>キャラ（スキン）</b>だけ。ブロックの色・質感とキャラ能力（ギア・ガジェット・スタパ・ハイパー・バフィー・パワー）がひとつになった存在だよ。</p>' +
-  '<div class="ch-block">' +
-   '<div class="ch-block-title">' + ico('people', 18) + 'プレイヤーカードに出るもの</div>' +
-   '<div class="ch-demo ch-card-demo">' +
-    '<div class="status-card ch-mini-card">' +
-     '<div class="sc-ava" style="background:' + esc(avaBg) + '">' + ico((sk && sk.icon) || 'brick', 40) + '</div>' +
-     '<div class="sc-main">' +
-      '<div class="sc-head"><span class="sc-name">' + esc(P.name || 'プレイヤー') + '</span></div>' +
-      '<div class="sc-exp"><div class="progress"><i style="width:60%"></i></div><span>EXP</span></div>' +
-     '</div></div>' +
-   '</div></div>' +
-  '<div class="ch-block">' +
-   '<div class="ch-block-title">' + ico('brick', 18) + 'キャラ（スキン）</div>' +
-   '<div class="ch-tags">' +
-    '<span class="ch-tag t-skin">' + ico('brick', 16) + 'スキン＝ブロックの色・質感＋<b>キャラ能力</b>（ギア・ガジェット・スタパ・ハイパー・バフィー・パワー）</span>' +
-    '<span class="ch-tag">' + ico('sword', 16) + 'キャラカードをタップするとキャラ詳細画面が開くよ</span>' +
-    '<span class="ch-tag">' + ico('shield', 16) + 'ガチモードは公平ルールでキャラ効果もすべてOFF</span>' +
-    '<span class="ch-tag">' + ico('star', 16) + '装備して遊ぶとマスタリー（熟練度）がたまって ブロンズ→シルバー→ゴールド→虹 に進化！</span>' +
-   '</div></div>' +
-  '<p class="ch-foot">「お買い物」タブではアイテムの購入と両替ができるよ。ほしいキャラは「ガチャへ狙いに行く」から。</p>' +
-  '<div class="actions"><button class="btn green" data-act="modal-close">わかった！</button></div>';
-}
-function afterRenderShop() {
- if (shopTab === 'font') catItems('font').forEach(loadGoogleFont);
 }
 function itemShopCardHTML(item) {
 var price = priceOf(item);
@@ -31096,14 +31153,16 @@ function charDetailInnerHTML(skinId) {
  var g0 = gearOf(0), g1 = gearOf(1);
  var buffyCount = buffyOwnedCount(skinId);
  var hasBuffyAny = buffyCount > 0;
- var evoCls = (hyperOn ? ' evo-hyper' : '') + (hasBuffyAny ? ' evo-irid' : '');
+ 
+ var buffyLvOn = hasBuffyAny && power >= CHAR_SLOT_LV.hyper;
+ var evoCls = (hyperOn ? ' evo-hyper' : '') + (buffyLvOn ? ' evo-irid' : '');
  var price = priceOf(item);
  var ctaLabel, ctaCls = 'cd-select';
  if (equipped) { ctaLabel = '選択中'; ctaCls += ' equipped'; }
  else if (owned) ctaLabel = '選択';
  else if (price) ctaLabel = '入手して選択';
  else ctaLabel = '入手先を見る';
- var html = '<div class="cd-root rar-' + rar + (hyperOn ? ' hyper-unlocked' : '') + (hasBuffyAny ? ' buffy-equipped' : '') + evoCls + '" data-char-id="' + esc(skinId) + '" data-evo="' + (hyperOn ? (hasBuffyAny ? 'hyper-buffy' : 'hyper') : (hasBuffyAny ? 'buffy' : 'normal')) + '" style="--band:' + band + ';--c1:' + esc((item.colors && item.colors[0]) || '#2f6fd6') + ';--c2:' + esc((item.colors && item.colors[1]) || '#5aa7ff') + '">';
+ var html = '<div class="cd-root rar-' + rar + (hyperOn ? ' hyper-unlocked' : '') + (hasBuffyAny ? ' buffy-equipped' : '') + evoCls + '" data-char-id="' + esc(skinId) + '" data-evo="' + (hyperOn ? (buffyLvOn ? 'hyper-buffy' : 'hyper') : (buffyLvOn ? 'buffy' : 'normal')) + '" style="--band:' + band + ';--c1:' + esc((item.colors && item.colors[0]) || '#2f6fd6') + ';--c2:' + esc((item.colors && item.colors[1]) || '#5aa7ff') + '">';
  html += '<div class="cd-bg" aria-hidden="true"></div>';
  
  html += '<div class="cd-left">' +
@@ -31157,7 +31216,7 @@ function charDetailInnerHTML(skinId) {
   
   '<div class="cd-inline" id="charInline" data-inline-slot="' + esc(charPopupSlot || 'gadget') + '" aria-label="装備スロットの詳細">' + charPopupInnerHTML(skinId) + '</div>' +
   '<div class="cd-power">' +
-   '<div class="cd-power-head"><span class="cd-power-badge' + (hyperOn ? ' flame' : '') + (hasBuffyAny ? ' irid' : '') + '" data-badge-evo="' + (hyperOn ? (hasBuffyAny ? 'irid-flame' : 'flame') : (hasBuffyAny ? 'irid' : 'normal')) + '">' +
+   '<div class="cd-power-head"><span class="cd-power-badge' + (hyperOn ? ' flame' : '') + (buffyLvOn ? ' irid' : '') + '" data-badge-evo="' + (hyperOn ? (buffyLvOn ? 'irid-flame' : 'flame') : (buffyLvOn ? 'irid' : 'normal')) + '">' +
     (hyperOn ? '<svg class="cd-flame-badge" viewBox="0 0 44 50" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">' +
      '<path class="fb-out" d="M22 2c7 9 17 13 17 28 0 11-7 18-17 18S5 41 5 30c0-7 4-12 8-17 1 6 4 8 6 5-2-6 0-12 3-16z"/>' +
      '<path class="fb-mid" d="M22 12c5 7 11 10 11 20 0 8-5 12-11 12s-11-4-11-12c0-6 3-10 6-14 1 5 4 6 5 4-1-4-1-7 0-10z"/>' +
@@ -31290,7 +31349,7 @@ function openCharDetail(skinId) {
  show('chara');
 }
 function charRefreshBehind() {
- try { if (typeof refreshCollectionCard === 'function' && CAT_BY_KEY[shopTab]) refreshCollectionCard('skin', charDetailId); } catch (e) {  }
+ try { if (typeof refreshCollectionCard === 'function') refreshCollectionCard('skin', charDetailId); } catch (e) {  }
  updateCurrencyUI();
 }
 function charSelectSkin(skinId) {
@@ -31491,9 +31550,17 @@ function buyItem(id, count) {
 var missionTab = 'all';     
 var achShown = 60;
 var achFilter = 'all';
-var MISSION_KIND_LABEL = { daily: 'デイリー', weekly: 'ウィークリー', ach: '実績' };
-function missionKindIcon(kind) { return kind === 'weekly' ? 'calendar' : (kind === 'ach' ? 'trophy' : 'flag'); }
-function missionKindRank(kind) { return kind === 'daily' ? 0 : (kind === 'weekly' ? 1 : 2); }
+var MISSION_KIND_LABEL = { daily: 'デイリー', weekly: 'ウィークリー', monthly: 'マンスリー', ach: '実績' };
+function missionKindIcon(kind) { return kind === 'monthly' ? 'crown' : (kind === 'weekly' ? 'calendar' : (kind === 'ach' ? 'trophy' : 'flag')); }
+function missionKindRank(kind) { return kind === 'daily' ? 0 : (kind === 'weekly' ? 1 : (kind === 'monthly' ? 2 : 3)); }
+
+function bpXpTextFor(kind) {
+ var base = kind === 'daily' ? 30 : (kind === 'weekly' ? 90 : (kind === 'ach' ? 60 : 0));
+ if (!base) return '';
+ var mul = 1;
+ try { if (typeof window.getBuropasuXpMult === 'function') mul = Number(window.getBuropasuXpMult()) || 1; } catch (e) { mul = 1; }
+ return '+ ' + fmt(Math.round(base * mul)) + ' ブロパスXP' + (mul > 1 ? '（XP' + mul + '倍中）' : '');
+}
 function missionRewardChipsHTML(r) {
  var out = '';
  if (r && r.coin) out += '<span class="mi-rchip coin">' + coinIco(15) + '<b>+' + fmt(r.coin) + '</b></span>';
@@ -31528,7 +31595,7 @@ function missionItemHTML(m, kind) {
    (m.desc ? '<div class="mi-desc">' + esc(m.desc) + '</div>' : '') +
    '<div class="mi-bar-row">' +
     '<div class="mi-progress-wrap">' +
-     '<div class="progress ' + (kind === 'weekly' ? 'weekly-bar' : 'mission-bar') + '"><i style="width:' + pct.toFixed(1) + '%"></i></div>' +
+     '<div class="progress ' + ((kind === 'weekly' || kind === 'monthly') ? 'weekly-bar' : 'mission-bar') + '"><i style="width:' + pct.toFixed(1) + '%"></i></div>' +
      '<div class="mi-counts"><span class="mi-count">' + fmt(prog) + ' / ' + fmt(target) + '</span>' +
      '<span class="mi-remain' + (claimable ? ' ready' : '') + '">' + missionRemainText(m, kind) + '</span></div>' +
     '</div>' +
@@ -31555,11 +31622,13 @@ function renderMissions() {
  var dowNames = ['日曜', '月曜', '火曜', '水曜', '木曜', '金曜', '土曜'];
  var daily = currentMissions('daily');
  var weekly = currentMissions('weekly');
+ var monthly = currentMissions('monthly');
  var charQuests = currentMissions('char');
  var ach = currentMissions('ach');
  var entries = [];
  daily.forEach(function (m) { entries.push({ m: m, kind: 'daily' }); });
  weekly.forEach(function (m) { entries.push({ m: m, kind: 'weekly' }); });
+ monthly.forEach(function (m) { entries.push({ m: m, kind: 'monthly' }); });
  charQuests.forEach(function (m) { entries.push({ m: m, kind: 'char' }); });
  ach.forEach(function (m) { entries.push({ m: m, kind: 'ach' }); });
  var claimables = entries.filter(function (e) { return !missionClaimed(e.m, e.kind) && missionDone(e.m, e.kind); });
@@ -31570,11 +31639,14 @@ function renderMissions() {
  var claimTotal = { coin: 0, gem: 0, exp: 0 };
  claimables.forEach(function (e) { var r = missionReward(e.m); claimTotal.coin += r.coin; claimTotal.gem += r.gem; claimTotal.exp += r.exp; });
  function countClaim(kind) { return entries.filter(function (e) { return e.kind === kind && !missionClaimed(e.m, e.kind) && missionDone(e.m, e.kind); }).length; }
- var dailyClaimN = countClaim('daily'), weeklyClaimN = countClaim('weekly'), charClaimN = countClaim('char'), achClaimN = countClaim('ach');
+ var dailyClaimN = countClaim('daily'), weeklyClaimN = countClaim('weekly'), monthlyClaimN = countClaim('monthly'), charClaimN = countClaim('char'), achClaimN = countClaim('ach');
  var dailyDone = daily.filter(function (m) { return missionDone(m, 'daily'); }).length;
  var dailyClaimed = daily.filter(function (m) { return missionClaimed(m, 'daily'); }).length;
  var weeklyDone = weekly.filter(function (m) { return missionDone(m, 'weekly'); }).length;
  var weeklyClaimed = weekly.filter(function (m) { return missionClaimed(m, 'weekly'); }).length;
+ var monthlyDone = monthly.filter(function (m) { return missionDone(m, 'monthly'); }).length;
+ var monthlyClaimed = monthly.filter(function (m) { return missionClaimed(m, 'monthly'); }).length;
+ var monthDaysLeft = (function () { var n = new Date(); var last = new Date(n.getFullYear(), n.getMonth() + 1, 0).getDate(); return Math.max(0, last - n.getDate()); })();
  var achClaimed = ach.filter(function (m) { return missionClaimed(m, 'ach'); }).length;
  var claimAllN = claimables.length;
  var dailyPct = daily.length ? Math.round(dailyDone / daily.length * 100) : 0;
@@ -31595,7 +31667,7 @@ function renderMissions() {
     '</svg><div class="mh-ring-txt"><b>' + dailyPct + '<small>%</small></b><small>デイリー</small></div></div>' +
    '<div class="mh-head">' +
     '<div class="mh-title">' + ico('sparkle', 22) + '今日のミッション達成</div>' +
-    '<div class="mh-sub">' + dowNames[new Date().getDay()] + '・デイリー ' + dailyClaimed + '/' + daily.length + ' 受取済み・ウィークリー ' + weeklyClaimed + '/' + weekly.length + '・実績 ' + achClaimed + '/' + ach.length + '</div>' +
+    '<div class="mh-sub">' + dowNames[new Date().getDay()] + '・デイリー ' + dailyClaimed + '/' + daily.length + ' 受取済み・ウィークリー ' + weeklyClaimed + '/' + weekly.length + '・マンスリー ' + monthlyClaimed + '/' + monthly.length + '・実績 ' + achClaimed + '/' + ach.length + '</div>' +
     '<div class="mh-bars">' +
      '<div class="mh-bar-row"><span class="mh-bar-lbl">デイリー</span><div class="progress"><i style="width:' + dailyPct + '%"></i></div><b>' + dailyDone + '/' + daily.length + '</b></div>' +
      '<div class="mh-bar-row weekly"><span class="mh-bar-lbl">ウィークリー</span><div class="progress weekly"><i style="width:' + weeklyPct + '%"></i></div><b>' + weeklyDone + '/' + weekly.length + '</b></div>' +
@@ -31619,6 +31691,7 @@ function renderMissions() {
   ['claimable', '受取可能', claimAllN],
   ['daily', 'デイリー', dailyClaimN],
   ['weekly', 'ウィークリー', weeklyClaimN],
+  ['monthly', 'マンスリー', monthlyClaimN],
   ['char', 'キャラクター', charClaimN],
   ['ach', '実績', achClaimN]
  ];
@@ -31640,11 +31713,14 @@ function renderMissions() {
     '<button class="btn orange" data-act="mission-tab" data-arg="all">ミッション一覧へ</button></div>';
   }
  } else if (missionTab === 'daily') {
-  html += missionSectionHead('flag', 'daily', 'デイリーミッション', 'orange', '今日は' + dowNames[new Date().getDay()], '受取済み' + dailyClaimed + '/' + daily.length + '・毎日0時に日替わり') +
+  html += missionSectionHead('flag', 'daily', 'デイリーミッション', 'orange', '今日は' + dowNames[new Date().getDay()], '受取済み' + dailyClaimed + '/' + daily.length + '・毎日0時に日替わり・' + bpXpTextFor('daily')) +
    renderMissionList(daily.map(function (m) { return { m: m, kind: 'daily' }; }));
  } else if (missionTab === 'weekly') {
-  html += missionSectionHead('calendar', 'weekly', 'ウィークリーミッション', 'teal', '全' + weekly.length + '種', '受取済み' + weeklyClaimed + '/' + weekly.length + '・毎週月曜リセット・報酬大きめ') +
+  html += missionSectionHead('calendar', 'weekly', 'ウィークリーミッション', 'teal', '全' + weekly.length + '種', '受取済み' + weeklyClaimed + '/' + weekly.length + '・毎週月曜リセット・' + bpXpTextFor('weekly')) +
    renderMissionList(weekly.map(function (m) { return { m: m, kind: 'weekly' }; }));
+ } else if (missionTab === 'monthly') {
+  html += missionSectionHead('crown', 'monthly', 'マンスリーミッション', 'blue', '今月あと' + monthDaysLeft + '日', '受取済み' + monthlyClaimed + '/' + monthly.length + '・毎月1日リセット・報酬はコイン＋エメラルド＋EXP＋' + (bpXpTextFor('monthly') || 'ブロパスXP')) +
+   renderMissionList(monthly.map(function (m) { return { m: m, kind: 'monthly' }; }));
  } else if (missionTab === 'char') {
   var charClaimedN = charQuests.filter(function (m) { return missionClaimed(m, 'char'); }).length;
   html += missionSectionHead('star', 'char', 'キャラクタークエスト', 'pink', '全' + charQuests.length + '件', '新しいキャラを手に入れると専用クエストが追加されるよ・受取済み' + charClaimedN + '/' + charQuests.length) +
@@ -31657,7 +31733,7 @@ function renderMissions() {
    if (achFilter === 'claimed') return missionClaimed(m, 'ach');
    return true;
   });
-  html += missionSectionHead('trophy', 'ach', '実績', 'purple', '全' + ach.length + '種', '達成 ' + achClaimed + '/' + ach.length + (achClaimN ? '・受け取り可能 ' + achClaimN + '件' : '')) +
+  html += missionSectionHead('trophy', 'ach', '実績', 'purple', '全' + ach.length + '種', '達成 ' + achClaimed + '/' + ach.length + (achClaimN ? '・受け取り可能 ' + achClaimN + '件' : '') + '・' + bpXpTextFor('ach')) +
    '<div class="mission-subtabs">' + [['all', 'すべて'], ['claimable', '受取可能'], ['todo', '未達成'], ['claimed', '受取済']].map(function (f) {
     return '<button type="button" class="mission-subtab' + (achFilter === f[0] ? ' active' : '') + '" data-act="ach-filter" data-arg="' + f[0] + '">' + f[1] + '</button>';
    }).join('') + '</div>' +
@@ -31670,10 +31746,12 @@ function renderMissions() {
    html += missionSectionHead('gift', 'claim', '受け取れるミッション', 'gold', claimAllN + '件', '優先して受け取ろう！') +
     renderMissionList(claimables, 'claim-first');
   }
-  html += missionSectionHead('flag', 'daily', 'デイリーミッション', 'orange', '今日は' + dowNames[new Date().getDay()], '受取済み' + dailyClaimed + '/' + daily.length + '・毎日0時に日替わり（モード指定クエスト入り）') +
+  html += missionSectionHead('flag', 'daily', 'デイリーミッション', 'orange', '今日は' + dowNames[new Date().getDay()], '受取済み' + dailyClaimed + '/' + daily.length + '・毎日0時に日替わり・' + bpXpTextFor('daily')) +
    renderMissionList(daily.map(function (m) { return { m: m, kind: 'daily' }; }));
-  html += missionSectionHead('calendar', 'weekly', 'ウィークリーミッション', 'teal', '全' + weekly.length + '種', '受取済み' + weeklyClaimed + '/' + weekly.length + '・毎週月曜リセット') +
+  html += missionSectionHead('calendar', 'weekly', 'ウィークリーミッション', 'teal', '全' + weekly.length + '種', '受取済み' + weeklyClaimed + '/' + weekly.length + '・毎週月曜リセット・' + bpXpTextFor('weekly')) +
    renderMissionList(weekly.map(function (m) { return { m: m, kind: 'weekly' }; }));
+  html += missionSectionHead('crown', 'monthly', 'マンスリーミッション', 'blue', '今月あと' + monthDaysLeft + '日', '受取済み' + monthlyClaimed + '/' + monthly.length + '・毎月1日リセット・報酬大きめ（コイン＋エメラルド＋EXP＋' + (bpXpTextFor('monthly') || 'ブロパスXP') + '）') +
+   renderMissionList(monthly.map(function (m) { return { m: m, kind: 'monthly' }; }));
   if (charQuests.length) {
    html += missionSectionHead('star', 'char', 'キャラクタークエスト', 'pink', '全' + charQuests.length + '件', 'キャラ専用・受取済み' + charQuests.filter(function (m) { return missionClaimed(m, 'char'); }).length + '/' + charQuests.length) +
     renderMissionList(charQuests.map(function (m) { return { m: m, kind: 'char' }; }));
@@ -31684,10 +31762,14 @@ function renderMissions() {
    var ay = missionClaimed(y.m, 'ach') ? 2 : (missionDone(y.m, 'ach') ? 0 : 1);
    return ax - ay;
   });
-  html += missionSectionHead('trophy', 'ach', '実績', 'purple', '全' + ach.length + '種', '達成 ' + achClaimed + '/' + ach.length + (achClaimN ? '・受け取り可能 ' + achClaimN + '件' : '')) +
+  html += missionSectionHead('trophy', 'ach', '実績', 'purple', '全' + ach.length + '種', '達成 ' + achClaimed + '/' + ach.length + (achClaimN ? '・受け取り可能 ' + achClaimN + '件' : '') + '・' + bpXpTextFor('ach')) +
    renderMissionList(achAllSorted.slice(0, achShown)) +
    (achAllSorted.length > achShown ? '<div class="center" style="margin-top:14px"><button class="btn blue" data-act="ach-more">もっと見る（残り' + (achAllSorted.length - achShown) + '件）</button></div>' : '');
  }
+ 
+ var passHtml = '';
+ try { passHtml = (window.BB_BUROPASU && typeof window.BB_BUROPASU.seasonMissionsHTML === 'function') ? window.BB_BUROPASU.seasonMissionsHTML() : ''; } catch (ePm) { passHtml = ''; }
+ if (passHtml) html += '<div class="pass-missions-wrap" id="passMissionsWrap">' + passHtml + '</div>';
  return html;
 }
 
@@ -32351,17 +32433,15 @@ document.addEventListener('click', function (ev) {
     v33ForceTop = true;
     show('home'); break;
    }
-   if (mtab === 'shop') {
+   if (mtab === 'gacha') {
     closeModal(true); if (G && !G.over) G.paused = false;
-    if (screen === 'shop' && shopTab === 'buy') { scrollTopSmooth(); break; }
-    shopTab = 'buy'; v33ForceTop = true; show('shop'); break;
+    if (screen === 'gacha') { scrollTopSmooth(); break; }
+    v33ForceTop = true; show('gacha'); break;
    }
-   if (mtab === 'collection') {
+   if (mtab === 'shop' || mtab === 'collection') {
     closeModal(true); if (G && !G.over) G.paused = false;
-    if (screen === 'shop' && shopTab !== 'buy' && CAT_BY_KEY[shopTab]) { scrollTopSmooth(); break; }
-    if (shopTab === 'buy' || !CAT_BY_KEY[shopTab]) shopTab = 'skin';
-    v33ForceTop = true;
-    show('shop'); break;
+    if (screen === 'shop') { scrollTopSmooth(); break; }
+    v33ForceTop = true; show('shop'); break;
    }
    break;
   }
@@ -32414,20 +32494,14 @@ document.addEventListener('click', function (ev) {
    startGame('local', { names: lnames });
    break;
   }
-  case 'currency-guide': audioCall('uiTap'); if (featureUnlocked('shop')) show('shop'); break;
+  case 'currency-guide': audioCall('uiTap'); if (featureUnlocked('shop')) show('shop', { anchor: 'shopBuySection' }); break;
   case 'pwa-guide': openPwaGuideModal(); break;
   case 'copy-pwa-url': copyText(String(arg || 'https://block.miforozi.workers.dev'), 'URL'); break;
   case 'coll-cols': {
    if (!P.settings) P.settings = {};
    P.settings.collCols = (arg === '1') ? '1' : '2';
    save();
-   var keepY = window.scrollY || 0;
-   var v33KeepSc = document.getElementById('mScroll');
-   if (v33KeepSc) keepY = v33KeepSc.scrollTop || 0;
-   show('shop');
-   var v33KeepSc2 = document.getElementById('mScroll');
-   if (v33KeepSc2) { try { v33KeepSc2.scrollTop = keepY; } catch (eScr2) {  } }
-   try { window.scrollTo(0, keepY); } catch (eScr) {  }
+   showShopKeepScroll();
    break;
   }
   case 'rank-reward-claim': claimRankReward(); break;
@@ -32793,16 +32867,9 @@ document.addEventListener('click', function (ev) {
   }
   case 'gacha-again': closeModal(true); pullGacha(Number(arg)); break;
   case 'gacha-close': closeModal(); break;
-  case 'gacha-to-shop': closeModal(true); pendingEquipAsks = []; show('shop'); break;
-  case 'shop-tab':
-   shopTab = arg;
-   if (arg === 'buy') {  shopBgmSel = ''; }
-   else if (arg === 'bgm' && !shopBgmSel) shopBgmSel = String(P.equipped.bgm || 'bgm_pop');
-   if (arg !== 'bgm') shopBgmSel = '';
-   show('shop');
-   break;
-  case 'coll-help': initAudio(); audioCall('uiConfirm'); openModal(collHelpHTML(), { wide: true }); break;
-  case 'coll-sort': collSort = arg; audioCall('uiTap'); show('shop'); break;
+  case 'gacha-to-shop': closeModal(true); pendingEquipAsks = []; show('shop', { anchor: 'collSkinSection' }); break;
+  case 'coll-jump': audioCall('uiTap'); collJumpTo(arg); break;
+  case 'coll-sort': collSort = arg; audioCall('uiTap'); showShopKeepScroll(); break;
   case 'shop-card': {
    var cp = arg.split(':');
    shopCardTap(cp[0], cp.slice(1).join(':'));
@@ -33354,7 +33421,6 @@ function rankingPodiumHTML(r, i) {
   '<span class="rk-shine" aria-hidden="true"></span>' +
   '<span class="rk-p-ribbon"><b>' + (i + 1) + '</b><span>位</span></span>' +
   '<span class="rk-medal">' + medal + '</span>' +
-  '<span class="rk-ava rk-p-ava" style="--rk-hue:' + rkHue(r.name) + '">' + ico(cube, 26) + '</span>' +
   '<span class="rk-p-name">' + esc(r.name || 'プレイヤー') + '</span>' +
   '<span class="rk-p-meta">' + (lv ? '<span class="rk-lv">Lv.' + lv + '</span>' : '') + (me ? '<span class="rk-me-tag">' + ico('star', 10) + 'あなた</span>' : '') + '</span>' +
   '<span class="rk-p-score">' + fmt(r.score) + '<small>pt</small></span>' +
@@ -33366,7 +33432,6 @@ function rankingRowHTML(r, i) {
  var lv = Number(r.level) || 0;
  return '<div class="rk-row rk-rank-row' + (me ? ' me' : '') + '" data-rank="' + (i + 1) + '">' +
   '<span class="rk-pos">' + (i + 1) + '</span>' +
-  '<span class="rk-ava rk-row-ava" style="--rk-hue:' + rkHue(r.name) + '">' + ico('cube_classic', 18) + '</span>' +
   '<span class="rk-mid"><span class="rk-name">' + esc(r.name || 'プレイヤー') + (me ? '<small>あなた</small>' : '') + '</span>' +
    (lv ? '<span class="rk-sub"><span class="rk-lv">Lv.' + lv + '</span></span>' : '') + '</span>' +
   '<span class="rk-score">' + fmt(r.score) + '<small>pt</small></span>' +
@@ -34567,7 +34632,7 @@ function applyAutoEquip(goal) {
  confetti(70);
  audioCall('buy');
  toast('おまかせ装備で「' + g.label + '」向けに' + (changed ? changed + 'カ所かえたよ！' : 'したよ（すでにベストだったよ）'), 3000);
- show('shop');
+ show('shop', { anchor: 'collSkinSection' });
 }
 
 
@@ -35425,6 +35490,8 @@ function showDataError() {
 
 window.BB_APP = {
  getProfile: function () { return P; },
+ getPlayerId: function () { return playerId || ''; },
+ api: function (path, body) { return api(path, body); },
  save: function () { save(); flushSaveLocal(); },
  toast: function (msg, ms) { toast(esc(msg), ms); },
  navigate: function (name, params) { show(name, params || {}); },
@@ -35481,6 +35548,7 @@ window.BB_APP = {
   return { claimed: false, gem: 0, name: ev.name || '今日のイベント' };
  },
  getScreen: function () { return screen; },
+ refreshMissions: function () { try { if (screen === 'missions') show('missions'); syncHeaderHUD(); if (typeof updateNavBadges === 'function') updateNavBadges(); syncMobileTabbar(); } catch (eRm) {  } },
  startGame: function (mode, opts) { startGame(mode, opts || {}); return true; },
  getGameBoard: function () { try { return (typeof activeSide === 'function' && G) ? activeSide().board.slice() : null; } catch (e) { return null; } },
  getGameInfo: function () { try { return (typeof G === 'object' && G) ? { mode: G.mode, over: !!G.over, score: activeSide().score, combo: activeSide().combo, size: G.size || 8 } : null; } catch (e) { return null; } },
@@ -36050,7 +36118,7 @@ function currentScreen() {
   if (q('.gacha-layout') || q('.banner-hero')) return 'gacha';
   if (q('.versus-explain') || q('.cpu-list')) return 'versus';
   if (q('.mission-sec-head') || q('.mission-list')) return 'missions';
-  if (q('.coll-layout') || q('.m-shop-wrap') || q('.m-cat-rail') || q('.coll-main')) return 'shop';
+  if (q('.coll-layout') || q('.m-shop-wrap') || q('.coll-section') || q('.coll-main')) return 'shop';
   if (q('.mhome') || q('.home-grid')) return 'home';
   if (q('.stats-extra') || q('.stat-tiles')) return 'stats';
   if (q('.daily-hero')) return 'daily';
@@ -38997,21 +39065,6 @@ function daysInSeason(key) {
   if (!p) return 30;
   return new Date(p.year, p.month, 0).getDate();
 }
-function hashStr(s) {
-  var h = 2166136261;
-  s = String(s == null ? '' : s);
-  for (var i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); }
-  return h >>> 0;
-}
-function mulberry(seed) {
-  var a = seed >>> 0;
-  return function () {
-    a |= 0; a = (a + 0x6D2B79F5) | 0;
-    var t = Math.imul(a ^ (a >>> 15), 1 | a);
-    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-  };
-}
 function bpData(data) {
   if (data && data.THEMES) return data;
   var d = (typeof globalThis !== 'undefined' && globalThis.BB_DATA) || null;
@@ -39310,6 +39363,37 @@ function statsBaselineOf(stats) {
 
 
 
+var PASS_DAILY_MISSIONS = [
+  { id: 'pd_games', name: '今日3回あそぼう', metric: 'games', target: 3, xp: 40 },
+  { id: 'pd_wins', name: '今日1回勝とう', metric: 'wins', target: 1, xp: 40 },
+  { id: 'pd_lines', name: '今日ラインを20本消そう', metric: 'lines', target: 20, xp: 40 }
+];
+var PASS_WEEKLY_MISSIONS = [
+  { id: 'pw_games', name: '今週15回あそぼう', metric: 'games', target: 15, xp: 100 },
+  { id: 'pw_wins', name: '今週5回勝とう', metric: 'wins', target: 5, xp: 100 },
+  { id: 'pw_lines', name: '今週ラインを100本消そう', metric: 'lines', target: 100, xp: 100 }
+];
+function bpStatVal(stats, metric) {
+  stats = stats || {};
+  if (metric === 'wins') return statValue(stats, 'wins');
+  return Number(stats[metric]) || 0;
+}
+function passBaselineOf(stats, list) {
+  var out = {};
+  (list || PASS_DAILY_MISSIONS.concat(PASS_WEEKLY_MISSIONS)).forEach(function (m) {
+    if (out[m.metric] == null) out[m.metric] = bpStatVal(stats, m.metric);
+  });
+  return out;
+}
+function passMissionProgress(mission, stats, baseline) {
+  var cur = bpStatVal(stats, mission.metric);
+  var base = baseline && baseline[mission.metric] != null ? Number(baseline[mission.metric]) || 0 : cur;
+  var raw = Math.max(0, cur - base);
+  return { progress: Math.min(raw, mission.target), raw: raw, target: mission.target, done: raw >= mission.target };
+}
+
+
+
 
 
 var TWISTS = [
@@ -39350,32 +39434,23 @@ function twistBonus(twist, run) {
 
 
 
-
-function rankingList(seasonKey, dayIndex, daysInMonth, player, rivalNames) {
-  var names = (rivalNames && rivalNames.length ? rivalNames : [
-    'ブロック騎士', 'コンボマスター', '全消し職人', '盤面の魔術師', 'スピードスター',
-    '冷静な戦略家', '読みの天才', 'パズル王子', 'ブロック博士', 'チェスマスター',
-    'ブロック忍者', '影の実力者', '無敗の挑戦者', '鉄壁の守護者', '攻撃の鬼才',
-    'ライン消しの達人', '全国大会出場者', 'ランキング常連', '数学の天才', 'AI研究者',
-    'ブロック剣士', '天才プログラマー', 'プロ棋士', 'eスポーツ選手', 'パズル王子の弟',
-    'コンボの女王', '全消しハンター', 'スコアの鬼', '盤面の支配者'
-  ]).slice(0, 29);
-  var rng = mulberry(hashStr('buropasu-ranking-' + seasonKey));
-  var frac = Math.max(0, Math.min(1, dayIndex / Math.max(1, daysInMonth)));
-  var curve = Math.pow(frac, 0.92);
-  var rows = names.map(function (name, i) {
-    var skill = 0.18 + rng() * 1.02; 
-    var xp = Math.floor(XP_TOTAL_TO_50 * skill * curve * (0.92 + rng() * 0.16));
-    return { name: name, xp: xp, level: levelFromXp(Math.min(xp, XP_TOTAL_TO_50)).level, isMe: false };
+function rankingList(rows) {
+  var list = Array.isArray(rows) ? rows : [];
+  var out = list.map(function (r, i) {
+    var xp = Math.max(0, Math.floor(Number(r && r.xp) || 0));
+    var lv = Math.floor(Number(r && r.level) || 0);
+    if (!lv) lv = levelFromXp(xp).level;
+    return {
+      rank: Math.max(1, Math.floor(Number(r && r.rank) || (i + 1))),
+      name: String((r && r.name) || 'プレイヤー'),
+      xp: xp,
+      level: Math.max(1, Math.min(MAX_LEVEL, lv)),
+      isMe: !!(r && r.isMe)
+    };
   });
-  rows.push({ name: (player && player.name) || 'あなた',
-    xp: Math.floor(Number(player && player.totalXp) || 0),
-    level: levelFromXp(player && player.xp).level, isMe: true });
-  rows.sort(function (a, b) { return b.xp - a.xp || (a.isMe ? -1 : 1); });
-  rows.forEach(function (r, i) { r.rank = i + 1; });
-  return rows;
+  out.sort(function (a, b) { return a.rank - b.rank || b.xp - a.xp || (a.isMe ? -1 : (b.isMe ? 1 : 0)); });
+  return out;
 }
-
 
 
 function rerunStatus(themeSeasonKey, currentSeasonKey, epoch) {
@@ -39405,6 +39480,8 @@ function defaultPassState(seasonKey) {
     baselineRating: null, peak: SEASON_RATING_START,
     lastLogin: '', missionSeen: null, missionBaselineDone: false,
     dailyBonusDate: '', seasonMissionsClaimed: {}, statsBaseline: null,
+    passBaselineDone: false, passDailyDate: '', passDailyBase: null, passDailyClaimed: {},
+    passWeekKey: '', passWeeklyBase: null, passWeeklyClaimed: {},
     stampGranted: false, finalGiftClaimed: false,
     twistDay: { date: '', gem: 0 },
     participated: false, history: [], pendingSummary: null
@@ -39419,6 +39496,8 @@ function normalizePassState(raw, seasonKey) {
   if (!base.claimedFree || typeof base.claimedFree !== 'object') base.claimedFree = {};
   if (!base.claimedPremium || typeof base.claimedPremium !== 'object') base.claimedPremium = {};
   if (!base.seasonMissionsClaimed || typeof base.seasonMissionsClaimed !== 'object') base.seasonMissionsClaimed = {};
+  if (!base.passDailyClaimed || typeof base.passDailyClaimed !== 'object') base.passDailyClaimed = {};
+  if (!base.passWeeklyClaimed || typeof base.passWeeklyClaimed !== 'object') base.passWeeklyClaimed = {};
   if (!Array.isArray(base.history)) base.history = [];
   if (!base.twistDay || typeof base.twistDay !== 'object') base.twistDay = { date: '', gem: 0 };
   return base;
@@ -39440,6 +39519,8 @@ var PURE = {
   OVERFLOW_XP_UNIT: OVERFLOW_XP_UNIT, OVERFLOW_COIN: OVERFLOW_COIN,
   DUP_COIN: DUP_COIN, RERUN_PRICE: RERUN_PRICE, RERUN_AFTER_MONTHS: RERUN_AFTER_MONTHS,
   SEASON_MISSIONS: SEASON_MISSIONS, TWISTS: TWISTS,
+  PASS_DAILY_MISSIONS: PASS_DAILY_MISSIONS, PASS_WEEKLY_MISSIONS: PASS_WEEKLY_MISSIONS,
+  bpStatVal: bpStatVal, passBaselineOf: passBaselineOf, passMissionProgress: passMissionProgress,
   dateStr: dateStr, seasonKeyOf: seasonKeyOf, parseSeasonKey: parseSeasonKey,
   addMonthsToSeason: addMonthsToSeason, monthsBetweenSeasons: monthsBetweenSeasons,
   daysInSeason: daysInSeason, seasonInfo: seasonInfo, xpMultiplier: xpMultiplier,
@@ -39473,6 +39554,9 @@ var S = defaultPassState(seasonKeyOf());
 var lastModalSignature = '';
 var playRun = null; 
 var summaryShownFor = '';
+var bpBooted = false;
+
+var bpRankingState = { season: '', loading: false, loaded: false, error: '', rows: [], me: null, totalPlayers: 0, fetchedAt: 0, reqSeq: 0 };
 
 function tabBlocked() {
   try { return !!(window.BB_TAB_LOCK && window.BB_TAB_LOCK.blocked && window.BB_TAB_LOCK.blocked()); }
@@ -39710,6 +39794,7 @@ function gainXp(amount, reason) {
   S.xp = res.xp; S.totalXp = res.totalXp; S.overflowXp = res.overflowXp;
   S.participated = true;
   saveState();
+  saveProfile();
   if (res.overflowCoins) grantCurrency(res.overflowCoins, 0, null, 0);
   var mulTag = mul > 1 ? 'XP' + mul + '倍・' : '';
   if (res.leveledUp) {
@@ -39764,7 +39849,7 @@ function initSeason(seasonKey) {
 function checkRollover() {
   var nowKey = seasonKeyOf();
   if (!S.season) { initSeason(nowKey); return; }
-  if (S.season === nowKey) { ensureSeasonBaselines(); return; }
+  if (S.season === nowKey) { ensureSeasonBaselines(); ensurePassMissionPeriods(); return; }
   if (monthsBetweenSeasons(S.season, nowKey) < 0) return; 
   var oldTheme = themeForSeason(S.season);
   var settled = settleSeason(S, rewardTable(oldTheme));
@@ -40015,18 +40100,6 @@ function unlockPremium() {
     updateBadges();
   });
 }
-function claimSeasonMission(id) {
-  var mission = null;
-  SEASON_MISSIONS.forEach(function (m) { if (m.id === id) mission = m; });
-  if (!mission || S.seasonMissionsClaimed[id]) return;
-  var p = getProfile();
-  var prog = seasonMissionProgress(mission, (p && p.stats) || {}, S.statsBaseline);
-  if (!prog.done) { toast('まだ達成していないよ（' + fmt(prog.progress) + ' / ' + fmt(prog.target) + '）'); return; }
-  S.seasonMissionsClaimed[id] = dateStr();
-  saveState();
-  gainXp(mission.xp, 'シーズン限定ミッション');
-  if (isBpScreen()) renderScreen();
-}
 function claimFinalGift() {
   var info = seasonInfo(S.season, dateStr());
   if (!info.isFinalDay || S.finalGiftClaimed) return;
@@ -40068,9 +40141,9 @@ function buyRerun(itemId) {
 
 var activeTab = 'track';
 var flashKey = '';
+
 var BP_TABS = [
   { id: 'track', label: '報酬トラック', short: '報酬', icon: 'gift' },
-  { id: 'mission', label: 'パスミッション', short: 'ミッション', icon: 'flag' },
   { id: 'ranking', label: 'ランキング・ルール', short: 'ランキング', icon: 'trophy' },
   { id: 'rerun', label: '復刻・プレート', short: '復刻・プレート', icon: 'swap' }
 ];
@@ -40292,36 +40365,201 @@ function trackTabHTML(theme, info, lv, table, claimable, gate, p, seasonRating) 
   return html;
 }
 
-function missionTabHTML(p) {
-  var html = '<section class="bp-card"><h2>' + ico('flag', 20) + 'シーズン限定ミッション</h2>' +
-    '<p class="bp-note">この月だけの特別ミッション。ブロパス経験値が多めにもらえるよ。</p>' +
-    '<div class="bp-list">' +
-    SEASON_MISSIONS.map(function (m) {
-      var prog = seasonMissionProgress(m, (p && p.stats) || {}, S.statsBaseline);
-      var claimed = !!S.seasonMissionsClaimed[m.id];
-      var pctM = Math.round(prog.progress / m.target * 100);
-      return '<div class="bp-list-row"><div class="bp-list-main"><b>' + esc(m.name) + '</b>' +
-        '<div class="bp-progress small"><i style="width:' + pctM + '%"></i></div>' +
-        '<small>' + fmt(prog.progress) + ' / ' + fmt(m.target) + '・経験値' + m.xp + '</small></div>' +
-        (claimed ? '<span class="bp-done">受取済</span>'
-          : prog.done ? '<button type="button" class="bp-btn small primary" data-bp-act="season-mission" data-bp-arg="' + m.id + '">受け取る</button>'
-          : '<span class="bp-lock-note">あと' + fmt(m.target - prog.progress) + '</span>') +
-        '</div>';
-    }).join('') + '</div></section>';
 
-  html += '<section class="bp-card"><h2>' + ico('chart', 20) + '経験値のもらい方</h2>' +
-    '<ul class="bp-how">' +
+
+function ensurePassMissionPeriods() {
+  if (!bpBooted) return;
+  var p = getProfile() || {};
+  var stats = p.stats || {};
+  var today = jstDateStr();
+  var wk = weekKeyOf();
+  var changed = false;
+  if (!S.passBaselineDone) {
+    S.passDailyBase = passBaselineOf(stats, PASS_DAILY_MISSIONS);
+    S.passDailyDate = today; S.passDailyClaimed = {};
+    S.passWeeklyBase = passBaselineOf(stats, PASS_WEEKLY_MISSIONS);
+    S.passWeekKey = wk; S.passWeeklyClaimed = {};
+    S.passBaselineDone = true; changed = true;
+  } else {
+    if (S.passDailyDate !== today) {
+      S.passDailyDate = today; S.passDailyBase = passBaselineOf(stats, PASS_DAILY_MISSIONS); S.passDailyClaimed = {}; changed = true;
+    }
+    if (S.passWeekKey !== wk) {
+      S.passWeekKey = wk; S.passWeeklyBase = passBaselineOf(stats, PASS_WEEKLY_MISSIONS); S.passWeeklyClaimed = {}; changed = true;
+    }
+  }
+  if (!S.passDailyClaimed || typeof S.passDailyClaimed !== 'object') { S.passDailyClaimed = {}; changed = true; }
+  if (!S.passWeeklyClaimed || typeof S.passWeeklyClaimed !== 'object') { S.passWeeklyClaimed = {}; changed = true; }
+  if (changed) saveState();
+}
+function passMissionList(kind) {
+  if (kind === 'daily') return PASS_DAILY_MISSIONS;
+  if (kind === 'weekly') return PASS_WEEKLY_MISSIONS;
+  if (kind === 'season') return SEASON_MISSIONS;
+  return [];
+}
+function passMissionKindLabel(kind) { return kind === 'daily' ? 'パス・デイリー' : (kind === 'weekly' ? 'パス・ウィークリー' : 'シーズン限定'); }
+function passMissionProgressOf(kind, m, stats) {
+  if (kind === 'season') return seasonMissionProgress(m, stats || {}, S.statsBaseline);
+  var base = kind === 'daily' ? S.passDailyBase : S.passWeeklyBase;
+  return passMissionProgress(m, stats || {}, base);
+}
+function passMissionClaimedOf(kind, id) {
+  if (kind === 'season') return !!(S.seasonMissionsClaimed && S.seasonMissionsClaimed[id]);
+  var obj = kind === 'daily' ? (S.passDailyClaimed || {}) : (S.passWeeklyClaimed || {});
+  return !!obj[id];
+}
+function passMissionClaimableCount() {
+  if (!bpBooted) return 0;
+  ensurePassMissionPeriods();
+  var p = getProfile() || {};
+  var stats = p.stats || {};
+  var n = 0;
+  ['daily', 'weekly', 'season'].forEach(function (kind) {
+    passMissionList(kind).forEach(function (m) {
+      if (passMissionClaimedOf(kind, m.id)) return;
+      if (passMissionProgressOf(kind, m, stats).done) n++;
+    });
+  });
+  return n;
+}
+function seasonMissionBadgeCount() { try { return passMissionClaimableCount(); } catch (e) { return 0; } }
+function refreshMainMissionsUI() {
+  try { var r = callHook(['refreshMissions']); if (r.ok) return; } catch (e0) {  }
+  try { if (window.BB_APP && typeof window.BB_APP.syncHeaderHUD === 'function') window.BB_APP.syncHeaderHUD(); } catch (e1) {  }
+}
+function passMissionRowHTML(kind, m, stats, mult) {
+  var prog = passMissionProgressOf(kind, m, stats);
+  var claimed = passMissionClaimedOf(kind, m.id);
+  var target = m.target;
+  var pctM = Math.max(0, Math.min(100, Math.round(prog.progress / target * 100)));
+  var claimable = prog.done && !claimed;
+  var xpGain = Math.round(m.xp * mult);
+  var kindCls = kind === 'season' ? 'monthly' : (kind === 'daily' ? 'daily' : 'weekly');
+  var iconName = kind === 'season' ? 'crown' : (kind === 'daily' ? 'flag' : 'calendar');
+  var cls = 'mission-item kind-' + kindCls + (claimed ? ' claimed' : '') + (claimable ? ' claimable' : '') + (prog.done ? ' done' : '');
+  return '<div class="' + cls + '" data-pass-mission="' + esc(kind + ':' + m.id) + '">' +
+    '<div class="mi-ico kind-' + kindCls + '">' + ico(iconName, 24) + '</div>' +
+    '<div class="mi-main"><div class="mi-top"><div class="mi-name-wrap">' +
+    '<span class="mi-kind-tag kind-' + kindCls + '">' + passMissionKindLabel(kind) + '</span>' +
+    '<div class="mi-name">' + esc(m.name) + '</div></div>' +
+    '<div class="mi-reward"><span class="mi-rchip exp">' + ico('chart', 15) + '<b>+' + fmt(xpGain) + ' ブロパスXP</b></span>' + (mult > 1 ? '<span class="mi-rchip plain"><b>XP' + mult + '倍中</b></span>' : '') + '</div></div>' +
+    '<div class="mi-bar-row"><div class="mi-progress-wrap"><div class="progress mission-bar"><i style="width:' + pctM + '%"></i></div>' +
+    '<div class="mi-counts"><span class="mi-count">' + fmt(prog.progress) + ' / ' + fmt(target) + '</span>' +
+    '<span class="mi-remain' + (claimable ? ' ready' : '') + '">' + (claimed ? '受け取り済み' : claimable ? '達成！受け取れるよ' : 'あと ' + fmt(Math.max(0, target - prog.progress)) + ' 必要') + '</span></div></div>' +
+    (claimed ? '<span class="mi-done-stamp">' + ico('check', 15) + '受取済</span>'
+      : '<button class="btn small claim-btn' + (claimable ? ' ready' : '') + '" data-bp-act="pass-mission-claim" data-bp-arg="' + esc(kind + ':' + m.id) + '"' + (claimable ? '' : ' disabled') + '>受け取る</button>') +
+    '</div></div></div>';
+}
+function seasonMissionsHTML() {
+  if (!bpBooted) return '';
+  ensurePassMissionPeriods();
+  var p = getProfile() || {};
+  var stats = p.stats || {};
+  var mult = getBuropasuXpMult(S.season, jstDateStr());
+  var multTag = mult > 1 ? '（XP' + mult + '倍中！）' : '';
+  function sec(iconName, kind, title, chipCls, chip, sub) {
+    var list = passMissionList(kind);
+    var claimedN = 0, claimN = 0;
+    list.forEach(function (m) {
+      var claimed = passMissionClaimedOf(kind, m.id);
+      if (claimed) claimedN++;
+      else if (passMissionProgressOf(kind, m, stats).done) claimN++;
+    });
+    return '<div class="pass-missions" data-pass-missions="' + kind + '">' +
+      '<div class="mission-sec-head"><span class="ms-ico ' + chipCls + '">' + ico(iconName, 22) + '</span>' +
+      '<span class="ms-title">' + title + '</span>' +
+      '<span class="ms-chip ' + chipCls + '">' + chip + '</span>' +
+      '<span class="ms-sub">' + sub + '・受取済み' + claimedN + '/' + list.length + (claimN ? '・受け取り可能 ' + claimN + '件' : '') + '</span></div>' +
+      '<div class="mission-list">' + list.map(function (m) { return passMissionRowHTML(kind, m, stats, mult); }).join('') + '</div></div>';
+  }
+  var html = '';
+  html += sec('flag', 'daily', 'デイリー パスミッション', 'orange', '毎日0時リセット', 'ブロパスXP' + multTag);
+  html += sec('calendar', 'weekly', 'ウィークリー パスミッション', 'teal', '毎週月曜リセット', 'ブロパスXP' + multTag);
+  html += sec('crown', 'season', 'シーズン限定ミッション', 'purple', S.season + 'シーズン', 'この月だけの特別ミッション');
+  html += '<div class="mission-sec-head"><span class="ms-ico blue">' + ico('chart', 22) + '</span><span class="ms-title">ブロパスXPのもらい方</span></div>' +
+    '<div class="bp-card"><ul class="bp-how">' +
     '<li>デイリーミッション1個受け取る：+' + XP_DAILY_MISSION + 'XP（全クリアで追加+' + XP_DAILY_ALL + 'XP）</li>' +
     '<li>ウィークリーミッション1個：+' + XP_WEEKLY_MISSION + 'XP／実績1個：+' + XP_ACH_MISSION + 'XP</li>' +
-    '<li>シーズン限定ミッション：+' + SEASON_MISSIONS[0].xp + '〜' +
-      SEASON_MISSIONS[SEASON_MISSIONS.length - 1].xp + 'XP</li>' +
+    '<li>パスミッション（デイリー／ウィークリー／シーズン限定）を達成して受け取る：+' + Math.round(PASS_DAILY_MISSIONS[0].xp * mult) + '〜' + Math.round(SEASON_MISSIONS[SEASON_MISSIONS.length - 1].xp * mult) + 'XP' + multTag + '</li>' +
     '<li>どのモードでも1プレイ：+' + XP_PLAY + 'XP（勝ち・クリアで追加+' + XP_PLAY_WIN + 'XP）</li>' +
     '<li>ログイン：毎日+' + XP_LOGIN + 'XP</li>' +
     '<li>ガチャでは経験値は入らないよ。終了3日前からは全部2倍（12/28〜12/31はXP3倍キャンペーン中）。</li>' +
-    '</ul></section>';
+    '</ul></div>';
   return html;
 }
+function claimPassMission(kind, id) {
+  if (!bpBooted) return;
+  ensurePassMissionPeriods();
+  var list = passMissionList(kind);
+  var mission = null;
+  list.forEach(function (m) { if (String(m.id) === String(id)) mission = m; });
+  if (!mission || passMissionClaimedOf(kind, mission.id)) return;
+  var p = getProfile() || {};
+  var prog = passMissionProgressOf(kind, mission, p.stats || {});
+  if (!prog.done) { toast('まだ達成していないよ（' + fmt(prog.progress) + ' / ' + fmt(prog.target) + '）'); return; }
+  if (kind === 'season') S.seasonMissionsClaimed[mission.id] = dateStr();
+  else if (kind === 'daily') S.passDailyClaimed[mission.id] = dateStr();
+  else S.passWeeklyClaimed[mission.id] = dateStr();
+  saveState();
+  var reason = kind === 'daily' ? 'デイリーパスミッション' : (kind === 'weekly' ? 'ウィークリーパスミッション' : 'シーズン限定ミッション');
+  gainXp(mission.xp, reason);
+  refreshMainMissionsUI();
+  updateBadges();
+}
+function claimSeasonMission(id) { claimPassMission('season', id); }
 
+
+function appApi(path, body) {
+  var r = callHook(['api'], [path, body]);
+  if (r.ok && r.value && typeof r.value.then === 'function') return r.value;
+  if (typeof fetch !== 'function') return Promise.reject(new Error('offline'));
+  if (typeof location !== 'undefined' && location.protocol === 'file:') return Promise.reject(new Error('offline'));
+  var opts = body === undefined ? { method: 'GET' } : { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) };
+  return fetch(path, opts).then(function (res) {
+    return res.json().catch(function () { return { ok: false, error: 'bad json' }; }).then(function (json) {
+      if (!res.ok || json.ok === false) { var err = new Error((json && json.error) || ('HTTP ' + res.status)); err.status = res.status; throw err; }
+      return json;
+    });
+  });
+}
+function bpPlayerId() {
+  var r = callHook(['getPlayerId']);
+  if (r.ok && r.value) return String(r.value);
+  try { return localStorage.getItem('bbe_player_id') || ''; } catch (e) { return ''; }
+}
+function loadBpRanking(force) {
+  var season = S.season || seasonKeyOf();
+  if (!force && bpRankingState.loaded && bpRankingState.season === season && Date.now() - bpRankingState.fetchedAt < 15000) return;
+  bpRankingState.season = season;
+  bpRankingState.loading = true;
+  bpRankingState.error = '';
+  var seq = ++bpRankingState.reqSeq;
+  if (isBpScreen() && activeTab === 'ranking') { try { renderScreen(); } catch (e0) {  } }
+  var url = '/api/buropasu/ranking?season=' + encodeURIComponent(season) + '&limit=50';
+  var pid = bpPlayerId();
+  if (pid) url += '&playerId=' + encodeURIComponent(pid);
+  appApi(url).then(function (res) {
+    if (seq !== bpRankingState.reqSeq) return;
+    bpRankingState.loading = false; bpRankingState.loaded = true; bpRankingState.fetchedAt = Date.now();
+    bpRankingState.rows = rankingList(res && res.rows);
+    bpRankingState.totalPlayers = Math.max(0, Number(res && res.totalPlayers) || 0);
+    bpRankingState.me = (res && res.me) ? rankingList([res.me])[0] : null;
+    if (isBpScreen() && activeTab === 'ranking') { try { renderScreen(); } catch (e1) {  } }
+  }).catch(function () {
+    if (seq !== bpRankingState.reqSeq) return;
+    bpRankingState.loading = false; bpRankingState.loaded = true; bpRankingState.fetchedAt = Date.now();
+    bpRankingState.error = 'offline';
+    if (isBpScreen() && activeTab === 'ranking') { try { renderScreen(); } catch (e2) {  } }
+  });
+}
+function rankingRowLineHTML(r) {
+  return '<div class="bp-list-row rank' + (r.isMe ? ' me' : '') + '">' +
+    '<span class="bp-rank">' + r.rank + '</span>' +
+    '<div class="bp-list-main"><b>' + esc(r.name) + (r.isMe ? '（あなた）' : '') + '</b>' +
+    '<small>ブロパス Lv.' + r.level + '</small></div>' +
+    '<span class="bp-rank-xp">' + fmt(r.xp) + 'XP</span></div>';
+}
 function rankingTabHTML(info, p, theme) {
   var html = '';
   var twist = twistForTheme(theme);
@@ -40329,27 +40567,26 @@ function rankingTabHTML(info, p, theme) {
     '<h2>' + ico('sparkle', 20) + '今月のルール変更：' + esc(twist.name) + '</h2>' +
     '<p>' + esc(twist.desc) + '</p></section>';
 
-  var rivalNames = (data().CPU_CHARS || []).map(function (c) { return c.name; });
-  var rows = rankingList(S.season, info.dayIndex, info.daysInMonth,
-    { name: p.name || 'あなた', xp: S.xp, totalXp: S.totalXp }, rivalNames);
-  var myRow = rows.filter(function (r) { return r.isMe; })[0];
+  var st = bpRankingState;
+  var season = S.season || seasonKeyOf();
   html += '<section class="bp-card"><h2>' + ico('trophy', 20) + 'シーズンランキング</h2>' +
-    '<p class="bp-note">ブロパス経験値でCPUライバルと競うローカルランキング。あなたは現在' +
-    (myRow ? myRow.rank : '-') + '位だよ。</p><div class="bp-list">' +
-    rows.slice(0, 10).map(function (r) {
-      return '<div class="bp-list-row rank' + (r.isMe ? ' me' : '') + '">' +
-        '<span class="bp-rank">' + r.rank + '</span>' +
-        '<div class="bp-list-main"><b>' + esc(r.name) + (r.isMe ? '（あなた）' : '') + '</b>' +
-        '<small>ブロパス Lv.' + r.level + '</small></div>' +
-        '<span class="bp-rank-xp">' + fmt(r.xp) + 'XP</span></div>';
-    }).join('') +
-    (myRow && myRow.rank > 10
-      ? '<div class="bp-list-row rank me"><span class="bp-rank">' + myRow.rank + '</span>' +
-        '<div class="bp-list-main"><b>' + esc(myRow.name) + '（あなた）</b>' +
-        '<small>ブロパス Lv.' + myRow.level + '</small></div>' +
-        '<span class="bp-rank-xp">' + fmt(myRow.xp) + 'XP</span></div>'
-      : '') +
-    '</div></section>';
+    '<p class="bp-note">今シーズンのオンラインランキング（全プレイヤー共通）。ブロパス経験値で競うよ。' +
+    '<button type="button" class="bp-btn small" data-bp-act="ranking-retry" style="margin-left:8px">再読み込み</button></p>';
+  if (st.error) {
+    html += '<p class="bp-note">通信できなかったよ（オンライン時にまた見てね）。</p>' +
+      '<div class="bp-list"><div class="bp-list-row rank me"><span class="bp-rank">-</span>' +
+      '<div class="bp-list-main"><b>' + esc((p && p.name) || 'あなた') + '（あなた）</b><small>ブロパス Lv.' + levelFromXp(S.xp).level + '・オフラインのため順位を取得できません</small></div>' +
+      '<span class="bp-rank-xp">' + fmt(S.totalXp) + 'XP</span></div></div>';
+  } else if (!st.loaded || st.loading && !st.rows.length || st.season !== season) {
+    html += '<p class="bp-note">読み込み中…</p>';
+  } else {
+    var rows = st.rows.slice(0, 10);
+    if (!rows.length) html += '<p class="bp-note">まだ参加者が少ないよ！今シーズン最初の1人目になろう。</p>';
+    else html += '<div class="bp-list">' + rows.map(rankingRowLineHTML).join('') + '</div>';
+    if (st.me && st.me.rank > 10) html += '<div class="bp-list">' + rankingRowLineHTML(st.me) + '</div>';
+    html += '<p class="bp-note">参加プレイヤー ' + fmt(st.totalPlayers) + '人（実プレイヤーのみ）</p>';
+  }
+  html += '</section>';
   return html;
 }
 
@@ -40377,6 +40614,7 @@ function screenHTML() {
   var gate = premiumGate(S, p.gems);
   var seasonRating = S.baselineRating == null ? SEASON_RATING_START : seasonRatingOf(S, p.rating);
   var claimable = claimableRewards(S, table);
+  if (activeTab !== 'track' && activeTab !== 'ranking' && activeTab !== 'rerun') activeTab = 'track';
 
   var html = '<div class="bp-screen-inner">' +
     heroHTML(theme, info, lv, table, claimable, gate, p) +
@@ -40389,8 +40627,7 @@ function screenHTML() {
     }).join('') +
     '</nav>' +
     '<div class="bp-tab-body" role="tabpanel">';
-  if (activeTab === 'mission') html += missionTabHTML(p);
-  else if (activeTab === 'ranking') html += rankingTabHTML(info, p, theme);
+  if (activeTab === 'ranking') html += rankingTabHTML(info, p, theme);
   else if (activeTab === 'rerun') html += rerunTabHTML(theme);
   else html += trackTabHTML(theme, info, lv, table, claimable, gate, p, seasonRating);
   html += '</div></div>';
@@ -40678,6 +40915,8 @@ function viewHTML() {
 function onShow() {
   updateBadges();
   safe(injectNav, 'nav');
+  ensurePassMissionPeriods();
+  if (activeTab === 'ranking') loadBpRanking(false);
   setTimeout(function () {
     if (!isBpScreen() || activeTab !== 'track') return;
     centerTrack(false);
@@ -41057,9 +41296,16 @@ document.addEventListener('click', function (ev) {
       case 'open-from-summary': closeBpModal(); openScreen(); break;
       case 'tab': {
         var nextTab = String(arg2 || 'track');
-        if (nextTab !== 'track' && nextTab !== 'mission' && nextTab !== 'ranking' && nextTab !== 'rerun') nextTab = 'track';
+        if (nextTab !== 'track' && nextTab !== 'ranking' && nextTab !== 'rerun') nextTab = 'track';
         activeTab = nextTab;
-        renderScreen({ center: activeTab === 'track' });
+        if (activeTab === 'ranking') { renderScreen({ center: false }); loadBpRanking(true); }
+        else renderScreen({ center: activeTab === 'track' });
+        break;
+      }
+      case 'ranking-retry': loadBpRanking(true); break;
+      case 'pass-mission-claim': {
+        var pc = String(arg2 || '').split(':');
+        claimPassMission(pc[0], pc.slice(1).join(':'));
         break;
       }
       case 'scroll': {
@@ -41133,8 +41379,10 @@ function scheduleRefresh() {
 }
 function boot() {
   loadState();
+  bpBooted = true;
   safe(checkRollover, 'rollover');
   safe(ensureSeasonBaselines, 'baselines');
+  safe(ensurePassMissionPeriods, 'pass-missions');
   safe(grantStamp, 'stamp');
   safe(checkLoginXp, 'login-xp');
   safe(checkRatingPeak, 'rating');
@@ -41174,6 +41422,12 @@ function boot() {
     window.BB_BUROPASU.onShow = onShow;
     window.BB_BUROPASU.openScreen = openScreen;
     window.BB_BUROPASU.closeScreen = closeScreen;
+    
+    window.BB_BUROPASU.seasonMissionsHTML = seasonMissionsHTML;
+    window.BB_BUROPASU.seasonMissionBadgeCount = seasonMissionBadgeCount;
+    window.BB_BUROPASU.claimSeasonMission = claimSeasonMission;
+    window.BB_BUROPASU.claimPassMission = claimPassMission;
+    window.BB_BUROPASU.loadBpRanking = loadBpRanking;
     
     window.BB_BUROPASU.grantXp = function (amount, reason) {
       try { return gainXp(Number(amount) || 0, reason || ''); } catch (e) { return null; }

@@ -51,7 +51,7 @@ input,select,textarea{font-size:16px} /* iOSの自動ズーム防止 */
 .currency-chip,.m-cur-chip,.chip{min-height:44px}
 .modal-x,.bbfeat-modal-close{width:44px;height:44px;min-width:44px;min-height:44px}
 .pause-btn,.gadget-btn{min-width:44px;min-height:44px}
-.coll-tab,.tab-btn,.segment,.cat-chip,.m-cat,.cpu-filter,.gacha-opt{min-height:44px}
+.tab-btn,.segment,.cat-chip,.cpu-filter,.gacha-opt{min-height:44px}
 .claim-btn,.buy-btn,.equip-btn,.item-btn,.missions-head .all-btn{min-height:44px}
 .cd-skip{min-height:48px;min-width:96px}
 .switch{width:64px;height:40px;min-height:40px;max-height:40px;flex:0 0 64px}
@@ -168,7 +168,7 @@ textarea:focus-visible,[tabindex]:focus-visible,[data-act]:focus-visible{
 
 /* ボタン全般の手触り */
 button,.btn,.bbfeat-btn,.play-btn,.play-sub-btn,.nav-item,.mtab-item,
-.coll-tab,.tab-btn,.segment,.cat-chip,.m-cat,.drawer-item,.gacha-pull-btn,
+.tab-btn,.segment,.cat-chip,.drawer-item,.gacha-pull-btn,
 .claim-btn,.buy-btn,.equip-btn,.item-btn,.bbfeat-home-btn,.bbfeat-chip,
 .currency-chip,.m-cur-chip,.switch{
   transition:transform .13s var(--polish-ease),opacity .15s ease;
@@ -189,7 +189,7 @@ button:disabled,.btn:disabled{transform:none}
   .shop-card:hover,.banner-card:hover,.cpu-row:hover,.mission-item:hover{
     transform:translateY(-3px) scale(1.012);
   }
-  .nav-item:hover,.mtab-item:hover,.coll-tab:hover,.tab-btn:hover,.m-cat:hover{
+  .nav-item:hover,.mtab-item:hover,.tab-btn:hover{
     transform:translateY(-1px);
   }
   .result-card:hover{transform:translateY(-4px) scale(1.03) rotate(-.5deg)}
@@ -313,7 +313,7 @@ html.no-shake.bbfx-shaking body{animation:none}
     animation:none!important;
   }
   button,.btn,.bbfeat-btn,.play-btn,.play-sub-btn,.nav-item,.mtab-item,
-  .coll-tab,.tab-btn,.segment,.cat-chip,.m-cat,.drawer-item,.gacha-pull-btn,
+  .tab-btn,.segment,.cat-chip,.drawer-item,.gacha-pull-btn,
   .claim-btn,.buy-btn,.equip-btn,.item-btn,.bbfeat-home-btn,.bbfeat-chip,
   .currency-chip,.m-cur-chip,.switch,.tray-piece,.cell.filled{
     transition:none!important;
@@ -361,6 +361,15 @@ html.no-shake.bbfx-shaking body{animation:none}
 .m-cup-wrap .cup-acts{width:100%;margin-top:6px}
 .m-cup-wrap .cup-go-btn{flex:1 1 auto;justify-content:center;font-size:18px;padding:14px 16px;border-radius:14px}
 .m-cup-wrap .cup-claim-btn{font-size:15px;padding:12px 14px;border-radius:14px}
+/* v52: スマホ版メインモード位置の「今日のカップ」ヒーロー */
+.m-cup-hero{margin:0}
+.m-cup-hero .cup-card{padding:15px 14px;border-radius:24px;border-width:3px;gap:12px}
+.m-cup-hero .cup-ico{width:58px;height:58px;border-radius:17px}
+.m-cup-hero .cup-ico svg{width:32px;height:32px}
+.m-cup-hero .cup-title b{font-size:24px}
+.m-cup-hero .cup-kicker{font-size:14px}
+.m-cup-hero .cup-sub{font-size:14px}
+.m-cup-hero .cup-go-btn{font-size:20px;padding:15px 18px;border-radius:16px}
 
 /* ---- ランキング: ゴースト対戦ボタン・3タブ・挑戦ボタン・カップタブ ---- */
 .rk-ghost-btn{display:inline-flex;align-items:center;gap:4px;border:none;border-radius:999px;padding:4px 9px;background:linear-gradient(180deg,#8b5cf6,#5b2fd6);color:#fff;font-weight:800;font-size:11.5px;box-shadow:0 2px 0 #3a1b96;white-space:nowrap;margin-left:6px}
@@ -811,17 +820,20 @@ body.in-crane .mtab-bar,body.in-crane .m-topbar,body.in-crane .topnav,body.in-cr
 .crane-rail{position:absolute;left:16px;right:16px;top:14px;height:12px;border-radius:7px;z-index:2;
  background:linear-gradient(180deg,#6a8fcc,#1c3a7a);box-shadow:inset 0 2px 0 rgba(255,255,255,.4),0 2px 3px rgba(0,0,0,.25)}
 .crane-rail i{position:absolute;left:6px;right:6px;top:5px;height:2px;border-radius:2px;background:rgba(255,255,255,.5)}
-.crane-trolley{position:absolute;top:18px;left:50%;width:0;height:0;z-index:6;pointer-events:none;will-change:left}
-.crane-node{position:absolute;left:-25px;top:-4px;width:50px;height:26px;border-radius:9px;
- background:linear-gradient(180deg,#ffffff 0%,#c6dcf8 42%,#5a7fc0 100%);border:3px solid #16336e;box-shadow:0 3px 0 rgba(0,0,0,.25)}
-.crane-node::after{content:"";position:absolute;left:16px;top:6px;width:12px;height:8px;border-radius:3px;background:#16336e;opacity:.75}
-.crane-rope{position:absolute;left:-2px;top:20px;width:4px;height:0;z-index:5;
- background:linear-gradient(90deg,#eaf3ff,#8aa8d6);border-radius:2px}
-.crane-hub{position:absolute;left:-9px;top:100%;width:18px;height:12px;border-radius:5px;background:#e8f1ff;border:3px solid #16336e;z-index:3}
-.crane-claw{position:absolute;top:calc(100% + 2px);width:20px;height:32px;border:4px solid #16336e;border-top:0;border-radius:0 0 14px 14px;
- background:linear-gradient(180deg,#e8f2ff,#86a9df);transform-origin:top center;z-index:2}
-.crane-claw.c1{left:-19px;transform:rotate(calc(-7deg - var(--co,1) * 23deg))}
-.crane-claw.c2{left:-1px;transform:rotate(calc(7deg + var(--co,1) * 23deg))}
+/* v52: クレーンを大型化（約1.5倍）＋メタリックなアーム・赤いジョイント・丸みのある爪先 */
+.crane-trolley{position:absolute;top:14px;left:50%;width:0;height:0;z-index:6;pointer-events:none;will-change:left}
+.crane-node{position:absolute;left:-34px;top:-6px;width:68px;height:34px;border-radius:12px;
+ background:linear-gradient(180deg,#ffffff 0%,#d7e6fb 40%,#7094cf 100%);border:4px solid #16336e;box-shadow:0 4px 0 rgba(0,0,0,.28),inset 0 2px 0 rgba(255,255,255,.8)}
+.crane-node::after{content:"";position:absolute;left:50%;top:50%;width:14px;height:14px;margin:-7px 0 0 -7px;border-radius:50%;
+ background:radial-gradient(circle at 35% 30%,#ff9a9a 0%,#ff3b3b 42%,#c8102e 78%,#7a0a1c 100%);border:2.5px solid #5a0a16;box-shadow:0 2px 0 rgba(0,0,0,.25)}
+.crane-rope{position:absolute;left:-3px;top:26px;width:6px;height:0;z-index:5;
+ background:linear-gradient(90deg,#ffffff,#a9c3ea 45%,#5f82bc);border-radius:3px;box-shadow:inset 0 0 0 1px rgba(22,51,110,.35)}
+.crane-hub{position:absolute;left:-15px;top:100%;width:30px;height:18px;border-radius:8px;background:linear-gradient(180deg,#f4f9ff,#9dbce8);border:4px solid #16336e;z-index:3;box-shadow:0 2px 0 rgba(0,0,0,.2)}
+.crane-hub::before{content:"";position:absolute;left:50%;top:50%;width:10px;height:10px;margin:-5px 0 0 -5px;border-radius:50%;background:radial-gradient(circle at 35% 30%,#ff9a9a,#d8102c 70%,#7a0a1c);border:2px solid #5a0a16}
+.crane-claw{position:absolute;top:calc(100% + 2px);width:30px;height:48px;border:6px solid #16336e;border-top:0;border-radius:0 0 24px 24px;
+ background:linear-gradient(180deg,#f6fbff 0%,#c3d8f5 45%,#7b9bd0 100%);transform-origin:top center;z-index:2;box-shadow:inset 0 -3px 0 rgba(255,255,255,.35)}
+.crane-claw.c1{left:-29px;transform:rotate(calc(-8deg - var(--co,1) * 25deg))}
+.crane-claw.c2{left:-1px;transform:rotate(calc(8deg + var(--co,1) * 25deg))}
 .crane-held{position:absolute;left:50%;top:calc(100% + 2px);display:none;z-index:4;pointer-events:none;
  transform:translate(-50%,-70%);filter:drop-shadow(0 6px 5px rgba(0,10,40,.3))}
 .crane-held .buffy-svg{width:100%;height:auto;display:block}
@@ -1031,7 +1043,6 @@ svg.ico-svg[fill="none"][width="13"],svg.ico-svg[fill="none"][width="14"]{stroke
 }
 /* 3-4: スマホ ショップのカード文言を1行に収まる大きさへ（「当/たる」の途中折り返しを解消） */
 @media (max-width:760px){
-  .mgh-txt small{font-size:14px}
   .bbfeat-home-txt b{font-size:13px}
 }
 
@@ -1051,7 +1062,7 @@ svg.ico-svg[fill="none"][width="13"],svg.ico-svg[fill="none"][width="14"]{stroke
 /* ---------- 5) 文字組み（日本語） ---------- */
 /* 見出し・ラベルは文節で折り返し、最後に1文字だけ残さない */
 .b-title,.t-title,.page-title,.topbar .title,.section-title,.modal h2,.bbfeat-h,
-.mgh-txt b,.mgh-txt small,.crane-shop-sub,.bbfeat-home-txt b,
+.crane-shop-sub,.bbfeat-home-txt b,
 .cd-opt-main b,.cd-pop-title,.cd-lock-banner,.bp-hero-title,.bp-hero-desc,
 .sc-name,.drawer-name,.mission-item .mi-name{text-wrap:balance;word-break:auto-phrase}
 /* クレーンゲームの見出しは「バフィー用／クレーンゲーム」の位置でだけ改行 */
@@ -1064,26 +1075,26 @@ svg.ico-svg[fill="none"][width="13"],svg.ico-svg[fill="none"][width="14"]{stroke
 .hg-row b,.currency-chip,.m-cur-chip,.bp-cd-num,.gacha-pull-btn .gp-cost,.rate-pill{font-variant-numeric:tabular-nums}
 
 /* ---------- 6) 動き（押した手応え・選択の弾み） ---------- */
-.cd-pop-tab,.cd-slot,.coll-tab,.tab-btn,.bp-tab,.banner-item,.crane-shop-card,.bp-cell,
+.cd-pop-tab,.cd-slot,.tab-btn,.bp-tab,.banner-item,.crane-shop-card,.bp-cell,
 .cd-opt-btn,.cd-select,.crane-shop-btn,.crane-btn-more,.crane-btn-shop,.nav-redeem-btn,.home-save-del,
 .play-btn,.play-sub-btn{
   transition:transform .16s var(--polish-ease),filter .16s var(--polish-ease),
     background-color .16s var(--polish-ease),border-color .16s var(--polish-ease),box-shadow .16s var(--polish-ease)}
 @media (hover:hover) and (pointer:fine){
-  .cd-pop-tab:hover,.cd-slot:hover,.bp-tab:hover,.coll-tab:hover,.crane-shop-btn:hover{filter:brightness(1.08)}
+  .cd-pop-tab:hover,.cd-slot:hover,.bp-tab:hover,.crane-shop-btn:hover{filter:brightness(1.08)}
   .crane-shop-card:hover,.bp-cell:hover,.cd-opt:hover,.cd-gear-item:hover{transform:translateY(-2px)}
 }
-.cd-pop-tab:active,.cd-slot:active,.coll-tab:active,.bp-tab:active,.crane-shop-card:active,
+.cd-pop-tab:active,.cd-slot:active,.bp-tab:active,.crane-shop-card:active,
 .cd-opt:active,.cd-gear-item:active,.crane-btn-more:active,.crane-btn-shop:active{transform:scale(.97)}
 /* 選択したタブ・スロットがふっと弾む */
 @keyframes v48Pop{0%{transform:scale(.94)}100%{transform:scale(1)}}
 .cd-pop-tab.active,.cd-slot.active,.bp-tab.active{animation:v48Pop .22s var(--polish-ease)}
 @media (prefers-reduced-motion:reduce){
   .cd-pop-tab.active,.cd-slot.active,.bp-tab.active{animation:none}
-  .cd-pop-tab,.cd-slot,.coll-tab,.tab-btn,.bp-tab,.banner-item,.crane-shop-card,.bp-cell,
+  .cd-pop-tab,.cd-slot,.tab-btn,.bp-tab,.banner-item,.crane-shop-card,.bp-cell,
   .cd-opt-btn,.cd-select,.crane-shop-btn,.play-btn,.play-sub-btn{transition:none}
   .crane-shop-card:hover,.bp-cell:hover,.cd-pop-tab:hover,.cd-slot:hover,.cd-opt:hover,.cd-gear-item:hover{transform:none;filter:none}
-  .cd-pop-tab:active,.cd-slot:active,.coll-tab:active,.bp-tab:active,.crane-shop-card:active,
+  .cd-pop-tab:active,.cd-slot:active,.bp-tab:active,.crane-shop-card:active,
   .cd-opt:active,.cd-gear-item:active{transform:none}
 }
 
@@ -1121,8 +1132,9 @@ svg.ico-svg[fill="none"][width="13"],svg.ico-svg[fill="none"][width="14"]{stroke
 /* ---- ステージ（空色のケースにドクロカプセルの山） ---- */
 .crane-stage{background:linear-gradient(180deg,#a9dcff 0%,#cdeeff 36%,#f2fbff 55%,#bfe4ff 56%,#7cc4f5 100%);border:5px solid #0d2c74}
 .crane-stage::before{background:radial-gradient(circle at 20% 16%,rgba(255,255,255,.55) 0,rgba(255,255,255,0) 26%),radial-gradient(circle at 82% 12%,rgba(255,255,255,.45) 0,rgba(255,255,255,0) 22%)}
-.crane-pile-wrap{position:absolute;left:0;right:0;bottom:0;height:70%;z-index:1;pointer-events:none;overflow:hidden}
-.crane-pile{position:absolute;left:-2%;right:-2%;bottom:-3%;width:104%;height:100%;display:block}
+/* v52: 山盛りは100vwエッジ・トゥ・エッジ（左右に少しはみ出して隙間ゼロ） */
+.crane-pile-wrap{position:absolute;left:0;right:0;bottom:0;width:100%;height:78%;z-index:1;pointer-events:none;overflow:hidden}
+.crane-pile{position:absolute;inset:0;width:100%;height:100%;display:block}
 .crane-glass{z-index:9;background:linear-gradient(115deg,rgba(255,255,255,.32) 0%,rgba(255,255,255,.05) 24%,transparent 40%,rgba(255,255,255,.1) 100%);pointer-events:none}
 .crane-held-cap{display:block}
 .crane-held-cap svg{width:100%;height:auto;display:block}
@@ -1312,25 +1324,21 @@ svg.ico-svg[fill="none"][width="13"],svg.ico-svg[fill="none"][width="14"]{stroke
    v50: バフィークレーン刷新（中身ヒミツのドクロカプセル山盛り・長押しでつかむ・
         先払いプレイ・上端到達で真ん中へズーム拡大＆水色背景フェードイン）
    ===================================================================== */
-/* ---- ステージ：山盛りの手前に、中身ヒミツのドクロカプセル（見た目は山と同じ） ---- */
-.crane-cap-row{position:absolute;left:0;right:0;bottom:1%;height:auto;z-index:4;display:flex;align-items:flex-end;justify-content:center;gap:1.4%;padding:0 2.5%;pointer-events:none}
-.crane-cap-item{position:relative;flex:0 1 19%;max-width:238px;min-width:0;aspect-ratio:1/1;transition:opacity .06s ease,transform .16s ease;filter:drop-shadow(0 6px 5px rgba(0,25,70,.34))}
-.crane-cap-item svg{width:100%;height:100%;display:block}
-.crane-cap-item:nth-child(1){transform:rotate(-5deg) translateY(-2%)}
-.crane-cap-item:nth-child(2){transform:rotate(4deg) translateY(2%) scale(1.02)}
-.crane-cap-item:nth-child(3){transform:rotate(-2deg) translateY(-3%)}
-.crane-cap-item:nth-child(4){transform:rotate(5deg) translateY(1%) scale(.98)}
-.crane-cap-item:nth-child(5){transform:rotate(-4deg) translateY(-1%) scale(1.01)}
-.crane-cap-item.taken{opacity:0!important;transform:scale(.82) translateY(-8%) rotate(0deg)!important}
+/* ---- v52: 山盛りの大きなドクロカプセル（黄色・水色とも同じサイズ・くっきり不透明度1。そのまま全部掴める） ---- */
+.crane-pile .crane-cap-item{position:absolute;aspect-ratio:1/1;margin:0;max-width:none;min-width:0;
+ transform:translate(-50%,-50%) rotate(var(--rot,0deg));transform-origin:50% 50%;
+ transition:opacity .12s ease,transform .16s ease;filter:drop-shadow(0 5px 4px rgba(0,25,70,.3))}
+.crane-pile .crane-cap-item svg{width:100%;height:100%;display:block}
+.crane-pile .crane-cap-item.taken{opacity:0!important;transform:translate(-50%,-50%) scale(.82) rotate(var(--rot,0deg))!important}
 /* ---- 持ち上げ中のカプセル：後ろ爪 → ドクロカプセル本体 → 前爪の先だけ ---- */
 .crane-claw{z-index:2}
 .crane-held{top:calc(100% + 30px);z-index:4;transform:translate(-50%,-50%);filter:drop-shadow(0 6px 5px rgba(0,10,40,.32));will-change:transform,opacity}
 .crane-held .crane-held-cap{display:block}
 .crane-held .crane-held-cap svg{width:100%;height:auto;display:block}
 .crane-claw-tips{position:absolute;left:0;top:100%;width:0;height:0;z-index:6;pointer-events:none}
-.crane-claw-tips i{position:absolute;top:18px;width:20px;height:16px;display:block;border:4px solid #16336e;border-top:0;border-radius:0 0 14px 14px;background:linear-gradient(180deg,#b9d1f2,#86a9df);box-sizing:border-box;transform-origin:50% -16px}
-.crane-claw-tips i.t1{left:-19px;transform:rotate(calc(-7deg - var(--co,1) * 23deg))}
-.crane-claw-tips i.t2{left:-1px;transform:rotate(calc(7deg + var(--co,1) * 23deg))}
+.crane-claw-tips i{position:absolute;top:28px;width:30px;height:24px;display:block;border:6px solid #16336e;border-top:0;border-radius:0 0 24px 24px;background:linear-gradient(180deg,#f6fbff,#9ab8e6);box-sizing:border-box;transform-origin:50% -24px}
+.crane-claw-tips i.t1{left:-29px;transform:rotate(calc(-8deg - var(--co,1) * 25deg))}
+.crane-claw-tips i.t2{left:-1px;transform:rotate(calc(8deg + var(--co,1) * 25deg))}
 /* ---- 先払い中の「プレイ中（追加コインなし）」タグ ---- */
 /* ---- 右の赤いドクロ長押しボタン（先払い→長押し→そのまま長押し！） ---- */
 .crane-drop-btn.skull{position:relative;overflow:hidden;touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
@@ -1371,11 +1379,10 @@ svg.ico-svg[fill="none"][width="13"],svg.ico-svg[fill="none"][width="14"]{stroke
 .crane-stage{flex:1 1 auto;min-height:0;width:100%;border-radius:0!important;border:0!important;box-shadow:none!important}
 .crane-rail{left:0!important;right:0!important;top:6px!important;border-radius:0!important}
 .crane-pile-wrap{height:78%!important}
-.crane-pile-ice{filter:saturate(.9)}
 .crane-controls{flex:0 0 auto;width:100%;max-width:none!important;margin:0;padding:6px 12px calc(8px + env(safe-area-inset-bottom,0px));background:linear-gradient(180deg,#0c2d6c,#061a46);justify-content:center;gap:clamp(10px,2.2vmin,24px);align-items:flex-end}
 .crane-hint{background:#061a46;padding:2px 6px 5px;font-size:10px!important;color:#9fc0ee;opacity:.85}
 .crane-msg{top:26px}
-@media (max-width:760px){ .crane-cap-item{flex-basis:19.5%} .crane-hint{display:flex!important;font-size:9.5px!important} }
+@media (max-width:760px){ .crane-hint{display:flex!important;font-size:9.5px!important} }
 @media (max-height:520px){ .crane-hint{display:none} }
 
 /* ---- 図鑑シルエット（未所持キャラ） ---- */

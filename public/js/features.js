@@ -453,7 +453,7 @@ function currentScreen() {
   if (q('.gacha-layout') || q('.banner-hero')) return 'gacha';
   if (q('.versus-explain') || q('.cpu-list')) return 'versus';
   if (q('.mission-sec-head') || q('.mission-list')) return 'missions';
-  if (q('.coll-layout') || q('.m-shop-wrap') || q('.m-cat-rail') || q('.coll-main')) return 'shop';
+  if (q('.coll-layout') || q('.m-shop-wrap') || q('.coll-section') || q('.coll-main')) return 'shop';
   if (q('.mhome') || q('.home-grid')) return 'home';
   if (q('.stats-extra') || q('.stat-tiles')) return 'stats';
   if (q('.daily-hero')) return 'daily';

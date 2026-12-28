@@ -65,21 +65,6 @@ function daysInSeason(key) {
   if (!p) return 30;
   return new Date(p.year, p.month, 0).getDate();
 }
-function hashStr(s) {
-  var h = 2166136261;
-  s = String(s == null ? '' : s);
-  for (var i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); }
-  return h >>> 0;
-}
-function mulberry(seed) {
-  var a = seed >>> 0;
-  return function () {
-    a |= 0; a = (a + 0x6D2B79F5) | 0;
-    var t = Math.imul(a ^ (a >>> 15), 1 | a);
-    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-  };
-}
 function bpData(data) {
   if (data && data.THEMES) return data;
   var d = (typeof globalThis !== 'undefined' && globalThis.BB_DATA) || null;
@@ -376,6 +361,37 @@ function statsBaselineOf(stats) {
   return out;
 }
 
+/* v52: パスミッション（本体ミッション画面へ統合）。
+   デイリー／ウィークリーは本体 stats の差分（初回作成・日付/週リセット時点をベースライン）で進む。 */
+var PASS_DAILY_MISSIONS = [
+  { id: 'pd_games', name: '今日3回あそぼう', metric: 'games', target: 3, xp: 40 },
+  { id: 'pd_wins', name: '今日1回勝とう', metric: 'wins', target: 1, xp: 40 },
+  { id: 'pd_lines', name: '今日ラインを20本消そう', metric: 'lines', target: 20, xp: 40 }
+];
+var PASS_WEEKLY_MISSIONS = [
+  { id: 'pw_games', name: '今週15回あそぼう', metric: 'games', target: 15, xp: 100 },
+  { id: 'pw_wins', name: '今週5回勝とう', metric: 'wins', target: 5, xp: 100 },
+  { id: 'pw_lines', name: '今週ラインを100本消そう', metric: 'lines', target: 100, xp: 100 }
+];
+function bpStatVal(stats, metric) {
+  stats = stats || {};
+  if (metric === 'wins') return statValue(stats, 'wins');
+  return Number(stats[metric]) || 0;
+}
+function passBaselineOf(stats, list) {
+  var out = {};
+  (list || PASS_DAILY_MISSIONS.concat(PASS_WEEKLY_MISSIONS)).forEach(function (m) {
+    if (out[m.metric] == null) out[m.metric] = bpStatVal(stats, m.metric);
+  });
+  return out;
+}
+function passMissionProgress(mission, stats, baseline) {
+  var cur = bpStatVal(stats, mission.metric);
+  var base = baseline && baseline[mission.metric] != null ? Number(baseline[mission.metric]) || 0 : cur;
+  var raw = Math.max(0, cur - base);
+  return { progress: Math.min(raw, mission.target), raw: raw, target: mission.target, done: raw >= mission.target };
+}
+
 /* 月替わりルール変更（シーズン限定モードの小さな変化）。
    本体のコア判定（コンボ猶予・スコア計算そのもの）には触れないため、
    変化は「結果時にブロパス側から実際にボーナスを付与する」形で実装する。
@@ -416,34 +432,25 @@ function twistBonus(twist, run) {
   return { coin: 0, gem: 0 };
 }
 
-/* シーズンランキング: サーバー側にブロパス用のフィールドが無いため、
-   CPUライバルとのローカルランキング。ライバルの経験値はシーズン経過日数と
-   固定シードから決定的に計算する（実在の他プレイヤーの数字は捏造しない）。 */
-function rankingList(seasonKey, dayIndex, daysInMonth, player, rivalNames) {
-  var names = (rivalNames && rivalNames.length ? rivalNames : [
-    'ブロック騎士', 'コンボマスター', '全消し職人', '盤面の魔術師', 'スピードスター',
-    '冷静な戦略家', '読みの天才', 'パズル王子', 'ブロック博士', 'チェスマスター',
-    'ブロック忍者', '影の実力者', '無敗の挑戦者', '鉄壁の守護者', '攻撃の鬼才',
-    'ライン消しの達人', '全国大会出場者', 'ランキング常連', '数学の天才', 'AI研究者',
-    'ブロック剣士', '天才プログラマー', 'プロ棋士', 'eスポーツ選手', 'パズル王子の弟',
-    'コンボの女王', '全消しハンター', 'スコアの鬼', '盤面の支配者'
-  ]).slice(0, 29);
-  var rng = mulberry(hashStr('buropasu-ranking-' + seasonKey));
-  var frac = Math.max(0, Math.min(1, dayIndex / Math.max(1, daysInMonth)));
-  var curve = Math.pow(frac, 0.92);
-  var rows = names.map(function (name, i) {
-    var skill = 0.18 + rng() * 1.02; // 毎日少し〜ガッツリ勢まで幅広く
-    var xp = Math.floor(XP_TOTAL_TO_50 * skill * curve * (0.92 + rng() * 0.16));
-    return { name: name, xp: xp, level: levelFromXp(Math.min(xp, XP_TOTAL_TO_50)).level, isMe: false };
+/* v52: シーズンランキングはオンライン（/api/buropasu/ranking）の実プレイヤーだけ。
+   CPUライバル・シード擬似乱数は完全廃止。サーバー応答の行を表示用に整形する純粋関数。 */
+function rankingList(rows) {
+  var list = Array.isArray(rows) ? rows : [];
+  var out = list.map(function (r, i) {
+    var xp = Math.max(0, Math.floor(Number(r && r.xp) || 0));
+    var lv = Math.floor(Number(r && r.level) || 0);
+    if (!lv) lv = levelFromXp(xp).level;
+    return {
+      rank: Math.max(1, Math.floor(Number(r && r.rank) || (i + 1))),
+      name: String((r && r.name) || 'プレイヤー'),
+      xp: xp,
+      level: Math.max(1, Math.min(MAX_LEVEL, lv)),
+      isMe: !!(r && r.isMe)
+    };
   });
-  rows.push({ name: (player && player.name) || 'あなた',
-    xp: Math.floor(Number(player && player.totalXp) || 0),
-    level: levelFromXp(player && player.xp).level, isMe: true });
-  rows.sort(function (a, b) { return b.xp - a.xp || (a.isMe ? -1 : 1); });
-  rows.forEach(function (r, i) { r.rank = i + 1; });
-  return rows;
+  out.sort(function (a, b) { return a.rank - b.rank || b.xp - a.xp || (a.isMe ? -1 : (b.isMe ? 1 : 0)); });
+  return out;
 }
-
 /* 復刻: テーマのシーズン終了から3ヶ月経ったらコイン/エメラルドで買える。
    それまでは「復刻予定」。epoch より前のシーズンは存在しない扱い。 */
 function rerunStatus(themeSeasonKey, currentSeasonKey, epoch) {
@@ -473,6 +480,8 @@ function defaultPassState(seasonKey) {
     baselineRating: null, peak: SEASON_RATING_START,
     lastLogin: '', missionSeen: null, missionBaselineDone: false,
     dailyBonusDate: '', seasonMissionsClaimed: {}, statsBaseline: null,
+    passBaselineDone: false, passDailyDate: '', passDailyBase: null, passDailyClaimed: {},
+    passWeekKey: '', passWeeklyBase: null, passWeeklyClaimed: {},
     stampGranted: false, finalGiftClaimed: false,
     twistDay: { date: '', gem: 0 },
     participated: false, history: [], pendingSummary: null
@@ -487,6 +496,8 @@ function normalizePassState(raw, seasonKey) {
   if (!base.claimedFree || typeof base.claimedFree !== 'object') base.claimedFree = {};
   if (!base.claimedPremium || typeof base.claimedPremium !== 'object') base.claimedPremium = {};
   if (!base.seasonMissionsClaimed || typeof base.seasonMissionsClaimed !== 'object') base.seasonMissionsClaimed = {};
+  if (!base.passDailyClaimed || typeof base.passDailyClaimed !== 'object') base.passDailyClaimed = {};
+  if (!base.passWeeklyClaimed || typeof base.passWeeklyClaimed !== 'object') base.passWeeklyClaimed = {};
   if (!Array.isArray(base.history)) base.history = [];
   if (!base.twistDay || typeof base.twistDay !== 'object') base.twistDay = { date: '', gem: 0 };
   return base;
@@ -508,6 +519,8 @@ var PURE = {
   OVERFLOW_XP_UNIT: OVERFLOW_XP_UNIT, OVERFLOW_COIN: OVERFLOW_COIN,
   DUP_COIN: DUP_COIN, RERUN_PRICE: RERUN_PRICE, RERUN_AFTER_MONTHS: RERUN_AFTER_MONTHS,
   SEASON_MISSIONS: SEASON_MISSIONS, TWISTS: TWISTS,
+  PASS_DAILY_MISSIONS: PASS_DAILY_MISSIONS, PASS_WEEKLY_MISSIONS: PASS_WEEKLY_MISSIONS,
+  bpStatVal: bpStatVal, passBaselineOf: passBaselineOf, passMissionProgress: passMissionProgress,
   dateStr: dateStr, seasonKeyOf: seasonKeyOf, parseSeasonKey: parseSeasonKey,
   addMonthsToSeason: addMonthsToSeason, monthsBetweenSeasons: monthsBetweenSeasons,
   daysInSeason: daysInSeason, seasonInfo: seasonInfo, xpMultiplier: xpMultiplier,
@@ -541,6 +554,9 @@ var S = defaultPassState(seasonKeyOf());
 var lastModalSignature = '';
 var playRun = null; // {mode, maxCombo, allClearsAtStart}
 var summaryShownFor = '';
+var bpBooted = false;
+/* v52: オンラインランキング取得状態 */
+var bpRankingState = { season: '', loading: false, loaded: false, error: '', rows: [], me: null, totalPlayers: 0, fetchedAt: 0, reqSeq: 0 };
 
 function tabBlocked() {
   try { return !!(window.BB_TAB_LOCK && window.BB_TAB_LOCK.blocked && window.BB_TAB_LOCK.blocked()); }
@@ -778,6 +794,7 @@ function gainXp(amount, reason) {
   S.xp = res.xp; S.totalXp = res.totalXp; S.overflowXp = res.overflowXp;
   S.participated = true;
   saveState();
+  saveProfile();
   if (res.overflowCoins) grantCurrency(res.overflowCoins, 0, null, 0);
   var mulTag = mul > 1 ? 'XP' + mul + '倍・' : '';
   if (res.leveledUp) {
@@ -832,7 +849,7 @@ function initSeason(seasonKey) {
 function checkRollover() {
   var nowKey = seasonKeyOf();
   if (!S.season) { initSeason(nowKey); return; }
-  if (S.season === nowKey) { ensureSeasonBaselines(); return; }
+  if (S.season === nowKey) { ensureSeasonBaselines(); ensurePassMissionPeriods(); return; }
   if (monthsBetweenSeasons(S.season, nowKey) < 0) return; // 時計が戻った場合は触らない
   var oldTheme = themeForSeason(S.season);
   var settled = settleSeason(S, rewardTable(oldTheme));
@@ -1083,18 +1100,6 @@ function unlockPremium() {
     updateBadges();
   });
 }
-function claimSeasonMission(id) {
-  var mission = null;
-  SEASON_MISSIONS.forEach(function (m) { if (m.id === id) mission = m; });
-  if (!mission || S.seasonMissionsClaimed[id]) return;
-  var p = getProfile();
-  var prog = seasonMissionProgress(mission, (p && p.stats) || {}, S.statsBaseline);
-  if (!prog.done) { toast('まだ達成していないよ（' + fmt(prog.progress) + ' / ' + fmt(prog.target) + '）'); return; }
-  S.seasonMissionsClaimed[id] = dateStr();
-  saveState();
-  gainXp(mission.xp, 'シーズン限定ミッション');
-  if (isBpScreen()) renderScreen();
-}
 function claimFinalGift() {
   var info = seasonInfo(S.season, dateStr());
   if (!info.isFinalDay || S.finalGiftClaimed) return;
@@ -1136,9 +1141,9 @@ function buyRerun(itemId) {
 /* ================= 専用タブ画面（v40 豪華バトルパスUI） ================= */
 var activeTab = 'track';
 var flashKey = '';
+/* v52: パスミッションタブは廃止し、本体のミッション画面へ統合（3タブ） */
 var BP_TABS = [
   { id: 'track', label: '報酬トラック', short: '報酬', icon: 'gift' },
-  { id: 'mission', label: 'パスミッション', short: 'ミッション', icon: 'flag' },
   { id: 'ranking', label: 'ランキング・ルール', short: 'ランキング', icon: 'trophy' },
   { id: 'rerun', label: '復刻・プレート', short: '復刻・プレート', icon: 'swap' }
 ];
@@ -1360,36 +1365,201 @@ function trackTabHTML(theme, info, lv, table, claimable, gate, p, seasonRating) 
   return html;
 }
 
-function missionTabHTML(p) {
-  var html = '<section class="bp-card"><h2>' + ico('flag', 20) + 'シーズン限定ミッション</h2>' +
-    '<p class="bp-note">この月だけの特別ミッション。ブロパス経験値が多めにもらえるよ。</p>' +
-    '<div class="bp-list">' +
-    SEASON_MISSIONS.map(function (m) {
-      var prog = seasonMissionProgress(m, (p && p.stats) || {}, S.statsBaseline);
-      var claimed = !!S.seasonMissionsClaimed[m.id];
-      var pctM = Math.round(prog.progress / m.target * 100);
-      return '<div class="bp-list-row"><div class="bp-list-main"><b>' + esc(m.name) + '</b>' +
-        '<div class="bp-progress small"><i style="width:' + pctM + '%"></i></div>' +
-        '<small>' + fmt(prog.progress) + ' / ' + fmt(m.target) + '・経験値' + m.xp + '</small></div>' +
-        (claimed ? '<span class="bp-done">受取済</span>'
-          : prog.done ? '<button type="button" class="bp-btn small primary" data-bp-act="season-mission" data-bp-arg="' + m.id + '">受け取る</button>'
-          : '<span class="bp-lock-note">あと' + fmt(m.target - prog.progress) + '</span>') +
-        '</div>';
-    }).join('') + '</div></section>';
-
-  html += '<section class="bp-card"><h2>' + ico('chart', 20) + '経験値のもらい方</h2>' +
-    '<ul class="bp-how">' +
+/* ================= v52: パスミッション（本体のミッション画面へ統合） =================
+   デイリー／ウィークリー／シーズン限定ミッションを本体ミッション画面内に表示する。 */
+function ensurePassMissionPeriods() {
+  if (!bpBooted) return;
+  var p = getProfile() || {};
+  var stats = p.stats || {};
+  var today = jstDateStr();
+  var wk = weekKeyOf();
+  var changed = false;
+  if (!S.passBaselineDone) {
+    S.passDailyBase = passBaselineOf(stats, PASS_DAILY_MISSIONS);
+    S.passDailyDate = today; S.passDailyClaimed = {};
+    S.passWeeklyBase = passBaselineOf(stats, PASS_WEEKLY_MISSIONS);
+    S.passWeekKey = wk; S.passWeeklyClaimed = {};
+    S.passBaselineDone = true; changed = true;
+  } else {
+    if (S.passDailyDate !== today) {
+      S.passDailyDate = today; S.passDailyBase = passBaselineOf(stats, PASS_DAILY_MISSIONS); S.passDailyClaimed = {}; changed = true;
+    }
+    if (S.passWeekKey !== wk) {
+      S.passWeekKey = wk; S.passWeeklyBase = passBaselineOf(stats, PASS_WEEKLY_MISSIONS); S.passWeeklyClaimed = {}; changed = true;
+    }
+  }
+  if (!S.passDailyClaimed || typeof S.passDailyClaimed !== 'object') { S.passDailyClaimed = {}; changed = true; }
+  if (!S.passWeeklyClaimed || typeof S.passWeeklyClaimed !== 'object') { S.passWeeklyClaimed = {}; changed = true; }
+  if (changed) saveState();
+}
+function passMissionList(kind) {
+  if (kind === 'daily') return PASS_DAILY_MISSIONS;
+  if (kind === 'weekly') return PASS_WEEKLY_MISSIONS;
+  if (kind === 'season') return SEASON_MISSIONS;
+  return [];
+}
+function passMissionKindLabel(kind) { return kind === 'daily' ? 'パス・デイリー' : (kind === 'weekly' ? 'パス・ウィークリー' : 'シーズン限定'); }
+function passMissionProgressOf(kind, m, stats) {
+  if (kind === 'season') return seasonMissionProgress(m, stats || {}, S.statsBaseline);
+  var base = kind === 'daily' ? S.passDailyBase : S.passWeeklyBase;
+  return passMissionProgress(m, stats || {}, base);
+}
+function passMissionClaimedOf(kind, id) {
+  if (kind === 'season') return !!(S.seasonMissionsClaimed && S.seasonMissionsClaimed[id]);
+  var obj = kind === 'daily' ? (S.passDailyClaimed || {}) : (S.passWeeklyClaimed || {});
+  return !!obj[id];
+}
+function passMissionClaimableCount() {
+  if (!bpBooted) return 0;
+  ensurePassMissionPeriods();
+  var p = getProfile() || {};
+  var stats = p.stats || {};
+  var n = 0;
+  ['daily', 'weekly', 'season'].forEach(function (kind) {
+    passMissionList(kind).forEach(function (m) {
+      if (passMissionClaimedOf(kind, m.id)) return;
+      if (passMissionProgressOf(kind, m, stats).done) n++;
+    });
+  });
+  return n;
+}
+function seasonMissionBadgeCount() { try { return passMissionClaimableCount(); } catch (e) { return 0; } }
+function refreshMainMissionsUI() {
+  try { var r = callHook(['refreshMissions']); if (r.ok) return; } catch (e0) { /* noop */ }
+  try { if (window.BB_APP && typeof window.BB_APP.syncHeaderHUD === 'function') window.BB_APP.syncHeaderHUD(); } catch (e1) { /* noop */ }
+}
+function passMissionRowHTML(kind, m, stats, mult) {
+  var prog = passMissionProgressOf(kind, m, stats);
+  var claimed = passMissionClaimedOf(kind, m.id);
+  var target = m.target;
+  var pctM = Math.max(0, Math.min(100, Math.round(prog.progress / target * 100)));
+  var claimable = prog.done && !claimed;
+  var xpGain = Math.round(m.xp * mult);
+  var kindCls = kind === 'season' ? 'monthly' : (kind === 'daily' ? 'daily' : 'weekly');
+  var iconName = kind === 'season' ? 'crown' : (kind === 'daily' ? 'flag' : 'calendar');
+  var cls = 'mission-item kind-' + kindCls + (claimed ? ' claimed' : '') + (claimable ? ' claimable' : '') + (prog.done ? ' done' : '');
+  return '<div class="' + cls + '" data-pass-mission="' + esc(kind + ':' + m.id) + '">' +
+    '<div class="mi-ico kind-' + kindCls + '">' + ico(iconName, 24) + '</div>' +
+    '<div class="mi-main"><div class="mi-top"><div class="mi-name-wrap">' +
+    '<span class="mi-kind-tag kind-' + kindCls + '">' + passMissionKindLabel(kind) + '</span>' +
+    '<div class="mi-name">' + esc(m.name) + '</div></div>' +
+    '<div class="mi-reward"><span class="mi-rchip exp">' + ico('chart', 15) + '<b>+' + fmt(xpGain) + ' ブロパスXP</b></span>' + (mult > 1 ? '<span class="mi-rchip plain"><b>XP' + mult + '倍中</b></span>' : '') + '</div></div>' +
+    '<div class="mi-bar-row"><div class="mi-progress-wrap"><div class="progress mission-bar"><i style="width:' + pctM + '%"></i></div>' +
+    '<div class="mi-counts"><span class="mi-count">' + fmt(prog.progress) + ' / ' + fmt(target) + '</span>' +
+    '<span class="mi-remain' + (claimable ? ' ready' : '') + '">' + (claimed ? '受け取り済み' : claimable ? '達成！受け取れるよ' : 'あと ' + fmt(Math.max(0, target - prog.progress)) + ' 必要') + '</span></div></div>' +
+    (claimed ? '<span class="mi-done-stamp">' + ico('check', 15) + '受取済</span>'
+      : '<button class="btn small claim-btn' + (claimable ? ' ready' : '') + '" data-bp-act="pass-mission-claim" data-bp-arg="' + esc(kind + ':' + m.id) + '"' + (claimable ? '' : ' disabled') + '>受け取る</button>') +
+    '</div></div></div>';
+}
+function seasonMissionsHTML() {
+  if (!bpBooted) return '';
+  ensurePassMissionPeriods();
+  var p = getProfile() || {};
+  var stats = p.stats || {};
+  var mult = getBuropasuXpMult(S.season, jstDateStr());
+  var multTag = mult > 1 ? '（XP' + mult + '倍中！）' : '';
+  function sec(iconName, kind, title, chipCls, chip, sub) {
+    var list = passMissionList(kind);
+    var claimedN = 0, claimN = 0;
+    list.forEach(function (m) {
+      var claimed = passMissionClaimedOf(kind, m.id);
+      if (claimed) claimedN++;
+      else if (passMissionProgressOf(kind, m, stats).done) claimN++;
+    });
+    return '<div class="pass-missions" data-pass-missions="' + kind + '">' +
+      '<div class="mission-sec-head"><span class="ms-ico ' + chipCls + '">' + ico(iconName, 22) + '</span>' +
+      '<span class="ms-title">' + title + '</span>' +
+      '<span class="ms-chip ' + chipCls + '">' + chip + '</span>' +
+      '<span class="ms-sub">' + sub + '・受取済み' + claimedN + '/' + list.length + (claimN ? '・受け取り可能 ' + claimN + '件' : '') + '</span></div>' +
+      '<div class="mission-list">' + list.map(function (m) { return passMissionRowHTML(kind, m, stats, mult); }).join('') + '</div></div>';
+  }
+  var html = '';
+  html += sec('flag', 'daily', 'デイリー パスミッション', 'orange', '毎日0時リセット', 'ブロパスXP' + multTag);
+  html += sec('calendar', 'weekly', 'ウィークリー パスミッション', 'teal', '毎週月曜リセット', 'ブロパスXP' + multTag);
+  html += sec('crown', 'season', 'シーズン限定ミッション', 'purple', S.season + 'シーズン', 'この月だけの特別ミッション');
+  html += '<div class="mission-sec-head"><span class="ms-ico blue">' + ico('chart', 22) + '</span><span class="ms-title">ブロパスXPのもらい方</span></div>' +
+    '<div class="bp-card"><ul class="bp-how">' +
     '<li>デイリーミッション1個受け取る：+' + XP_DAILY_MISSION + 'XP（全クリアで追加+' + XP_DAILY_ALL + 'XP）</li>' +
     '<li>ウィークリーミッション1個：+' + XP_WEEKLY_MISSION + 'XP／実績1個：+' + XP_ACH_MISSION + 'XP</li>' +
-    '<li>シーズン限定ミッション：+' + SEASON_MISSIONS[0].xp + '〜' +
-      SEASON_MISSIONS[SEASON_MISSIONS.length - 1].xp + 'XP</li>' +
+    '<li>パスミッション（デイリー／ウィークリー／シーズン限定）を達成して受け取る：+' + Math.round(PASS_DAILY_MISSIONS[0].xp * mult) + '〜' + Math.round(SEASON_MISSIONS[SEASON_MISSIONS.length - 1].xp * mult) + 'XP' + multTag + '</li>' +
     '<li>どのモードでも1プレイ：+' + XP_PLAY + 'XP（勝ち・クリアで追加+' + XP_PLAY_WIN + 'XP）</li>' +
     '<li>ログイン：毎日+' + XP_LOGIN + 'XP</li>' +
     '<li>ガチャでは経験値は入らないよ。終了3日前からは全部2倍（12/28〜12/31はXP3倍キャンペーン中）。</li>' +
-    '</ul></section>';
+    '</ul></div>';
   return html;
 }
+function claimPassMission(kind, id) {
+  if (!bpBooted) return;
+  ensurePassMissionPeriods();
+  var list = passMissionList(kind);
+  var mission = null;
+  list.forEach(function (m) { if (String(m.id) === String(id)) mission = m; });
+  if (!mission || passMissionClaimedOf(kind, mission.id)) return;
+  var p = getProfile() || {};
+  var prog = passMissionProgressOf(kind, mission, p.stats || {});
+  if (!prog.done) { toast('まだ達成していないよ（' + fmt(prog.progress) + ' / ' + fmt(prog.target) + '）'); return; }
+  if (kind === 'season') S.seasonMissionsClaimed[mission.id] = dateStr();
+  else if (kind === 'daily') S.passDailyClaimed[mission.id] = dateStr();
+  else S.passWeeklyClaimed[mission.id] = dateStr();
+  saveState();
+  var reason = kind === 'daily' ? 'デイリーパスミッション' : (kind === 'weekly' ? 'ウィークリーパスミッション' : 'シーズン限定ミッション');
+  gainXp(mission.xp, reason);
+  refreshMainMissionsUI();
+  updateBadges();
+}
+function claimSeasonMission(id) { claimPassMission('season', id); }
 
+/* ================= v52: シーズンランキング（オンライン・実プレイヤーのみ） ================= */
+function appApi(path, body) {
+  var r = callHook(['api'], [path, body]);
+  if (r.ok && r.value && typeof r.value.then === 'function') return r.value;
+  if (typeof fetch !== 'function') return Promise.reject(new Error('offline'));
+  if (typeof location !== 'undefined' && location.protocol === 'file:') return Promise.reject(new Error('offline'));
+  var opts = body === undefined ? { method: 'GET' } : { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) };
+  return fetch(path, opts).then(function (res) {
+    return res.json().catch(function () { return { ok: false, error: 'bad json' }; }).then(function (json) {
+      if (!res.ok || json.ok === false) { var err = new Error((json && json.error) || ('HTTP ' + res.status)); err.status = res.status; throw err; }
+      return json;
+    });
+  });
+}
+function bpPlayerId() {
+  var r = callHook(['getPlayerId']);
+  if (r.ok && r.value) return String(r.value);
+  try { return localStorage.getItem('bbe_player_id') || ''; } catch (e) { return ''; }
+}
+function loadBpRanking(force) {
+  var season = S.season || seasonKeyOf();
+  if (!force && bpRankingState.loaded && bpRankingState.season === season && Date.now() - bpRankingState.fetchedAt < 15000) return;
+  bpRankingState.season = season;
+  bpRankingState.loading = true;
+  bpRankingState.error = '';
+  var seq = ++bpRankingState.reqSeq;
+  if (isBpScreen() && activeTab === 'ranking') { try { renderScreen(); } catch (e0) { /* noop */ } }
+  var url = '/api/buropasu/ranking?season=' + encodeURIComponent(season) + '&limit=50';
+  var pid = bpPlayerId();
+  if (pid) url += '&playerId=' + encodeURIComponent(pid);
+  appApi(url).then(function (res) {
+    if (seq !== bpRankingState.reqSeq) return;
+    bpRankingState.loading = false; bpRankingState.loaded = true; bpRankingState.fetchedAt = Date.now();
+    bpRankingState.rows = rankingList(res && res.rows);
+    bpRankingState.totalPlayers = Math.max(0, Number(res && res.totalPlayers) || 0);
+    bpRankingState.me = (res && res.me) ? rankingList([res.me])[0] : null;
+    if (isBpScreen() && activeTab === 'ranking') { try { renderScreen(); } catch (e1) { /* noop */ } }
+  }).catch(function () {
+    if (seq !== bpRankingState.reqSeq) return;
+    bpRankingState.loading = false; bpRankingState.loaded = true; bpRankingState.fetchedAt = Date.now();
+    bpRankingState.error = 'offline';
+    if (isBpScreen() && activeTab === 'ranking') { try { renderScreen(); } catch (e2) { /* noop */ } }
+  });
+}
+function rankingRowLineHTML(r) {
+  return '<div class="bp-list-row rank' + (r.isMe ? ' me' : '') + '">' +
+    '<span class="bp-rank">' + r.rank + '</span>' +
+    '<div class="bp-list-main"><b>' + esc(r.name) + (r.isMe ? '（あなた）' : '') + '</b>' +
+    '<small>ブロパス Lv.' + r.level + '</small></div>' +
+    '<span class="bp-rank-xp">' + fmt(r.xp) + 'XP</span></div>';
+}
 function rankingTabHTML(info, p, theme) {
   var html = '';
   var twist = twistForTheme(theme);
@@ -1397,27 +1567,26 @@ function rankingTabHTML(info, p, theme) {
     '<h2>' + ico('sparkle', 20) + '今月のルール変更：' + esc(twist.name) + '</h2>' +
     '<p>' + esc(twist.desc) + '</p></section>';
 
-  var rivalNames = (data().CPU_CHARS || []).map(function (c) { return c.name; });
-  var rows = rankingList(S.season, info.dayIndex, info.daysInMonth,
-    { name: p.name || 'あなた', xp: S.xp, totalXp: S.totalXp }, rivalNames);
-  var myRow = rows.filter(function (r) { return r.isMe; })[0];
+  var st = bpRankingState;
+  var season = S.season || seasonKeyOf();
   html += '<section class="bp-card"><h2>' + ico('trophy', 20) + 'シーズンランキング</h2>' +
-    '<p class="bp-note">ブロパス経験値でCPUライバルと競うローカルランキング。あなたは現在' +
-    (myRow ? myRow.rank : '-') + '位だよ。</p><div class="bp-list">' +
-    rows.slice(0, 10).map(function (r) {
-      return '<div class="bp-list-row rank' + (r.isMe ? ' me' : '') + '">' +
-        '<span class="bp-rank">' + r.rank + '</span>' +
-        '<div class="bp-list-main"><b>' + esc(r.name) + (r.isMe ? '（あなた）' : '') + '</b>' +
-        '<small>ブロパス Lv.' + r.level + '</small></div>' +
-        '<span class="bp-rank-xp">' + fmt(r.xp) + 'XP</span></div>';
-    }).join('') +
-    (myRow && myRow.rank > 10
-      ? '<div class="bp-list-row rank me"><span class="bp-rank">' + myRow.rank + '</span>' +
-        '<div class="bp-list-main"><b>' + esc(myRow.name) + '（あなた）</b>' +
-        '<small>ブロパス Lv.' + myRow.level + '</small></div>' +
-        '<span class="bp-rank-xp">' + fmt(myRow.xp) + 'XP</span></div>'
-      : '') +
-    '</div></section>';
+    '<p class="bp-note">今シーズンのオンラインランキング（全プレイヤー共通）。ブロパス経験値で競うよ。' +
+    '<button type="button" class="bp-btn small" data-bp-act="ranking-retry" style="margin-left:8px">再読み込み</button></p>';
+  if (st.error) {
+    html += '<p class="bp-note">通信できなかったよ（オンライン時にまた見てね）。</p>' +
+      '<div class="bp-list"><div class="bp-list-row rank me"><span class="bp-rank">-</span>' +
+      '<div class="bp-list-main"><b>' + esc((p && p.name) || 'あなた') + '（あなた）</b><small>ブロパス Lv.' + levelFromXp(S.xp).level + '・オフラインのため順位を取得できません</small></div>' +
+      '<span class="bp-rank-xp">' + fmt(S.totalXp) + 'XP</span></div></div>';
+  } else if (!st.loaded || st.loading && !st.rows.length || st.season !== season) {
+    html += '<p class="bp-note">読み込み中…</p>';
+  } else {
+    var rows = st.rows.slice(0, 10);
+    if (!rows.length) html += '<p class="bp-note">まだ参加者が少ないよ！今シーズン最初の1人目になろう。</p>';
+    else html += '<div class="bp-list">' + rows.map(rankingRowLineHTML).join('') + '</div>';
+    if (st.me && st.me.rank > 10) html += '<div class="bp-list">' + rankingRowLineHTML(st.me) + '</div>';
+    html += '<p class="bp-note">参加プレイヤー ' + fmt(st.totalPlayers) + '人（実プレイヤーのみ）</p>';
+  }
+  html += '</section>';
   return html;
 }
 
@@ -1445,6 +1614,7 @@ function screenHTML() {
   var gate = premiumGate(S, p.gems);
   var seasonRating = S.baselineRating == null ? SEASON_RATING_START : seasonRatingOf(S, p.rating);
   var claimable = claimableRewards(S, table);
+  if (activeTab !== 'track' && activeTab !== 'ranking' && activeTab !== 'rerun') activeTab = 'track';
 
   var html = '<div class="bp-screen-inner">' +
     heroHTML(theme, info, lv, table, claimable, gate, p) +
@@ -1457,8 +1627,7 @@ function screenHTML() {
     }).join('') +
     '</nav>' +
     '<div class="bp-tab-body" role="tabpanel">';
-  if (activeTab === 'mission') html += missionTabHTML(p);
-  else if (activeTab === 'ranking') html += rankingTabHTML(info, p, theme);
+  if (activeTab === 'ranking') html += rankingTabHTML(info, p, theme);
   else if (activeTab === 'rerun') html += rerunTabHTML(theme);
   else html += trackTabHTML(theme, info, lv, table, claimable, gate, p, seasonRating);
   html += '</div></div>';
@@ -1746,6 +1915,8 @@ function viewHTML() {
 function onShow() {
   updateBadges();
   safe(injectNav, 'nav');
+  ensurePassMissionPeriods();
+  if (activeTab === 'ranking') loadBpRanking(false);
   setTimeout(function () {
     if (!isBpScreen() || activeTab !== 'track') return;
     centerTrack(false);
@@ -2125,9 +2296,16 @@ document.addEventListener('click', function (ev) {
       case 'open-from-summary': closeBpModal(); openScreen(); break;
       case 'tab': {
         var nextTab = String(arg2 || 'track');
-        if (nextTab !== 'track' && nextTab !== 'mission' && nextTab !== 'ranking' && nextTab !== 'rerun') nextTab = 'track';
+        if (nextTab !== 'track' && nextTab !== 'ranking' && nextTab !== 'rerun') nextTab = 'track';
         activeTab = nextTab;
-        renderScreen({ center: activeTab === 'track' });
+        if (activeTab === 'ranking') { renderScreen({ center: false }); loadBpRanking(true); }
+        else renderScreen({ center: activeTab === 'track' });
+        break;
+      }
+      case 'ranking-retry': loadBpRanking(true); break;
+      case 'pass-mission-claim': {
+        var pc = String(arg2 || '').split(':');
+        claimPassMission(pc[0], pc.slice(1).join(':'));
         break;
       }
       case 'scroll': {
@@ -2201,8 +2379,10 @@ function scheduleRefresh() {
 }
 function boot() {
   loadState();
+  bpBooted = true;
   safe(checkRollover, 'rollover');
   safe(ensureSeasonBaselines, 'baselines');
+  safe(ensurePassMissionPeriods, 'pass-missions');
   safe(grantStamp, 'stamp');
   safe(checkLoginXp, 'login-xp');
   safe(checkRatingPeak, 'rating');
@@ -2242,6 +2422,12 @@ function boot() {
     window.BB_BUROPASU.onShow = onShow;
     window.BB_BUROPASU.openScreen = openScreen;
     window.BB_BUROPASU.closeScreen = closeScreen;
+    /* v52: 本体ミッション画面へ統合したパスミッション */
+    window.BB_BUROPASU.seasonMissionsHTML = seasonMissionsHTML;
+    window.BB_BUROPASU.seasonMissionBadgeCount = seasonMissionBadgeCount;
+    window.BB_BUROPASU.claimSeasonMission = claimSeasonMission;
+    window.BB_BUROPASU.claimPassMission = claimPassMission;
+    window.BB_BUROPASU.loadBpRanking = loadBpRanking;
     /* v44: 日替わりカップ報酬など、本体（app.js）からブロパス経験値を付与する入口 */
     window.BB_BUROPASU.grantXp = function (amount, reason) {
       try { return gainXp(Number(amount) || 0, reason || ''); } catch (e) { return null; }

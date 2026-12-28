@@ -302,18 +302,19 @@ test('月替わりルール変更: 実際にボーナスが付く計算', () => 
   assert.deepEqual({ ...BP.twistBonus(twists[3], { allClears: 2 }) }, { coin: 300, gem: 0 });
 });
 
-test('シーズンランキング: 決定的に計算され自分が入る', () => {
-  const rows = BP.rankingList('2026-12', 21, 31, { name: 'テスト', xp: 6000, totalXp: 6000 }, null);
-  assert.equal(rows.length, 30);
-  for (let i = 1; i < rows.length; i++) assert.ok(rows[i - 1].xp >= rows[i].xp, '降順');
-  const me = rows.filter((r) => r.isMe);
-  assert.equal(me.length, 1);
-  assert.equal(me[0].rank, rows.indexOf(me[0]) + 1);
-  const rows2 = BP.rankingList('2026-12', 21, 31, { name: 'テスト', xp: 6000, totalXp: 6000 }, null);
-  assert.deepEqual(rows.map((r) => r.xp), rows2.map((r) => r.xp), '同じ条件では同じ結果');
-  const early = BP.rankingList('2026-12', 1, 31, { name: 'テスト', xp: 0, totalXp: 0 }, null);
-  const late = BP.rankingList('2026-12', 31, 31, { name: 'テスト', xp: 0, totalXp: 0 }, null);
-  assert.ok(late[0].xp > early[0].xp, 'シーズンが進むほどライバルも伸びる');
+test('シーズンランキング: サーバーの実プレイヤー行を整形（CPUなし・順位順）', () => {
+  const rows = BP.rankingList([
+    { rank: 2, name: 'B', xp: 500, level: 5, isMe: false },
+    { rank: 1, name: 'A', xp: 900, level: 9, isMe: true },
+    { rank: 3, name: 'C', xp: 100, isMe: false }
+  ]);
+  assert.equal(rows.length, 3);
+  assert.equal(rows[0].rank, 1);
+  assert.equal(rows[0].name, 'A');
+  assert.equal(rows[0].isMe, true);
+  assert.equal(rows[2].level, 1, 'level未指定はXPから計算');
+  assert.deepEqual(BP.rankingList([]), [], '空なら0件（CPUは混ぜない）');
+  assert.equal(BP.rankingList([{ name: 'X', xp: 10 }])[0].rank, 1);
 });
 
 test('復刻: 終了3ヶ月後から購入可・それまでは復刻予定', () => {

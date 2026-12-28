@@ -881,7 +881,8 @@
 /* v38: スマホのボトムタブにブロパスを追加したとき、ラベルが隣とぶつからないよう配分を調整 */
 @media (max-width:760px){
   #mobileTabbar .mtab-item[data-bp-nav="mobile"]{flex:1.05 1 0}
-  #mobileTabbar .mtab-item[data-arg="collection"]{flex:1.45 1 0}
+  #mobileTabbar .mtab-item[data-arg="shop"]{flex:1.45 1 0}
+  #mobileTabbar .mtab-item[data-arg="gacha"]{flex:1.05 1 0}
   #mobileTabbar .mtab-label{font-size:.86em;letter-spacing:-.4px}
 }
 

@@ -680,6 +680,75 @@ async function handleRankings(env, url) {
   });
 }
 
+// ---------------------------------------------------------------- v52: ブロパス シーズンランキング（オンライン）
+// profiles.data の buropasu（season / totalXp）から実プレイヤーだけを集計する。
+// D1スキーマ変更なし・CPUやダミーは絶対に混ぜない・player_id は応答に含めない（isMe のみ）。
+const BP_MAX_LEVEL = 50;
+function bpXpNeedForLevel(level) {
+  const lv = Math.max(1, Math.min(BP_MAX_LEVEL - 1, Math.floor(Number(level) || 1)));
+  return Math.round((40 + Math.pow(lv, 1.6) * 1.1) / 10) * 10;
+}
+let BP_XP_CUMULATIVE = null;
+function bpXpCumulative() {
+  if (BP_XP_CUMULATIVE) return BP_XP_CUMULATIVE;
+  const arr = [0];
+  for (let lv = 1; lv < BP_MAX_LEVEL; lv++) arr.push(arr[lv - 1] + bpXpNeedForLevel(lv));
+  BP_XP_CUMULATIVE = arr;
+  return arr;
+}
+function bpLevelFromXp(xp) {
+  xp = Math.max(0, Math.floor(Number(xp) || 0));
+  const cum = bpXpCumulative();
+  let level = 1;
+  while (level < BP_MAX_LEVEL && xp >= cum[level]) level++;
+  return level;
+}
+async function handleBuropasuRanking(env, url) {
+  await ensureProfileSchema(env);
+  const seasonParam = url.searchParams.get("season");
+  const thisMonth = jstDateStr().slice(0, 7);
+  const season = (seasonParam == null || seasonParam === "") ? thisMonth : String(seasonParam);
+  if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(season)) return errorResponse(400, "seasonが不正です");
+  const limit = clampInt(url.searchParams.get("limit"), 1, 50, 50);
+  const rawMe = url.searchParams.get("playerId");
+  const meId = validPlayerId(rawMe) ? rawMe : "";
+  const list = [];
+  try {
+    const res = await env.DB.prepare("SELECT player_id, data FROM profiles WHERE data LIKE ?").bind('%"buropasu"%').all();
+    const dbRows = (res && res.results) || [];
+    for (const row of dbRows) {
+      let d = null;
+      try { d = JSON.parse(row.data); } catch { d = null; }
+      if (!isPlainObject(d)) continue;
+      const b = d.buropasu;
+      if (!isPlainObject(b)) continue;
+      if (String(b.season || "") !== season) continue;
+      const name = String(d.name == null ? "" : d.name).trim();
+      if (!name || name === DEFAULT_NAME) continue;
+      const xp = Math.max(0, Math.floor(Number(b.totalXp != null ? b.totalXp : b.xp) || 0));
+      if (xp <= 0) continue;
+      const lvStored = Math.floor(Number(b.level) || 0);
+      const level = lvStored > 0 ? Math.max(1, Math.min(BP_MAX_LEVEL, lvStored)) : bpLevelFromXp(xp);
+      const pid = String(row.player_id || "");
+      list.push({ name, xp, level, _id: pid, isMe: !!meId && pid === meId });
+    }
+  } catch (e) {
+    console.error(e);
+    return errorResponse(500, "ランキングの取得に失敗しました");
+  }
+  list.sort((a, b) => (b.xp - a.xp) || (a.name < b.name ? -1 : (a.name > b.name ? 1 : 0)) || (a._id < b._id ? -1 : 1));
+  const rows = [];
+  let me = null;
+  for (let i = 0; i < list.length; i++) {
+    const r = list[i];
+    const pub = { rank: i + 1, name: r.name, xp: r.xp, level: r.level, isMe: r.isMe };
+    if (r.isMe) me = pub;
+    if (i < limit) rows.push(pub);
+  }
+  // player_id は返さない（isMe フラグのみ）。実プレイヤーが1人だけなら1人だけ返す。
+  return jsonResponse({ ok: true, season, rows, totalPlayers: list.length, me });
+}
+
 // ---------------------------------------------------------------- v44: 日替わりカップ
 // 毎日JST基準で1モードを自動ローテーション（全端末・全プレイヤー共通）。
 //   CUP_MODES の並びはクライアント（app.js の CUP_MODES）と同じ順番にすること。
@@ -2185,6 +2254,10 @@ async function handleApi(request, env, url) {
   }
   if (path === "/api/rankings") {
     if (method === "GET") return handleRankings(env, url);
+    return errorResponse(405, "メソッドが許可されていません");
+  }
+  if (path === "/api/buropasu/ranking") {
+    if (method === "GET") return handleBuropasuRanking(env, url);
     return errorResponse(405, "メソッドが許可されていません");
   }
   if (path === "/api/name-check") {
