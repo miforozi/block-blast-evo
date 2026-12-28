@@ -4370,17 +4370,7 @@ body.gacha-punch #app{animation:gachaPunchShake .42s cubic-bezier(.36,.07,.19,.9
 .dgo-reward{display:flex;align-items:center;justify-content:center;gap:8px;font-weight:800;font-size:16px;margin-top:6px;color:#ffe9a8}
 .dgo-list{margin-top:8px;font-size:12.5px;color:#c9bdf0;font-weight:700}
 
-/* 3) 強化 */
-.up-card{text-align:center}
-.up-lv-row{display:flex;align-items:center;justify-content:center;gap:10px;margin:10px 0;font-weight:800;font-size:17px}
-.up-dots{display:inline-flex;gap:5px}
-.up-dot{width:14px;height:14px;border-radius:50%;background:rgba(255,255,255,.22);display:inline-block}
-.up-dot.on{background:linear-gradient(180deg,#ffd83d,#ff9c2c);box-shadow:0 0 8px rgba(255,216,61,.7)}
-.up-effect-row{display:flex;justify-content:space-between;gap:10px;background:rgba(10,30,70,.55);border-radius:12px;padding:8px 12px;font-weight:800;font-size:14.5px;margin:5px 0}
-.up-effect-row.next{background:rgba(40,80,30,.55)}
-.up-effect-row span{color:#bcd4ff}
-.up-btn{background:linear-gradient(160deg,#8a6bf0,#6a4ad0);color:#fff;border-radius:12px;padding:8px 10px;font-weight:800;font-size:13px;display:inline-flex;align-items:center;justify-content:center;gap:4px}
-.up-lv-chip{background:linear-gradient(180deg,#ffd83d,#ff9c2c);color:#5b3a00;border-radius:999px;padding:1px 8px;font-size:11px;font-weight:800;margin-left:4px}
+/* 3) 強化（v54: 旧「強化 Lv.1〜5」完全削除） */
 
 /* 4) ガジェット情報・アイテム説明 */
 .item-help-btn{margin-top:8px;grid-column:1/-1;display:flex;align-items:center;justify-content:center;gap:6px;background:rgba(10,38,83,.8);color:#cfe3ff;border-radius:14px;padding:8px;font-weight:800;font-size:13.5px}
@@ -6072,8 +6062,7 @@ button,[data-act],a,input,select,textarea{touch-action:manipulation}
   .shop-card .sc-actions .gacha-only-btn,
   .shop-card .sc-actions .preview-btn,
   .shop-card .sc-actions .equip-btn,
-  .shop-card .sc-actions .using-btn,
-  .shop-card .sc-actions .up-btn{min-height:54px;font-size:16.5px;padding:11px 9px}
+  .shop-card .sc-actions .using-btn{min-height:54px;font-size:16.5px;padding:11px 9px}
   .shop-card .sc-actions .gacha-only-btn{font-size:15.5px;min-height:58px}
   .shop-card .sc-actions .buy-btn{font-size:15.5px;padding:11px 6px}
   .shop-card .sc-actions .gacha-only-btn.two-line .go-main{font-size:15.5px}

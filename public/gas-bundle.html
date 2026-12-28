@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="ja">
 <head>
-<!-- ブラストパズル (Google Apps Script 版 v53) — Cloudflare /gas-bundle.html 経由で配信する単一HTML。
+<!-- ブラストパズル (Google Apps Script 版 v54) — Cloudflare /gas-bundle.html 経由で配信する単一HTML。
      style.css / js/*.js をインライン化し、通信だけ google.script.run 経由に差し替えている。
      build/build_gas.py で再生成できる。 -->
 <meta charset="UTF-8">
@@ -4390,17 +4390,7 @@ body.gacha-punch #app{animation:gachaPunchShake .42s cubic-bezier(.36,.07,.19,.9
 .dgo-reward{display:flex;align-items:center;justify-content:center;gap:8px;font-weight:800;font-size:16px;margin-top:6px;color:#ffe9a8}
 .dgo-list{margin-top:8px;font-size:12.5px;color:#c9bdf0;font-weight:700}
 
-/* 3) 強化 */
-.up-card{text-align:center}
-.up-lv-row{display:flex;align-items:center;justify-content:center;gap:10px;margin:10px 0;font-weight:800;font-size:17px}
-.up-dots{display:inline-flex;gap:5px}
-.up-dot{width:14px;height:14px;border-radius:50%;background:rgba(255,255,255,.22);display:inline-block}
-.up-dot.on{background:linear-gradient(180deg,#ffd83d,#ff9c2c);box-shadow:0 0 8px rgba(255,216,61,.7)}
-.up-effect-row{display:flex;justify-content:space-between;gap:10px;background:rgba(10,30,70,.55);border-radius:12px;padding:8px 12px;font-weight:800;font-size:14.5px;margin:5px 0}
-.up-effect-row.next{background:rgba(40,80,30,.55)}
-.up-effect-row span{color:#bcd4ff}
-.up-btn{background:linear-gradient(160deg,#8a6bf0,#6a4ad0);color:#fff;border-radius:12px;padding:8px 10px;font-weight:800;font-size:13px;display:inline-flex;align-items:center;justify-content:center;gap:4px}
-.up-lv-chip{background:linear-gradient(180deg,#ffd83d,#ff9c2c);color:#5b3a00;border-radius:999px;padding:1px 8px;font-size:11px;font-weight:800;margin-left:4px}
+/* 3) 強化（v54: 旧「強化 Lv.1〜5」完全削除） */
 
 /* 4) ガジェット情報・アイテム説明 */
 .item-help-btn{margin-top:8px;grid-column:1/-1;display:flex;align-items:center;justify-content:center;gap:6px;background:rgba(10,38,83,.8);color:#cfe3ff;border-radius:14px;padding:8px;font-weight:800;font-size:13.5px}
@@ -6092,8 +6082,7 @@ button,[data-act],a,input,select,textarea{touch-action:manipulation}
   .shop-card .sc-actions .gacha-only-btn,
   .shop-card .sc-actions .preview-btn,
   .shop-card .sc-actions .equip-btn,
-  .shop-card .sc-actions .using-btn,
-  .shop-card .sc-actions .up-btn{min-height:54px;font-size:16.5px;padding:11px 9px}
+  .shop-card .sc-actions .using-btn{min-height:54px;font-size:16.5px;padding:11px 9px}
   .shop-card .sc-actions .gacha-only-btn{font-size:15.5px;min-height:58px}
   .shop-card .sc-actions .buy-btn{font-size:15.5px;padding:11px 6px}
   .shop-card .sc-actions .gacha-only-btn.two-line .go-main{font-size:15.5px}
@@ -10748,12 +10737,6 @@ html.no-shake.bbfx-shaking body{animation:none}
    ===================================================================== */
 /* ---- キャラ詳細: 通常画面（ヘッダーはそのまま映る） ---- */
 .cd-page{max-width:1440px;margin:0 auto;padding:2px 8px 18px}
-.cd-page-top{display:flex;align-items:center;gap:10px;margin:4px 2px 8px;flex-wrap:wrap}
-.cd-back-btn{display:inline-flex;align-items:center;gap:6px;border:2px solid rgba(255,255,255,.38);border-radius:12px;padding:8px 14px;font-size:15px;font-weight:900;color:#fff;
- background:linear-gradient(180deg,#2f79e6,#1748a8);box-shadow:0 3px 0 #0a2a6a;cursor:pointer}
-.cd-back-btn:active{transform:translateY(2px);box-shadow:0 1px 0 #0a2a6a}
-.cd-back-btn .ico-svg{color:#fff}
-.cd-page-crumb{margin-left:auto;font-size:12.5px;font-weight:800;color:#cfe4ff;opacity:.9}
 .cd-page .cd-modal-wrap{width:100%}
 .cd-page .cd-root{min-height:min(700px,calc(100dvh - 170px))}
 @media (orientation:landscape) and (min-height:700px){
@@ -10772,8 +10755,6 @@ html.no-shake.bbfx-shaking body{animation:none}
 }
 @media (max-width:760px),(orientation:portrait){
   .cd-page{padding:0 4px 12px}
-  .cd-page-top{margin:2px 0 6px}
-  .cd-back-btn{padding:7px 12px;font-size:13.5px}
   .cd-page .cd-root{min-height:0;border-radius:18px;overflow:visible}
   .cd-page .cd-inline{padding:8px 8px 9px;border-radius:14px}
 }
@@ -17436,7 +17417,7 @@ function defaultProfile() {
   rating: 1000, soloSave: null, stageResume: null, dungeonSave: null, oneblockSave: null, chaosSave: null, timeSave: null, giantSave: null, reversalSave: null, tourDone: false, updatedAt: 0,
   seenGimmicks: {},
   
-  upgrades: {}, itemFirstBonus: {},
+  itemFirstBonus: {},
   
   rankRewardClaims: { week: '', day: '' },
   dungeonBest: 0, buropasu: null,
@@ -17504,8 +17485,6 @@ function mergeProfile(raw) {
  if (!base.charPlayed || typeof base.charPlayed !== 'object' || Array.isArray(base.charPlayed)) base.charPlayed = {};
  if (!Array.isArray(base.newChars)) base.newChars = [];
  base.newChars = base.newChars.map(String).filter(function (id, i, a) { return !!id && a.indexOf(id) === i; });
- 
- if (base.upgrades && typeof base.upgrades === 'object') { delete base.upgrades.icon; delete base.upgrades.frame; delete base.upgrades.nameplate; }
  
  if (raw && raw.chars && typeof raw.chars === 'object') {
   Object.keys(raw.chars).forEach(function (sid) {
@@ -18598,19 +18577,18 @@ function skinMods(fair) {
  var skin = equippedItem('skin');
  if (!skin) return mods;
  var st = charStateOf(skin.id);
- var pm = charPowerMul(st);
- var upMul = upgradeEffectMul('skin', skin.id); 
+ var pm = charPowerMul(st); 
  
  var effect = skin.effect;
  if (effect) {
   var key = String(effect.key || ''), value = Number(effect.value) || 0, ratio = effect.unit === 'ratio' || value <= 1;
   var v = value;
-  if (key === 'score_up') mods.scoreMul += v * pm * upMul;
-  else if (key === 'coin_up') mods.coinMul += v * pm * upMul;
-  else if (key === 'exp_up') mods.expMul += v * pm * upMul;
-  else if (key === 'clear_bonus') mods.lineScoreMul += v * pm * upMul;
+  if (key === 'score_up') mods.scoreMul += v * pm;
+  else if (key === 'coin_up') mods.coinMul += v * pm;
+  else if (key === 'exp_up') mods.expMul += v * pm;
+  else if (key === 'clear_bonus') mods.lineScoreMul += v * pm;
   else if (key === 'junk_cut') mods.junkCut += Math.round(v * Math.min(2, pm));
-  else if (key === 'damage_up') mods.junkSendMul += v * pm * upMul;
+  else if (key === 'damage_up') mods.junkSendMul += v * pm;
   else if (key === 'combo_grace') mods.graceBonus += Math.max(1, Math.round(v));
   else if (key === 'revive') mods.revive += Math.max(1, Math.round(v));
   
@@ -20847,6 +20825,11 @@ function checkDailyBonus(onDone) {
 
 
 var APP_CHANGELOG = [
+ { ver: 'v54', date: '2026-12-28', items: [
+   '旧「強化 Lv.1〜5」システムを完全削除！コレクションカードの紫の「強化 Lv.」ボタン・強化モーダル・強化ボタン（プレビュー／試着）をすべて撤去し、キャラの成長は「パワー Lv.1〜11」の1本に統一（キャラ固有の効果もパワーに応じて1レベルごとに+8%そのまま伸びる）',
+   '旧「強化 Lv.」の保存データは返金・変換せずそのまま読み込み（エラーなし）。不要になった強化用のCSSも削除',
+   'キャラ詳細画面の2重になっていた「戻る」ボタンとパンくずを削除してスッキリ（スマホはヘッダーの戻る、PCは上の「コレクション」から一覧へ戻れる）'
+ ] },
  { ver: 'v53', date: '2026-12-28', items: [
    'バフィー用クレーン画面を本家風に進化：上半分は爽やかな水色〜白の広い空、下半分に低めの山盛り（中央は少し低い谷・左右は高め）。奥行き3層構造（奥=青みがかった霞みカプセル／中=少し落ち着いた黄色×青／手前=くっきり太フチの黄色×青・最大48度の傾き・表情7種）で立体的に。取れるのは手前〜中層の黄色カプセルだけで、奥の霞みカプセルは飾り',
    'クレーンアームを本家風のブルーグレー3本爪に刷新：左右のフックがジョイントを軸に開閉し、手前中央の爪が持ち上げたカプセルの手前にガシッと重なる',
@@ -30991,100 +30974,6 @@ function effectGalleryHTML(cat, item, big) {
    '<b>' + esc(meta.label) + '</b><em>' + esc(effectValueText(ef)) + '</em></span>';
  }).join('') + '</div>';
 }
-function canUpgradeItem(cat, item) {
- if (!item) return false;
- return cat === 'skin' && effectPillList(item).length > 0;
-}
-
-
-
-
-
-var UPGRADE_MAX = 5;
-var UPGRADE_CATS = { skin: 1 }; 
-var UPGRADE_BASE_COIN = { N: 300, R: 600, SR: 1200, SSR: 2400, UR: 4200 };
-function upgradesOf() {
- if (!P) return {};
- if (!P.upgrades || typeof P.upgrades !== 'object') P.upgrades = {};
- return P.upgrades;
-}
-function upgradeLevel(cat, id) {
- var u = upgradesOf();
- var m = u[cat] || {};
- return clamp(Number(m[id] || 1) || 1, 1, UPGRADE_MAX);
-}
-function setUpgradeLevel(cat, id, lv) {
- var u = upgradesOf();
- if (!u[cat]) u[cat] = {};
- u[cat][id] = clamp(Number(lv) || 1, 1, UPGRADE_MAX);
-}
-function upgradeCost(cat, item) {
- var lv = upgradeLevel(cat, item.id);
- if (lv >= UPGRADE_MAX) return null;
- var base = UPGRADE_BASE_COIN[rarityOf(item)] || 300;
- return { coin: Math.round(base * (1 + (lv - 1) * 0.8) / 10) * 10, gem: 0 };
-}
-function upgradeEffectMul(cat, id) { return 1 + 0.10 * (upgradeLevel(cat, id) - 1); }
-function upgradeEffectTextAt(cat, item, lv) {
- var ef = item && item.effect;
- if (!ef || !ef.key) {
-  return '見た目だけ（数値効果なし）';
- }
- var v = Number(ef.value || 0);
- var mul = 1 + 0.10 * (lv - 1);
- var label = (EFFECT_META[ef.key] || {}).label || '';
- if (ef.key === 'item_discount') return label + ' -' + Math.round(v * mul * 100) + '%';
- if (ef.unit === 'ratio') return label + ' +' + Math.round(v * mul * 100) + '%';
- if (ef.key === 'junk_cut') return label + ' -' + Math.round(v * mul) + '個';
- if (ef.key === 'revive') return label + ' ' + v + '回（Lv.5で2回）';
- return label + ' +' + Math.round(v * mul);
-}
-function upgradeEffectText(cat, item) { return upgradeEffectTextAt(cat, item, upgradeLevel(cat, item.id)); }
-function upgradeModal(cat, id) {
- var item = itemById(cat, id);
- if (!item) return;
- if (!canUpgradeItem(cat, item)) {
-  toast('特殊効果がないアイテムは強化できないよ');
-  audioCall('error');
-  return;
- }
- var lv = upgradeLevel(cat, item.id);
- var cost = upgradeCost(cat, item);
- var nextTxt = lv < UPGRADE_MAX ? upgradeEffectTextAt(cat, item, lv + 1) : '';
- var dots = '';
- for (var i = 1; i <= UPGRADE_MAX; i++) dots += '<i class="up-dot' + (i <= lv ? ' on' : '') + '"></i>';
- openModal('<h2>強化する</h2>' +
-  '<div class="up-card">' + previewHTML(cat, item, true) + effectGalleryHTML(cat, item, true) +
-  '<div class="center" style="font-weight:800;font-size:19px;margin-top:6px">' + esc(item.name) + '　' + rarityBadge(item) + '</div>' +
-  (item.desc ? '<p class="center muted" style="margin-top:5px;line-height:1.55">' + esc(item.desc) + '</p>' : '') + '</div>' +
-  '<div class="up-lv-row"><b>Lv.' + lv + ' / ' + UPGRADE_MAX + '</b><span class="up-dots">' + dots + '</span></div>' +
-  '<div class="up-effect-row"><span>いま</span><b>' + esc(upgradeEffectText(cat, item)) + '</b></div>' +
-  (cost ? '<div class="up-effect-row next"><span>つぎ</span><b>' + esc(nextTxt) + '</b></div>' +
-   '<p class="center" style="margin-top:10px;font-weight:800">強化コスト：' + priceHTML(cost) + '</p>'
-   : '<p class="center" style="margin-top:10px;font-weight:800;color:#ffd83d">最大まで強化済み！</p>') +
-  '<div class="actions">' +
-  (cost ? '<button class="btn green" data-act="do-upgrade" data-arg="' + cat + ':' + esc(item.id) + '">' + ico('up', 19) + '強化する（コイン' + fmt(cost.coin) + '）</button>' : '') +
-  '<button class="btn ghost" data-act="modal-close">閉じる</button></div>');
-}
-function doUpgrade(cat, id) {
- var item = itemById(cat, id);
- if (!item || !isOwned(cat, id)) { toast('所持しているアイテムだけ強化できるよ'); audioCall('error'); return; }
- if (!canUpgradeItem(cat, item)) { toast('特殊効果がないアイテムは強化できないよ'); audioCall('error'); return; }
- var lv = upgradeLevel(cat, item.id);
- if (lv >= UPGRADE_MAX) { toast('これ以上は強化できないよ'); audioCall('error'); return; }
- var cost = upgradeCost(cat, item);
- if (!cost || !canAfford(cost)) { toast(lackMessage(cost)); audioCall('error'); return; }
- if (!spend(cost)) { toast(lackMessage(cost)); audioCall('error'); return; }
- setUpgradeLevel(cat, item.id, lv + 1);
- audioCall('buy');
- confetti(50);
- vibrate([30, 30, 60]);
- toast(esc(item.name) + ' を Lv.' + (lv + 1) + ' に強化したよ！');
- save();
- if (screen === 'play') { updateItemBarUI(); updateHudUI(); if (G) G.gadget = G.gadget || { def: equippedGadget(), left: gadgetCharges() }; }
- upgradeModal(cat, id);
-}
-
 
 
 function itemPriceFor(id, count) {
@@ -31259,15 +31148,9 @@ function collectionCardHTML(catKey, item) {
  var equipped = String(P.equipped[catKey]) === String(item.id);
  var price = priceOf(item);
  var desc = item.desc || '';
- var canUp = canUpgradeItem(catKey, item);
- var ulv = canUp ? upgradeLevel(catKey, item.id) : 1;
- if (ulv > 1) desc += '［強化Lv.' + ulv + '：' + upgradeEffectText(catKey, item) + '］';
  var actions = '';
  if (catKey === 'skin') {
   actions += '<button class="preview-btn char-open-btn" data-act="char-open" data-arg="'+ esc(item.id) + '">キャラ詳細</button>';
- }
- if (owned && canUp) {
-  actions += '<button class="up-btn" data-act="upgrade-item" data-arg="'+ catKey + ':'+ esc(item.id) + '">'+ ico('sparkle', 15) + '強化 Lv.' + ulv + '</button>';
  }
  if (owned) {
   actions += equipped
@@ -31563,10 +31446,6 @@ function renderCharaScreen() {
  if (!item) return head + '<div class="card">キャラが見つからなかったよ</div>';
  return head +
   '<div class="cd-page">' +
-   '<div class="cd-page-top">' +
-    '<button type="button" class="cd-back-btn" data-act="nav" data-arg="shop">' + ico('back', 18) + '<span>一覧へ戻る</span></button>' +
-    '<div class="cd-page-crumb">コレクション ＞ ' + esc(item.name) + '</div>' +
-   '</div>' +
    '<div id="charDetailRoot" class="cd-modal-wrap">' + charDetailInnerHTML(charDetailId) + '</div>' +
   '</div>';
 }
@@ -31707,8 +31586,7 @@ function skinTryOn(id) {
   '<p class="try-fx-label">質感：'+ esc(skinFxLabel(item)) + '</p>'+
   '<p class="center muted" style="font-weight:800;line-height:1.65">このスキンを装備すると、盤面とピースがこの9色＋'+ esc(skinFxLabel(item)) + 'の質感になり、効果音もこのスキンの音に切り替わるよ。</p>'+
   '<div class="actions">'+
-  (owned && canUpgradeItem('skin', item) ? '<button class="btn purple" data-act="upgrade-item" data-arg="skin:'+ esc(id) + '">' + ico('sparkle', 18) + '強化する（Lv.' + upgradeLevel('skin', id) + '）</button>' : '') +
-  (owned && !equipped ? '<button class="btn green" data-act="skin-try-equip" data-arg="'+ esc(id) + '">このスキンを装備する</button>'
+   (owned && !equipped ? '<button class="btn green" data-act="skin-try-equip" data-arg="'+ esc(id) + '">このスキンを装備する</button>'
    : (equipped ? '<button class="btn" disabled>装備中</button>' : '<button class="btn" data-act="shop-buy" data-arg="skin:'+ esc(id) + '">買って使う</button>')) +
   '<button class="btn ghost" data-act="modal-close">閉じる</button></div>');
 }
@@ -31720,7 +31598,6 @@ function shopPreview(catKey, id) {
   (item.desc ? '<p class="center muted" style="margin-top:7px;line-height:1.6">'+ esc(item.desc) + '</p>' : '') +
   effectGalleryHTML(catKey, item, true) +
   '<div class="actions">' +
-  (isOwned(catKey, item.id) && canUpgradeItem(catKey, item) ? '<button class="btn green" data-act="upgrade-item" data-arg="'+ catKey + ':'+ esc(item.id) + '">' + ico('sparkle', 18) + '強化する（Lv.' + upgradeLevel(catKey, item.id) + '）</button>' : '') +
   '<button class="btn" data-act="modal-close">閉じる</button></div>');
 }
 
@@ -32705,8 +32582,6 @@ document.addEventListener('click', function (ev) {
   case 'item-help': openItemHelp(); break;
   case 'buy-item-play': buyItemInPlay(arg); break;
   case 'item-buy-giveup': closeModal(true); if (G) G.paused = false; if (G && G.mode === 'time') finishTimeAttack(); else gameOverJam(); break;
-  case 'upgrade-item': upgradeModal(String(arg).split(':')[0], String(arg).split(':').slice(1).join(':')); break;
-  case 'do-upgrade': doUpgrade(String(arg).split(':')[0], String(arg).split(':').slice(1).join(':')); break;
   case 'dungeon-choice': dungeonPickChoice(Number(arg)); break;
   case 'dungeon-next': dungeonNext(); break;
   case 'dungeon-save-home': dungeonSaveAndHome(); break;
