@@ -1,0 +1,175 @@
+/* anim.css — v55 アニメーション強化層
+   方針: transform / opacity 中心（レイアウト・ペイントを起こさない）。
+   画面外の無限アニメは anim.js の IntersectionObserver が .anim-offscreen で止める。
+   prefers-reduced-motion では全部止める。 */
+:root {
+  --anim-spring: cubic-bezier(.34, 1.56, .64, 1);
+  --anim-out: cubic-bezier(.22, 1, .36, 1);
+}
+
+/* ---- 画面遷移: #app の中身が差し替わるたびにふわっと入る ---- */
+@keyframes animScreenIn {
+  from { opacity: 0; transform: translateY(14px) scale(.995); }
+  to { opacity: 1; transform: none; }
+}
+#app > * { animation: animScreenIn .38s var(--anim-out) backwards; }
+
+/* ---- カード / リスト: 順番にポップして入る（スタッガー） ---- */
+@keyframes animCardIn {
+  from { opacity: 0; transform: translateY(16px) scale(.97); }
+  to { opacity: 1; transform: none; }
+}
+.card, .mission-item, .banner-card, .mode-card, .shop-item, .char-card,
+.cpu-card, .stage-card, .bp-reward, .rank-row, .history-row, .cup-row {
+  animation: animCardIn .45s var(--anim-spring) backwards;
+}
+.card:nth-child(2), .mission-item:nth-child(2), .banner-card:nth-child(2),
+.mode-card:nth-child(2), .shop-item:nth-child(2), .char-card:nth-child(2) { animation-delay: .04s; }
+.card:nth-child(3), .mission-item:nth-child(3), .banner-card:nth-child(3),
+.mode-card:nth-child(3), .shop-item:nth-child(3), .char-card:nth-child(3) { animation-delay: .08s; }
+.card:nth-child(4), .mission-item:nth-child(4), .banner-card:nth-child(4),
+.mode-card:nth-child(4), .shop-item:nth-child(4), .char-card:nth-child(4) { animation-delay: .12s; }
+.card:nth-child(5), .mission-item:nth-child(5), .banner-card:nth-child(5),
+.mode-card:nth-child(5), .shop-item:nth-child(5), .char-card:nth-child(5) { animation-delay: .16s; }
+.card:nth-child(6), .mission-item:nth-child(6), .banner-card:nth-child(6),
+.mode-card:nth-child(6), .shop-item:nth-child(6), .char-card:nth-child(6) { animation-delay: .20s; }
+.card:nth-child(n+7), .mission-item:nth-child(n+7), .banner-card:nth-child(n+7),
+.mode-card:nth-child(n+7), .shop-item:nth-child(n+7), .char-card:nth-child(n+7) { animation-delay: .24s; }
+
+/* ---- ボタン: 押すと沈む・離すと弾む ---- */
+button, .btn, [role="button"] {
+  transition: transform .18s var(--anim-spring), filter .18s ease, box-shadow .18s ease;
+  -webkit-tap-highlight-color: transparent;
+}
+button:active, .btn:active, [role="button"]:active {
+  transform: scale(.94);
+  filter: brightness(1.08);
+  transition-duration: .06s;
+}
+@media (hover: hover) {
+  button:hover, .btn:hover { transform: translateY(-2px); filter: brightness(1.05); }
+  button:active, .btn:active { transform: translateY(0) scale(.94); }
+}
+
+/* ---- モーダル: バネでポップ、背景はフェード ---- */
+@keyframes animModalIn {
+  from { opacity: 0; transform: translateY(28px) scale(.92); }
+  to { opacity: 1; transform: none; }
+}
+@keyframes animBackdropIn { from { opacity: 0; } to { opacity: 1; } }
+.modal, .bbfeat-modal, .bp-modal, .bbm2-overlay > * {
+  animation: animModalIn .42s var(--anim-spring) backwards;
+}
+.modal-backdrop, .bbfeat-modal-backdrop, .bp-modal-backdrop, .bbm2-overlay {
+  animation: animBackdropIn .25s ease backwards;
+}
+
+/* ---- トースト: 下からスライド＋弾む ---- */
+@keyframes animToastIn {
+  from { opacity: 0; transform: translateY(24px) scale(.9); }
+  to { opacity: 1; transform: none; }
+}
+#toastRoot > *, .toast { animation: animToastIn .4s var(--anim-spring) backwards; }
+
+/* ---- タブ切替: 選択中がぷるんと膨らむ ---- */
+@keyframes animTabPop {
+  0% { transform: scale(1); }
+  40% { transform: scale(1.14); }
+  100% { transform: scale(1); }
+}
+.tab.active, .bottom-tab.active, [data-tab].active, .nav-item.active {
+  animation: animTabPop .38s var(--anim-spring);
+}
+
+/* ---- 盤面: 置いたセルがポップ、消去は光って弾ける ---- */
+@keyframes animCellPop {
+  0% { transform: scale(.6); }
+  55% { transform: scale(1.18); }
+  100% { transform: scale(1); }
+}
+.cell.filled, .board-cell.filled { animation: animCellPop .28s var(--anim-spring); }
+@keyframes animClearFlash {
+  0% { opacity: 1; transform: scale(1); filter: brightness(2.2); }
+  100% { opacity: 0; transform: scale(1.35); filter: brightness(1); }
+}
+.cell.clearing, .board-cell.clearing { animation: animClearFlash .32s ease-out forwards; }
+
+/* ---- コンボ / スコア: 数字が跳ねる ---- */
+@keyframes animScoreBounce {
+  0% { transform: scale(1); }
+  35% { transform: scale(1.22) rotate(-2deg); }
+  100% { transform: scale(1); }
+}
+.combo-pop, .score-pop, .combo-meter.bump { animation: animScoreBounce .4s var(--anim-spring); }
+
+/* ---- 結果: 順番に現れてキラッと光る ---- */
+@keyframes animResultIn {
+  from { opacity: 0; transform: translateY(20px) scale(.94); }
+  to { opacity: 1; transform: none; }
+}
+.result-card, .result-row, .podium-item { animation: animResultIn .5s var(--anim-spring) backwards; }
+.result-row:nth-child(2), .podium-item:nth-child(2) { animation-delay: .1s; }
+.result-row:nth-child(3), .podium-item:nth-child(3) { animation-delay: .2s; }
+@keyframes animShine {
+  from { transform: translateX(-120%) skewX(-18deg); }
+  to { transform: translateX(240%) skewX(-18deg); }
+}
+.result-card { position: relative; overflow: hidden; }
+.result-card::after {
+  content: ""; position: absolute; top: 0; bottom: 0; width: 45%;
+  background: linear-gradient(90deg, transparent, rgba(255,255,255,.35), transparent);
+  animation: animShine 1.6s ease .35s backwards; pointer-events: none;
+}
+
+/* ---- ガチャ: バナーが呼吸するように光る ---- */
+@keyframes animGachaGlow {
+  0%, 100% { transform: scale(1); filter: brightness(1); }
+  50% { transform: scale(1.015); filter: brightness(1.12); }
+}
+.banner-hero, .gacha-banner { animation: animGachaGlow 2.6s ease-in-out infinite; }
+
+/* ---- ブロパス: レールが流れて光る、報酬が浮く ---- */
+@keyframes animBpFloat {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(-4px); }
+}
+.bp-reward.claimable, .bp-claimable { animation: animBpFloat 1.8s ease-in-out infinite; }
+@keyframes animRailShine {
+  from { transform: translateX(-100%); }
+  to { transform: translateX(300%); }
+}
+.bp-progress-fill, .bp-rail-fill { position: relative; overflow: hidden; }
+.bp-progress-fill::after, .bp-rail-fill::after {
+  content: ""; position: absolute; inset: 0; width: 34%;
+  background: linear-gradient(90deg, transparent, rgba(255,255,255,.55), transparent);
+  animation: animRailShine 2.2s ease-in-out infinite; pointer-events: none;
+}
+
+/* ---- クレーン / ホーム: ゆらゆら浮遊 ---- */
+@keyframes animFloaty {
+  0%, 100% { transform: translateY(0) rotate(-1deg); }
+  50% { transform: translateY(-7px) rotate(1deg); }
+}
+.crane-mascot, .home-mascot, .hero-char { animation: animFloaty 3.4s ease-in-out infinite; }
+
+/* ---- バッジ: ぷるぷる主張する ---- */
+@keyframes animBadgePulse {
+  0%, 100% { transform: scale(1); }
+  50% { transform: scale(1.22); }
+}
+.badge, .notif-badge, .claim-badge { animation: animBadgePulse 1.4s ease-in-out infinite; }
+
+/* ---- 画面外アニメ停止（anim.js が付け外し） ---- */
+.anim-offscreen, .anim-offscreen *, .anim-offscreen::before, .anim-offscreen::after,
+.anim-offscreen *::before, .anim-offscreen *::after {
+  animation-play-state: paused !important;
+}
+
+/* ---- 動きを減らす設定 ---- */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: .01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: .01ms !important;
+  }
+}

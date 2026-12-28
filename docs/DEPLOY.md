@@ -35,7 +35,8 @@ block-blast-evo/
       gacha-fx.js            ガチャ・クレーン演出
     gas-bundle.html          GAS 自動更新用の単一 HTML（2.4MB・削除しない）
     sw.js / manifest.webmanifest / icon-*
-  scripts/minify.mjs         保守的 minify（コメント・余分な空白の除去）
+  scripts/minify.mjs         保守的 minify（全JS/CSS・--check付き）
+  scripts/build-gas.mjs      GAS単一HTML生成（形式確認用）
   tests/                     node:test の自動テスト
   docs/DEPLOY.md             このファイル
 ```
@@ -75,9 +76,21 @@ npx wrangler d1 execute block-blast-evo-db --remote --file=migrations/000N_xxxx.
 ### テスト・minify
 
 ```sh
-npm test         # node --test tests/*.test.mjs
-npm run minify   # public/js/*.min.js と public/style.min.css を生成（index.html からは未参照）
+npm test            # node --test tests/*.test.mjs（.min の鮮度チェック含む）
+npm run minify      # public/js/*.min.js と public/*.min.css を生成（index.html / sw.js が参照）
+npm run minify:check # .min がソースと一致するかだけ確認（ズレたら終了コード1）
+node scripts/build-gas.mjs --out /tmp/gas-bundle.html  # GAS単一HTML生成の確認用
 ```
+
+- フロントのソース（public/js/*.js・public/*.css）を直したら **必ず `npm run minify`** して
+  `.min` も一緒にコミットすること。古い `.min` はテストと `--check` で検出される。
+- 追加モジュール（features / buropasu / modes2 / gacha-fx とそのCSS）は
+  ホーム初回描画後の idle で遅延読込される（index.html のローダー）。
+- `public/gas-bundle.html` は削除しない（pushだけでGAS版が自動更新される要）。
+  フロント変更後はピクル側 build_gas.py で再生成するか、
+  `scripts/build-gas.mjs` の出力形式をピクルと確認してから置き換える。
+- `migrations/0008_cleanup_unused.sql` は未使用テーブル削除＋索引追加。
+  未適用でもゲームは動く（ensure DDL からは除去済み）が、適用推奨。
 
 ## 無料枠の目安
 

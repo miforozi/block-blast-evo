@@ -5,11 +5,13 @@
 // 文字列 / テンプレートリテラル / 正規表現リテラルはトークンとして
 // そのまま保持する。ASI（セミコロン自動挿入）に影響する改行は残す。
 //
-// 使い方: node scripts/minify.mjs
+// 使い方: node scripts/minify.mjs [--check]
 //   public/js/*.js  -> public/js/*.min.js
-//   public/style.css -> public/style.min.css
-// index.html の参照は切り替えない（切り替えは別途判断する）。
-import { readFileSync, writeFileSync, readdirSync } from 'node:fs';
+//   public/*.css    -> public/*.min.css
+// index.html / sw.js は .min 版を参照する。ソースを直したら必ず再生成すること。
+// --check は生成結果とコミット済み .min の一致だけ確認し、ズレたら終了コード1
+// （古い .min が配信される事故を防ぐ。npm test でも同じ確認をする）。
+import { readFileSync, writeFileSync, readdirSync, existsSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { gzipSync } from 'node:zlib';
@@ -309,25 +311,43 @@ function report(label, src, min) {
   return { srcBytes, minBytes, gz };
 }
 
-function main() {
-  const root = join(dirname(fileURLToPath(import.meta.url)), '..');
+export function minifyTargets(root) {
+  const targets = [];
   const jsDir = join(root, 'public', 'js');
-  let totalSrc = 0;
-  let totalMin = 0;
   for (const name of readdirSync(jsDir).sort()) {
     if (!name.endsWith('.js') || name.endsWith('.min.js')) continue;
-    const src = readFileSync(join(jsDir, name), 'utf8');
-    const min = minifyJs(src);
-    writeFileSync(join(jsDir, name.replace(/\.js$/, '.min.js')), min);
-    const r = report(`public/js/${name}`, src, min);
+    targets.push({ src: join(jsDir, name), out: join(jsDir, name.replace(/\.js$/, '.min.js')),
+      label: `public/js/${name}`, kind: 'js' });
+  }
+  const pubDir = join(root, 'public');
+  for (const name of readdirSync(pubDir).sort()) {
+    if (!name.endsWith('.css') || name.endsWith('.min.css')) continue;
+    targets.push({ src: join(pubDir, name), out: join(pubDir, name.replace(/\.css$/, '.min.css')),
+      label: `public/${name}`, kind: 'css' });
+  }
+  return targets;
+}
+
+function main() {
+  const check = process.argv.includes('--check');
+  const root = join(dirname(fileURLToPath(import.meta.url)), '..');
+  let totalSrc = 0;
+  let totalMin = 0;
+  let stale = 0;
+  for (const t of minifyTargets(root)) {
+    const src = readFileSync(t.src, 'utf8');
+    const min = t.kind === 'js' ? minifyJs(src) : minifyCss(src);
+    if (check) {
+      const cur = existsSync(t.out) ? readFileSync(t.out, 'utf8') : null;
+      if (cur !== min) { stale++; console.error(`STALE: ${t.label} の .min が古い（npm run minify で再生成）`); }
+    } else {
+      writeFileSync(t.out, min);
+    }
+    const r = report(t.label, src, min);
     totalSrc += r.srcBytes; totalMin += r.minBytes;
   }
-  const cssSrc = readFileSync(join(root, 'public', 'style.css'), 'utf8');
-  const cssMin = minifyCss(cssSrc);
-  writeFileSync(join(root, 'public', 'style.min.css'), cssMin);
-  const r = report('public/style.css', cssSrc, cssMin);
-  totalSrc += r.srcBytes; totalMin += r.minBytes;
   console.log(`合計: ${totalSrc} -> ${totalMin} bytes (-${((1 - totalMin / totalSrc) * 100).toFixed(1)}%)`);
+  if (check && stale > 0) process.exit(1);
 }
 
 if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {

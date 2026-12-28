@@ -1,4 +1,4 @@
-/* ブラストパズル Service Worker (v54)
+/* ブラストパズル Service Worker (v55)
    方針:
    ・?v= 付き CSS/JS（バージョンで内容が固定されるアセット）は cache-first。
      バージョンが上がれば URL が変わるので、古い内容を掴む心配がない。
@@ -9,31 +9,27 @@
    ・キャッシュ名にバージョンを持ち、古いキャッシュは activate で全削除する。
    ・プリキャッシュは index.html 1回だけ（./ との二重登録はしない）。
      アイコンは manifest / apple-touch-icon が参照する分をすべて含める。 */
-var SW_VERSION = 'v54';
+var SW_VERSION = 'v55';
 var CACHE_NAME = 'blastpuzzle-' + SW_VERSION;
 var HTML_TIMEOUT_MS = 2500;
 var RUNTIME_CACHE_LIMIT = 80;
 
 function versioned(path) { return path + '?v=' + SW_VERSION; }
 
+/* プリキャッシュは起動必須だけ。遅延モジュールは初回取得時にランタイムキャッシュへ */
 var CORE_ASSETS = [
   './index.html',
-  versioned('./style.css'),
-  versioned('./features.css'),
-  versioned('./buropasu.css'),
-  versioned('./modes2.css'),
-  versioned('./polish.css'),
+  versioned('./style.min.css'),
+  versioned('./polish.min.css'),
+  versioned('./anim.min.css'),
   './manifest.webmanifest',
-  versioned('./js/data.js'),
-  versioned('./js/audio.js'),
-  versioned('./js/engine.js'),
-  versioned('./js/icons.js'),
-  versioned('./js/tickets.js'),
-  versioned('./js/app.js'),
-  versioned('./js/features.js'),
-  versioned('./js/buropasu.js'),
-  versioned('./js/modes2.js'),
-  versioned('./js/gacha-fx.js'),
+  versioned('./js/data.min.js'),
+  versioned('./js/audio.min.js'),
+  versioned('./js/engine.min.js'),
+  versioned('./js/icons.min.js'),
+  versioned('./js/tickets.min.js'),
+  versioned('./js/app.min.js'),
+  versioned('./js/anim.min.js'),
   './icon-180.png',
   './icon-192.png',
   './icon-512.png',
