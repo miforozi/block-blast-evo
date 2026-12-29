@@ -3883,6 +3883,9 @@ function checkDailyBonus(onDone) {
    ・既存プレイヤー（保存済みセーブがある）に1回だけ表示。
      初回プレイ（セーブなし）では出さずに既読として記録する。 */
 var APP_CHANGELOG = [
+ { ver: 'v56', date: '2026-12-29', items: [
+   'シーズンパスの有料トラックの名前を「ブロパス+」に改名（画面の表示・メッセージ・説明文をすべて統一）'
+ ] },
  { ver: 'v55', date: '2026-12-28', items: [
    '徹底監査の全修正：CPU対戦・トーナメントが開始できない不具合と観戦モードが常に失敗する不具合を修正、ブロパス報酬を説明どおり復活（無料25点・プレミアムは5レベルごとにSSR/10レベルごとにUR）、ガチャ確率表示を実態に合わせて修正、ミッション一括受取・チケットガチャ天井・プロフィール保存競合を修正',
    '高速化・軽量化：minify配信に切替＋追加モジュールの遅延読込で初回表示が大幅に軽く、未使用コード・CSS・アイコン・BGMパックを大量削除、常駐タイマーと画面外アニメーションを止めて電池・発熱対策',
@@ -11743,7 +11746,7 @@ function ticketPanelHTML(type) {
     '<h2 class="tkg-name">' + esc(def.name) + '</h2>' +
     '<p class="tkg-desc">' + esc(def.desc) + '</p>' +
     '<div class="tkg-owned"><span class="tkg-owned-pill">' + ico('ticket', 15) + '所持 <b>' + fmt(owned) + '</b>枚</span>' +
-     '<span class="tkg-source">' + (isRare ? 'ブロパスプレミアムの報酬でもらえるよ' : '無料ブロパスの報酬でもらえるよ') + '</span></div>' +
+     '<span class="tkg-source">' + (isRare ? 'ブロパス+の報酬でもらえるよ' : '無料ブロパスの報酬でもらえるよ') + '</span></div>' +
    '</div>' +
   '</div>' +
   guarantee +
@@ -11775,7 +11778,7 @@ function renderTicketGacha() {
    '</div>' +
   '</div>' +
   TICKET_UI_ORDER.map(ticketPanelHTML).join('') +
-  '<p class="gacha-note">通常ガチャチケットは無料ブロパス、レアガチャチケットはブロパスプレミアムの報酬でもらえるよ。キャラ（スキン）やアイテム、強化パーツが当たるよ！</p>' +
+  '<p class="gacha-note">通常ガチャチケットは無料ブロパス、レアガチャチケットはブロパス+の報酬でもらえるよ。キャラ（スキン）やアイテム、強化パーツが当たるよ！</p>' +
  '</div></div>';
  return html;
 }
@@ -14223,7 +14226,7 @@ function skinAcquireHint(item) {
  if (!item) return '';
  if (item.source === 'buropasu' || item.passTheme) {
   var slot = String(item.passSlot || '');
-  return 'ブロパス報酬（' + (slot.charAt(0) === 'p' ? 'プレミアム枠' : '無料枠') + '）';
+  return slot.charAt(0) === 'p' ? 'ブロパス+報酬' : 'ブロパス無料報酬';
  }
  if (priceOf(item)) return 'ショップで購入（コイン・エメラルド）';
  var src = [];

@@ -1,6 +1,6 @@
 /* ブラストパズル チケットガチャ（v41）
    ・通常ガチャチケット: 青→水色グラデのチケット。通常ガチャを1回引ける（無料ブロパスで入手）
-   ・レアガチャチケット: 虹色のチケット。10連でSSR以上が3つ以上確定（ブロパスプレミアムで入手）
+   ・レアガチャチケット: 虹色のチケット。10連でSSR以上が3つ以上確定（ブロパス+で入手）
    SVGチケットアートと抽選の純粋関数をここに置く。絵文字なし。 */
 (function () {
 'use strict';
@@ -18,7 +18,7 @@ var TICKET_DEFS = {
   rare: {
     id: 'rare_ticket', type: 'rare', key: 'rare',
     name: 'レアガチャチケット', short: 'レアチケット', cellName: 'レアチケット',
-    desc: '10連ガチャでSSR以上が3つ以上確定の虹色チケット。ブロパスプレミアムで手に入るよ。',
+    desc: '10連ガチャでSSR以上が3つ以上確定の虹色チケット。ブロパス+で手に入るよ。',
     pullsPerTicket: 10, guaranteedHigh: 3, tenBonus: false,
     rates: { N: 25, R: 45, SR: 22, SSR: 6, UR: 2 },
     highRates: { SSR: 88, UR: 12 },

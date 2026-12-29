@@ -30,7 +30,7 @@ var RERUN_PRICE = {          // 復刻購入価格（シーズン終了から3�
   SSR: { gem: 120 }, UR: { gem: 250 }
 };
 var RERUN_AFTER_MONTHS = 3;
-/* v41: ガチャチケット報酬（無料＝通常ガチャチケット／ブロパスプレミアム＝レアガチャチケット） */
+/* v41: ガチャチケット報酬（無料＝通常ガチャチケット／ブロパス+＝レアガチャチケット） */
 var FREE_TICKET_LEVELS = { 3: 1, 11: 1, 18: 1, 26: 2, 33: 2, 41: 3, 47: 3 };
 var PREMIUM_TICKET_LEVELS = { 2: 1, 7: 1, 13: 1, 22: 1, 32: 2, 43: 2, 47: 2 };
 var TICKET_NAME = { normal: '通常ガチャチケット', rare: 'レアガチャチケット' };
@@ -225,7 +225,7 @@ function rewardTable(theme, data) {
       premium.push({ level: lv, track: 'premium', type: 'item', kind: p.kind,
         rarity: p.rarity, itemId: bp.itemId(theme.key, 'p' + lv) });
     } else if (PREMIUM_TICKET_LEVELS[lv]) {
-      /* v41: ブロパスプレミアムのガチャチケット報酬（レアガチャチケット） */
+      /* v41: ブロパス+のガチャチケット報酬（レアガチャチケット） */
       premium.push({ level: lv, track: 'premium', type: 'ticket', ticket: 'rare', amount: PREMIUM_TICKET_LEVELS[lv] });
     } else {
       var cur = premiumCurrencyForLevel(lv);
@@ -909,7 +909,7 @@ function checkRatingPeak() {
     S.peak = rating;
     saveState();
     if (!wasGold && S.peak >= GOLD_PEAK) {
-      toast('シーズンレート ゴールド到達！ブロパスプレミアムが解放できるようになったよ', 4200);
+      toast('シーズンレート ゴールド到達！ブロパス+が解放できるようになったよ', 4200);
       audioCall('levelUp');
     }
     if (isBpScreen()) renderScreen();
@@ -1016,7 +1016,7 @@ function unlockPremium() {
   var p = getProfile();
   if (!p) return;
   var gate = premiumGate(S, p.gems);
-  if (gate.already) { toast('ブロパスプレミアムは解放済みだよ'); return; }
+  if (gate.already) { toast('ブロパス+は解放済みだよ'); return; }
   if (!gate.gold) {
     toast('シーズンレート ゴールド（最高' + GOLD_PEAK + '）に到達すると解放できるよ。あと' + gate.needPeak, 4200);
     return;
@@ -1027,8 +1027,8 @@ function unlockPremium() {
   }
   var theme = currentTheme();
   var back = openBpModal(
-    '<h2 class="bp-h">' + ico('crown', 26) + 'ブロパスプレミアム解放</h2>' +
-    '<p class="bp-sub">「' + esc(theme.name) + '」シーズンのブロパスプレミアムを解放するよ。<br>' +
+    '<h2 class="bp-h">' + ico('crown', 26) + 'ブロパス+解放</h2>' +
+    '<p class="bp-sub">「' + esc(theme.name) + '」シーズンのブロパス+を解放するよ。<br>' +
     '10レベルごとにURキャラ、それ以外はコイン/エメラルド/レアガチャチケット。<br>' +
     'すでに到達したレベルの分も、さかのぼって全部受け取れるよ。</p>' +
     '<div class="bp-reward-big">エメラルド' + PREMIUM_GEM_COST + 'を使う（所持 ' + fmt(p.gems) + '）</div>' +
@@ -1049,8 +1049,8 @@ function unlockPremium() {
     var celeb = openBpModal(
       '<div class="bp-unlock-celeb">' +
       '<div class="bp-unlock-rays" aria-hidden="true"></div>' +
-      '<h2 class="bp-h big">' + ico('crown', 30) + 'ブロパスプレミアム解放！</h2>' +
-      '<p class="bp-sub">「' + esc(theme.name) + '」シーズンのブロパスプレミアムが開いたよ。<br>' +
+      '<h2 class="bp-h big">' + ico('crown', 30) + 'ブロパス+解放！</h2>' +
+      '<p class="bp-sub">「' + esc(theme.name) + '」シーズンのブロパス+が開いたよ。<br>' +
       'すでに到達したレベルの報酬も、さかのぼって受け取れるよ。</p>' +
       '<div class="bp-actions">' +
       '<button type="button" class="bp-btn primary" id="bpUnlockDone">報酬を受け取る</button></div></div>',
@@ -1249,7 +1249,7 @@ function rewardCellHTML(r, curLv) {
   } else if (canClaim) {
     stHTML = '<button type="button" class="bp-claim-pill" data-bp-act="claim" data-bp-arg="' + key + '" aria-label="Lv.' + r.level + ' ' + esc(info.name) + 'を受け取る">受取</button>';
   } else if (lockedPremium) {
-    stHTML = '<span class="bp-cell-state bp-st-locked">' + ico('lock', 11) + 'プレミアム</span>';
+    stHTML = '<span class="bp-cell-state bp-st-locked">' + ico('lock', 11) + 'ブロパス+</span>';
   } else {
     stHTML = '<span class="bp-cell-state bp-st-wait">未到達</span>';
   }
@@ -1263,8 +1263,8 @@ function rewardCellHTML(r, curLv) {
     : rarity
     ? rarityChip(rarity)
     : '<span class="bp-rarity" style="background:' + (r.type === 'gem' ? '#7e57c2' : r.type === 'consumable' ? '#2e7d32' : '#c68600') + '">' + info.sub + '</span>';
-  var aria = 'Lv.' + r.level + ' ' + (track === 'premium' ? 'ブロパスプレミアム' : '無料') + '報酬 ' + info.name + ' ' +
-    (claimed ? '受取済' : canClaim ? '受取可能' : lockedPremium ? 'ブロパスプレミアム未解放' : '未到達');
+  var aria = 'Lv.' + r.level + ' ' + (track === 'premium' ? 'ブロパス+' : '無料') + '報酬 ' + info.name + ' ' +
+    (claimed ? '受取済' : canClaim ? '受取可能' : lockedPremium ? 'ブロパス+未解放' : '未到達');
   return '<div class="' + cls + '" role="button" tabindex="0" data-bp-act="detail" data-bp-arg="' + key + '"' +
     (rc ? ' style="--rc:' + esc(rc) + '"' : '') + ' aria-label="' + esc(aria) + '">' +
     '<span class="bp-cell-gloss" aria-hidden="true"></span>' +
@@ -1306,7 +1306,7 @@ function trackTabHTML(theme, info, lv, table, claimable, gate, p, seasonRating) 
   html += '<section class="bp-card bp-track-card">' +
     '<div class="bp-track-bar">' +
       '<div class="bp-track-titles">' +
-        '<span class="bp-legend prem">' + ico('crown', 13) + '上段：ブロパスプレミアム報酬</span>' +
+        '<span class="bp-legend prem">' + ico('crown', 13) + '上段：ブロパス+報酬</span>' +
         '<span class="bp-legend free">' + ico('gift', 13) + '下段：無料報酬</span>' +
       '</div>' +
       '<button type="button" class="bp-mini-btn" data-bp-act="center">' + ico('target', 14) + '現在地へ（Lv.' + lv.level + '）</button>' +
@@ -1564,7 +1564,7 @@ function rerunTabHTML(theme) {
       '<div class="bp-list">' + S.history.slice().reverse().map(function (h) {
         return '<div class="bp-list-row"><div class="bp-list-main">' +
           '<b>' + esc(h.season) + '「' + esc(h.themeName || '') + '」</b>' +
-          '<small>到達 Lv.' + h.level + (h.premium ? '・ブロパスプレミアム解放済み' : '') +
+          '<small>到達 Lv.' + h.level + (h.premium ? '・ブロパス+解放済み' : '') +
           '・合計' + fmt(h.totalXp) + 'XP</small></div></div>';
       }).join('') + '</div></section>';
   }
@@ -1612,8 +1612,8 @@ function stateInfoOf(r, curLv) {
   if (reached && !lockedPremium) return { state: 'claimable', cls: 'ok', text: '受取可能！' };
   if (lockedPremium) {
     return { state: 'premium-locked', cls: 'locked', text: reached
-      ? 'ブロパスプレミアム未解放（解放すると受け取れる）'
-      : 'ブロパスプレミアム未解放（Lv.' + r.level + 'で到達／解放で受け取り可）' };
+      ? 'ブロパス+未解放（解放すると受け取れる）'
+      : 'ブロパス+未解放（Lv.' + r.level + 'で到達／解放で受け取り可）' };
   }
   return { state: 'locked', cls: '', text: '未到達（Lv.' + r.level + 'で解放・あと' + Math.max(1, r.level - curLv) + 'Lv）' };
 }
@@ -1655,13 +1655,13 @@ function rewardDetailHTML(track, level) {
   else if (r.type === 'coin') bigTile = '<span class="bp-tile coin" style="width:82px;height:82px;border-radius:20px">' + ico('coin', 44) + '</span>';
   else bigTile = '<span class="bp-tile gem" style="width:82px;height:82px;border-radius:20px">' + ico('gem', 44) + '</span>';
 
-  var html = '<h2 class="bp-h">Lv.' + level + ' ' + (track === 'premium' ? 'ブロパスプレミアム報酬' : '無料報酬') + '</h2>' +
+  var html = '<h2 class="bp-h">Lv.' + level + ' ' + (track === 'premium' ? 'ブロパス+報酬' : '無料報酬') + '</h2>' +
     '<div class="bp-detail">' +
     '<div class="bp-detail-top">' +
       '<div class="bp-detail-bigtile">' + bigTile + '</div>' +
       '<div class="bp-detail-info">' +
         '<div class="bp-detail-name">' + esc(ci.name) + (rarity ? ' ' + rarityChip(rarity) : '') + '</div>' +
-        '<div class="bp-detail-kind">' + esc(kindLabel(kind)) + ' ・ ' + (track === 'premium' ? ico('crown', 12) + 'ブロパスプレミアム枠' : ico('gift', 12) + '無料枠') + '</div>' +
+        '<div class="bp-detail-kind">' + esc(kindLabel(kind)) + ' ・ ' + (track === 'premium' ? ico('crown', 12) + 'ブロパス+枠' : ico('gift', 12) + '無料枠') + '</div>' +
         '<span class="bp-detail-state ' + st.cls + '">' + esc(st.text) + '</span>' +
       '</div>' +
     '</div>';
@@ -1671,7 +1671,7 @@ function rewardDetailHTML(track, level) {
   var desc = item ? (item.desc || '') : (cons ? (cons.desc || '') :
     (r.type === 'ticket' ? ((ticketDefInfo && ticketDefInfo.desc) || 'ガチャ画面の「チケットガチャ」から使えるチケットだよ。') :
       r.type === 'coin' ? 'ブロパスでもらえるコイン。コレクションやガチャに使えるよ。' :
-      r.type === 'gem' ? 'ブロパスでもらえるエメラルド。ブロパスプレミアム解放やガチャに使えるよ。' : ''));
+      r.type === 'gem' ? 'ブロパスでもらえるエメラルド。ブロパス+解放やガチャに使えるよ。' : ''));
   if (desc) html += '<p class="bp-detail-desc">' + esc(desc) + '</p>';
   if (item && item.effectDesc) html += '<div class="bp-detail-effect">' + ico('sparkle', 16) + esc(item.effectDesc) + '</div>';
   if (item) {
@@ -1694,7 +1694,7 @@ function rewardDetailHTML(track, level) {
   if (st.state === 'claimable') {
     html += '<button type="button" class="bp-btn primary" data-bp-act="claim" data-bp-arg="' + track + ':' + level + '">受け取る</button>';
   } else if (st.state === 'premium-locked' && !S.premium) {
-    html += '<button type="button" class="bp-btn gold" data-bp-act="unlock">ブロパスプレミアムを解放する</button>';
+    html += '<button type="button" class="bp-btn gold" data-bp-act="unlock">ブロパス+を解放する</button>';
   }
   html += '<button type="button" class="bp-btn ghost" data-bp-act="close-modal">閉じる</button></div></div>';
   return html;
@@ -2213,7 +2213,7 @@ function maybeShowSummary() {
     '<h2 class="bp-h">' + ico('calendar', 24) + 'シーズン終了</h2>' +
     '<p class="bp-sub">' + esc(summary.season) + '「' + esc(summary.themeName || '') +
     '」シーズンが終わったよ。到達レベルは Lv.' + summary.level +
-    (summary.premium ? '（ブロパスプレミアム解放済み）' : '') + '。</p>' +
+    (summary.premium ? '（ブロパス+解放済み）' : '') + '。</p>' +
     (labels.length
       ? '<p class="bp-sub">未受取だった報酬' + labels.length + '件を自動で受け取ったよ。</p>' +
         '<div class="bp-summary-list">' + labels.slice(0, 30).map(function (l) {

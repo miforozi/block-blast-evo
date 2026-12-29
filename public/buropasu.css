@@ -953,7 +953,7 @@
 .tkg-res-actions{flex-wrap:wrap}
 .tkg-empty-note{display:flex;align-items:center;justify-content:center;gap:6px;width:100%;font-size:12.5px;font-weight:800;color:#ffe98a;padding:4px 0}
 
-/* v41: スマホではヒーローCTAを縦積みフル幅にして「ブロパスプレミアム解放」が切れないように */
+/* v41: スマホではヒーローCTAを縦積みフル幅にして「ブロパス+解放」が切れないように */
 @media (max-width:700px){
   .bp-hero-cta{flex-direction:column;gap:6px!important}
   .bp-hero-cta .bp-cta{flex:1 1 auto!important;width:100%;padding:7px 11px!important;gap:8px!important}
@@ -991,7 +991,7 @@
   .bp-banner-sub{font-size:11px;line-height:1.35}
 }
 
-/* v43: ブロパス上段カード下端の「プレミアム」チップが切れる問題を修正（セルの高さを少し広げる） */
+/* v43: ブロパス上段カード下端の「ブロパス+」チップが切れる問題を修正（セルの高さを少し広げる） */
 .bp-cell{height:162px}
 @media (max-width:700px){
   .bp-cell{height:138px}

@@ -348,7 +348,7 @@
       var id = buropasuItemId(theme.key, slot);
       var name = nameOverride || (theme.short + nextSuffix(theme, kind));
       var desc = 'ブロパス限定。' + theme.month + '月テーマ「' + theme.name + '」の' +
-        (track === 'premium' ? 'プレミアム報酬' : '無料報酬') + '。';
+        (track === 'premium' ? 'ブロパス+報酬' : '無料報酬') + '。';
       var extra = passExtra(theme, slot, track);
       if (kind !== 'skin') return null;
       var eff = null;

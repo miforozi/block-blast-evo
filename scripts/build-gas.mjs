@@ -36,7 +36,7 @@ const LAZY_JS = ['features.js', 'buropasu.js', 'modes2.js', 'gacha-fx.js'];
 const JS_FILES = SYNC_JS.concat(LAZY_JS);
 
 const HEAD_COMMENT =
-  '<!-- ブラストパズル (Google Apps Script 版 v55) — Cloudflare /gas-bundle.html 経由で配信する単一HTML。\n' +
+  '<!-- ブラストパズル (Google Apps Script 版 v56) — Cloudflare /gas-bundle.html 経由で配信する単一HTML。\n' +
   '     CSS (style/features/buropasu/modes2/polish/anim) と js/*.js を同期インライン化し、通信だけ google.script.run 経由に差し替えている。\n' +
   '     build/build_gas.py で再生成できる。 -->\n';
 
@@ -610,7 +610,7 @@ export function buildGasBundle(readFile = (rel) => readFileSync(join(pub, rel), 
     'anim.css のインライン化',
   );
 
-  // 同期読込のコア JS を順番どおりインライン化（?v=v55 などのバージョンクエリ付きも受け付ける）
+  // 同期読込のコア JS を順番どおりインライン化（?v=v56 などのバージョンクエリ付きも受け付ける）
   for (const name of SYNC_JS) {
     html = replaceRegex(
       html,
@@ -619,12 +619,12 @@ export function buildGasBundle(readFile = (rel) => readFileSync(join(pub, rel), 
       name + ' のインライン化',
     );
   }
-  // v55 の遅延読込スクリプト（features/buropasu/modes2/gacha-fx）の場所に、同じ4本を同期スクリプトとしてインライン化
+  // v56 の遅延読込スクリプト（features/buropasu/modes2/gacha-fx）の場所に、同じ4本を同期スクリプトとしてインライン化
   html = replaceRegex(
     html,
-    '<script>\\n/\\* v55: 追加モジュール.*?\\n</script>\\n',
+    '<script>\\n/\\* v56: 追加モジュール.*?\\n</script>\\n',
     LAZY_JS.map((n) => scriptBlock(n, scripts[n])).join('\n') + '\n',
-    'v55 遅延読込の同期インライン化',
+    'v56 遅延読込の同期インライン化',
   );
 
   const leftover = html.match(/(?:src|href)="(?:js\/|[^"]*\.min\.(?:js|css))/g);
